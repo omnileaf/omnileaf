@@ -814,10 +814,41 @@ fn a_large_jpeg_with_its_colours_in_separate_scans_is_not_saved_in_wrong_ones() 
 
 const SEQUENTIAL_FRAME: u8 = 0xc0;
 const LOSSLESS_FRAME: u8 = 0xc3;
+const BLOCK_EDGE: u8 = 8;
+/// How many bits follow the one code that changes a channel's level.
+const STEP_BITS: u8 = 6;
+const ONE_SCAN: [u8; 10] = [3, 1, 0, 2, 0, 3, 0, 0, 63, 0];
 
 fn segment(marker: u8, payload: &[u8]) -> Made<Vec<u8>> {
     let length = u16::try_from(payload.len() + 2)?;
     Ok([&[0xff, marker], &length.to_be_bytes(), payload].concat())
+}
+
+/// Everything ahead of the first scan of a JPEG whose channels are sampled as given.
+fn jpeg_headers(frame: u8, (width, height): (u16, u16), sampling: &[u8]) -> Made<Vec<u8>> {
+    const FLAT: [u8; 65] = {
+        let mut table = [BLOCK_EDGE; 65];
+        table[0] = 0;
+        table
+    };
+    let sides = [height.to_be_bytes(), width.to_be_bytes()].concat();
+    let components = (1..)
+        .zip(sampling)
+        .flat_map(|(id, factors)| [id, *factors, 0]);
+    let header: Vec<u8> = iter::once(8)
+        .chain(sides)
+        .chain([u8::try_from(sampling.len())?])
+        .chain(components)
+        .collect();
+    let brightness_codes = [&[0, 1, 1][..], &[0; 14], &[0, STEP_BITS]].concat();
+    let detail_codes = [&[0x10, 1][..], &[0; 16]].concat();
+    Ok([
+        segment(0xdb, &FLAT)?,
+        segment(frame, &header)?,
+        segment(0xc4, &brightness_codes)?,
+        segment(0xc4, &detail_codes)?,
+    ]
+    .concat())
 }
 
 /// A JPEG of so few bytes for its size that nothing but its headers tells how much memory it takes.
@@ -827,22 +858,9 @@ fn crafted_jpeg(
     channels: u8,
     scans: &[Vec<u8>],
 ) -> Made<Vec<u8>> {
-    let one_code = |table: u8| segment(0xc4, &[&[table, 1][..], &[0; 16]].concat());
-    let components = (1..=channels).flat_map(|channel| [channel, 0x11, 0]);
-    let sides = [height.to_be_bytes(), width.to_be_bytes()].concat();
-    let header: Vec<u8> = iter::once(8)
-        .chain(sides)
-        .chain([channels])
-        .chain(components)
-        .collect();
-    let mut jpeg = [
-        vec![0xff, 0xd8],
-        segment(0xdb, &[&[0][..], &[1; 64]].concat())?,
-        segment(frame, &header)?,
-        one_code(0)?,
-        one_code(0x10)?,
-    ]
-    .concat();
+    let sampling = vec![0x11; channels.into()];
+    let mut jpeg = vec![0xff, 0xd8];
+    jpeg.extend(jpeg_headers(frame, (width, height), &sampling)?);
     let bits = if frame == LOSSLESS_FRAME {
         usize::from(width) * usize::from(height)
     } else {
@@ -874,6 +892,104 @@ fn refuses_a_jpeg_whose_separate_scans_would_be_kept_whole() {
         let refused = crop_panel_png(&page, everything_on(stored));
         assert!(refused.is_err_and(|error| error.is_too_large()), "{kind}");
     }
+}
+
+/// A comment holding one image and the headers of another, told apart only by a decoder that reads a byte too many from the short segment ahead of it.
+fn jpeg_of_two_faces(outer: (u16, u16), inner: (u16, u16)) -> Made<Vec<u8>> {
+    const LONGEST_PAYLOAD: usize = 65_532;
+    let outside = [
+        jpeg_headers(SEQUENTIAL_FRAME, outer, &[0x11; 3])?,
+        segment(0xda, &ONE_SCAN)?,
+        vec![0xff, 0xd9],
+    ]
+    .concat();
+    let mut comment = [vec![0, 2], segment(0xfe, &[0; 2000])?].concat();
+    let left = LONGEST_PAYLOAD - comment.len() - 4;
+    comment.extend([0xff, 0xfe]);
+    comment.extend(u16::try_from(2 + left + outside.len())?.to_be_bytes());
+    comment.resize(LONGEST_PAYLOAD, 0);
+    let mut jpeg = [
+        vec![0xff, 0xd8],
+        segment(0xe0, &[0; 4])?,
+        segment(0xfe, &comment)?,
+        outside,
+        jpeg_headers(SEQUENTIAL_FRAME, inner, &[0x11; 3])?,
+    ]
+    .concat();
+    let blocks = usize::from(inner.0).div_ceil(8) * usize::from(inner.1).div_ceil(8);
+    for channel in 1..=3 {
+        jpeg.extend(segment(0xda, &[1, channel, 0, 0, 63, 0])?);
+        jpeg.extend(iter::repeat_n(0, blocks.div_ceil(4)));
+    }
+    jpeg.extend([0xff, 0xd9]);
+    Ok(jpeg)
+}
+
+#[test]
+fn refuses_a_jpeg_that_shows_its_two_decoders_different_images() {
+    let seen = (9000, 5000);
+
+    for hidden in [(12000, 12000), seen] {
+        let source = jpeg_of_two_faces(seen, hidden).unwrap();
+
+        let refused = crop_panel_png(&source, everything_on(seen)).unwrap_err();
+
+        assert!(refused.is_too_large(), "{hidden:?}: {refused:?}");
+    }
+}
+
+/// Two stripes of brightness.
+const STRIPES: [u8; 2] = [178, 128];
+/// As wide as one unit of a JPEG with a colour stored at twice the size of its brightness.
+const STRIPE_EDGE: u16 = 16;
+
+/// Grey stripes whose brightness is stored at half the size of one of its colours.
+fn striped_jpeg_of_small_brightness((width, height): (u16, u16)) -> Made<Vec<u8>> {
+    const BRIGHTER: &str = "1011001000000000000";
+    const DARKER: &str = "1000110100000000000";
+    let units =
+        usize::from(width.div_ceil(STRIPE_EDGE)) * usize::from(height.div_ceil(STRIPE_EDGE));
+    let bits: Vec<u8> = [BRIGHTER, DARKER]
+        .repeat(units / 2)
+        .concat()
+        .bytes()
+        .map(|bit| bit - b'0')
+        .collect();
+    let pixels = bits
+        .chunks(8)
+        .map(|byte| byte.iter().fold(0, |byte, bit| byte << 1 | bit) << (8 - byte.len()));
+    Ok([
+        vec![0xff, 0xd8],
+        jpeg_headers(SEQUENTIAL_FRAME, (width, height), &[0x11, 0x22, 0x11])?,
+        segment(0xda, &ONE_SCAN)?,
+        pixels.collect(),
+        vec![0xff, 0xd9],
+    ]
+    .concat())
+}
+
+#[test]
+fn a_large_jpeg_with_its_brightness_stored_small_is_not_saved_in_wrong_colours() {
+    let last_stripes = |stored| {
+        let source = striped_jpeg_of_small_brightness(stored).unwrap();
+        crop_panel_png(&source, everything_on(stored)).map(|png| {
+            let (_, pixels) = decoded(&png).unwrap();
+            let middle = usize::from(STRIPE_EDGE) / 2;
+            [3, 1].map(|halves| pixels[pixels.len() - halves * middle * 3])
+        })
+    };
+
+    let small = last_stripes((704, 912)).unwrap();
+    let large = last_stripes((7008, 9008));
+
+    assert!(
+        iter::zip(small, STRIPES).all(|(saved, stored)| saved.abs_diff(stored) < 3),
+        "{small:?}"
+    );
+    assert!(
+        large.as_ref().is_err_and(PanelCropError::is_too_large),
+        "stripes of {STRIPES:?} saved as {large:?}"
+    );
 }
 
 #[test]

@@ -9,7 +9,7 @@ use image_webp::WebPDecoder;
 use jpeg_decoder::{CodingProcess, PixelFormat};
 use png::{ColorType, Transformations};
 use zune_jpeg::{
-    JpegDecoder,
+    JpegDecoder, SampleRatios,
     zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions},
 };
 
@@ -37,7 +37,11 @@ const MAX_PANEL_EXIF_BYTES: usize = 64 * 1024;
 const EXIF_HEADER: &[u8] = b"Exif\0\0";
 const ORIENTATION_TAG: u16 = 0x0112;
 const SHORT_TYPE: u16 = 3;
+const APP0: u8 = 0xe0;
+/// An APP0 segment of this many bytes makes zune-jpeg read one more than it holds, and so find other headers after it than any other decoder.
+const MISREAD_APP0_BYTES: usize = 4;
 const APP1: u8 = 0xe1;
+const PROGRESSIVE_FRAME: u8 = 0xc2;
 const START_OF_SCAN: u8 = 0xda;
 const END_OF_IMAGE: u8 = 0xd9;
 const PNG_MAX_CHANNELS: u64 = 4;
@@ -255,7 +259,9 @@ fn jpeg_pixels(bytes: &[u8], size: Size) -> Result<Pixels, ImagingError> {
     let mut decoder = jpeg_decoder::Decoder::new(bytes);
     decoder.read_info().map_err(failed)?;
     let info = decoder.info().ok_or_else(damaged)?;
-    let planes = jpeg_plane_samples(bytes).ok_or_else(damaged)?;
+    let planes = jpeg_frame(bytes)
+        .and_then(|frame| frame.plane_samples())
+        .ok_or_else(damaged)?;
     let interleaved = match info.pixel_format {
         PixelFormat::L8 => 0,
         PixelFormat::RGB24 | PixelFormat::CMYK32 => as_u64(info.pixel_format.pixel_bytes()),
@@ -273,13 +279,10 @@ fn jpeg_pixels(bytes: &[u8], size: Size) -> Result<Pixels, ImagingError> {
             .saturating_add(planes)
             .saturating_add(held),
     };
-    let needs_no_planes = info.pixel_format == PixelFormat::RGB24
-        && match info.coding_process {
-            CodingProcess::DctProgressive => jpeg_first_scan(bytes).is_some(),
-            CodingProcess::DctSequential => jpeg_first_scan(bytes) == Some(FirstScan::EveryColour),
-            CodingProcess::Lossless => false,
-        };
-    if needed > MAX_DECODED_BYTES && needs_no_planes {
+    if needed > MAX_DECODED_BYTES
+        && info.pixel_format == PixelFormat::RGB24
+        && jpeg_first_scan(bytes).is_some_and(|scan| scan.needs_no_planes(bytes))
+    {
         return jpeg_pixels_without_planes(bytes, size, held);
     }
     ensure_within_budget(size, needed)?;
@@ -306,7 +309,7 @@ const fn held_sample_bytes(process: CodingProcess) -> u64 {
     }
 }
 
-/// Decodes a colour JPEG straight into its pixels, for one too large to hold in separate planes as well; its decoder mixes up the colours of a sequential one that keeps them in separate scans.
+/// Decodes a colour JPEG straight into its pixels, for one too large to hold in separate planes as well.
 fn jpeg_pixels_without_planes(
     bytes: &[u8],
     size: Size,
@@ -316,12 +319,8 @@ fn jpeg_pixels_without_planes(
         .saturating_add(coefficients)
         .saturating_add(JPEG_ROW_BYTES);
     ensure_within_budget(size, needed)?;
-    let options = DecoderOptions::default()
-        .set_strict_mode(true)
-        .set_max_width(usize::from(u16::MAX))
-        .set_max_height(usize::from(u16::MAX))
-        .jpeg_set_out_colorspace(ColorSpace::RGB);
-    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
+    let mut decoder =
+        JpegDecoder::new_with_options(ZCursor::new(bytes), options_without_planes(size));
     let samples = decoder
         .decode()
         .map_err(|error| undecodable(ImageFormat::Jpeg)(error.to_string().into()))?;
@@ -337,6 +336,14 @@ fn jpeg_pixels_without_planes(
         layout: Layout::Rgb,
         samples,
     })
+}
+
+fn options_without_planes(size: Size) -> DecoderOptions {
+    DecoderOptions::default()
+        .set_strict_mode(true)
+        .set_max_width(clamped(size.width).into())
+        .set_max_height(clamped(size.height).into())
+        .jpeg_set_out_colorspace(ColorSpace::RGB)
 }
 
 fn jpeg_decode_bytes(source: Size, scaled: Size, info: jpeg_decoder::ImageInfo) -> u64 {
@@ -519,38 +526,108 @@ fn jpeg_orientation(bytes: &[u8]) -> Option<Orientation> {
     None
 }
 
-/// How many samples the decoder keeps for all colours together, each padded to whole blocks and most often fewer for the two of chroma.
-fn jpeg_plane_samples(bytes: &[u8]) -> Option<u64> {
-    let (_, frame) = jpeg_segments(bytes).find(|(marker, _)| is_start_of_frame(*marker))?;
-    let (&[_, high, low, wide, narrow, count], components) = frame.split_first_chunk::<6>()?;
-    let height = u64::from(u16::from_be_bytes([high, low]));
-    let width = u64::from(u16::from_be_bytes([wide, narrow]));
-    let (components, _) = components.get(..usize::from(count) * 3)?.as_chunks::<3>();
-    let factors = || {
-        components
+/// What a frame header tells of an image and of how its colours are stored.
+#[derive(Debug, PartialEq, Eq)]
+struct JpegFrame {
+    size: Size,
+    is_progressive: bool,
+    /// How many blocks each colour has in a unit, across and down.
+    sampling: Vec<(u8, u8)>,
+}
+
+impl JpegFrame {
+    fn read(marker: u8, header: &[u8]) -> Option<Self> {
+        let (&[_, high, low, wide, narrow, count], components) = header.split_first_chunk::<6>()?;
+        let (components, _) = components.get(..usize::from(count) * 3)?.as_chunks::<3>();
+        Some(Self {
+            size: Size {
+                width: u16::from_be_bytes([wide, narrow]).into(),
+                height: u16::from_be_bytes([high, low]).into(),
+            },
+            is_progressive: marker == PROGRESSIVE_FRAME,
+            sampling: components
+                .iter()
+                .map(|[_, factors, _]| (factors >> 4, factors & 0x0f))
+                .collect(),
+        })
+    }
+
+    fn finest_sampling(&self) -> Option<(u8, u8)> {
+        let across = self.sampling.iter().map(|(across, _)| *across).max()?;
+        let down = self.sampling.iter().map(|(_, down)| *down).max()?;
+        Some((across, down))
+    }
+
+    /// How many samples the decoder keeps for all colours together, each padded to whole blocks and most often fewer for the two of chroma.
+    fn plane_samples(&self) -> Option<u64> {
+        let (across, down) = self.finest_sampling()?;
+        let blocks = |edge: u32, factor: u8| {
+            u64::from(edge).div_ceil((u64::from(factor) * JPEG_BLOCK_EDGE).max(1))
+        };
+        let units = blocks(self.size.width, across) * blocks(self.size.height, down);
+        let blocks_in_unit: u64 = self
+            .sampling
             .iter()
-            .map(|[_, factors, _]| (u64::from(factors >> 4), u64::from(factors & 0x0f)))
-    };
-    let across = factors().map(|(across, _)| across).max()?;
-    let down = factors().map(|(_, down)| down).max()?;
-    let units = width.div_ceil((across * JPEG_BLOCK_EDGE).max(1))
-        * height.div_ceil((down * JPEG_BLOCK_EDGE).max(1));
-    let blocks_in_unit: u64 = factors().map(|(across, down)| across * down).sum();
-    Some(units * blocks_in_unit * JPEG_BLOCK_EDGE * JPEG_BLOCK_EDGE)
+            .map(|(across, down)| u64::from(*across) * u64::from(*down))
+            .sum();
+        Some(units * blocks_in_unit * JPEG_BLOCK_EDGE * JPEG_BLOCK_EDGE)
+    }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum FirstScan {
-    EveryColour,
-    SomeColours,
+fn jpeg_frame(bytes: &[u8]) -> Option<JpegFrame> {
+    let (marker, header) = jpeg_segments(bytes).find(|(marker, _)| is_start_of_frame(*marker))?;
+    JpegFrame::read(marker, header)
 }
 
-/// Which colours the first scan holds, or None where the segments ahead of it do not follow each other in the one way every decoder reads alike.
+/// The headers ahead of a JPEG's pixels and where those begin.
+#[derive(Debug, PartialEq, Eq)]
+struct FirstScan {
+    frame: JpegFrame,
+    holds_every_colour: bool,
+    begins_at: usize,
+}
+
+impl FirstScan {
+    /// Whether zune-jpeg draws this image right, since it mixes up the colours of a sequential one in separate scans and of one whose brightness is stored smaller than they are.
+    fn needs_no_planes(&self, bytes: &[u8]) -> bool {
+        let brightness = self.frame.sampling.first().copied();
+        (self.frame.is_progressive || self.holds_every_colour)
+            && brightness == self.frame.finest_sampling()
+            && self.is_what_zune_reads(bytes)
+    }
+
+    /// Keeps a file made to show each decoder other headers from being checked as one image and drawn as another.
+    fn is_what_zune_reads(&self, bytes: &[u8]) -> bool {
+        let mut stream = Cursor::new(bytes);
+        let mut decoder =
+            JpegDecoder::new_with_options(&mut stream, options_without_planes(self.frame.size));
+        let has_read = decoder.decode_headers().is_ok();
+        let Some(read) = decoder.info().filter(|_| has_read) else {
+            return false;
+        };
+        drop(decoder);
+        let sampling = match self.frame.finest_sampling() {
+            Some((1, 1)) => SampleRatios::None,
+            Some((2, 1)) => SampleRatios::H,
+            Some((1, 2)) => SampleRatios::V,
+            Some((2, 2)) => SampleRatios::HV,
+            Some((across, down)) => SampleRatios::Generic(across.into(), down.into()),
+            None => return false,
+        };
+        u32::from(read.width) == self.frame.size.width
+            && u32::from(read.height) == self.frame.size.height
+            && usize::from(read.components) == self.frame.sampling.len()
+            && read.sample_ratio == sampling
+            && read.sof.is_progressive() == self.frame.is_progressive
+            && stream.position() == as_u64(self.begins_at)
+    }
+}
+
+/// None where the segments ahead of the first scan do not follow each other in the one way every decoder reads alike.
 fn jpeg_first_scan(bytes: &[u8]) -> Option<FirstScan> {
     const SOI: &[u8] = b"\xff\xd8";
-    const COLOURS_IN_FRAME: usize = 5;
     let mut rest = bytes.strip_prefix(SOI)?;
-    let mut colours = None;
+    let mut frame = None;
     loop {
         let Some((&[0xff, marker, high, low], payload)) = rest.split_first_chunk::<4>() else {
             return None;
@@ -560,15 +637,18 @@ fn jpeg_first_scan(bytes: &[u8]) -> Option<FirstScan> {
         }
         let length = usize::from(u16::from_be_bytes([high, low])).checked_sub(2)?;
         let (segment, following) = payload.split_at_checked(length)?;
+        if marker == APP0 && segment.len() == MISREAD_APP0_BYTES {
+            return None;
+        }
         if marker == START_OF_SCAN {
-            let held = segment.first()?;
-            return Some(if *held == colours? {
-                FirstScan::EveryColour
-            } else {
-                FirstScan::SomeColours
+            let frame: JpegFrame = frame?;
+            return Some(FirstScan {
+                holds_every_colour: usize::from(*segment.first()?) == frame.sampling.len(),
+                frame,
+                begins_at: bytes.len() - following.len(),
             });
         }
-        if is_start_of_frame(marker) && colours.replace(*segment.get(COLOURS_IN_FRAME)?).is_some() {
+        if is_start_of_frame(marker) && frame.replace(JpegFrame::read(marker, segment)?).is_some() {
             return None;
         }
         rest = following;
@@ -750,6 +830,55 @@ mod tests {
     use omnileaf_testkit::full_chroma_scan_jpeg;
 
     use super::*;
+
+    fn encoded(
+        size: (u16, u16),
+        sampling: jpeg_encoder::SamplingFactor,
+        change: impl FnOnce(&mut jpeg_encoder::Encoder<&mut Vec<u8>>),
+    ) -> Vec<u8> {
+        let mut jpeg = Vec::new();
+        let mut encoder = jpeg_encoder::Encoder::new(&mut jpeg, 90);
+        encoder.set_sampling_factor(sampling);
+        change(&mut encoder);
+        let grey = vec![128; usize::from(size.0) * usize::from(size.1) * 3];
+        encoder
+            .encode(&grey, size.0, size.1, jpeg_encoder::ColorType::Rgb)
+            .unwrap();
+        jpeg
+    }
+
+    #[test]
+    fn needs_planes_for_a_jpeg_that_zune_reads_as_another_than_was_checked() {
+        use jpeg_encoder::SamplingFactor::{F_1_1, F_2_1, F_2_2};
+
+        let page = encoded((64, 48), F_2_2, |_| {});
+        let checked = jpeg_first_scan(&page).unwrap();
+        let mut commented = page.clone();
+        commented.splice(2..2, [0xff, 0xfe, 0, 2]);
+        let others = [
+            ("wider", encoded((80, 48), F_2_2, |_| {})),
+            ("higher", encoded((64, 64), F_2_2, |_| {})),
+            ("smaller", encoded((48, 32), F_2_2, |_| {})),
+            ("in full colour", encoded((64, 48), F_1_1, |_| {})),
+            ("in half colour", encoded((64, 48), F_2_1, |_| {})),
+            (
+                "in separate scans",
+                encoded((64, 48), F_2_2, |page| {
+                    page.set_optimized_huffman_tables(true);
+                }),
+            ),
+            (
+                "progressive",
+                encoded((64, 48), F_2_2, |page| page.set_progressive(true)),
+            ),
+            ("beginning elsewhere", commented),
+        ];
+
+        assert!(checked.needs_no_planes(&page));
+        for (kind, other) in others {
+            assert!(!checked.is_what_zune_reads(&other), "{kind}");
+        }
+    }
 
     #[test]
     fn decodes_a_full_size_jpeg_at_a_quarter_of_its_size_when_a_thumbnail_needs_no_more() {
