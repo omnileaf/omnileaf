@@ -70,7 +70,9 @@ let bookmarked: string[] = [];
 let rest = Promise.withResolvers<undefined>();
 let isRestRefused = false;
 let removed: RemovalTargets[] = [];
-let wholeVolumesRead = 0;
+let volumeReads: PromiseWithResolvers<undefined>[] = [];
+let volumeReadsAsked = 0;
+let volumeReadsDone = 0;
 
 test.beforeEach(({ platform }) => {
   test.skip(platform !== "android", "an Android phone folds a volume's books");
@@ -84,7 +86,9 @@ test.beforeEach(({ platform }) => {
   rest = Promise.withResolvers<undefined>();
   isRestRefused = false;
   removed = [];
-  wholeVolumesRead = 0;
+  volumeReads = [];
+  volumeReadsAsked = 0;
+  volumeReadsDone = 0;
 });
 
 test.use({
@@ -101,7 +105,11 @@ test.use({
         await new Promise(() => undefined);
       }
       const isFirstPage = after === null && listing.volume == null;
-      if (!isFirstPage) {
+      if (listing.volume != null) {
+        volumeReadsAsked += 1;
+        await (volumeReads[volumeReadsAsked - 1] ?? rest).promise;
+        volumeReadsDone += 1;
+      } else if (!isFirstPage) {
         await rest.promise;
       }
       if (!isFirstPage && isRestRefused) {
@@ -112,7 +120,6 @@ test.use({
       }
       const listed = await shelf.backend().seriesBooks(id, listing, after);
       if (listing.volume != null) {
-        wholeVolumesRead += 1;
         return listed;
       }
       return isFirstPage && listed.books.length > BOOKS_ON_THE_FIRST_PAGE
@@ -224,7 +231,29 @@ async function pressOnBothVolumes(page: Page, action: string): Promise<void> {
 
 async function readTheRest(page: Page): Promise<void> {
   rest.resolve(undefined);
-  await expect.poll(() => wholeVolumesRead).toBe(1);
+  await expect.poll(() => volumeReadsDone).toBe(1);
+  await framesPassed(page);
+}
+
+/** Presses Delete on the second volume, then on the first as well, and answers the later press first. */
+async function pressDeleteTwice(page: Page): Promise<void> {
+  volumeReads = [
+    Promise.withResolvers<undefined>(),
+    Promise.withResolvers<undefined>(),
+  ];
+  await pressOnVolumeTwo(page, "Delete");
+  await expect.poll(() => volumeReadsAsked).toBe(1);
+  await pickBox(page, "Volume 1").click();
+  await expect(pickBox(page, "Volume 1")).toBeChecked();
+  await press(page, "Delete");
+  await expect.poll(() => volumeReadsAsked).toBe(2);
+  volumeReads[1]?.resolve(undefined);
+  await expect(question(page)).toContainText("6 books leave your library.");
+}
+
+async function answerFirstPress(page: Page): Promise<void> {
+  volumeReads[0]?.resolve(undefined);
+  await expect.poll(() => volumeReadsDone).toBe(2);
   await framesPassed(page);
 }
 
@@ -468,6 +497,61 @@ test.describe(
         await expect(notice(page, said)).toBeVisible();
         expect(shelf.marked).toEqual([]);
         expect(bookmarked).toEqual([]);
+      });
+    }
+
+    test("is asked about once when Delete is pressed twice", async ({
+      page,
+    }) => {
+      await pressDeleteTwice(page);
+
+      await answerFirstPress(page);
+
+      await expect(question(page)).toContainText("6 books leave your library.");
+      await remove(page);
+      expect(removed).toEqual([
+        [shelf.idOf(0), ...volumeTwo()].map((id) => ({ kind: "book", id })),
+      ]);
+    });
+
+    test("is not asked about again after Cancel by an earlier press of Delete", async ({
+      page,
+    }) => {
+      await pressDeleteTwice(page);
+      await question(page).getByRole("button", { name: "Cancel" }).click();
+      await expect(question(page)).toBeHidden();
+
+      await answerFirstPress(page);
+
+      await expect(question(page)).toHaveCount(0);
+      expect(removed).toEqual([]);
+    });
+
+    for (const { way, takeBack } of [
+      { way: "Back takes Delete back", takeBack: stopPicking },
+      {
+        way: "nothing is picked any more",
+        takeBack: (page: Page) => pickBox(page, "Volume 2").click(),
+      },
+    ]) {
+      test(`says nothing when they can't be read once ${way}`, async ({
+        page,
+      }) => {
+        await pressOnVolumeTwo(page, "Delete");
+
+        await takeBack(page);
+        await expect(covers(page).getByRole("checkbox")).toHaveCount(0);
+        isRestRefused = true;
+        await readTheRest(page);
+
+        await expect(
+          page.getByText(
+            "Couldn’t load the books in this series. Try again later.",
+          ),
+        ).toBeVisible();
+        await expect(
+          notice(page, "Couldn’t remove them. Try again."),
+        ).toHaveCount(0);
       });
     }
 

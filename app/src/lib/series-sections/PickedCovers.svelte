@@ -178,6 +178,8 @@
   let stayingAfterRemoval: PickKey | "none" | undefined;
   let focusOnceClosed: PickKey | "none" | undefined;
   let hasRemovedEveryCover = false;
+  let isGone = false;
+  let deletePresses = 0;
 
   function noteTile({ target }: Event): void {
     const cover =
@@ -256,7 +258,7 @@
   }
 
   onDestroy(() => {
-    selection.end();
+    isGone = true;
     if (hasRemovedEveryCover) {
       void tick().then(() => {
         if (document.activeElement === document.body) {
@@ -330,12 +332,17 @@
     return picked && booksUnder(picked);
   }
 
-  function isPickedAndShown({ key }: PickedCover): boolean {
-    return selection.has(key) && pickKeysOf(tiles).includes(key);
+  function stillPickedAndShown(picked: readonly PickedCover[]): PickedCover[] {
+    const shown = new Set(pickKeysOf(tiles));
+    return picked.filter(({ key }) => selection.has(key) && shown.has(key));
+  }
+
+  function isStillPicking(round: number): boolean {
+    return !isGone && selection.round === round;
   }
 
   async function endUnlessEnded(round: number): Promise<void> {
-    if (selection.round === round) {
+    if (isStillPicking(round)) {
       await end();
     }
   }
@@ -354,14 +361,21 @@
   }
 
   async function askToRemove(): Promise<void> {
+    deletePresses += 1;
+    const press = deletePresses;
     const { round } = selection;
     const count = pickedBooks.length;
     const picked = await coversPickedNow();
+    if (press !== deletePresses || selection.round !== round) {
+      return;
+    }
     if (picked === undefined) {
-      noticeFailure(notices, m.remove_failed({ count }), MAY_LAPSE);
-    } else if (selection.round === round) {
-      const stillPicked = booksUnder(picked.filter(isPickedAndShown));
-      picks.askToRemove(stillPicked.map(({ id }) => id));
+      if (selection.count > 0) {
+        noticeFailure(notices, m.remove_failed({ count }), MAY_LAPSE);
+      }
+    } else if (!isGone) {
+      const books = booksUnder(stillPickedAndShown(picked));
+      picks.askToRemove(books.map(({ id }) => id));
     }
   }
 
@@ -383,7 +397,7 @@
   }
 
   function failMarking(round: number): void {
-    if (!isAndroidPhone && selection.round === round) {
+    if (!isAndroidPhone && isStillPicking(round)) {
       outcome = { kind: "failed", action: "mark" };
       return;
     }
