@@ -10,14 +10,16 @@ import { windowsButtonClasses } from "./windows-button.ts";
 
 const FOCUS_RING = "focus-visible:focus-ring";
 
+const LINUX_PILL = "linux:rounded-shadcn-button linux:font-medium";
+
 const CONFIRM =
-  "rounded-full px-lg text-body font-semibold transition-control min-block-touch-button ios:max-medium:rounded-ios-button medium:rounded-shadcn-button medium:text-label medium:font-medium medium:min-block-shadcn-button linux:medium:shadow-raised macos:shadow-raised";
+  "rounded-full px-lg text-body font-semibold transition-control min-block-touch-button ios:max-medium:rounded-ios-button medium:rounded-shadcn-button medium:text-label medium:font-medium medium:min-block-shadcn-button linux:medium:px-md macos:shadow-raised";
 
 const DIALOG_BUTTON =
-  "rounded-shadcn-button px-lg font-medium transition-control min-block-shadcn-button ios:max-medium:rounded-ios-button ios:max-medium:font-semibold medium:text-label linux:shadow-raised macos:shadow-raised";
+  "rounded-shadcn-button px-lg font-medium transition-control min-block-shadcn-button ios:max-medium:rounded-ios-button ios:max-medium:font-semibold medium:text-label linux:px-md macos:shadow-raised";
 
 const SHADCN_BUTTON =
-  "rounded-shadcn-button px-lg py-sm text-label font-medium transition-control min-block-shadcn-button macos:py-none windows:py-none linux:shadow-raised macos:shadow-raised";
+  "rounded-shadcn-button px-lg py-sm text-label font-medium transition-control min-block-shadcn-button macos:py-none windows:py-none linux:px-md linux:py-none macos:shadow-raised";
 
 const OUTLINED =
   "border border-button-outline-edge bg-button-outline windows:border-be-windows-stroke-strong";
@@ -31,22 +33,22 @@ const ANDROID_HEADER_CONTROL = `${RIPPLE} flex items-center justify-center gap-s
 
 export const BUTTON_LOOKS = {
   text: `font-medium text-foreground android:text-accent ios:font-semibold ${FOCUS_RING}`,
-  quiet: `font-semibold text-accent transition-control not-disabled:hover:bg-hover not-disabled:active:bg-pressed ${FOCUS_RING}`,
-  primary: `bg-accent text-on-accent transition-control not-disabled:hover:bg-accent-hover not-disabled:active:bg-accent-pressed ${FOCUS_RING}`,
-  filled: `bg-accent text-on-accent ${FOCUS_RING}`,
-  outline: `rounded-control border border-border bg-card font-semibold ${FOCUS_RING}`,
-  tinted: `transition-control not-disabled:hover:tint-hover not-disabled:active:tint-pressed ${FOCUS_RING}`,
+  quiet: `font-semibold text-accent transition-control ${LINUX_PILL} not-disabled:hover:bg-hover not-disabled:active:bg-pressed ${FOCUS_RING}`,
+  primary: `bg-accent text-on-accent transition-control ${LINUX_PILL} not-disabled:hover:bg-accent-hover not-disabled:active:bg-accent-pressed ${FOCUS_RING}`,
+  filled: `bg-accent text-on-accent ${LINUX_PILL} ${FOCUS_RING}`,
+  outline: `rounded-control border border-border bg-card font-semibold ${LINUX_PILL} linux:border-button-outline-edge ${FOCUS_RING}`,
+  tinted: `transition-control ${LINUX_PILL} not-disabled:hover:tint-hover not-disabled:active:tint-pressed ${FOCUS_RING}`,
   icon: `flex items-center justify-center rounded-full ${FOCUS_RING}`,
-  "header-control": `flex items-center justify-center gap-sm rounded-full transition-control large:rounded-shadcn-button large:border large:border-button-outline-edge large:bg-button-outline large:text-small large:font-medium large:block-shadcn-control windows:large:border-be-windows-stroke-strong linux:large:shadow-raised macos:large:shadow-raised ${FOCUS_RING}`,
+  "header-control": `flex items-center justify-center gap-sm rounded-full transition-control large:rounded-shadcn-button large:border large:border-button-outline-edge large:bg-button-outline large:text-small large:font-medium large:block-shadcn-control windows:large:border-be-windows-stroke-strong macos:large:shadow-raised ${FOCUS_RING}`,
   "bar-button": NATIVE_HEADER_CONTROL,
   chip: `rounded-full border border-border bg-card font-semibold hover:bg-hover ${FOCUS_RING}`,
   command: `relative isolate flex shrink-0 flex-col items-center justify-center gap-2xs rounded-native-button px-xs text-native-on-top-bar transition-control min-block-native-command-button-block min-inline-native-command-button before:absolute before:z-behind before:rounded-native-button before:transition-control before:inset-x-native-command-hover-inline before:inset-y-native-command-hover-block not-disabled:not-aria-expanded:hover:before:bg-native-button-plain-hover not-disabled:not-aria-expanded:active:before:bg-native-button-plain-pressed disabled:text-native-on-button-disabled aria-expanded:text-native-on-button-primary aria-expanded:before:bg-native-button-primary focus-visible:ring-1 focus-visible:ring-native-focus-ring-inner ${FOCUS_RING}`,
-  "bar-icon": `flex items-center justify-center gap-xs rounded-control text-foreground transition-control not-disabled:hover:bg-hover not-disabled:active:bg-pressed ${FOCUS_RING}`,
+  "bar-icon": `flex items-center justify-center gap-xs rounded-control text-foreground transition-control linux:rounded-shadcn-button not-disabled:hover:bg-hover not-disabled:active:bg-pressed ${FOCUS_RING}`,
   row: "flex items-center text-start transition-control hover:bg-hover active:bg-pressed",
   inverse: `rounded-full bg-accent font-medium text-on-accent transition-control hover:opacity-85 active:opacity-70 ${FOCUS_RING}`,
   dismiss: `${RIPPLE_IN_SHAPE} isolate flex items-center justify-center rounded-full opacity-70 transition-control before:absolute before:z-behind before:rounded-full before:transition-control hover:opacity-100 hover:before:bg-hover active:opacity-100 active:before:bg-pressed android:max-medium:active:before:transition-none ${FOCUS_RING}`,
   "row-action": `${RIPPLE_IN_SHAPE} isolate flex items-center justify-center rounded-full text-foreground transition-control before:absolute before:z-behind before:rounded-full before:transition-control not-disabled:hover:before:bg-hover not-disabled:active:before:bg-pressed disabled:opacity-60 android:max-medium:active:before:transition-none ${FOCUS_RING}`,
-  "about-copy": `flex shrink-0 items-center justify-center rounded-full text-muted transition-control block-touch-target inline-touch-target hover:bg-hover hover:text-foreground active:bg-pressed desktop:rounded-control desktop:block-pointer-button desktop:inline-pointer-button ${FOCUS_RING}`,
+  "about-copy": `flex shrink-0 items-center justify-center rounded-full text-muted transition-control block-touch-target inline-touch-target hover:bg-hover hover:text-foreground active:bg-pressed macos:rounded-control windows:rounded-control desktop:block-pointer-button desktop:inline-pointer-button linux:rounded-shadcn-button ${FOCUS_RING}`,
   "confirm-cancel": `${CONFIRM} bg-chip hover:tint-hover active:tint-pressed medium:border medium:border-button-outline-edge medium:bg-button-outline windows:medium:border-be-windows-stroke-strong ${FOCUS_RING}`,
   "confirm-danger": `${CONFIRM} bg-danger-fill text-on-danger hover:bg-danger-hover active:bg-danger-pressed ${FOCUS_RING}`,
   "crash-phone-primary": `rounded-full bg-accent text-callout font-bold text-on-accent min-block-crash-screen-button ios:rounded-crash-screen-button ${FOCUS_RING}`,

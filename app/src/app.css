@@ -1617,6 +1617,9 @@
 :root {
   @variant linux {
     --radius-shadcn-button: 9999px;
+    --radius-button: 9999px;
+    --radius-small-control: 9999px;
+    --radius-toast-action: 9999px;
     --radius-field: var(--radius-3xl);
     --radius-search-field: var(--radius-3xl);
     --radius-card: var(--radius-4xl);

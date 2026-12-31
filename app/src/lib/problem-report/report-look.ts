@@ -28,7 +28,7 @@ const TODAYS_LOOK: ReportLook = {
   send: {
     look: "primary",
     class:
-      "flex items-center justify-center gap-sm rounded-shadcn-button px-lg text-body font-medium min-block-shadcn-button expanded:self-start macos:shadow-raised linux:shadow-raised desktop:px-md desktop:text-label",
+      "flex items-center justify-center gap-sm rounded-shadcn-button px-lg text-body font-medium min-block-shadcn-button expanded:self-start macos:shadow-raised desktop:px-md desktop:text-label",
   },
 };
 

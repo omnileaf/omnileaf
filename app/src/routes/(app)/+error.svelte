@@ -18,7 +18,7 @@
 
   const TODAYS_ACTIONS: ActionGroupLook = {
     group: "contents",
-    main: "flex items-center justify-center rounded-control bg-accent px-xl font-bold text-on-accent transition-control min-block-touch-target hover:bg-accent-hover active:bg-accent-pressed desktop:px-lg desktop:text-label desktop:min-block-pointer-button",
+    main: "flex items-center justify-center rounded-control bg-accent px-xl font-bold text-on-accent transition-control min-block-touch-target hover:bg-accent-hover active:bg-accent-pressed desktop:px-lg desktop:text-label desktop:min-block-pointer-button linux:rounded-shadcn-button linux:font-medium",
     other: "",
   };
 

@@ -8,7 +8,7 @@
   import { ALERT_TONES, getAlertTone } from "./tones.ts";
 
   const BUTTON =
-    "rounded-full px-lg text-detail font-bold transition-control min-block-touch-target focus-visible:focus-ring disabled:opacity-60 desktop:rounded-control desktop:px-md desktop:min-block-compact-button";
+    "rounded-full px-lg text-detail font-bold transition-control min-block-touch-target focus-visible:focus-ring disabled:opacity-60 macos:rounded-control windows:rounded-control desktop:px-md desktop:min-block-compact-button linux:rounded-shadcn-button";
   const QUIET =
     "border border-current/35 enabled:hover:bg-hover enabled:active:bg-pressed";
   const STRONG = "enabled:hover:opacity-85 enabled:active:opacity-70";
