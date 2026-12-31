@@ -38,6 +38,7 @@
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
   import BookProblem from "#lib/reader/BookProblem.svelte";
   import DamagedBook from "#lib/reader/DamagedBook.svelte";
+  import type { CaughtTurn, TurningReader } from "#lib/reader/caught-turn.ts";
   import type { BookId, BookShown } from "#lib/reader/opened-book.ts";
   import OpeningBook from "#lib/reader/OpeningBook.svelte";
   import PagedReader from "#lib/reader/PagedReader.svelte";
@@ -65,8 +66,13 @@
 
   const OPENING = { kind: "opening", place: null } as const;
   type Open = typeof data.open;
-  let opened: { readonly open: Open; readonly book: BookShown } | undefined =
-    $state.raw();
+  interface Opened {
+    readonly open: Open;
+    readonly book: BookShown;
+    readonly caught?: CaughtTurn | undefined;
+  }
+  let opened: Opened | undefined = $state.raw();
+  let reader: TurningReader | undefined = $state();
   const hasArrived = $derived(opened?.open === data.open);
   const keepsLoadingPage = $derived(
     !hasArrived &&
@@ -96,13 +102,14 @@
       try {
         signal.throwIfAborted();
         const book = await open(signal);
+        await reader?.letTurnStart();
         if (signal.aborted) {
           if (book.kind === "found") {
             await closeOpening(book.book.id, book.book.generation ?? 0);
           }
           return;
         }
-        opened = { open, book };
+        opened = { open, book, caught: reader?.catchTurn() };
       } catch (error) {
         if (!signal.aborted) {
           reportFailure(error);
@@ -277,6 +284,7 @@
   {#if shown.kind === "found"}
     {#key shown.book.generation ?? shown.book.id}
       <PagedReader
+        bind:this={reader}
         book={shown.book}
         platform={data.appInfo.platform}
         opensAtEnd={page.state.readerOpensAtEnd === true}
@@ -291,6 +299,7 @@
         {leaveReader}
         {swiped}
         isHandingOff={keepsLoadingPage}
+        caught={opened?.caught}
       />
     {/key}
   {/if}

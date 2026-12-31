@@ -73,11 +73,7 @@ export class PreviousScreens {
 
   /** Copies a screen for its own leave, with every part of it scrolled as it is now. */
   asItStands(screen: HTMLElement): ScreenCopy {
-    const copy = copyOf(screen);
-    return this.#noted({
-      ...copy,
-      scrolledParts: scrolledPartsOf(screen, copy.content),
-    });
+    return this.#noted(copyWithItsScroll(screen));
   }
 
   #noted(copy: ScreenCopy): ScreenCopy {
@@ -184,6 +180,11 @@ function copyOf(screen: HTMLElement): ScreenCopy {
   content.append(...[...screen.childNodes].map((node) => node.cloneNode(true)));
   forgetIds(content);
   return { content, scrollTop: screen.scrollTop };
+}
+
+export function copyWithItsScroll(screen: HTMLElement): ScreenCopy {
+  const copy = copyOf(screen);
+  return { ...copy, scrolledParts: scrolledPartsOf(screen, copy.content) };
 }
 
 function scrolledPartsOf(

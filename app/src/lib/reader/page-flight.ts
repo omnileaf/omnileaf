@@ -65,6 +65,13 @@ export interface SlideTiming {
   readonly overshoot: number;
 }
 
+/** A slide already moving, told so that another page stack can go on with it from where it has got to. */
+export interface SlideUnderWay {
+  readonly from: number;
+  readonly timing: SlideTiming;
+  readonly startedAt: CSSNumberish;
+}
+
 export function turnsOnScreen(
   path: SlidePath,
   width: number,

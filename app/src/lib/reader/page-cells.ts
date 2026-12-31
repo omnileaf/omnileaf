@@ -40,6 +40,8 @@ export interface EdgeView {
 
 export interface EdgePage {
   readonly at: number;
+  /** Whether what it stands for is about to take its place, so a turn onto it holds for that a moment as it does for a page. */
+  readonly isAboutToArrive?: boolean;
   readonly page: Snippet<[EdgeView]>;
 }
 

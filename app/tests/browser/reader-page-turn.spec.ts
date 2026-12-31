@@ -339,6 +339,35 @@ function slidesUnderWay(page: Page): Promise<number> {
   );
 }
 
+async function moveSlidesOnTo(page: Page, share: number): Promise<void> {
+  await page.evaluate((wanted) => {
+    for (const animation of document.getAnimations()) {
+      const duration = Number(animation.effect?.getTiming().duration);
+      if (Number.isFinite(duration)) {
+        animation.currentTime = wanted * duration;
+      }
+    }
+  }, share);
+}
+
+function leastSlideShare(page: Page): Promise<number> {
+  return page.evaluate(() =>
+    Math.min(
+      ...document
+        .getAnimations()
+        .filter(
+          ({ effect }) =>
+            effect instanceof KeyframeEffect &&
+            effect.getKeyframes().some((frame) => "translate" in frame),
+        )
+        .map(
+          ({ currentTime, effect }) =>
+            Number(currentTime) / Number(effect?.getTiming().duration),
+        ),
+    ),
+  );
+}
+
 /** WebKit counts a slide from its last frame, so on a slow machine a slide at the reader's own speed can end before the test sees it. */
 async function turnSlowly(
   page: Page,
@@ -1917,6 +1946,7 @@ test.describe("turning between books", () => {
   const LAST_PAGE = `main img[alt="Page ${String(PAGE_COUNT)}"]`;
   const FIRST_PAGE = 'main img[alt="Page 1"]';
   const BOOK_LOADING = "[data-book-loading]";
+  const NEXT_CELL = '[data-shown-page] [data-turns="0"]';
   const LOADING_THE_NEXT_BOOKS_PAGE = /^Loading page 1$/;
   const LOADING_THE_FIRST_PAGE = /^Loading page 1$/;
   const LONGER_THAN_THE_SPINNER_WAITS_MS = 400;
@@ -2035,6 +2065,44 @@ test.describe("turning between books", () => {
       throw new Error("the page area is not on screen");
     }
     return { x: box.x, width: box.width };
+  }
+
+  function placesNow(
+    page: Page,
+    selectors: readonly string[],
+  ): Promise<{ x: number }[]> {
+    return page.evaluate(
+      (wanted) =>
+        wanted.map((selector) => ({
+          x:
+            document.querySelector(selector)?.getBoundingClientRect().x ??
+            Number.NaN,
+        })),
+      selectors,
+    );
+  }
+
+  /** Looks on every frame at the words a loading page shows, which stay hidden while a page is not waited for long. */
+  async function noteLoadingWords(page: Page): Promise<void> {
+    await page.evaluate((loading) => {
+      const noted: string[] = [];
+      Object.assign(window, { loadingWords: noted });
+      const look = () => {
+        for (const words of document.querySelectorAll(`${loading} p`)) {
+          if (words.checkVisibility()) {
+            noted.push(words.textContent);
+          }
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    }, BOOK_LOADING);
+  }
+
+  function loadingWordsNoted(page: Page): Promise<string[]> {
+    return page.evaluate(
+      () => (window as unknown as { loadingWords: string[] }).loadingWords,
+    );
   }
 
   async function placeOf(page: Page, selector: string): Promise<Place> {
@@ -2241,24 +2309,75 @@ test.describe("turning between books", () => {
     await expectBarsHidden(page);
   });
 
-  test("slides on from Up next into the next book's first page with the bars hidden", async ({
+  test("slides the next book's own first page in, never its loading page, when that book is ready", async ({
     page,
   }) => {
     await onUpNext(page, { pageTurn: "slide" });
     const area = await pageArea(page);
+    await noteLoadingWords(page);
 
     await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
-    const { moving, frames } = await placesThroughTheTurn(page, [
-      UP_NEXT,
-      BOOK_LOADING,
-    ]);
     await expect(page).toHaveURL(NEXT_BOOK_PAGE);
     await expect(shownPage(page, 1)).toBeVisible();
+    await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+    const [upNextLeft, firstPage] = await placesNow(page, [UP_NEXT, NEXT_CELL]);
+    await finishSlides(page);
 
-    expect(moving).toBeGreaterThan(0);
-    expectNear(frames[0]?.[1]?.x, area.x + area.width);
-    expectNear(frames.at(-1)?.[1]?.x, area.x);
+    expect(firstPage?.x).toBeGreaterThan(area.x);
+    expect(firstPage?.x).toBeLessThanOrEqual(area.x + area.width);
+    expectNear(upNextLeft?.x, (firstPage?.x ?? Number.NaN) - area.width);
+    await expect(page.locator(UP_NEXT)).toHaveCount(0);
+    await expect(page.locator(NEXT_CELL)).toHaveCount(1);
+    expectNear((await placeOf(page, NEXT_CELL)).x, area.x);
+    expect(await loadingWordsNoted(page)).toEqual([]);
     await expectBarsHidden(page);
+  });
+
+  test("goes on with the slide under way when a ready book opens later than the turn waits for it", async ({
+    page,
+  }) => {
+    const opening = Promise.withResolvers<undefined>();
+    nextBookOpened = opening.promise;
+    await onUpNext(page, { pageTurn: "slide" });
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
+    await expect(page.locator(BOOK_LOADING)).toBeVisible();
+    await moveSlidesOnTo(page, CAUGHT_AT);
+    const [before] = await placesNow(page, [UP_NEXT]);
+
+    opening.resolve(undefined);
+    await expect(shownPage(page, 1)).toBeVisible();
+
+    const [after, firstPage] = await placesNow(page, [UP_NEXT, NEXT_CELL]);
+    const { width } = await pageArea(page);
+    expect(await leastSlideShare(page)).toBeGreaterThanOrEqual(CAUGHT_AT);
+    expect(after?.x).toBeLessThanOrEqual(before?.x ?? Number.NaN);
+    expectNear(after?.x, (firstPage?.x ?? Number.NaN) - width);
+  });
+
+  test("shows no loading page beside Up next while a drag turns on to a book that is ready", async ({
+    page,
+  }) => {
+    await onUpNext(page, { pageTurn: "slide" });
+
+    await dragBy(page, -DRAG_PX);
+    await page.waitForTimeout(LONGER_THAN_THE_SPINNER_WAITS_MS);
+
+    await expect(page.locator(BOOK_LOADING)).toBeVisible();
+    await expect(page.locator(BOOK_LOADING)).toHaveText("");
+  });
+
+  test("drops Up next at once when Screenshot mode comes on while the next book slides in", async ({
+    page,
+  }) => {
+    await onUpNext(page, { pageTurn: "slide" });
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+    await expect(page.locator(UP_NEXT)).toHaveCount(1);
+
+    await page.keyboard.press("Control+Shift+H");
+
+    await expect(page.locator(UP_NEXT)).toHaveCount(0);
+    expect(await slidesUnderWay(page)).toBeGreaterThan(0);
   });
 
   test("says no page is loading while resting on Up next", async ({ page }) => {
@@ -2452,7 +2571,7 @@ test.describe("turning between books", () => {
   }) => {
     nextBookOpened = new Promise(() => undefined);
     await onUpNext(page, { pageTurn: "slide" });
-    await page.keyboard.press("ArrowRight");
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
     await finishSlides(page);
     const area = await pageArea(page);
 

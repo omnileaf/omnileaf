@@ -50,6 +50,8 @@
     type SlideSettle,
     type SlideStart,
     slideTiming,
+    type SlideTiming,
+    type SlideUnderWay,
     turnsOnScreen,
   } from "#lib/reader/page-flight.ts";
   import {
@@ -134,6 +136,7 @@
     artworkFilter,
     slide,
     isSettling,
+    carriesOn,
     settle,
     pageTurn = "slide",
     startAt,
@@ -167,6 +170,8 @@
     artworkFilter?: string | undefined;
     slide: number;
     isSettling: boolean;
+    /** The slide another stack began, which the first slide here goes on with. */
+    carriesOn?: SlideUnderWay | undefined;
     settle: SlideSettle;
     pageTurn?: PageTurnStyle;
     startAt: SpreadPlace | undefined;
@@ -191,6 +196,8 @@
     readonly isFlying: boolean;
     readonly settle: SlideSettle;
     readonly overshoot: number;
+    readonly carried?: SlideUnderWay | undefined;
+    readonly timing?: SlideTiming;
   }
 
   interface HeldPoint {
@@ -311,8 +318,14 @@
     ]),
   );
   const wanted = $derived(pagesWanted());
+  const awaitsWhatEdgeStandsFor = $derived(
+    edges.some(
+      ({ at, isAboutToArrive }) => at === position && isAboutToArrive === true,
+    ),
+  );
   const isTargetReady = $derived(
-    cells.every((cell) => cell.offset !== 0 || cell.spread.every(isReady)),
+    !awaitsWhatEdgeStandsFor &&
+      cells.every((cell) => cell.offset !== 0 || cell.spread.every(isReady)),
   );
   const edgeCells = $derived(
     edgesAround(
@@ -413,7 +426,10 @@
       untrack(settle);
       return;
     }
-    const waiting = setTimeout(settle, LONGEST_DECODE_WAIT_MS);
+    const waiting = setTimeout(
+      settle,
+      awaitsWhatEdgeStandsFor ? SPINNER_DELAY_MS : LONGEST_DECODE_WAIT_MS,
+    );
     return () => {
       clearTimeout(waiting);
     };
@@ -806,11 +822,16 @@
     followHeading(turned);
     const isLetGo = lastSlide !== 0 && across === 0;
     if (settles && (turned !== 0 || isLetGo)) {
+      const carried =
+        flight === undefined && turned === 0 ? carriesOn : undefined;
       const shift = flight === undefined ? lastSlide : shiftInFlight();
-      const start = flight?.isFlying === true ? "inMotion" : "fromRest";
+      const start =
+        carried !== undefined || flight?.isFlying === true
+          ? "inMotion"
+          : "fromRest";
       stopFlying();
       drawn = undefined;
-      const from = shift + restOf(turned);
+      const from = carried?.from ?? shift + restOf(turned);
       const flightSettle = settleFor(from);
       flight = {
         from,
@@ -819,10 +840,12 @@
         start,
         isFlying: false,
         settle: flightSettle,
+        carried,
         overshoot:
-          scroller === undefined
+          carried?.timing.overshoot ??
+          (scroller === undefined
             ? 0
-            : slideTiming(scroller, { start, settle: flightSettle }).overshoot,
+            : slideTiming(scroller, { start, settle: flightSettle }).overshoot),
       };
     } else if (!settles && flight !== undefined) {
       stopFlying();
@@ -852,7 +875,8 @@
     if (leaving === undefined || scroller === undefined) {
       return;
     }
-    const timing = slideTiming(scroller, leaving, pageTurn);
+    const { carried } = leaving;
+    const timing = carried?.timing ?? slideTiming(scroller, leaving, pageTurn);
     const painted = [...scroller.querySelectorAll<HTMLElement>("[data-turns]")];
     if (timing.duration <= 0 || painted.length === 0) {
       land();
@@ -868,6 +892,11 @@
         timing,
       );
     });
+    if (carried !== undefined) {
+      for (const animation of batch) {
+        animation.startTime = carried.startedAt;
+      }
+    }
     flying = batch;
     const [first] = batch;
     if (first !== undefined) {
@@ -877,7 +906,7 @@
         }
       };
     }
-    flight = { ...leaving, isFlying: true };
+    flight = { ...leaving, isFlying: true, timing };
   }
 
   function land(): void {
@@ -1208,6 +1237,33 @@
         0,
       ) > spaceWidth
     );
+  }
+
+  /** What a turn on its way takes off the screen as it goes forward. */
+  export function screenBeingLeft(): HTMLElement | undefined {
+    return (
+      scroller?.querySelector<HTMLElement>('[data-turns="-1"]') ?? undefined
+    );
+  }
+
+  /** Starts a turn still holding for its page, and waits until it is on the move. */
+  export async function startHeldTurn(): Promise<void> {
+    if (flight?.isFlying === false) {
+      launch();
+    }
+    await flying[0]?.ready.catch(() => undefined);
+  }
+
+  export function slideUnderWay(): SlideUnderWay | undefined {
+    const [first] = flying;
+    if (flight?.timing === undefined || first === undefined) {
+      return undefined;
+    }
+    return {
+      from: flight.from,
+      timing: flight.timing,
+      startedAt: first.startTime ?? document.timeline.currentTime ?? 0,
+    };
   }
 
   export function shiftInFlight(): number {

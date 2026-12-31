@@ -72,13 +72,21 @@
   import OpenedFolderAdding from "#lib/reader/OpenedFolderAdding.svelte";
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
+  import { showCopy } from "#lib/navigation/previous-screens.ts";
+  import { type CaughtTurn, caughtTurn } from "#lib/reader/caught-turn.ts";
   import { READER_GROUNDS, SURFACE_THEMES } from "#lib/reader/page-surface.ts";
-  import { canSlidePageTurn } from "#lib/reader/page-flight.ts";
+  import {
+    canSlidePageTurn,
+    type SlideUnderWay,
+  } from "#lib/reader/page-flight.ts";
   import { FingerSpeed, PageGlide } from "#lib/reader/page-glide.ts";
   import { PageTurner } from "#lib/reader/page-turner.svelte.ts";
   import PageLoading from "#lib/reader/PageLoading.svelte";
   import { nextBookGeneration } from "#lib/reader/next-book-generation.ts";
-  import { showWhenSlow } from "#lib/reader/show-when-slow.ts";
+  import {
+    showWhenSlow,
+    SPINNER_DELAY_MS,
+  } from "#lib/reader/show-when-slow.ts";
   import type { EdgePage, EdgeView } from "#lib/reader/page-cells.ts";
   import GuidedPanelBar from "#lib/reader/GuidedPanelBar.svelte";
   import { splitHalf } from "#lib/reader/split-spread.ts";
@@ -276,6 +284,7 @@
     leaveReader,
     swiped,
     isHandingOff,
+    caught,
     orientation,
   }: {
     book: OpenedBook;
@@ -289,6 +298,8 @@
     leaveReader: () => Promise<void>;
     swiped: SwipedScreen;
     isHandingOff: boolean;
+    /** The turn that brought this book in, when it is still on its way. */
+    caught?: CaughtTurn | undefined;
     orientation?: ReaderOrientation | undefined;
   } = $props();
 
@@ -340,11 +351,13 @@
   }>();
   const swipe = new Swipe(SWIPE_MIN_PX);
   const stripEndSwipe = new StripEndSwipe();
-  let slide = $state(0);
+  let slide = $state(untrack(() => caught?.shift ?? 0));
+  let screenLeft = $state.raw(untrack(() => caught?.screenLeft));
   let dragFrom = 0;
   let isSettling = $state(false);
   let isSliderHeld = $state(false);
   let leaving: "previous" | "next" | undefined = $state();
+  let leftAt = 0;
   let hasLeft = false;
   let hasShownUpNext = $state(false);
   let isHoldFromAnotherBook = untrack(() => isPagedInto);
@@ -602,6 +615,9 @@
     place: () => SpreadPlace | undefined;
     restorePlace: (target: SpreadPlace) => boolean;
     shiftInFlight: () => number;
+    screenBeingLeft: () => HTMLElement | undefined;
+    slideUnderWay: () => SlideUnderWay | undefined;
+    startHeldTurn: () => Promise<void>;
     canPanAcross: () => boolean;
     readyToTurn: () => void;
     holdPoint: (
@@ -668,7 +684,7 @@
   const showsBars = $derived(controls.isShown && !previewingSettings);
   const motion = new AndroidMotion("reader");
   const entrance = new ReaderEntrance({
-    allowed: () => motion.allowed,
+    allowed: () => (screenLeft === undefined ? motion.allowed : "still"),
     showsBars: () => showsBars,
   });
 
@@ -938,6 +954,7 @@
   );
   const nextBookId = $derived(book.next?.id);
   let hasApproachedUpNext = $state(false);
+  let isNextBookReady = $state(false);
 
   $effect(() => {
     if (isUpNextNear) {
@@ -950,8 +967,17 @@
       return;
     }
     const generation = nextBookGeneration();
-    void commands.readyBook(nextBookId, crop, "upNext", generation);
+    let isWanted = true;
+    void commands
+      .readyBook(nextBookId, crop, "upNext", generation)
+      .then(({ status }) => {
+        if (isWanted) {
+          isNextBookReady = status === "ok";
+        }
+      });
     return () => {
+      isWanted = false;
+      isNextBookReady = false;
       void commands.dropReadyBook(generation);
     };
   });
@@ -1395,14 +1421,26 @@
         return turner.isPastEnd ? undefined : spreadPosition(spread, pageCount);
     }
   });
-  const edges: EdgePage[] = $derived([
-    ...(previousHref === undefined
+  const edgeBefore: EdgePage[] = $derived.by(() => {
+    if (screenLeft !== undefined) {
+      return [{ at: PREVIOUS_BOOK_AT, page: screenTurnedFrom }];
+    }
+    return previousHref === undefined
       ? []
-      : [{ at: PREVIOUS_BOOK_AT, page: previousBookLoading }]),
+      : [{ at: PREVIOUS_BOOK_AT, page: previousBookLoading }];
+  });
+  const edges: EdgePage[] = $derived([
+    ...edgeBefore,
     ...(skipsUpNext ? [] : [{ at: upNextAt, page: upNextPage }]),
     ...(nextHref === undefined
       ? []
-      : [{ at: nextBookAt, page: nextBookLoading }]),
+      : [
+          {
+            at: nextBookAt,
+            page: nextBookLoading,
+            isAboutToArrive: isNextBookReady,
+          },
+        ]),
   ]);
 
   function pageOpenedOn(neighbour: SeriesNeighbour): number | undefined {
@@ -1860,13 +1898,56 @@
 
   function leaveFor(way: "previous" | "next"): void {
     leaving = way;
+    leftAt = performance.now();
     zoom = 1;
     controls.hide();
     isSettling = slidesPages();
-    if (!isSettling) {
+    if (!isSettling || (way === "next" && isNextBookReady)) {
       openBookLeftFor();
     }
   }
+
+  /** Building the next book's reader holds the screen still, so a turn that has held long enough is seen to move first. */
+  export async function letTurnStart(): Promise<void> {
+    const hasHeldLongEnough = performance.now() - leftAt >= SPINNER_DELAY_MS;
+    if (hasHeldLongEnough && isSettling && !document.hidden) {
+      await paged?.startHeldTurn();
+    }
+  }
+
+  /** Hands the turn into the next book over to that book's own reader, unless it has already landed. */
+  export function catchTurn(): CaughtTurn | undefined {
+    const turned = paged?.screenBeingLeft();
+    if (
+      paged === undefined ||
+      turned === undefined ||
+      leaving !== "next" ||
+      !isSettling
+    ) {
+      return undefined;
+    }
+    return caughtTurn(turned, paged.slideUnderWay(), paged.shiftInFlight());
+  }
+
+  /** The screen left is drawn beside the first page for a frame before both move on. */
+  async function carryTurnOn(): Promise<void> {
+    if (screenLeft === undefined) {
+      return;
+    }
+    await tick();
+    isSettling = !isStrip && slidesPages();
+    slide = 0;
+    if (!isSettling) {
+      screenLeft = undefined;
+    }
+  }
+
+  onMount(() => {
+    void carryTurnOn();
+    return screenshotMode.onMaskChanged(() => {
+      screenLeft = undefined;
+    });
+  });
 
   function turnWhileLeaving(step: number): void {
     const isTurnBack = leaving === "next" ? step < 0 : step > 0;
@@ -3266,8 +3347,20 @@
   {@render bookLoading(view, previousLoading)}
 {/snippet}
 
-{#snippet nextBookLoading(view: EdgeView)}
-  {@render bookLoading(view, nextLoading)}
+{#snippet nextBookLoading({ isCurrent, isOnScreen }: EdgeView)}
+  {@render bookLoading(
+    {
+      isCurrent,
+      isOnScreen: isOnScreen && (leaving === "next" || !isNextBookReady),
+    },
+    nextLoading,
+  )}
+{/snippet}
+
+{#snippet screenTurnedFrom()}
+  {#if screenLeft !== undefined}
+    <div class="contents" {@attach showCopy(screenLeft)}></div>
+  {/if}
 {/snippet}
 
 <ReaderBackSwipe
@@ -3391,6 +3484,7 @@
               isBlank={blanksPages}
               {slide}
               {isSettling}
+              carriesOn={screenLeft === undefined ? undefined : caught?.slide}
               settle={chrome.movesLike === "android" ? "spring" : "curve"}
               pageTurn={look.pageTurn}
               startAt={startAt?.kind === "spread" ? startAt : undefined}
@@ -3406,6 +3500,7 @@
                   return;
                 }
                 isSettling = false;
+                screenLeft = undefined;
                 if (slide === 0) {
                   openBookLeftFor();
                 }
