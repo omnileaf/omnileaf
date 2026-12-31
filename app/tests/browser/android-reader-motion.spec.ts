@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
+import { BackSwipes, moved, started } from "./back-swipe.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
@@ -16,6 +17,7 @@ import { followInApp } from "./follow-in-app.ts";
 import {
   ANDROID_EFFECTS_MS,
   easingOf,
+  finishHeldMotions,
   notePlayedMotions,
   playedMotions,
   REDUCED_FADE_MS,
@@ -46,10 +48,14 @@ const WHITE = "oklch(1 0 0)";
 const PAGES_ARRIVE = "reader-pages-arrive";
 const PICTURE_ARRIVES = "reader-picture-arrives";
 const BARS_ARRIVE = "reader-bars-arrive";
+const VEIL_LIFTS = "reader-veil-lifts";
 const MOTIONS = [PAGES_ARRIVE, PICTURE_ARRIVES, BARS_ARRIVE] as const;
+const SPATIAL_MS = 450;
+const FAST_EFFECTS_MS = 150;
 const TOP_BAR_AND_BOTTOM_BAR = 2;
 
 const shelf = new FakeShelf([UNREAD, UNREAD]);
+const backSwipes = new BackSwipes();
 let opening: Promise<unknown> = Promise.resolve();
 let opensAt: WireOpening = OPENING;
 
@@ -69,6 +75,7 @@ function backendOn(platform: Platform): FakeBackend {
         seriesTitle: SERIES_TITLE,
       };
     },
+    watchBackSwipes: backSwipes.watch,
   };
 }
 
@@ -81,6 +88,7 @@ test.use({
 test.beforeEach(async ({ page }) => {
   opening = Promise.resolve();
   opensAt = OPENING;
+  backSwipes.forget();
   await keep(page, {
     [ALL_LOOKS]: JSON.stringify({ pageTurn: "normal" }),
     "omnileaf.readerGuide.leftToRight": "seen",
@@ -339,16 +347,149 @@ test("fades the first page in over its empty page when it comes later", async ({
   });
 });
 
+test.describe("leaving a book on an Android phone", () => {
+  test.beforeEach(async ({ page }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "only a phone settles the screen in",
+    );
+    await notePlayedMotions(page, { held: true });
+    await servePages(page);
+  });
+
+  const veil = (page: Page) => page.locator("[data-reader-veil]");
+
+  async function leaveFromTheBook(page: Page): Promise<void> {
+    await openFromItsSeries(page);
+    await expectOpen(page);
+    await page.goBack();
+    await expect(page).toHaveURL(SERIES);
+    await expectSeries(page);
+  }
+
+  /** What the screen come back to plays, which has no name of its own. */
+  function settling(page: Page) {
+    return page.getByRole("main").evaluate((main) =>
+      main
+        .getAnimations()
+        .filter((animation) => animation.constructor === Animation)
+        .map(({ effect }) => ({
+          ms: Number(effect?.getComputedTiming().duration),
+          frames:
+            effect instanceof KeyframeEffect
+              ? effect
+                  .getKeyframes()
+                  .map(({ translate, opacity }) => ({ translate, opacity }))
+              : [],
+        })),
+    );
+  }
+
+  for (const { background, colour } of [
+    { background: "black", colour: BLACK },
+    { background: "white", colour: WHITE },
+  ]) {
+    test(`fades a ${background} reader away while the screen settles in`, async ({
+      page,
+    }) => {
+      await keep(page, {
+        [ALL_LOOKS]: JSON.stringify({ pageTurn: "normal", background }),
+      });
+
+      await leaveFromTheBook(page);
+
+      await expect(veil(page)).toHaveCSS("background-color", colour);
+      await expect(veil(page)).toBeEmpty();
+      expect(await playedMotions(page, VEIL_LIFTS)).toEqual([
+        {
+          id: VEIL_LIFTS,
+          ms: FAST_EFFECTS_MS,
+          easing: await easingOf(page, "effects"),
+          from: { opacity: "1" },
+          to: { opacity: "0" },
+        },
+      ]);
+      expect(await settling(page)).toEqual([
+        {
+          ms: SPATIAL_MS,
+          frames: [
+            { translate: "-30px", opacity: "0" },
+            { translate: "0px", opacity: "1" },
+          ],
+        },
+      ]);
+
+      await finishHeldMotions(page, VEIL_LIFTS);
+      await expect(veil(page)).toHaveCount(0);
+    });
+  }
+
+  test("takes a tap at once while the reader still fades away", async ({
+    page,
+  }) => {
+    await leaveFromTheBook(page);
+    await expect(veil(page)).toBeAttached();
+
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Settings" })
+      .click();
+
+    await expect(page).toHaveURL("/settings");
+    await expect(veil(page)).toHaveCount(0);
+  });
+
+  test("only fades the reader away under reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+
+    await leaveFromTheBook(page);
+
+    const [lifting] = await playedMotions(page, VEIL_LIFTS);
+    expect(lifting?.ms).toBe(REDUCED_FADE_MS);
+    expect(await settling(page)).toEqual([]);
+  });
+
+  test("shows the screen at once with Navigation animations off", async ({
+    page,
+  }) => {
+    await keep(page, { [ANIMATIONS_PREFERENCE_KEY]: "navigation" });
+
+    await leaveFromTheBook(page);
+    await framesPassed(page);
+
+    expect(await playedMotions(page, VEIL_LIFTS)).toEqual([]);
+    expect(await settling(page)).toEqual([]);
+  });
+
+  test("leaves a swipe back to the move it drew itself", async ({ page }) => {
+    await openFromItsSeries(page);
+    await expectOpen(page);
+    await backSwipes.send(started(), moved(0.5));
+
+    await page.goBack();
+    await expect(page).toHaveURL(SERIES);
+    await expectSeries(page);
+    await framesPassed(page);
+
+    expect(await playedMotions(page, VEIL_LIFTS)).toEqual([]);
+  });
+});
+
 for (const platform of ["ios", "linux"] as const) {
   test.describe(`on ${platform}`, () => {
     test.use({ platform, backend: backendOn(platform) });
 
-    test("opens a book the way it always has", async ({ page }) => {
+    test("opens and leaves a book the way it always has", async ({ page }) => {
       await notePlayedMotions(page);
       await servePages(page);
       await openFromItsSeries(page);
 
       await expectStill(page);
+      await page.goBack();
+      await expect(page).toHaveURL(SERIES);
+      await expectSeries(page);
+      await framesPassed(page);
+      expect(await playedMotions(page, VEIL_LIFTS)).toEqual([]);
     });
   });
 }

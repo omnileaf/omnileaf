@@ -24,6 +24,9 @@
   import type { SystemMotion } from "#lib/page/display-modes.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
   import { TOP_BAR_FADE } from "#lib/page/top-bar.ts";
+  import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
+  import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
+  import { DEFAULT_LOOK } from "#lib/reader/reader-settings.svelte.ts";
 
   import AndroidBackLayers from "./AndroidBackLayers.svelte";
   import { depth } from "./android-back";
@@ -45,8 +48,14 @@
   import { getScrollMemory } from "./scroll-memory";
   import { isInAppShell, SECTION_ROUTE_IDS } from "./sections";
   import { focusArrival } from "./page-heading";
+  import { ReaderVeil } from "./reader-veil.svelte";
+  import ReaderVeilLayer from "./ReaderVeil.svelte";
   import { areaStyle, getPreviousScreens, showCopy } from "./previous-screens";
-  import { screenMotion, screenStep } from "./screen-transition";
+  import {
+    screenMotion,
+    type ScreenMotion,
+    screenStep,
+  } from "./screen-transition";
   import { ScreenTransition } from "./screen-transition.svelte";
   import ScreenBehindSwipe from "./ScreenBehindSwipe.svelte";
   import { SwipedScreen } from "./swiped-screen.svelte";
@@ -71,6 +80,8 @@
   const language = getLanguageSetting();
   const animations = getAnimationsSetting();
   const screenTransition = new ScreenTransition();
+  const readerVeil = new ReaderVeil();
+  const bookPresence = getBookPresence();
   const coverFlight = new CoverFlight();
   const screenshotMode = getScreenshotMode();
   let shownDepth = depth.level;
@@ -136,6 +147,7 @@
     const { from, to, complete } = navigation;
     fallbackTransition = undefined;
     screenTransition.stop();
+    readerVeil.stop();
     androidBack.navigationStarted();
     complete.catch(() => {
       androidBack.navigationStopped();
@@ -168,6 +180,14 @@
   function systemMotion(): SystemMotion | undefined {
     const reported = document.documentElement.dataset.systemMotion;
     return reported === "removed" || reported === "kept" ? reported : undefined;
+  }
+
+  function motionBetweenScreens(): ScreenMotion {
+    return screenMotion({
+      isNavigationOn: animations.isOn("navigation"),
+      prefersReducedMotion: matchMedia(REDUCED_MOTION).matches,
+      systemMotion: systemMotion(),
+    });
   }
 
   /** Opening Search from the Library is its field's own move, which the whole screen sliding would double. */
@@ -209,11 +229,7 @@
     }
     const copy = previousScreens.leftFrom(from.url.pathname);
     return () => {
-      const motion = screenMotion({
-        isNavigationOn: animations.isOn("navigation"),
-        prefersReducedMotion: matchMedia(REDUCED_MOTION).matches,
-        systemMotion: systemMotion(),
-      });
+      const motion = motionBetweenScreens();
       if (motion === "shared-axis" && opensSearch(from, to)) {
         return;
       }
@@ -321,7 +337,12 @@
   }
 
   afterNavigate((navigation) => {
-    const { type, to } = navigation;
+    const { type, from, to } = navigation;
+    const leftReader =
+      isAndroid &&
+      width.current === "compact" &&
+      from?.route.id === READER_ROUTE_ID &&
+      androidBack.phase === "resting";
     const landedOn = previousScreens.landedOn(page.url.pathname)?.scrollTop;
     const restored =
       to === null
@@ -348,6 +369,9 @@
     ) {
       fallback?.();
     }
+    if (leftReader && swiped.element !== undefined) {
+      settleInFromReader(swiped.element);
+    }
     if (hasArrivedInShell) {
       previousScreens.forgetAllBut(waysBackFromShownScreen());
     } else {
@@ -355,6 +379,15 @@
     }
     hasArrivedInShell = true;
   });
+
+  /** Leaving the reader draws the shell afresh, so only the screen arrived on can tell that a book was left for it. */
+  function settleInFromReader(main: HTMLElement): void {
+    const motion = motionBetweenScreens();
+    readerVeil.lift(bookPresence.ground ?? DEFAULT_LOOK.background, motion);
+    if (motion === "shared-axis") {
+      screenTransition.play(main, "back", motion, undefined);
+    }
+  }
 
   function edgeIn(main: HTMLElement): SwipeEdge | null {
     return backSwipeEdge(wayBackFrom(main) !== undefined, directionOf(main));
@@ -383,6 +416,7 @@
   onMount(() => {
     const stopWatchingMask = screenshotMode.onMaskChanged(() => {
       screenTransition.stop();
+      readerVeil.stop();
       fallbackTransition = undefined;
       coverFlight.forget();
     });
@@ -392,6 +426,7 @@
             if (step.kind === "started") {
               coverFlight.stop();
               screenTransition.stop();
+              readerVeil.stop();
             }
             androidBack.follow(step, swiped.element);
           }
@@ -405,6 +440,7 @@
       coverFlight.forget();
       stopWatchingMask();
       screenTransition.stop();
+      readerVeil.stop();
       stopPreviewing?.();
       stopHoldingScroll?.();
       stopListening();
@@ -419,6 +455,7 @@
 {/if}
 {#if isAndroid}
   <AndroidBackLayers preview={androidBack} />
+  <ReaderVeilLayer veil={readerVeil} />
 {/if}
 {#if screenTransition.leaving !== undefined}
   {const leaving = $derived(screenTransition.leaving)}
