@@ -145,3 +145,18 @@ test("scrolls the chosen scope into view at the largest text on a 360 point iPho
 
   await expect.poll(() => isInView("Everything")).toBe(true);
 });
+
+test("outlines linux's idle scope like a field and keeps the chosen one on the accent", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("linux");
+  await render(ScopeChips, { scope: "manga", onNarrow: () => undefined });
+
+  expect([
+    getComputedStyle(chip("Everything")).borderTopColor,
+    getComputedStyle(chip("Manga")).borderTopColor,
+  ]).toEqual([
+    resolvedColour("--input-border", "color"),
+    resolvedColour("--primary", "color"),
+  ]);
+});
