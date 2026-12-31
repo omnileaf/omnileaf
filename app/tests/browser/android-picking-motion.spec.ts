@@ -227,7 +227,9 @@ test.describe("picking in the phone's form", { tag: "@native" }, () => {
 
   test("keeps the covers where they are when the title has scrolled away", async ({
     page,
+    browserName,
   }) => {
+    test.skip(browserName !== "chromium", "Android's WebView is Chromium");
     await openLibrary(page);
     await scrollTo(page, SCROLLED_PX);
     await expect.poll(() => scrolledBy(page)).toBe(SCROLLED_PX);
