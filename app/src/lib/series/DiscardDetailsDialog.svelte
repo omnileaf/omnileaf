@@ -53,21 +53,21 @@
     <span>{changedWording(changed)}</span>
   {:else}
     <span
-      class="flex items-center gap-md rounded-card bg-well p-md android:max-medium:mbe-xs android:max-medium:bg-native-card macos:gap-native-dialog-plate-gap macos:bg-native-button-secondary macos:p-native-dialog-plate-padding"
+      class="flex items-center gap-md rounded-card bg-well p-md android:mbe-xs android:bg-native-card macos:gap-native-dialog-plate-gap macos:bg-native-button-secondary macos:p-native-dialog-plate-padding"
     >
       <span
-        class="relative aspect-cover shrink-0 overflow-hidden rounded-list-cover bg-chip inline-confirm-cover android:max-medium:inline-android-confirm-cover macos:rounded-native-dialog-plate-cover macos:inline-native-dialog-plate-cover"
+        class="relative aspect-cover shrink-0 overflow-hidden rounded-list-cover bg-chip inline-confirm-cover android:inline-android-confirm-cover macos:rounded-native-dialog-plate-cover macos:inline-native-dialog-plate-cover"
       >
         <CoverImage cover={series.cover} {coverUrl} />
       </span>
       <span class="flex flex-col min-inline-none">
         <span
-          class="truncate text-callout font-semibold max-medium:text-body android:max-medium:font-regular android:max-medium:text-foreground"
+          class="truncate text-callout font-semibold max-medium:text-body android:font-regular android:text-foreground"
         >
           {askedTitle.current ?? title}
         </span>
         <span
-          class="text-footnote text-muted android:max-medium:text-native-row-subtitle android:max-medium:tracking-native-row-subtitle"
+          class="text-footnote text-muted android:text-native-row-subtitle android:tracking-native-row-subtitle"
         >
           {changedWording(changed)}
         </span>
@@ -75,7 +75,7 @@
     </span>
   {/if}
   <span
-    class="text-label text-muted max-medium:text-body android:max-medium:text-native-row-subtitle android:max-medium:tracking-native-row-subtitle"
+    class="text-label text-muted max-medium:text-body android:text-native-row-subtitle android:tracking-native-row-subtitle"
   >
     {m.edit_details_discard_note()}
   </span>

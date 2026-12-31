@@ -79,7 +79,7 @@
     <p>{wording.summary}</p>
     <p
       class={[
-        "flex items-start gap-sm text-footnote text-muted max-medium:text-label",
+        "flex items-start gap-sm text-footnote text-muted max-medium:text-label android:text-label",
         MAC_TEXT,
       ]}
     >
@@ -97,7 +97,9 @@
       {m.remove_also_delete_files()}
     </label>
     {#if deleteFiles && wording.filesLine !== undefined}
-      <p class="text-footnote text-danger max-medium:text-label">
+      <p
+        class="text-footnote text-danger max-medium:text-label android:text-label"
+      >
         {wording.filesLine}
       </p>
     {/if}

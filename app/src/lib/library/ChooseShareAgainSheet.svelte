@@ -2,11 +2,10 @@
   import { Folder } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
 
-  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import {
     ANDROID_DIALOG_TITLE,
-    CONTENT_DIALOG_PANEL,
+    ANDROID_SHEET_DIALOG,
   } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
@@ -35,10 +34,6 @@
   const SHARE_SEPARATOR = "/";
   /** Lets a keyboard reach the steps to scroll them when they don't all fit. */
   const REACHED_BY_KEYBOARD = { tabindex: 0 } as const;
-  const ANDROID_TABLET_PANEL = cn(
-    CONTENT_DIALOG_PANEL,
-    "gap-none px-sm pbs-xl pbe-none",
-  );
 
   let {
     choosing,
@@ -107,7 +102,7 @@
 >
   <ModalContent
     wideClass={isAndroid
-      ? ANDROID_TABLET_PANEL
+      ? ANDROID_SHEET_DIALOG
       : "inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-card px-sheet-inline py-sheet-inline text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"}
     phoneClass={isAndroid
       ? "max-block-dialog-limit"

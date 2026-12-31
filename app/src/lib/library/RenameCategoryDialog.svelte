@@ -7,6 +7,7 @@
   import {
     ACCENT_CONFIRM_FILL,
     alertLook,
+    ANDROID_FIELD_DIALOG,
     CONTENT_DIALOG_PANEL,
   } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
@@ -32,7 +33,7 @@
 
   const REASON_ICON_SIZE = 16;
   const CONFIRM_LOOK =
-    "aria-disabled:opacity-60 ios:max-medium:bg-native-button-primary ios:max-medium:text-native-on-button-primary ios:max-medium:hover:bg-native-button-primary ios:max-medium:active:bg-native-button-primary android:max-medium:aria-disabled:text-native-on-control-disabled android:max-medium:aria-disabled:opacity-100";
+    "aria-disabled:opacity-60 ios:max-medium:bg-native-button-primary ios:max-medium:text-native-on-button-primary ios:max-medium:hover:bg-native-button-primary ios:max-medium:active:bg-native-button-primary android:aria-disabled:text-native-on-control-disabled android:aria-disabled:opacity-100";
   const FIELD =
     "flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-search-view ios:max-medium:px-lg ios:max-medium:shadow-none ios:max-medium:block-native-button-large aria-invalid:border-danger";
 
@@ -123,7 +124,7 @@
   }
 >
   <ModalContent
-    wideClass={cn(CONTENT_DIALOG_PANEL, look.surface)}
+    wideClass={cn(CONTENT_DIALOG_PANEL, look.surface, ANDROID_FIELD_DIALOG)}
     phoneLook="dialog"
     phoneClass={cn(CONTENT_DIALOG_PANEL, look.surface)}
     phoneOverlayClass={look.scrim}
@@ -146,11 +147,11 @@
       </div>
       <div
         class={cn(
-          "-m-sm flex flex-col gap-lg p-sm min-block-none android:max-medium:overflow-auto",
+          "-m-sm flex flex-col gap-lg p-sm min-block-none android:overflow-auto",
           look.body,
         )}
       >
-        <div class="flex flex-col gap-sm android:max-medium:gap-none">
+        <div class="flex flex-col gap-sm android:gap-none">
           {#if isOutlined}
             <OutlinedField
               label={m.library_tabs_category_name()}
@@ -190,7 +191,7 @@
           <p
             id={reasonId}
             aria-live="polite"
-            class="flex items-center gap-xs text-footnote text-danger empty:hidden android:max-medium:px-lg android:max-medium:pbs-xs android:max-medium:text-native-group-footer/native-group-footer android:max-medium:tracking-native-group-footer"
+            class="flex items-center gap-xs text-footnote text-danger empty:hidden android:px-lg android:pbs-xs android:text-native-group-footer/native-group-footer android:tracking-native-group-footer"
           >
             {#if reason !== undefined}
               {#if showsReasonIcon}
@@ -200,10 +201,7 @@
             {/if}
           </p>
           {#if failure !== undefined && failure.name === typed.trim()}
-            <InlineProblem
-              message={failure.message}
-              class="android:max-medium:mbs-sm"
-            />
+            <InlineProblem message={failure.message} class="android:mbs-sm" />
           {/if}
         </div>
         <div

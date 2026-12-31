@@ -63,7 +63,9 @@
         : shown.current.location}
       detail={detailOf(shown.current)}
     />
-    <p class="text-footnote text-muted max-medium:text-label">
+    <p
+      class="text-footnote text-muted max-medium:text-label android:text-label"
+    >
       {m.home_use_found_body()}
     </p>
   {/if}

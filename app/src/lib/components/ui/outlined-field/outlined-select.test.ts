@@ -76,16 +76,22 @@ async function openLook(platform: "android" | "ios" | "linux", width: number) {
   };
 }
 
-test("draws an Android phone's field focused, a 2px accent outline and an accent label, while its menu is open", async () => {
-  const { open } = await openLook("android", 400);
-  const accent = resolvedColour("--color-accent", "backgroundColor");
+test.each([
+  ["phone", 400],
+  ["tablet", 800],
+] as const)(
+  "draws an Android %s's field focused, a 2px accent outline and an accent label, while its menu is open",
+  async (_, width) => {
+    const { open } = await openLook("android", width);
+    const accent = resolvedColour("--color-accent", "backgroundColor");
 
-  expect({ border: open.border, label: open.label }).toEqual({
-    border: ["1px", accent],
-    label: accent,
-  });
-  expect(open.ring).toContain(`${accent} 0px 0px 0px 1px inset`);
-});
+    expect({ border: open.border, label: open.label }).toEqual({
+      border: ["1px", accent],
+      label: accent,
+    });
+    expect(open.ring).toContain(`${accent} 0px 0px 0px 1px inset`);
+  },
+);
 
 test.each([
   ["a value is picked", "pick"],
@@ -113,7 +119,6 @@ test.each([
 );
 
 test.each([
-  ["an Android tablet", "android", 800],
   ["an iPhone", "ios", 400],
   ["Linux", "linux", 1024],
 ] as const)(

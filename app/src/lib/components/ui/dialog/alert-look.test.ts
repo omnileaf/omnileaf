@@ -12,7 +12,7 @@ const PLATFORMS: readonly Platform[] = [
   "macos",
 ];
 
-test.each(PLATFORMS)(
+test.each(PLATFORMS.filter((platform) => platform !== "android"))(
   "keeps today's Cancel and Confirm buttons on %s without the Mac alert",
   (platform) => {
     const look = alertLook(platform);
@@ -21,6 +21,16 @@ test.each(PLATFORMS)(
     expect(look.showsAppIcon).toBe(false);
   },
 );
+
+test("answers an Android question with two text buttons", () => {
+  const look = alertLook("android");
+
+  expect(look.buttons).toEqual({
+    cancel: { variant: "plain" },
+    confirm: { variant: "plain" },
+  });
+  expect(look.showsAppIcon).toBe(false);
+});
 
 test.each(PLATFORMS.filter((platform) => platform !== "macos"))(
   "keeps %s's look when a dialog asks for the Mac alert",

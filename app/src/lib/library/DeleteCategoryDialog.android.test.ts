@@ -17,6 +17,7 @@ import DeleteCategoryDialog from "./DeleteCategoryDialog.svelte";
 const PHONE = { width: 414, height: 896 } as const;
 const TABLET = { width: 900, height: 1200 } as const;
 const MARK_RATIO = 3;
+const BIN_SIZE = 24;
 
 afterEach(async () => {
   delete document.documentElement.dataset.platform;
@@ -81,8 +82,14 @@ test.each(Object.entries(SECONDARY))(
   },
 );
 
+test("draws the Delete dialog's bin as large and in the same colour on an Android tablet as on a phone", async () => {
+  const { bin } = await binOn("android", TABLET);
+
+  expect(getComputedStyle(bin).color).toBe(SECONDARY["light/standard"]);
+  expect(bin.getBoundingClientRect().width).toBe(BIN_SIZE);
+});
+
 test.each([
-  ["an Android tablet", "android", TABLET, "rgb(168, 56, 54)"],
   ["Linux", "linux", TABLET, "oklch(0.577 0.245 27.325)"],
   ["an iPhone", "ios", PHONE, "oklch(0.577 0.245 27.325)"],
 ] as const)(

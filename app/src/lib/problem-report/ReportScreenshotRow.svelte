@@ -21,12 +21,10 @@
   import type { CaptureStart, ReportCapture } from "./report-capture.svelte.ts";
 
   const PANEL =
-    "inset-none m-auto flex flex-col gap-md overflow-auto rounded-card bg-background p-lg shadow-raised block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
-  const PHONE_PANEL =
-    "max-medium:gap-lg max-medium:bg-dialog max-medium:shadow-dialog max-medium:inline-android-dialog-limit max-medium:max-block-android-dialog-limit";
-  const PICTURE = "object-contain inline-full min-block-none";
-  const PHONE_PICTURE =
-    "max-medium:self-center max-medium:rounded-list-cover max-medium:outline max-medium:-outline-offset-1 max-medium:outline-border max-medium:inline-auto max-medium:max-inline-full max-medium:block-report-screenshot-check";
+    "inset-none m-auto flex flex-col overflow-auto bg-dialog shadow-dialog block-fit max-block-android-dialog-limit";
+  const PANEL_ROOM = "gap-lg inline-android-dialog-widest";
+  const PICTURE =
+    "self-center rounded-list-cover object-contain outline -outline-offset-1 outline-border min-block-none max-inline-full block-report-screenshot-check";
 
   let { capture }: { capture: ReportCapture } = $props();
 
@@ -161,9 +159,9 @@
       void focusRow(focusAfterClose);
       focusAfterClose = "start";
     }}
-    class={cn(PANEL, look.surface, PHONE_PANEL)}
+    class={cn(PANEL, look.surface, PANEL_ROOM)}
   >
-    <DialogTitle class={cn(look.title, "max-medium:pbe-none")}>
+    <DialogTitle class={cn(look.title, "pbe-none")}>
       {m.report_screenshot_check()}
     </DialogTitle>
     <Dialog.Description class={cn("text-detail text-muted", look.description)}>
@@ -175,7 +173,7 @@
         <img
           src={image.source}
           alt={m.report_screenshot_taken()}
-          class={cn(PICTURE, PHONE_PICTURE)}
+          class={PICTURE}
           {@attach (element: HTMLImageElement) => {
             void screenshot.decodePreview(image.id, element);
           }}
@@ -187,10 +185,11 @@
       class={cn("flex flex-wrap justify-end gap-sm", look.actions)}
     >
       {#if screenshot.checking !== undefined}
-        <Button variant="plain" class={look.cancel} onclick={close}>
+        <Button {...look.buttons.cancel} class={look.cancel} onclick={close}>
           {m.report_screenshot_cancel()}
         </Button>
         <Button
+          {...look.buttons.confirm}
           class={look.confirm}
           disabled={!screenshot.canAccept}
           onclick={() => {
@@ -202,7 +201,7 @@
           {m.report_screenshot_use()}
         </Button>
       {:else}
-        <Button class={look.confirm} onclick={close}>
+        <Button {...look.buttons.confirm} class={look.confirm} onclick={close}>
           {m.report_screenshot_done()}
         </Button>
       {/if}

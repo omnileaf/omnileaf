@@ -1,15 +1,23 @@
 <script lang="ts">
   import { Dialog } from "bits-ui";
 
+  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { STACKS_CONFIRM_ON_TOP } from "#lib/components/ui/dialog/alert-look.ts";
+  import {
+    alertLook,
+    ANDROID_FIELD_DIALOG,
+    CONTENT_DIALOG_PANEL,
+    STACKS_CONFIRM_ON_TOP,
+  } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
   import DialogActionPair from "#lib/page/DialogActionPair.svelte";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
+  import AndroidNameDialog from "./AndroidNameDialog.svelte";
   import InlineProblem from "./InlineProblem.svelte";
   import type { RenameFailure } from "./rename-failure.ts";
   import type { ShownTag } from "./shown-tag.ts";
@@ -28,8 +36,20 @@
     onClose: () => void;
   } = $props();
 
+  const isAndroid = currentPlatform() === "android";
+  const android = alertLook("android");
+  const WIDE = isAndroid
+    ? cn(CONTENT_DIALOG_PANEL, android.surface, ANDROID_FIELD_DIALOG)
+    : "inset-none m-auto flex flex-col gap-md overflow-hidden rounded-panel border border-dialog-edge bg-dialog p-lg text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
+
   let typed = $derived(tag?.label ?? "");
   const fieldId = $props.id();
+
+  const problem = $derived(
+    failure !== undefined && failure.name === typed.trim()
+      ? failure.message
+      : undefined,
+  );
 
   function rename(): void {
     const to = typed.trim();
@@ -52,12 +72,24 @@
   }
 >
   <ModalContent
-    wideClass="inset-none m-auto flex flex-col gap-md overflow-hidden rounded-panel border border-dialog-edge bg-dialog p-lg text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
+    wideClass={WIDE}
+    wideOverlayClass={isAndroid ? android.scrim : ""}
     phoneClass="inset-bs-sheet-top block-auto"
     onDismiss={onClose}
   >
     {#snippet children(view)}
-      {#if !usesStandIns}
+      {#if !usesStandIns && isAndroid && view === "wide"}
+        <AndroidNameDialog
+          title={m.manage_tags_rename({ tag: tag?.label ?? "" })}
+          label={m.manage_tags_tag()}
+          {fieldId}
+          bind:typed
+          {problem}
+          confirmLabel={m.manage_tags_rename_action()}
+          onConfirm={rename}
+          onCancel={onClose}
+        />
+      {:else if !usesStandIns}
         <div
           class={[
             "flex flex-col gap-md",
@@ -84,8 +116,8 @@
             }}
             class="flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target"
           />
-          {#if failure !== undefined && failure.name === typed.trim()}
-            <InlineProblem message={failure.message} />
+          {#if problem !== undefined}
+            <InlineProblem message={problem} />
           {/if}
           <div
             class={["flex gap-sm", STACKS_CONFIRM_ON_TOP]}

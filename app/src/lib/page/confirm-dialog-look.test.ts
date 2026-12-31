@@ -507,50 +507,40 @@ test("keeps the icon off an Android dialog that does not ask for it", async () =
   );
 });
 
-test("drops an Android dialog in over 0.5s on the emphasized curve, moving and unfolding as well as fading", async () => {
-  const dialog = await openAlertOn("android", DESKTOP_WINDOW);
-
-  const style = getComputedStyle(dialog);
-
-  expect([
-    style.transitionProperty,
-    style.transitionDuration,
-    style.transitionTimingFunction,
-    style.transformOrigin,
-  ]).toEqual([
-    "opacity, transform, clip-path",
-    "0.5s",
-    "cubic-bezier(0.2, 0, 0, 1)",
-    `${String(dialog.getBoundingClientRect().width / 2)}px 0px`,
-  ]);
-});
-
-test("drops an Android phone dialog and its scrim in on emphasized decelerate, and takes them out on emphasized accelerate over 150 ms", async () => {
-  const dialog = await openAlertOn("android", PHONE);
-  const scrim = overlay();
-  const opening = [dialog, scrim].map((part) => {
-    const style = getComputedStyle(part);
-    return [style.transitionDuration, style.transitionTimingFunction];
-  });
-
-  for (const part of [dialog, scrim]) {
-    part.setAttribute("data-state", "closed");
-  }
-
-  expect(opening).toEqual([
-    ["0.5s", "cubic-bezier(0.05, 0.7, 0.1, 1)"],
-    ["0.5s", "cubic-bezier(0.05, 0.7, 0.1, 1)"],
-  ]);
-  expect(
-    [dialog, scrim].map((part) => {
+for (const [held, size] of [
+  ["phone", PHONE],
+  ["tablet", DESKTOP_WINDOW],
+] as const) {
+  test(`drops an Android ${held}'s dialog and its scrim in on emphasized decelerate, and takes them out on emphasized accelerate over 150 ms`, async () => {
+    const dialog = await openAlertOn("android", size);
+    expect(getComputedStyle(dialog).transitionProperty).toBe(
+      "opacity, transform, clip-path",
+    );
+    const scrim = overlay();
+    const opening = [dialog, scrim].map((part) => {
       const style = getComputedStyle(part);
       return [style.transitionDuration, style.transitionTimingFunction];
-    }),
-  ).toEqual([
-    ["0.15s", "cubic-bezier(0.3, 0, 0.8, 0.15)"],
-    ["0.15s", "cubic-bezier(0.3, 0, 0.8, 0.15)"],
-  ]);
-});
+    });
+
+    for (const part of [dialog, scrim]) {
+      part.setAttribute("data-state", "closed");
+    }
+
+    expect(opening).toEqual([
+      ["0.5s", "cubic-bezier(0.05, 0.7, 0.1, 1)"],
+      ["0.5s", "cubic-bezier(0.05, 0.7, 0.1, 1)"],
+    ]);
+    expect(
+      [dialog, scrim].map((part) => {
+        const style = getComputedStyle(part);
+        return [style.transitionDuration, style.transitionTimingFunction];
+      }),
+    ).toEqual([
+      ["0.15s", "cubic-bezier(0.3, 0, 0.8, 0.15)"],
+      ["0.15s", "cubic-bezier(0.3, 0, 0.8, 0.15)"],
+    ]);
+  });
+}
 
 test("only fades a dialog in on Linux", async () => {
   const dialog = await openAlertOn("linux", DESKTOP_WINDOW);

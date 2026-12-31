@@ -48,6 +48,10 @@ function isPhoneScreen(page: Page, platform: Platform): boolean {
   return platform !== "linux" && viewportOf(page).width < MEDIUM_MIN_WIDTH;
 }
 
+function hasBadge(page: Page, platform: Platform): boolean {
+  return platform !== "android" || isPhoneScreen(page, platform);
+}
+
 function badgeSizeOn(page: Page, platform: Platform): number {
   return isPhoneScreen(page, platform) ? PHONE_LOOK.badge : DIALOG_LOOK.badge;
 }
@@ -81,9 +85,20 @@ for (const platform of ["android", "ios", "linux"] as const) {
       },
     });
 
+    if (platform === "android") {
+      test("has no badge in a tablet's dialog", async ({ page }) => {
+        test.skip(isPhoneScreen(page, platform), "tablets only");
+        await page.goto("/");
+
+        await expect(titleOf(page)).toBeVisible();
+        await expect(badgeOf(page)).toBeHidden();
+      });
+    }
+
     test("sets the badge beside the title, on its first line", async ({
       page,
     }) => {
+      test.skip(!hasBadge(page, platform), "an Android tablet has no badge");
       await page.goto("/");
 
       const badge = await boxOf(badgeOf(page));
@@ -100,6 +115,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
     test("draws the badge as a round, accent-toned circle", async ({
       page,
     }) => {
+      test.skip(!hasBadge(page, platform), "an Android tablet has no badge");
       await page.emulateMedia({ colorScheme: "light" });
       await page.goto("/");
       const size = badgeSizeOn(page, platform);

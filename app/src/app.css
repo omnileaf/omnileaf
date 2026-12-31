@@ -406,6 +406,10 @@
   --spacing-android-dialog: min(17.5rem, var(--spacing-android-dialog-limit));
   --spacing-android-dialog-field: 15rem;
   --spacing-android-dialog-limit: calc(100% - 2 * var(--spacing-xl));
+  --spacing-android-dialog-widest: min(
+    35rem,
+    var(--spacing-android-dialog-limit)
+  );
   --spacing-report-screenshot-check: 25.6875rem;
   --spacing-android-field: min(15rem, 100%);
   --spacing-android-field-lines: calc(var(--spacing-lg) - 1px);
@@ -3231,46 +3235,33 @@
 @utility dialog-drop {
   &[class]:where([data-platform="android"] *) {
     @variant motion-sheets {
+      --dialog-shadow-room: calc(-1 * var(--spacing-lg));
+      --dialog-folded: inset(
+        var(--dialog-shadow-room) var(--dialog-shadow-room) 100%
+          var(--dialog-shadow-room) round var(--radius-android-xl)
+      );
+      clip-path: inset(var(--dialog-shadow-room));
       transition-property: opacity, transform, clip-path;
       transition-duration: var(--transition-duration-flyout);
-      transition-timing-function: var(--ease-flyout);
+      transition-timing-function: var(--ease-emphasized-decelerate);
       transform-origin: 50% 0;
 
       @starting-style {
         opacity: 0;
         transform: translateY(-22px) scaleY(0.9);
-        clip-path: inset(0 0 100% 0 round var(--radius-android-xl));
+        clip-path: var(--dialog-folded);
       }
 
       &[data-starting-style],
       &[data-state="closed"] {
         opacity: 0;
         transform: translateY(-22px) scaleY(0.9);
-        clip-path: inset(0 0 100% 0 round var(--radius-android-xl));
+        clip-path: var(--dialog-folded);
       }
 
-      @variant max-medium {
-        --dialog-shadow-room: calc(-1 * var(--spacing-lg));
-        --dialog-folded: inset(
-          var(--dialog-shadow-room) var(--dialog-shadow-room) 100%
-            var(--dialog-shadow-room) round var(--radius-android-xl)
-        );
-        clip-path: inset(var(--dialog-shadow-room));
-        transition-timing-function: var(--ease-emphasized-decelerate);
-
-        @starting-style {
-          clip-path: var(--dialog-folded);
-        }
-
-        &[data-starting-style],
-        &[data-state="closed"] {
-          clip-path: var(--dialog-folded);
-        }
-
-        &[data-state="closed"] {
-          transition-duration: var(--transition-duration-surface-close);
-          transition-timing-function: var(--ease-emphasized-accelerate);
-        }
+      &[data-state="closed"] {
+        transition-duration: var(--transition-duration-surface-close);
+        transition-timing-function: var(--ease-emphasized-accelerate);
       }
     }
   }

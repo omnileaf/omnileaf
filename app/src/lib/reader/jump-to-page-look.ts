@@ -1,3 +1,11 @@
+import {
+  alertLook,
+  ANDROID_DIALOG_TITLE,
+} from "#lib/components/ui/dialog/alert-look.ts";
+import type { Platform } from "#lib/ipc/bindings.ts";
+
+const ANDROID_ALERT = alertLook("android");
+
 export interface JumpToPageLook {
   readonly sheet: string;
   readonly content: string;
@@ -11,6 +19,9 @@ export interface JumpToPageLook {
   readonly toldRange: string;
   readonly actions: string;
   readonly cancel: string;
+  readonly submit: string;
+  /** Whether the field carries its label in its outline. */
+  readonly isOutlined: boolean;
   /** Whether title, field and buttons scroll as one, to be placed over the keyboard together. */
   readonly scrollsAsOne: boolean;
 }
@@ -18,7 +29,7 @@ export interface JumpToPageLook {
 const STACKED: JumpToPageLook = {
   sheet: "",
   content: "contents",
-  title: "text-dialog-title max-medium:text-sheet-title",
+  title: "font-bold text-dialog-title max-medium:text-sheet-title",
   form: "flex flex-col gap-lg overflow-y-auto p-xs",
   field: "flex flex-col gap-xs",
   input: "",
@@ -27,7 +38,20 @@ const STACKED: JumpToPageLook = {
   toldRange: "",
   actions: "flex-wrap justify-end",
   cancel: "",
+  submit: "",
+  isOutlined: false,
   scrollsAsOne: false,
+};
+
+const ANDROID_TABLET: JumpToPageLook = {
+  ...STACKED,
+  title: `${ANDROID_DIALOG_TITLE} pbe-lg`,
+  form: "-mx-md flex flex-col gap-xl overflow-y-auto px-md pbs-sm",
+  underTheField: "px-lg",
+  actions: "flex-wrap-reverse justify-end",
+  cancel: ANDROID_ALERT.cancel,
+  submit: ANDROID_ALERT.confirm,
+  isOutlined: true,
 };
 
 const ANDROID_PHONE: JumpToPageLook = {
@@ -43,7 +67,7 @@ const ANDROID_PHONE: JumpToPageLook = {
 const ON_ITS_SIDE: JumpToPageLook = {
   sheet: "medium:keyboard-shown:pbs-2xl medium:keyboard-shown:pbe-xs",
   content: "flex flex-col gap-sm overflow-y-auto",
-  title: "text-sheet-title",
+  title: "font-bold text-sheet-title",
   form: "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-md gap-y-xs p-xs",
   field: "contents",
   input: "keyboard-shown:py-none",
@@ -52,18 +76,26 @@ const ON_ITS_SIDE: JumpToPageLook = {
   toldRange: "keyboard-shown:hidden",
   actions: "col-start-2 row-start-2",
   cancel: "medium:border-none medium:bg-chip",
+  submit: "",
+  isOutlined: false,
   scrollsAsOne: true,
 };
 
-export function jumpToPageLook({
-  isOn,
-  isOnItsSide,
-}: {
-  readonly isOn: boolean;
-  readonly isOnItsSide: boolean;
-}): JumpToPageLook {
+export function jumpToPageLook(
+  platform: Platform,
+  {
+    isOn,
+    isOnItsSide,
+  }: {
+    readonly isOn: boolean;
+    readonly isOnItsSide: boolean;
+  },
+): JumpToPageLook {
   if (isOnItsSide) {
     return ON_ITS_SIDE;
   }
-  return isOn ? ANDROID_PHONE : STACKED;
+  if (isOn) {
+    return ANDROID_PHONE;
+  }
+  return platform === "android" ? ANDROID_TABLET : STACKED;
 }

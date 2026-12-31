@@ -607,7 +607,7 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     expect(renameRequests).toBe(0);
   });
 
-  test("keeps the earlier outlined field and dialog look on an Android tablet", async ({
+  test("draws the outlined field and text buttons on an Android tablet as on a phone", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 820, height: 1180 });
@@ -622,17 +622,18 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
       "border-top-color",
       await tokenColour(page, "--color-accent"),
     );
-    await expect(field).toHaveCSS("box-shadow", "none");
-    await expect(field).toHaveCSS("min-width", "auto");
+    await expect(field).toHaveCSS("box-shadow", /inset/u);
     await expect(label).toHaveCSS(
       "color",
-      await tokenColour(page, "--color-muted"),
-    );
-    await expect(input).toHaveCSS("letter-spacing", "normal");
-    await expect(dialog).toHaveCSS("border-top-left-radius", "28px");
-    await expect(dialog.getByRole("button", { name: "Rename" })).toHaveCSS(
-      "background-color",
       await tokenColour(page, "--color-accent"),
+    );
+    await expect(input).toHaveCSS("letter-spacing", "0.5px");
+    await expect(dialog).toHaveCSS("border-top-left-radius", "28px");
+    const rename = dialog.getByRole("button", { name: "Rename" });
+    await expect(rename).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(rename).toHaveCSS(
+      "color",
+      await tokenColour(page, "--native-color-on-button-plain"),
     );
   });
 

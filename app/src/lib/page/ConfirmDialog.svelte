@@ -27,6 +27,7 @@
 
   import type { Glyph } from "./glyph";
   import HeaderBadge from "./HeaderBadge.svelte";
+  import { WindowWidth } from "./breakpoints";
   import { currentPlatform } from "./platform";
 
   const BADGE_LOOKS = {
@@ -79,6 +80,7 @@
   const HELD_CANCEL =
     "aria-disabled:text-native-on-control-disabled max-medium:aria-disabled:text-native-on-control-disabled";
   const iosPhone = new IosPhone();
+  const width = new WindowWidth();
   const sheetLook = $derived(
     iosPhone.isOn && tone === "danger" ? iosPhoneLook : undefined,
   );
@@ -87,7 +89,10 @@
     mac: macLook,
     androidPhone: androidPhoneLook,
   });
-  const isAlert = $derived(opensAsAlert(currentPlatform(), phoneLook, looks));
+  const isAlert = $derived(
+    opensAsAlert(currentPlatform(), phoneLook, looks) ||
+      (currentPlatform() === "android" && width.current !== "compact"),
+  );
   const alert = $derived(
     isAlert ? alertLook(currentPlatform(), looks) : TODAYS_ALERT_LOOK,
   );

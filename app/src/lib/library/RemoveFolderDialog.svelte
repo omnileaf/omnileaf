@@ -59,7 +59,7 @@
           })}
     />
     <p
-      class="flex items-start gap-sm text-footnote text-muted max-medium:text-label"
+      class="flex items-start gap-sm text-footnote text-muted max-medium:text-label android:text-label"
     >
       <ShieldCheck
         size={NOTE_ICON_SIZE}

@@ -1,15 +1,26 @@
 <script lang="ts">
   import { Dialog } from "bits-ui";
   import { tick, untrack } from "svelte";
+  import type { ClassValue } from "svelte/elements";
 
+  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { CONTENT_DIALOG_PANEL } from "#lib/components/ui/dialog/alert-look.ts";
+  import {
+    alertLook,
+    ANDROID_FIELD_DIALOG,
+    CONTENT_DIALOG_PANEL,
+  } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
+  import {
+    OUTLINED_FIELD_CONTROL,
+    OutlinedField,
+  } from "#lib/components/ui/outlined-field/index.ts";
   import { marksAndroidPhoneActionRow } from "#lib/notices/toast-room.ts";
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { showsFieldOverKeyboard } from "#lib/page/keyboard-inset.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
@@ -34,9 +45,15 @@
     onReturnFocus: (outcome: "jumped" | "cancelled") => void;
   } = $props();
 
+  const FIELD =
+    "flex-none rounded-shadcn-control border border-field bg-input-fill px-md py-sm text-body min-block-touch-target focus-visible:outline-2 focus-visible:outline-accent aria-invalid:border-danger";
+
   const id = $props.id();
+  const platform = currentPlatform();
+  const isAndroid = platform === "android";
+  const androidAlert = alertLook("android");
   const phone = new AndroidPhoneEitherWay();
-  const look = $derived(jumpToPageLook(phone));
+  const look = $derived(jumpToPageLook(platform, phone));
   let input: HTMLInputElement | null = $state(null);
   let content: HTMLElement | null = $state(null);
   let title: HTMLElement | null = $state(null);
@@ -108,6 +125,24 @@
   }
 </script>
 
+{#snippet pageInput(className: ClassValue)}
+  <Input
+    bind:ref={input}
+    {id}
+    value={typed}
+    type="text"
+    inputmode="numeric"
+    autocomplete="off"
+    aria-describedby={isInvalid ? `${id}-error` : `${id}-range`}
+    aria-invalid={isInvalid}
+    class={className}
+    oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
+      typed = event.currentTarget.value;
+      isInvalid = false;
+    }}
+  />
+{/snippet}
+
 <Dialog.Root
   open={isOpen}
   onOpenChange={(open) => {
@@ -118,7 +153,10 @@
 >
   <ModalContent
     keepsPhoneForm
-    wideClass={CONTENT_DIALOG_PANEL}
+    wideClass={isAndroid
+      ? cn(CONTENT_DIALOG_PANEL, androidAlert.surface, ANDROID_FIELD_DIALOG)
+      : CONTENT_DIALOG_PANEL}
+    wideOverlayClass={isAndroid ? androidAlert.scrim : ""}
     phoneClass="gap-lg overflow-y-auto ps-sheet-start pe-sheet-end pbe-page-bottom medium:ps-android-sheet-start medium:pe-android-sheet-end {look.sheet}"
     onDismiss={onClose}
     onOpenAutoFocus={focusInput}
@@ -128,36 +166,31 @@
     }}
   >
     <div bind:this={content} {@attach overKeyboard} class={look.content}>
-      <DialogTitle bind:ref={title} class={["font-bold", look.title]}>
+      <DialogTitle bind:ref={title} class={look.title}>
         {m.reader_jump_to_page()}
       </DialogTitle>
       <form class={look.form} onsubmit={submit}>
         <div class={look.field}>
-          <label
-            bind:this={label}
-            for={id}
-            class={["text-label font-medium", look.wholeRow]}
-          >
-            {m.reader_jump_page_number()}
-          </label>
-          <Input
-            bind:ref={input}
-            {id}
-            value={typed}
-            type="text"
-            inputmode="numeric"
-            autocomplete="off"
-            aria-describedby={isInvalid ? `${id}-error` : `${id}-range`}
-            aria-invalid={isInvalid}
-            class={[
-              "flex-none rounded-shadcn-control border border-field bg-input-fill px-md py-sm text-body min-block-touch-target focus-visible:outline-2 focus-visible:outline-accent aria-invalid:border-danger",
-              look.input,
-            ]}
-            oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
-              typed = event.currentTarget.value;
-              isInvalid = false;
-            }}
-          />
+          {#if look.isOutlined}
+            <OutlinedField
+              label={m.reader_jump_page_number()}
+              labelFor={id}
+              labelClass="bg-dialog"
+              isEmpty={typed === ""}
+              {isInvalid}
+            >
+              {@render pageInput(OUTLINED_FIELD_CONTROL)}
+            </OutlinedField>
+          {:else}
+            <label
+              bind:this={label}
+              for={id}
+              class={["text-label font-medium", look.wholeRow]}
+            >
+              {m.reader_jump_page_number()}
+            </label>
+            {@render pageInput([FIELD, look.input])}
+          {/if}
           <p
             id="{id}-range"
             class={[
@@ -184,7 +217,9 @@
         >
           <Button
             type="button"
-            look="confirm-cancel"
+            {...look.isOutlined
+              ? androidAlert.buttons.cancel
+              : { look: "confirm-cancel" as const }}
             class={look.cancel}
             onclick={onClose}
           >
@@ -192,7 +227,10 @@
           </Button>
           <Button
             type="submit"
-            look="dialog-primary"
+            {...look.isOutlined
+              ? androidAlert.buttons.confirm
+              : { look: "dialog-primary" as const }}
+            class={look.submit}
             onmousedown={keepFieldFocused}
           >
             {m.reader_jump_page_submit()}

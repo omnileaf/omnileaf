@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { SeriesDetails } from "../../src/lib/ipc/bindings.ts";
 import { showKeyboard } from "./android-keyboard.ts";
+import { leaveRoomForOneButton } from "./dialog-button-room.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
@@ -258,16 +259,6 @@ const DIALOGS: readonly TwoButtonDialog[] = [
     confirm: "Got it",
   },
 ];
-
-/** Leaves the buttons a row that holds only the wider one, as wider letters or longer words would. */
-async function leaveRoomForOneButton(row: Locator): Promise<void> {
-  await row.evaluate((element) => {
-    const widths = [...element.children].map(
-      (child) => child.getBoundingClientRect().width,
-    );
-    element.style.inlineSize = `${String(Math.ceil(Math.max(...widths)))}px`;
-  });
-}
 
 async function expectWhole(action: Locator, dialog: Locator): Promise<void> {
   await action.scrollIntoViewIfNeeded();
