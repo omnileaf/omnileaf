@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { CommandFailure } from "./fake-backend.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
   expect,
@@ -17,6 +17,8 @@ import {
 import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const BOOKS_ON_THE_FIRST_PAGE = 3;
+const OTHER_SERIES_ID = "0190a3e4-0000-7000-8000-000000000999";
+const OTHER_SERIES_TITLE = "Another Series";
 const REST = "the rest";
 const VOLUME_TWO = [1, 2, 3, 4, 5] as const;
 const MARKS = [
@@ -35,6 +37,25 @@ const FAILURES = [
   { action: "Bookmark", said: "Couldn’t keep the bookmark" },
   { action: "Delete", said: "Couldn’t remove them. Try again." },
 ] as const;
+const WAYS_OUT = [
+  {
+    way: "the Unread filter hides it",
+    takeOut: (page: Page) => showOnly(page, "Unread"),
+    bringBack: (page: Page) => showOnly(page, "All"),
+  },
+  {
+    way: "a search hides it",
+    takeOut: (page: Page) => lookFor(page, "1"),
+    bringBack: (page: Page) => lookFor(page, ""),
+  },
+  {
+    way: "it is unticked",
+    takeOut: (page: Page) => pickBox(page, "Volume 2").click(),
+    bringBack: (page: Page) => pickBox(page, "Volume 2").click(),
+  },
+] as const;
+
+type RemovalTargets = Parameters<FakeBackend["removeFromLibrary"]>[0];
 
 function chaptersOf(volume: number, count: number): ShelvedBook[] {
   return Array.from({ length: count }, (_, index) => ({
@@ -48,6 +69,8 @@ let shelf = new SectionShelf([]);
 let bookmarked: string[] = [];
 let rest = Promise.withResolvers<undefined>();
 let isRestRefused = false;
+let removed: RemovalTargets[] = [];
+let wholeVolumesRead = 0;
 
 test.beforeEach(({ platform }) => {
   test.skip(platform !== "android", "an Android phone folds a volume's books");
@@ -60,14 +83,23 @@ test.beforeEach(({ platform }) => {
   bookmarked = [];
   rest = Promise.withResolvers<undefined>();
   isRestRefused = false;
+  removed = [];
+  wholeVolumesRead = 0;
 });
 
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
-    seriesOverview: (id) => shelf.backend().seriesOverview(id),
+    seriesOverview: async (id) => {
+      const overview = await shelf.backend().seriesOverview(SERIES_ID);
+      return id === OTHER_SERIES_ID
+        ? { ...overview, id, title: OTHER_SERIES_TITLE }
+        : overview;
+    },
     seriesBooks: async (id, listing, after) => {
-      const listed = await shelf.backend().seriesBooks(id, listing, after);
+      if (id === OTHER_SERIES_ID) {
+        await new Promise(() => undefined);
+      }
       const isFirstPage = after === null && listing.volume == null;
       if (!isFirstPage) {
         await rest.promise;
@@ -78,7 +110,9 @@ test.use({
           message: "something went wrong inside the app",
         });
       }
+      const listed = await shelf.backend().seriesBooks(id, listing, after);
       if (listing.volume != null) {
+        wholeVolumesRead += 1;
         return listed;
       }
       return isFirstPage && listed.books.length > BOOKS_ON_THE_FIRST_PAGE
@@ -101,6 +135,10 @@ test.use({
       files: targets.length,
       folders: 1,
     }),
+    removeFromLibrary: (targets) => {
+      removed = [...removed, [...targets]];
+      return { removedSeries: 0, removedBooks: targets.length, files: [] };
+    },
   },
 });
 
@@ -113,7 +151,15 @@ function covers(page: Page): Locator {
 }
 
 function pickBox(page: Page, name: string): Locator {
-  return covers(page).getByRole("checkbox", { name });
+  return covers(page).getByRole("checkbox", { name, exact: true });
+}
+
+function tickedBox(page: Page, name: string): Locator {
+  return covers(page).getByRole("checkbox", {
+    name,
+    exact: true,
+    checked: true,
+  });
 }
 
 function question(page: Page): Locator {
@@ -130,8 +176,31 @@ function volumeTwo(): string[] {
   return VOLUME_TWO.map((index) => shelf.idOf(index));
 }
 
-/** Picks the second volume, two of whose five books are on the page, and presses an action. */
-async function pressOnVolumeTwo(page: Page, action: string): Promise<void> {
+async function showOnly(page: Page, name: "All" | "Unread"): Promise<void> {
+  await page.getByRole("button", { name: "Sort and filter" }).click();
+  const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+  await sheet.getByRole("radio", { name, exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+}
+
+async function lookFor(page: Page, words: string): Promise<void> {
+  const field = page.getByRole("searchbox", { name: "Find a book" });
+  if (!(await field.isVisible())) {
+    await page.getByRole("button", { name: "Find a book" }).click();
+  }
+  await field.fill(words);
+}
+
+async function press(page: Page, action: string): Promise<void> {
+  await page
+    .getByRole("group", { name: "Selected books" })
+    .getByRole("button", { name: action, exact: true })
+    .click();
+}
+
+/** Picks the second volume, two of whose five books are on the page. */
+async function pickVolumeTwo(page: Page): Promise<void> {
   await page.goto("/");
   await expect(heading(page, "Library")).toBeVisible();
   await followInApp(page, `/series/${SERIES_ID}`);
@@ -139,10 +208,29 @@ async function pressOnVolumeTwo(page: Page, action: string): Promise<void> {
   await expect(covers(page).getByRole("listitem")).toHaveCount(2);
   await selectByLongPress(page, covers(page).getByRole("listitem").nth(1));
   await expect(pickBox(page, "Volume 2")).toBeChecked();
-  await page
-    .getByRole("group", { name: "Selected books" })
-    .getByRole("button", { name: action, exact: true })
-    .click();
+}
+
+async function pressOnVolumeTwo(page: Page, action: string): Promise<void> {
+  await pickVolumeTwo(page);
+  await press(page, action);
+}
+
+async function pressOnBothVolumes(page: Page, action: string): Promise<void> {
+  await pickVolumeTwo(page);
+  await pickBox(page, "Volume 1").click();
+  await expect(pickBox(page, "Volume 1")).toBeChecked();
+  await press(page, action);
+}
+
+async function readTheRest(page: Page): Promise<void> {
+  rest.resolve(undefined);
+  await expect.poll(() => wholeVolumesRead).toBe(1);
+  await framesPassed(page);
+}
+
+async function remove(page: Page): Promise<void> {
+  await question(page).getByRole("button", { name: "Remove" }).click();
+  await expect(question(page)).toBeHidden();
 }
 
 async function stopPicking(page: Page): Promise<void> {
@@ -176,6 +264,22 @@ test.describe(
       rest.resolve(undefined);
 
       await expect.poll(() => bookmarked).toEqual(volumeTwo());
+    });
+
+    test("is bookmarked when another series is opened at once", async ({
+      page,
+    }) => {
+      await pressOnVolumeTwo(page, "Bookmark");
+
+      await stopPicking(page);
+      await followInApp(page, `/series/${OTHER_SERIES_ID}`);
+      await expect(heading(page, OTHER_SERIES_TITLE)).toBeVisible();
+      rest.resolve(undefined);
+
+      await expect.poll(() => bookmarked).toEqual(volumeTwo());
+      await framesPassed(page);
+      await expect(notice(page, "Couldn’t keep the bookmark")).toHaveCount(0);
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
     });
 
     test("is marked read when the page is left at once", async ({ page }) => {
@@ -253,6 +357,105 @@ test.describe(
       await expect(covers(page).getByRole("listitem")).toHaveCount(3);
       await framesPassed(page);
       await expect(question(page)).toHaveCount(0);
+    });
+
+    for (const { way, takeOut, bringBack } of WAYS_OUT) {
+      test(`is left out of Delete's question when ${way} before they load`, async ({
+        page,
+      }) => {
+        await pressOnBothVolumes(page, "Delete");
+
+        await takeOut(page);
+        await expect(tickedBox(page, "Volume 2")).toHaveCount(0);
+        await expect(tickedBox(page, "Volume 1")).toHaveCount(1);
+        await readTheRest(page);
+
+        await expect(question(page)).toContainText(
+          "1 book leaves your library.",
+        );
+        await remove(page);
+        expect(removed).toEqual([[{ kind: "book", id: shelf.idOf(0) }]]);
+      });
+
+      test(`is asked about by Delete when ${way} and it comes back before they load`, async ({
+        page,
+      }) => {
+        await pressOnBothVolumes(page, "Delete");
+
+        await takeOut(page);
+        await expect(tickedBox(page, "Volume 2")).toHaveCount(0);
+        await bringBack(page);
+        await expect(tickedBox(page, "Volume 2")).toHaveCount(1);
+        await readTheRest(page);
+
+        await expect(question(page)).toContainText(
+          "6 books leave your library.",
+        );
+        await remove(page);
+        expect(removed).toEqual([
+          [shelf.idOf(0), ...volumeTwo()].map((id) => ({ kind: "book", id })),
+        ]);
+      });
+
+      for (const { action, mark } of MARKS) {
+        test(`takes ${action} through when ${way} before they load`, async ({
+          page,
+        }) => {
+          await pressOnBothVolumes(page, action);
+
+          await takeOut(page);
+          await expect(tickedBox(page, "Volume 2")).toHaveCount(0);
+          rest.resolve(undefined);
+
+          await expect
+            .poll(() => shelf.marked)
+            .toEqual([{ books: [shelf.idOf(0), ...volumeTwo()], mark }]);
+        });
+      }
+
+      test(`is bookmarked when ${way} before they load`, async ({ page }) => {
+        await pressOnBothVolumes(page, "Bookmark");
+
+        await takeOut(page);
+        await expect(tickedBox(page, "Volume 2")).toHaveCount(0);
+        rest.resolve(undefined);
+
+        await expect
+          .poll(() => bookmarked)
+          .toEqual([shelf.idOf(0), ...volumeTwo()]);
+      });
+    }
+
+    for (const { way, takeOut } of WAYS_OUT) {
+      test(`alone is not asked about by Delete when ${way} before they load`, async ({
+        page,
+      }) => {
+        await pressOnVolumeTwo(page, "Delete");
+
+        await takeOut(page);
+        await expect(tickedBox(page, "Volume 2")).toHaveCount(0);
+        await readTheRest(page);
+
+        await expect(question(page)).toHaveCount(0);
+      });
+    }
+
+    test("counts a book once that moves into it from another picked volume", async ({
+      page,
+    }) => {
+      await pressOnBothVolumes(page, "Mark read");
+
+      shelf = new SectionShelf([
+        ...chaptersOf(2, VOLUME_TWO.length + 1),
+        ...chaptersOf(3, 2),
+        { kind: "special", title: "Extra.cbz" },
+      ]);
+      rest.resolve(undefined);
+
+      await expect(notice(page, "Marked 6 books read")).toBeVisible();
+      expect(shelf.marked).toEqual([
+        { books: [shelf.idOf(0), ...volumeTwo()], mark: "read" },
+      ]);
     });
 
     for (const { action, said } of FAILURES) {

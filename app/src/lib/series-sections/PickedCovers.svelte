@@ -42,9 +42,11 @@
 
   import SectionCovers from "./SectionCovers.svelte";
   import {
+    booksUnder,
     keyAfterRemoval,
     type PickKey,
-    pickedBooksIn,
+    type PickedCover,
+    pickedCoversIn,
     pickKeysOf,
     pickedVolumeStillComing,
     type SectionTile,
@@ -93,7 +95,7 @@
       pickKeysOf(tiles).find((key) => key === cell.dataset.pickKey),
   });
   const pickedBookList = $derived(
-    pickedBooksIn(tiles, (key) => selection.has(key)),
+    booksUnder(pickedCoversIn(tiles, (key) => selection.has(key))),
   );
   const pickedBooks = $derived(pickedBookList.map(({ id }) => id));
   const pickedCoverCount = $derived(
@@ -301,22 +303,35 @@
     }
   });
 
-  /** The books picked as an action is pressed, with the rest of a volume still loading, or nothing when that can't be read. */
-  async function booksPickedNow(): Promise<readonly SeriesBook[] | undefined> {
+  /** The covers picked as an action is pressed, with the rest of a volume still loading, or nothing when that can't be read. */
+  async function coversPickedNow(): Promise<
+    readonly PickedCover[] | undefined
+  > {
+    const picked = pickedCoversIn(tiles, (key) => selection.has(key));
     const coming = pickedVolumeStillComing(
       tiles,
       (key) => selection.has(key),
       covers.isComplete,
     );
     if (coming === undefined) {
-      return pickedBookList;
+      return picked;
     }
-    const others = pickedBooksIn(
-      tiles,
-      (key) => key !== volumeKey(coming) && selection.has(key),
+    const books = await volumeBooks(coming);
+    return (
+      books &&
+      picked.map((cover) =>
+        cover.key === volumeKey(coming) ? { ...cover, books } : cover,
+      )
     );
-    const filed = await volumeBooks(coming);
-    return filed && [...others, ...filed];
+  }
+
+  async function booksPickedNow(): Promise<readonly SeriesBook[] | undefined> {
+    const picked = await coversPickedNow();
+    return picked && booksUnder(picked);
+  }
+
+  function isPickedAndShown({ key }: PickedCover): boolean {
+    return selection.has(key) && pickKeysOf(tiles).includes(key);
   }
 
   async function endUnlessEnded(round: number): Promise<void> {
@@ -341,11 +356,12 @@
   async function askToRemove(): Promise<void> {
     const { round } = selection;
     const count = pickedBooks.length;
-    const picked = await booksPickedNow();
+    const picked = await coversPickedNow();
     if (picked === undefined) {
       noticeFailure(notices, m.remove_failed({ count }), MAY_LAPSE);
     } else if (selection.round === round) {
-      picks.askToRemove(picked.map(({ id }) => id));
+      const stillPicked = booksUnder(picked.filter(isPickedAndShown));
+      picks.askToRemove(stillPicked.map(({ id }) => id));
     }
   }
 

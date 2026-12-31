@@ -178,20 +178,28 @@ export function keyAfterRemoval(
   );
 }
 
-export function pickedBooksIn(
+export interface PickedCover {
+  readonly key: PickKey;
+  readonly books: readonly SeriesBook[];
+}
+
+export function pickedCoversIn(
   tiles: readonly SectionTile[],
   isPicked: (key: PickKey) => boolean,
-): SeriesBook[] {
+): PickedCover[] {
   return tiles.flatMap((tile) => {
-    switch (tile.kind) {
-      case "book":
-        return isPicked(tile.book.id) ? [tile.book] : [];
-      case "volume":
-        return isPicked(volumeKey(tile.volume)) ? tile.chapters : [];
-      case "gap":
-        return [];
+    const key = pickKeyOf(tile);
+    if (key === undefined || tile.kind === "gap" || !isPicked(key)) {
+      return [];
     }
+    return [{ key, books: tile.kind === "book" ? [tile.book] : tile.chapters }];
   });
+}
+
+/** The books under the covers, each once, though one filed anew between two reads is under both. */
+export function booksUnder(covers: readonly PickedCover[]): SeriesBook[] {
+  const books = covers.flatMap((cover) => cover.books);
+  return [...new Map(books.map((book) => [book.id, book])).values()];
 }
 
 /** The picked volume at the end of a list still loading, which may have books still to come. */
