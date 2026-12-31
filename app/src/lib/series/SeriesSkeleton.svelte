@@ -103,11 +103,19 @@
     <div
       class="flex flex-col items-center gap-md expanded:items-start @series-split:shrink-0 @series-split:inline-series-aside"
     >
-      <Skeleton
-        class="aspect-cover rounded-series-cover inline-series-cover expanded:inline-series-cover-wide"
-      />
-      <Skeleton class="block-xl inline-skeleton-title" />
-      <Skeleton class="block-lg inline-skeleton-line" />
+      <div
+        class="contents ipad-upright:flex ipad-upright:gap-series-upright-gap ipad-upright:self-stretch"
+      >
+        <Skeleton
+          class="aspect-cover rounded-series-cover inline-series-cover expanded:inline-series-cover-wide ipad-upright:shrink-0 ipad-upright:inline-series-cover-upright"
+        />
+        <div
+          class="contents ipad-upright:flex ipad-upright:flex-col ipad-upright:justify-end ipad-upright:gap-sm"
+        >
+          <Skeleton class="block-xl inline-skeleton-title" />
+          <Skeleton class="block-lg inline-skeleton-line" />
+        </div>
+      </div>
       <Skeleton
         class="mbs-md block-touch-target inline-full expanded:mbs-none expanded:block-pointer-button"
       />

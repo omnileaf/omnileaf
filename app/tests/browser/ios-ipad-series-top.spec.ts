@@ -1,0 +1,145 @@
+import type { Locator, Page } from "@playwright/test";
+
+import {
+  boxOf,
+  expect,
+  LARGEST_TEXT_SCALE,
+  MEDIUM_MIN_WIDTH,
+  setTextScale,
+  test,
+  testOnlyInItsWebview,
+  viewportOf,
+} from "./fixtures.ts";
+import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
+import { sampleLibraryOn } from "./screens.ts";
+import { sidewaysOverflow } from "./sideways-overflow.ts";
+
+const UPRIGHT = { width: 834, height: 1194 };
+const ON_ITS_SIDE = { width: 1180, height: 820 };
+const COVER = { width: 92, height: 138 };
+const COVER_GAP = 20;
+const TITLE_SIZE = "22px";
+const SAMPLE = sampleLibraryOn("ios");
+const PAGES = [
+  ["a series", `/series/${sampleSeriesId(4)}`, "About this series"],
+  ["a volume", `/series/${sampleSeriesId(21)}/volume/1`, "About this volume"],
+] as const;
+
+testOnlyInItsWebview("ios");
+test.use({ backend: SAMPLE });
+test.beforeEach(({ page }, { project }) => {
+  const width = project.use.viewport?.width ?? viewportOf(page).width;
+  test.skip(width < MEDIUM_MIN_WIDTH, "iPads only");
+});
+
+function titleOf(page: Page): Locator {
+  return page.getByRole("main").getByRole("heading", { level: 1 });
+}
+
+function coverOf(page: Page, about: string): Locator {
+  return page
+    .getByRole("region", { name: about })
+    .getByRole("img", { name: /cover/i })
+    .first();
+}
+
+for (const [shown, path, about] of PAGES) {
+  test.describe(`${shown} on an iPad held upright`, () => {
+    test.use({ viewport: UPRIGHT });
+
+    test("stands its small cover at the start with its name and facts beside it", async ({
+      page,
+    }) => {
+      await page.goto(path);
+      await expect(titleOf(page)).toBeVisible();
+      const cover = await boxOf(coverOf(page, about));
+      const region = await boxOf(page.getByRole("region", { name: about }));
+      const title = await boxOf(titleOf(page));
+      const facts = await boxOf(
+        page.getByRole("region", { name: about }).locator("h1 ~ *").last(),
+      );
+
+      expect(cover.width).toBeCloseTo(COVER.width, 0);
+      expect(cover.height).toBeCloseTo(COVER.height, 0);
+      expect(cover.x).toBeCloseTo(region.x, 0);
+      for (const line of [title, facts]) {
+        expect(line.x).toBeCloseTo(cover.x + cover.width + COVER_GAP, 0);
+      }
+      expect(title.y).toBeGreaterThanOrEqual(cover.y);
+      expect(facts.y + facts.height).toBeCloseTo(cover.y + cover.height, 0);
+      await expect(titleOf(page)).toHaveCSS("font-size", TITLE_SIZE);
+    });
+
+    test("keeps the largest text beside the cover and inside the window", async ({
+      page,
+    }) => {
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await page.goto(path);
+      await expect(titleOf(page)).toBeVisible();
+      const cover = await boxOf(coverOf(page, about));
+      const title = await boxOf(titleOf(page));
+
+      expect(title.x).toBeGreaterThanOrEqual(cover.x + cover.width);
+      expect(title.y).toBeGreaterThanOrEqual(cover.y);
+      expect(await sidewaysOverflow(page)).toEqual([]);
+    });
+  });
+
+  test.describe(`${shown} on an iPad held on its side`, () => {
+    test.use({ viewport: ON_ITS_SIDE });
+
+    test("keeps its large cover above its name", async ({ page }) => {
+      await page.goto(path);
+      await expect(titleOf(page)).toBeVisible();
+      const cover = await boxOf(coverOf(page, about));
+      const title = await boxOf(titleOf(page));
+
+      expect(cover.width).toBeGreaterThan(COVER.width);
+      expect(title.y).toBeGreaterThanOrEqual(cover.y + cover.height);
+      expect(title.x).toBeCloseTo(cover.x, 0);
+    });
+  });
+}
+
+test.describe("a series still loading on an iPad held upright", () => {
+  let answer: () => void;
+  test.use({
+    viewport: UPRIGHT,
+    backend: {
+      ...SAMPLE,
+      seriesOverview: async (id: string) => {
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        return SAMPLE.seriesOverview(id);
+      },
+    },
+  });
+
+  test("keeps the places the cover, its name and what follows them take", async ({
+    page,
+  }) => {
+    const [, path, about] = PAGES[0];
+    await page.goto(path);
+    const loading = page.getByRole("status", { name: "Loading the series" });
+    await expect(loading).toBeVisible();
+    const parts = loading.locator("[data-slot=skeleton]");
+    const [cover, title] = await Promise.all([
+      boxOf(parts.nth(0)),
+      boxOf(parts.nth(1)),
+    ]);
+
+    answer();
+    await expect(titleOf(page)).toBeVisible();
+    const [shownCover, shownTitle] = await Promise.all([
+      boxOf(coverOf(page, about)),
+      boxOf(titleOf(page)),
+    ]);
+
+    expect(shownCover.x).toBeCloseTo(cover.x, 0);
+    expect(shownCover.y).toBeCloseTo(cover.y, 0);
+    expect(shownCover.width).toBeCloseTo(cover.width, 0);
+    expect(shownCover.height).toBeCloseTo(cover.height, 0);
+    expect(shownTitle.x).toBeCloseTo(title.x, 0);
+  });
+});

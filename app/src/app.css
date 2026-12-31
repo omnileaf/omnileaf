@@ -21,6 +21,18 @@
     }
   }
 }
+/* An iPad held upright, or a window on one too narrow for two columns. */
+@custom-variant ipad-upright {
+  @variant ios {
+    @variant medium {
+      @variant max-expanded {
+        @variant portrait {
+          @slot;
+        }
+      }
+    }
+  }
+}
 @custom-variant two-pane {
   @variant expanded {
     @slot;
@@ -805,7 +817,9 @@
   --spacing-series-card-progress: 7.5rem;
   --spacing-series-crumb-title: 32.5rem;
   --spacing-series-cover: 7.5rem;
+  --spacing-series-cover-upright: 5.75rem;
   --spacing-series-cover-wide: 11.25rem;
+  --spacing-series-upright-gap: 1.25rem;
   --spacing-series-aside: 17.5rem;
   --spacing-book-menu: 12rem;
   --spacing-book-row-words: calc(6.75rem * var(--text-scale));
