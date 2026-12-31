@@ -6,6 +6,7 @@
   } from "#lib/components/ui/item/index.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { bookListWords } from "#lib/series-sections/book-number-words.ts";
 
   import { bookAcknowledgement } from "./book-acknowledgement.svelte.ts";
@@ -32,15 +33,24 @@
   const summary = $derived(
     isJustRead ? justReadWords(book.pageCount) : bookSummary(book),
   );
+  const endsWithTag = $derived(isNotConnected && currentPlatform() === "ios");
+  const progressPlace = $derived(
+    endsWithTag && progress === "beside" ? "below" : progress,
+  );
   const hasStrip = $derived(
-    progress === "below" && progressOf(book) !== undefined,
+    progressPlace === "below" && progressOf(book) !== undefined,
   );
   const summaryLook = $derived(
     isJustRead ? "wrap-anywhere text-native-on-row-current" : "truncate",
   );
 </script>
 
-<ItemContent class="gap-2xs min-inline-none android:gap-none android:py-xs">
+<ItemContent
+  class={[
+    "gap-2xs android:gap-none android:py-xs",
+    endsWithTag ? "min-inline-book-row-words" : "min-inline-none",
+  ]}
+>
   <span
     class={[
       "flex items-center gap-icon-gap min-inline-none android:gap-sm",
@@ -65,7 +75,7 @@
       <JustReadBadge />
     {/if}
   </span>
-  {#if isNotConnected}
+  {#if isNotConnected && !endsWithTag}
     <ItemDescription
       class={[
         "flex flex-wrap items-center gap-sm",
@@ -97,6 +107,9 @@
     </span>
   {/if}
 </ItemContent>
-{#if progress === "beside"}
+{#if progressPlace === "beside"}
   <BookProgress {book} class="shrink-0 inline-native-book-progress" />
+{/if}
+{#if endsWithTag}
+  <NotConnectedTag />
 {/if}

@@ -151,8 +151,30 @@ test("turns Continue into Find the folder while the next book isn't connected on
   }).toEqual({ links: 0, found: ["Volume 3"] });
 });
 
-test("keeps Continue while the next book isn't connected on an iPhone", async () => {
-  const screen = await awayCardOn("ios");
+test.each([
+  ["iPhone", PHONE],
+  ["iPhone on its side", { width: 844, height: 390 }],
+  ["iPad", { width: 1180, height: 820 }],
+] as const)(
+  "turns Continue into Find the folder and keeps the place reached while the next book isn't connected on an %s",
+  async (_device, size) => {
+    const found: string[] = [];
+    const screen = await awayCardOn("ios", found, size);
+
+    await screen
+      .getByRole("button", { name: "Find the folder for Volume 3" })
+      .click();
+
+    await expect.element(screen.getByText(/page 14 of 192/i)).toBeVisible();
+    expect({
+      links: screen.getByRole("link").elements().length,
+      found,
+    }).toEqual({ links: 0, found: ["Volume 3"] });
+  },
+);
+
+test("keeps Continue while the next book isn't connected on a desktop", async () => {
+  const screen = await awayCardOn("linux", [], { width: 1280, height: 800 });
 
   await expect
     .element(screen.getByRole("link", { name: "Continue Volume 3 at page 14" }))

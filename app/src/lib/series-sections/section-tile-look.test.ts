@@ -835,7 +835,7 @@ function awayVolume(first: number): SectionTile {
 }
 
 async function drawAwayTiles(
-  platform: "android" | "ios",
+  platform: "android" | "ios" | "linux",
   window: { readonly width: number; readonly height: number },
   booksColumn: number,
 ): Promise<{ readonly said: string[]; readonly tile: HTMLElement }> {
@@ -960,23 +960,80 @@ for (const [where, window] of [
 
 for (const [where, window] of [
   ["an iPhone", { width: 390, height: 844 }],
-  ["an iPad", { width: 834, height: 1194 }],
+  ["an iPad", { width: 1180, height: 820 }],
 ] as const) {
-  test(`keeps opening a volume that isn't connected on ${where}`, async () => {
+  test(`dims and tags a volume that isn't connected and says why it won't open on ${where}`, async () => {
     const { said, tile } = await drawAwayTiles(
       "ios",
       window,
       window.width - 32,
     );
+    const cover = tile.querySelector("[data-pickable-link] > span");
+    const check = tile.querySelector("[data-read-mark]");
+    const tag = tile.querySelector('[data-slot="not-connected-tag"]');
+    if (cover === null || check === null || tag === null) {
+      throw new Error("the tile draws no cover, read check or tag");
+    }
+
+    await page
+      .getByRole("button", { name: "Volume 1 Read Not connected" })
+      .click();
 
     expect({
       said,
-      opens: tile.querySelector("a")?.getAttribute("role") ?? "link",
-      tags: tile.querySelectorAll('[data-slot="not-connected-tag"]').length,
-      cover: styleOf(tile.querySelector("[data-pickable-link] > span")).opacity,
-    }).toEqual({ said: [], opens: "link", tags: 0, cover: "1" });
+      links: tile.querySelectorAll("a").length,
+      cover:
+        alphaOf(getComputedStyle(cover).backgroundColor) *
+        drawnOpacity(cover, tile),
+      check: drawnOpacity(check, tile),
+      isTagInside:
+        tag.getBoundingClientRect().right <=
+        tile.getBoundingClientRect().right + 0.5,
+    }).toEqual({
+      said: ["Volume 1"],
+      links: 0,
+      cover: 0.45,
+      check: 1,
+      isTagInside: true,
+    });
   });
 }
+
+test("keeps the pick mark of a volume that isn't connected whole on an iPhone", async () => {
+  await page.viewport(390, 844);
+  followCorePlatform("ios");
+  const selection = new Selection<PickKey>();
+  selection.begin();
+  await render(SectionCoversHarness, {
+    tiles: [awayVolume(1)],
+    width: 358,
+    selection,
+    onNotConnected: () => undefined,
+  });
+  const box = page.getByRole("checkbox", { name: "Volume 1" });
+  await expect.element(box).toBeVisible();
+  const mark = box.element().querySelector('[data-slot="selection-mark"]');
+  if (mark === null) {
+    throw new Error("the tile draws no pick mark");
+  }
+
+  expect(drawnOpacity(mark, box.element())).toBe(1);
+});
+
+test("keeps opening a volume that isn't connected on a desktop", async () => {
+  const { said, tile } = await drawAwayTiles(
+    "linux",
+    DESKTOP_WINDOW,
+    DESKTOP_WINDOW.width - 32,
+  );
+
+  expect({
+    said,
+    opens: tile.querySelector("a")?.getAttribute("role") ?? "link",
+    tags: tile.querySelectorAll('[data-slot="not-connected-tag"]').length,
+    cover: styleOf(tile.querySelector("[data-pickable-link] > span")).opacity,
+  }).toEqual({ said: [], opens: "link", tags: 0, cover: "1" });
+});
 
 async function justReadCaptionOn(
   platform: Parameters<typeof followCorePlatform>[0],

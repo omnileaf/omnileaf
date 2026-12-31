@@ -11,30 +11,44 @@
 
   let {
     content,
+    isAnnounced = true,
+    class: className = "mbs-xs mbe-sm",
     onDismiss,
   }: {
     content: MissingFolderCardContent;
-    onDismiss: () => void;
+    isAnnounced?: boolean;
+    class?: string;
+    onDismiss?: (() => void) | undefined;
   } = $props();
 
   const titleId = $props.id();
+  const besideDismiss = $derived(onDismiss === undefined ? undefined : "pe-xl");
 </script>
 
 <div
-  role="status"
+  role={isAnnounced ? "status" : "group"}
   data-slot="missing-folder-card"
   aria-labelledby={titleId}
-  class="relative mbs-xs mbe-sm grid grid-cols-alert gap-x-native-row-gap gap-y-2xs rounded-native-group bg-warning-soft px-native-row-start pbs-native-alert-block font-ui wrap-anywhere text-on-warning"
+  class={[
+    "relative grid grid-cols-alert gap-x-native-row-gap gap-y-2xs rounded-native-group bg-warning-soft px-native-row-start pbs-native-alert-block font-ui wrap-anywhere text-on-warning",
+    className,
+  ]}
 >
   <TriangleAlert size={ICON_SIZE} class="row-span-2" aria-hidden="true" />
   <p
     id={titleId}
-    class="col-start-2 pe-xl text-native-row-title/native-row-title font-semibold tracking-native-row-title"
+    class={[
+      "col-start-2 text-native-row-title/native-row-title font-semibold tracking-native-row-title",
+      besideDismiss,
+    ]}
   >
     {content.title}
   </p>
   <p
-    class="col-start-2 pe-xl text-native-row-subtitle tracking-native-row-subtitle"
+    class={[
+      "col-start-2 text-native-row-subtitle tracking-native-row-subtitle",
+      besideDismiss,
+    ]}
   >
     {content.body}
   </p>
@@ -50,12 +64,14 @@
       </button>
     {/each}
   </div>
-  <button
-    type="button"
-    aria-label={m.notice_dismiss()}
-    class="native-target absolute inset-e-native-alert-dismiss-inset inset-bs-native-alert-dismiss-inset flex items-center justify-center rounded-full block-native-button inline-native-button focus-visible:focus-ring active:bg-native-row-pressed"
-    onclick={onDismiss}
-  >
-    <X size={DISMISS_ICON_SIZE} aria-hidden="true" />
-  </button>
+  {#if onDismiss !== undefined}
+    <button
+      type="button"
+      aria-label={m.notice_dismiss()}
+      class="native-target absolute inset-e-native-alert-dismiss-inset inset-bs-native-alert-dismiss-inset flex items-center justify-center rounded-full block-native-button inline-native-button focus-visible:focus-ring active:bg-native-row-pressed"
+      onclick={onDismiss}
+    >
+      <X size={DISMISS_ICON_SIZE} aria-hidden="true" />
+    </button>
+  {/if}
 </div>

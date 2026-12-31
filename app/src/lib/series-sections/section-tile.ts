@@ -34,6 +34,10 @@ const COVER_BOX = "relative block aspect-cover overflow-hidden bg-chip";
 const MISSING_RUN_BOX =
   "flex aspect-cover items-center justify-center border border-dashed text-muted";
 
+const AWAY_COVER =
+  "bg-chip/45 has-[>img:not([data-failed])]:bg-transparent *:not-data-read-mark:not-data-[slot=badge]:not-data-[slot=selection-mark]:opacity-45";
+const AWAY_TAG = "self-start max-inline-full px-xs";
+
 const SHADCN_TILE: SectionTileLook = {
   cell: "",
   link: `${TILE_LINK} gap-cover-caption rounded-cover`,
@@ -51,6 +55,13 @@ const SHADCN_TILE: SectionTileLook = {
   awayTag: "",
 };
 
+const IOS_TILE: SectionTileLook = {
+  ...SHADCN_TILE,
+  link: `${SHADCN_TILE.link} inline-full`,
+  away: AWAY_COVER,
+  awayTag: `${AWAY_TAG} whitespace-normal *:data-icon:hidden`,
+};
+
 const ANDROID_TILE: SectionTileLook = {
   cell: "max-medium:flex max-medium:flex-col max-medium:block-full",
   link: `${TILE_LINK} gap-cover-caption max-medium:gap-sm rounded-native-cover medium:inline-full ${ANDROID_PICKED_TILE}`,
@@ -64,16 +75,15 @@ const ANDROID_TILE: SectionTileLook = {
   gapTile: "gap-cover-caption max-medium:gap-xs",
   title: `truncate text-native-tile-title/native-tile-title font-native-tile-title tracking-native-tile-title ${ANDROID_PICKED_CAPTION}`,
   meta: `truncate text-native-tile-meta/native-tile-meta font-native-tile-meta tracking-native-tile-meta text-muted ${ANDROID_PICKED_CAPTION}`,
-  away: "bg-chip/45 has-[>img:not([data-failed])]:bg-transparent *:not-data-read-mark:not-data-[slot=badge]:opacity-45",
-  awayTag:
-    "self-start max-inline-full px-xs medium:rounded-control medium:whitespace-normal",
+  away: AWAY_COVER,
+  awayTag: `${AWAY_TAG} medium:rounded-control medium:whitespace-normal`,
 };
 
 const SECTION_TILE_LOOKS = {
   linux: SHADCN_TILE,
   macos: SHADCN_TILE,
   windows: SHADCN_TILE,
-  ios: SHADCN_TILE,
+  ios: IOS_TILE,
   android: ANDROID_TILE,
 } satisfies Record<Platform, SectionTileLook>;
 

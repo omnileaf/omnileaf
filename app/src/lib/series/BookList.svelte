@@ -703,7 +703,7 @@
         {#if phone === undefined && whyAway !== undefined}
           <button
             type="button"
-            class="flex flex-1 items-center self-stretch text-start min-inline-none"
+            class="flex flex-1 items-center self-stretch text-start min-inline-none ios:flex-wrap ios:content-center ios:gap-x-sm"
             onclick={() => {
               whyAway(book);
             }}
@@ -724,7 +724,8 @@
             class={[
               "self-stretch min-inline-none",
               ROW_FOCUS_RING,
-              whyAway !== undefined && "text-start",
+              whyAway !== undefined &&
+                "text-start ios:flex-wrap ios:content-center ios:gap-x-sm",
             ]}
           >
             {#snippet child({ props })}
@@ -787,6 +788,11 @@
             onSelect={() => {
               onStartPicking(book);
             }}
+            onFind={onFindFolder === undefined
+              ? undefined
+              : () => {
+                  onFindFolder(book);
+                }}
           />
         {:else}
           <BookSheet
