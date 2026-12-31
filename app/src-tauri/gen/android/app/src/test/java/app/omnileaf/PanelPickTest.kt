@@ -7,7 +7,10 @@ import java.time.Duration
 import java.util.concurrent.CountDownLatch
 
 class PanelPickTest {
-    private fun pick(listedName: () -> String?) = TimedSteps().panelPick(MemoryDocument(), { true }, listedName, Duration.ofMillis(50))
+    private fun pick(
+        limit: Duration = Duration.ofMillis(50),
+        listedName: () -> String?,
+    ) = TimedSteps().panelPick(MemoryDocument(), { true }, listedName, limit)
 
     private fun assertPicked(
         name: String?,
@@ -36,6 +39,50 @@ class PanelPickTest {
         never.countDown()
 
         assertPicked(null, pick)
+    }
+
+    @Test
+    fun aNameThatDidNotComeInTimeIsAskedForOnceMore() {
+        val isSaved = CountDownLatch(1)
+
+        val pick =
+            pick(Duration.ofSeconds(1)) {
+                isSaved.await()
+                "Panel.png"
+            }
+        isSaved.countDown()
+
+        assertPicked(null, pick)
+        assertEquals("Panel.png", pick?.lateName())
+    }
+
+    @Test
+    fun aNameThatNeverComesIsGivenUpOnTheSecondTimeToo() {
+        val never = CountDownLatch(1)
+
+        val pick =
+            pick {
+                never.await()
+                "too late"
+            }
+        val late = pick?.lateName()
+        never.countDown()
+
+        assertEquals(null, late)
+    }
+
+    @Test
+    fun aNameThatCameIsNotAskedForAgain() {
+        var asked = 0
+
+        val pick =
+            TimedSteps().panelPick(MemoryDocument(), { true }, {
+                asked++
+                "Panel.png"
+            })
+
+        assertEquals("Panel.png", pick?.lateName())
+        assertEquals(1, asked)
     }
 
     @Test

@@ -2,6 +2,7 @@ package app.omnileaf
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
@@ -19,6 +20,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
@@ -46,6 +48,11 @@ class ApprovedPanelArgs {
 }
 
 @InvokeArg
+class SavedPanelArgs {
+    lateinit var place: String
+}
+
+@InvokeArg
 class ApprovedShareArgs {
     lateinit var token: String
     lateinit var name: String
@@ -57,7 +64,10 @@ class PanelExportPlugin(
     private val activity: Activity,
 ) : Plugin(activity) {
     private val previews: PanelPreviews = NativePanelPreviews
-    private val picked = AtomicReference<NamedPanel>()
+    private val picked = AtomicReference<UsablePick>()
+
+    /** The panels saved before their provider named them, by their place. */
+    private val unnamed = ConcurrentHashMap<String, PanelPick>()
     private val sheet = PanelShareSheet(activity.applicationContext)
 
     override fun load(webView: WebView) {
@@ -97,37 +107,22 @@ class PanelExportPlugin(
         val isAccepted = result.resultCode == Activity.RESULT_OK
         val isCancelled = result.resultCode == Activity.RESULT_CANCELED
         when (pickedBackup(isAccepted, isCancelled, uri?.scheme)) {
-            PickedBackup.Cancelled -> answer(invoke, PanelEnding.Cancelled)
-            PickedBackup.Failed -> answer(invoke, PanelEnding.Failed)
-            PickedBackup.Ready -> keep(invoke, requireNotNull(uri))
-        }
-    }
+            PickedBackup.Cancelled -> {
+                answer(invoke, PanelEnding.Cancelled)
+            }
 
-    private fun keep(
-        invoke: Invoke,
-        uri: Uri,
-    ) {
-        val context = activity.applicationContext
-        val document = ProviderDocument(ResolverAccess(uri, context))
-        val isFromPicker = { DocumentsContract.isDocumentUri(context, uri) && !DocumentsContract.isTreeUri(uri) }
-        PANEL_WORK.execute {
-            val pick = TimedSteps().panelPick(document, isFromPicker, { context.contentResolver.listedName(uri) })
-            val ending =
-                when (val panel = pick?.panel) {
-                    null -> {
-                        PanelEnding.Failed
-                    }
+            PickedBackup.Failed -> {
+                answer(invoke, PanelEnding.Failed)
+            }
 
-                    PickedPanel.Unknown -> {
-                        PanelEnding.PlaceRefused
-                    }
-
-                    is PickedPanel.Usable -> {
-                        picked.set(NamedPanel(panel, pick.name))
-                        PanelEnding.Picked
-                    }
+            PickedBackup.Ready -> {
+                PANEL_WORK.execute {
+                    val pick = activity.applicationContext.panelPick(requireNotNull(uri))
+                    val panel = pick?.panel
+                    if (panel is PickedPanel.Usable) picked.set(UsablePick(panel, pick))
+                    answer(invoke, panel.ending())
                 }
-            answer(invoke, ending)
+            }
         }
     }
 
@@ -148,8 +143,18 @@ class PanelExportPlugin(
             val png = previews.png(token)
             val limit = transferLimit(2L * (png?.size ?: 0))
             val ending = SAVES.save(chosen.panel, png, limit) { previews.isLive(token) }
-            answer(invoke, ending) { if (ending == PanelEnding.Saved) put("file", chosen.file()) }
+            val place = chosen.panel.document.id
+            val isSaved = ending == PanelEnding.Saved
+            if (isSaved && chosen.pick.name == null) unnamed[place] = chosen.pick
+            answer(invoke, ending) { if (isSaved) put("place", place).put("name", chosen.pick.name) }
         }
+    }
+
+    /** Asked for after the save was answered, so that neither waits for a provider that is slow to name its document. */
+    @Command
+    fun nameSavedPanel(invoke: Invoke) {
+        val pick = unnamed.remove(invoke.parseArgs(SavedPanelArgs::class.java).place)
+        PANEL_WORK.execute { invoke.resolve(JSObject().put("name", pick?.lateName())) }
     }
 
     @Command
@@ -189,13 +194,23 @@ class PanelExportPlugin(
     }
 }
 
-/** What the reader picked with the name its provider listed it under, or null where it gave none. */
-private class NamedPanel(
+private class UsablePick(
     val panel: PickedPanel.Usable,
-    private val name: String?,
-) {
-    fun file(): JSObject? = name?.let { JSObject().put("place", panel.document.id).put("name", it) }
+    val pick: PanelPick,
+)
+
+private fun Context.panelPick(uri: Uri): PanelPick? {
+    val isFromPicker = { DocumentsContract.isDocumentUri(this, uri) && !DocumentsContract.isTreeUri(uri) }
+    val document = ProviderDocument(ResolverAccess(uri, this))
+    return TimedSteps().panelPick(document, isFromPicker, { contentResolver.listedName(uri) })
 }
+
+private fun PickedPanel?.ending(): PanelEnding =
+    when (this) {
+        null -> PanelEnding.Failed
+        PickedPanel.Unknown -> PanelEnding.PlaceRefused
+        is PickedPanel.Usable -> PanelEnding.Picked
+    }
 
 private fun answer(
     invoke: Invoke,

@@ -10,7 +10,11 @@ private const val NAME_SECONDS = 5L
 internal class PanelPick(
     val panel: PickedPanel,
     val name: String?,
-)
+    private val listedNow: () -> String?,
+) {
+    /** Asks once more for a name that did not come before the save. */
+    fun lateName(): String? = name ?: listedNow()
+}
 
 /** Null when the provider did not even say what the document holds. */
 internal fun TimedSteps.panelPick(
@@ -20,6 +24,6 @@ internal fun TimedSteps.panelPick(
     nameLimit: Duration = Duration.ofSeconds(NAME_SECONDS),
 ): PanelPick? {
     val panel = run(transferLimit(0), { document.picked(isFromPicker) }) ?: return null
-    val name = if (panel is PickedPanel.Usable) run(nameLimit, { reached(listedName) }) else null
-    return PanelPick(panel, name)
+    val listed = { run(nameLimit, { reached(listedName) }) }
+    return PanelPick(panel, if (panel is PickedPanel.Usable) listed() else null, listed)
 }

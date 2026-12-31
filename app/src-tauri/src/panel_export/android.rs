@@ -8,7 +8,7 @@ use tauri::{
     plugin::{Builder, PluginHandle, TauriPlugin},
 };
 
-use super::{LeftOverShare, PanelExportOutcome, size_of};
+use super::{LeftOverShare, PanelExportOutcome, note_saved, size_of};
 use crate::system_pickers::PICKERS;
 
 struct PanelExportPlugin<R: Runtime>(PluginHandle<R>);
@@ -64,14 +64,19 @@ struct Answer {
 #[derive(Deserialize)]
 struct SaveAnswer {
     status: Ending,
-    /// Missing where the provider does not name its document.
-    file: Option<SavedDocument>,
+    place: Option<String>,
+    /// Missing where the provider did not name its document in time.
+    name: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct SavedDocument {
-    place: String,
-    name: String,
+struct NameAnswer {
+    name: Option<String>,
+}
+
+#[derive(Serialize)]
+struct SavedPlace<'place> {
+    place: &'place str,
 }
 
 #[derive(Serialize)]
@@ -124,17 +129,43 @@ pub(super) async fn save(
     let answer: Option<SaveAnswer> = asked(app, "savePanel", Approved { token }).await;
     let Some(SaveAnswer {
         status: Ending::Saved,
-        file,
+        place,
+        name,
     }) = answer
     else {
         return Err(answer.map_or(Ending::Failed, |answer| answer.status).into());
     };
     app.state::<Arc<PanelPreviews>>().finish(token);
-    Ok(file.map(|SavedDocument { place, name }| SavedPanel {
-        place,
-        name,
-        size_bytes: size_of(&preview),
-    }))
+    let size_bytes = size_of(&preview);
+    Ok(match (place, name) {
+        (Some(place), Some(name)) => Some(SavedPanel {
+            place,
+            name,
+            size_bytes,
+        }),
+        (Some(place), None) => {
+            note_once_named(app, place, size_bytes);
+            None
+        }
+        (None, _) => None,
+    })
+}
+
+/// Leaves the save to be answered while a slow provider is asked for the name once more.
+fn note_once_named(app: &AppHandle<impl Runtime>, place: String, size_bytes: u64) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let saved = SavedPlace { place: &place };
+        let answer: Option<NameAnswer> = asked(&app, "nameSavedPanel", saved).await;
+        if let Some(name) = answer.and_then(|answer| answer.name) {
+            let panel = SavedPanel {
+                place,
+                name,
+                size_bytes,
+            };
+            note_saved(&app, panel).await;
+        }
+    });
 }
 
 /// A chosen file is emptied before the new picture is whole, so taking a save back then could cost it.
