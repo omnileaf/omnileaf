@@ -364,6 +364,7 @@
   --tracking-heading-caps: 0.04em;
 
   --leading-band: 1.2;
+  --leading-drop-down-name: 1.25;
   --leading-relaxed: 1.625;
   --leading-setup-body: 1.25rem;
   --text-app-name: calc(1.5rem * var(--text-scale));

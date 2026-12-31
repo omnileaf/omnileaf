@@ -15,6 +15,9 @@ export interface MenuLook {
   readonly rule: string;
   readonly dropDownSurface: string;
   readonly dropDownUncheckedCheck: string;
+  readonly dropDownItem: string;
+  /** Sets a name's own lines closer together than two rows, so two wrapped names still read as two. */
+  readonly dropDownName: string;
 }
 
 const TODAYS_LOOK: MenuLook = {
@@ -29,6 +32,8 @@ const TODAYS_LOOK: MenuLook = {
   rule: "",
   dropDownSurface: "",
   dropDownUncheckedCheck: "",
+  dropDownItem: "",
+  dropDownName: "truncate",
 };
 
 const IOS_LOOK: MenuLook = {
@@ -61,6 +66,8 @@ const ANDROID_LOOK: MenuLook = {
   rule: "mx-native-menu-rule-inline my-native-menu-rule-block border-native-menu-rule",
   dropDownSurface: "medium:border medium:border-border",
   dropDownUncheckedCheck: "max-medium:hidden",
+  dropDownItem: "shrink-0 py-2xs",
+  dropDownName: "line-clamp-2 py-2xs leading-drop-down-name wrap-break-word",
 };
 
 const WINDOWS_LOOK: MenuLook = {

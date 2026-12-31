@@ -30,9 +30,18 @@ const FILTERED: LibraryListing = {
 const LARGE = 1200;
 const SEARCH_CHIP = 30;
 const OUTLINED_FIELD = 56;
+const MENU_ROW = 48;
 const ROUNDING_PX = 0.5;
 const COUNT = 16;
 const LEAST_ICON_FOOT = 5;
+const SORT_NAMES = [
+  english.library_sort_title,
+  english.library_sort_last_read,
+  english.library_sort_date_added,
+  english.library_sort_last_updated,
+  english.library_sort_unread_count,
+  english.library_sort_time_left,
+];
 
 const WINDOWS = [
   { platform: "android", held: "a phone on its side", size: [800, 360] },
@@ -245,6 +254,76 @@ for (const { held, size } of WINDOWS.filter(
         expect(await sidewaysOverflow(page, "[role=dialog]")).toEqual([]);
       });
     }
+
+    for (const { by, isTheApps } of LARGE_TEXTS) {
+      test(`reads every name whole in its menu at 200% by ${by}`, async ({
+        page,
+        isMobile,
+      }) => {
+        test.skip(
+          !isTheApps && !isMobile,
+          "a desktop browser never zooms type alone",
+        );
+        if (isTheApps) {
+          await setTextScale(page, LARGEST_TEXT_SCALE);
+        }
+        const sortBy = await openSortBy(page);
+        if (!isTheApps) {
+          await setAndroidFontSize(page, LARGEST_TEXT_SCALE);
+        }
+
+        await sortBy.click();
+        const menu = page.getByRole("listbox");
+        await settle(menu);
+
+        for (const name of SORT_NAMES) {
+          const words = menu.getByText(name, { exact: true });
+          await words.scrollIntoViewIfNeeded();
+          const cut = await words.evaluate((element) => [
+            element.scrollWidth - element.clientWidth,
+            element.scrollHeight - element.clientHeight,
+          ]);
+          expect(Math.max(...cut), name).toBeLessThanOrEqual(0);
+          const row = menu.getByRole("option", { name, exact: true });
+          expect(await wordsPast(row), name).toBeLessThanOrEqual(0);
+        }
+      });
+    }
+
+    test("still picks a sort by its letter and by the arrows at 200% text", async ({
+      page,
+    }) => {
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      const sortBy = await openSortBy(page);
+      await sortBy.focus();
+      await page.keyboard.press("Enter");
+      const menu = page.getByRole("listbox");
+      await settle(menu);
+      const marked = menu.locator("[data-highlighted]");
+      await expect(marked).toHaveText(english.library_sort_time_left);
+
+      await page.keyboard.press("l");
+      await expect(marked).toHaveText(english.library_sort_last_updated);
+      await expect(marked).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("ArrowDown");
+      await expect(marked).toHaveText(english.library_sort_unread_count);
+      await expect(marked).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Enter");
+
+      await expect(sortBy).toHaveText(english.library_sort_unread_count);
+    });
+
+    test("keeps a one-line name's row 48px tall", async ({ page }) => {
+      const sortBy = await openSortBy(page);
+
+      await sortBy.click();
+      const menu = page.getByRole("listbox");
+      await settle(menu);
+
+      for (const row of await menu.getByRole("option").all()) {
+        expect((await boxOf(row)).height).toBe(MENU_ROW);
+      }
+    });
 
     test("shows the chosen sort in its menu at 200% text", async ({ page }) => {
       await setTextScale(page, LARGEST_TEXT_SCALE);
