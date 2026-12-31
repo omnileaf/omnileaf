@@ -6,6 +6,12 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { keepsToastsBelowBar } from "#lib/notices/toast-room.ts";
 
+  import {
+    CROWDED_TITLE,
+    SHEET_HEAD,
+    fitsSheetTitle,
+  } from "./crowded-title.ts";
+
   const CLOSE_ICON_SIZE = 20;
 
   let {
@@ -34,8 +40,9 @@
 </script>
 
 <div
-  class="grid grid-cols-sheet-header items-center gap-sm px-lg py-md"
+  class={[SHEET_HEAD, "grid grid-cols-sheet-header px-lg py-md"]}
   {@attach keepsToastsBelowBar}
+  {@attach fitsSheetTitle}
 >
   <Button
     type="button"
@@ -47,10 +54,15 @@
   >
     <X size={CLOSE_ICON_SIZE} aria-hidden="true" />
   </Button>
-  <div class="col-start-2 row-start-1 flex flex-col items-center text-center">
+  <div
+    class={[
+      "col-start-2 row-start-1 flex flex-col items-center text-center",
+      CROWDED_TITLE,
+    ]}
+  >
     <DialogTitle
       {...titleId === undefined ? {} : { id: titleId }}
-      class="text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title text-balance wrap-anywhere"
+      class="text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title text-balance wrap-break-word"
     >
       {title}
     </DialogTitle>

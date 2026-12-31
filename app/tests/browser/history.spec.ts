@@ -430,6 +430,24 @@ test.describe("with books read", () => {
     await expect(page.getByText("Removed from History")).toBeVisible();
   });
 
+  test("brings back every entry removed with Delete in a row with one Ctrl Z", async ({
+    page,
+  }) => {
+    test.skip(!isDesktop(page), "desktops move through History by key");
+    await openHistory(page);
+    await rowOf(page, 4).getByRole("link").focus();
+    await page.keyboard.press("Delete");
+    await expect(rowOf(page, 4)).toHaveCount(0);
+    await expect(rowOf(page, 7).getByRole("link")).toBeFocused();
+    await page.keyboard.press("Delete");
+    await expect(rowOf(page, 7)).toHaveCount(0);
+    await expect(page.getByText("2 removed from History")).toBeVisible();
+
+    await page.keyboard.press("Control+z");
+
+    await expect(rows(page)).toHaveCount(BOOKS.length);
+  });
+
   for (const theme of ["light", "dark"] as const) {
     test(`has no accessibility violations in the ${theme} theme`, async ({
       page,

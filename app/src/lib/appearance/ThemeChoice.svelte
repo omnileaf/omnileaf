@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
   import type { ClassValue } from "svelte/elements";
 
-  import { CHOICE_ROW } from "#lib/first-launch/choice-row.ts";
+  import { CHOICE_ROW, CHOICE_TITLE } from "#lib/first-launch/choice-row.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import type { Glyph } from "#lib/page/glyph.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
@@ -51,9 +51,8 @@
     },
     "first-launch": {
       section: "gap-sm",
-      title:
-        "font-semibold ios:medium:text-muted desktop:text-footnote desktop:text-muted touch:text-label ios:max-medium:font-bold android:font-medium",
-      hint: "order-last text-footnote text-muted android:text-native-first-launch-note/native-first-launch-note android:font-native-first-launch-note android:tracking-native-first-launch-note",
+      title: CHOICE_TITLE,
+      hint: "order-last text-footnote text-muted ios:max-medium:px-lg android:text-native-first-launch-note/native-first-launch-note android:font-native-first-launch-note android:tracking-native-first-launch-note",
       control: "",
     },
     "setup-row": {

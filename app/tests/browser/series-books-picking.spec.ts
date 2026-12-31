@@ -13,11 +13,18 @@ import {
   LARGEST_TEXT_SCALE,
   screenSizeOf,
   setTextScale,
+  settle,
   test,
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
 import { followInApp } from "./follow-in-app.ts";
+import {
+  expectClearOfHomeBar,
+  keepNotch,
+  NOTCH,
+  pressedUnderNotch,
+} from "./iphone-sideways.ts";
 import { BOOKS_PER_PAGE, FakeShelf, SERIES_ID } from "./series-shelf.ts";
 import {
   devToolsFinger,
@@ -1708,6 +1715,24 @@ test.describe(
 
       await expect(bookMore(page, 1)).toBeVisible();
       await expect(page.getByRole("menu")).toHaveCount(0);
+    });
+
+    test("keeps the picking bars clear of a turned iPhone's notch", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "ios", "an iPhone keeps its form on its side");
+      await page.setViewportSize(SIDEWAYS_IPHONE_MINI);
+      await keepNotch(page);
+      await openSeries(page);
+
+      await startPickingFrom(page, 0);
+
+      await settle(selectedBooks(page));
+      await expectClearOfHomeBar(selectedBooks(page));
+      expect(
+        await pressedUnderNotch(page, { left: NOTCH, right: NOTCH }),
+      ).toEqual([]);
     });
 
     test("keeps today's picking on a tablet", async ({ page }) => {

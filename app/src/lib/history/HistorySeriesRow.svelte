@@ -8,6 +8,7 @@
   import ListCover from "#lib/library/ListCover.svelte";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import type { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
 
   import type { HistoryEntryActions } from "./history-entry-actions.ts";
   import {
@@ -31,6 +32,7 @@
     isTextEnlarged,
     actions,
     look,
+    swipe,
     expanded = $bindable(false),
   }: {
     series: HistorySeries;
@@ -40,6 +42,8 @@
     isTextEnlarged: boolean;
     actions: HistoryEntryActions;
     look: HistoryEntryLook;
+    /** Lets a finger swipe a book's row to Remove, where the phone does. */
+    swipe?: RowSwipe | undefined;
     expanded?: boolean;
   } = $props();
 
@@ -201,6 +205,7 @@
               {isTextEnlarged}
               {actions}
               {look}
+              {swipe}
               withinSeries={hasSeveral}
             />
           {/each}

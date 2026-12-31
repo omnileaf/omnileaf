@@ -58,6 +58,14 @@
     android.isOn ? ANDROID_NOTE : "text-footnote text-muted ios:px-lg",
   );
   const ios = new IosPhone();
+  const fieldLook = $derived.by(() => {
+    if (android.isOn) {
+      return "gap-lg rounded-full bg-android-container-high ps-lg pe-lg text-muted block-native-row";
+    }
+    return ios.isOn
+      ? "gap-sm rounded-full border border-transparent bg-native-button-secondary px-md text-muted block-native-target focus-within:border-accent"
+      : "gap-sm rounded-control border border-border bg-card px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
+  });
   const textScale = new TextScale();
   const wrapsNames = $derived((android.isOn || ios.isOn) && textScale.isLarge);
   const swipe = new RowSwipe((side) => side === "towardStart");
@@ -215,11 +223,7 @@
       android.isOn ? "gap-none" : "gap-sm",
     ]}
   >
-    <InputGroup
-      class={android.isOn
-        ? "gap-lg rounded-full bg-android-container-high ps-lg pe-lg text-muted block-native-row"
-        : "gap-sm rounded-control border border-border bg-card px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target"}
-    >
+    <InputGroup class={fieldLook}>
       {#if android.isOn}
         <Icon
           name="search"

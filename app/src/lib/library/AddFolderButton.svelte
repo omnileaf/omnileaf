@@ -20,7 +20,8 @@
     | "card-foot"
     | "below-list"
     | "drop-area"
-    | "list-row";
+    | "list-row"
+    | "setup-row";
 
   const LOOKS = {
     "page-heading": "tinted",
@@ -29,7 +30,10 @@
     "below-list": "tinted",
     "drop-area": "outline",
     "list-row": "row",
+    "setup-row": "row",
   } satisfies Record<Placement, ButtonLook>;
+
+  const LIST_ROW = `${ROW_FOCUS_RING} justify-start gap-native-row-gap ps-native-row-start pe-native-row-end text-accent text-native-row-title/native-row-title font-native-row-title tracking-native-row-title min-block-native-row inline-full`;
 
   const PLACEMENTS = {
     "page-heading":
@@ -41,7 +45,8 @@
       "gap-sm rounded-full border border-accent px-lg text-accent inline-full min-block-touch-button touch:font-bold android:text-native-button-large android:touch:font-medium android:tracking-native-button-large android:border-native-button-outline-edge android:text-muted android:min-block-first-launch-button ios:rounded-ios-button desktop:rounded-control desktop:text-label desktop:min-block-pointer-button",
     "drop-area":
       "gap-sm rounded-control border-accent px-lg text-label transition-control min-block-pointer-target not-aria-disabled:hover:tint-hover not-aria-disabled:active:tint-pressed windows:rounded-shadcn-button windows:border-button-outline-edge windows:bg-button-outline windows:font-medium windows:border-be-windows-stroke-strong windows:min-block-shadcn-button",
-    "list-row": `${ROW_FOCUS_RING} justify-start gap-native-row-gap ps-native-row-start pe-native-row-end text-accent text-native-row-title/native-row-title font-native-row-title tracking-native-row-title min-block-native-row inline-full`,
+    "list-row": LIST_ROW,
+    "setup-row": LIST_ROW,
   } satisfies Record<Placement, string>;
 
   const ANDROID_LIST_ROW = "rounded-none font-regular text-foreground";
@@ -63,12 +68,15 @@
   const android = androidListLook();
   const isInHeading = $derived(placement === "page-heading");
   const isSetupPicker = $derived(
-    placement === "drop-area" || placement === "below-list",
+    placement === "drop-area" ||
+      placement === "below-list" ||
+      placement === "setup-row",
   );
+  const isRow = $derived(placement === "list-row" || placement === "setup-row");
   const platform = currentPlatform();
   const width = new WindowWidth();
   const placedFit = $derived.by(() => {
-    if (placement !== "list-row") {
+    if (!isRow) {
       return `font-semibold ${PLACEMENTS[placement]}`;
     }
     return android.isOn
@@ -119,9 +127,7 @@
       {:else if placement === "empty-state" && android.isOn}
         <Icon name="folder-plus" size={EMPTY_STATE_ICON_SIZE} />
       {:else}
-        <Plus
-          size={placement === "list-row" ? LIST_ROW_ICON_SIZE : ICON_SIZE}
-        />
+        <Plus size={isRow ? LIST_ROW_ICON_SIZE : ICON_SIZE} />
       {/if}
       <span class={{ "max-medium:sr-only": isInHeading }}>
         {m.library_add_folder()}

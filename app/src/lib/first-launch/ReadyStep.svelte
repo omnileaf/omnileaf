@@ -9,6 +9,7 @@
     Platform,
   } from "#lib/ipc/bindings.ts";
   import type { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import type { LibraryFolders } from "#lib/library/library-folders.svelte.ts";
   import { Progress } from "#lib/components/ui/progress/index.ts";
   import LinkedFolders from "#lib/library/LinkedFolders.svelte";
@@ -61,6 +62,7 @@
   } = $props();
 
   const isAndroid = currentPlatform() === "android";
+  const iosPhone = new IosPhone();
   const isFoundBesideACount = $derived(isAndroid && adding.isAdding);
   const countingLook = usesSetupPages(currentPlatform())
     ? "words"
@@ -210,7 +212,7 @@
       {countingLook}
       {isFoundEmpty}
       {isWaiting}
-      unavailableLine={isAndroid
+      unavailableLine={isAndroid || iosPhone.isOn
         ? m.first_launch_ready_unreadable_folder()
         : undefined}
     >

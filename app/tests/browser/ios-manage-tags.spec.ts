@@ -16,6 +16,7 @@ const FIRST_TAGS: readonly LibraryTag[] = [
 ];
 const SHORT_SWIPE = 0.25;
 const FULL_SWIPE = 0.75;
+const TOUCH_TARGET = 44;
 const NUDGE = 0.08;
 const JUST_PAST_ACTIONS_PX = 10;
 const PAST_ACTIONS_AND_MARGIN_PX = 50;
@@ -125,6 +126,25 @@ test.describe("Manage tags on an iPhone", { tag: "@native" }, () => {
     const count = await boxOf(rowOf(page, "Seinen").getByText("7 series"));
 
     expect(count.x + count.width).toBeGreaterThan(row.x + row.width - 32);
+  });
+
+  test("finds a tag in a grey capsule without a border", async ({ page }) => {
+    const field = page
+      .locator("[data-slot=input-group]")
+      .filter({ has: page.getByRole("searchbox", { name: "Find a tag" }) });
+    const box = await boxOf(field);
+
+    await expect(field).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-button-secondary"),
+    );
+    await expect(field).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+    expect(box.height).toBe(TOUCH_TARGET);
+    expect(
+      await field.evaluate((element) =>
+        Number.parseFloat(getComputedStyle(element).borderTopLeftRadius),
+      ),
+    ).toBeGreaterThanOrEqual(TOUCH_TARGET / 2);
   });
 
   test("shows Rename in green and Delete in red from a swipe toward the start", async ({

@@ -11,6 +11,9 @@ import type { SheetSwitchRowLook } from "./sheet-switch-row-look.ts";
 export const IPHONE_SHEET_CARD =
   "flex flex-col overflow-clip rounded-native-group bg-native-group *:first:border-bs-0";
 
+/** Holds the light sliders, which come in a list of their own, in one card. */
+export const IPHONE_LIGHT_CARD = `${IPHONE_SHEET_CARD} *:*:first:border-bs-0`;
+
 /** Ends a card of the iPhone's sheet with an action as wide as its rows. */
 export const IPHONE_SHEET_ACTION =
   "justify-start rounded-none border-0 border-bs border-native-row-rule px-list-row text-start text-native-row-title min-block-sheet-row-ios";

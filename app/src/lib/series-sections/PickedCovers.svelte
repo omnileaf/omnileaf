@@ -32,7 +32,7 @@
     bookmarkToggleOf,
   } from "#lib/series/bookmark-toggle.ts";
   import { sayMarkFailed } from "#lib/series/mark-failed-notice.ts";
-  import { ANDROID_PICKING } from "#lib/series/phone-picking.ts";
+  import { phonePickingLook } from "#lib/series/phone-picking.ts";
   import PickingToolbar from "#lib/series/PickingToolbar.svelte";
   import PickingTopBar from "#lib/series/PickingTopBar.svelte";
   import {
@@ -109,11 +109,14 @@
   const actsAsTheRows = platform === "android" || isPointer(platform);
   const width = new WindowWidth();
   const countId = $props.id();
-  const isAndroidPhone = $derived(
-    phoneOf(platform, width.current) === "android",
-  );
-  const isAndroidPhonePicking = $derived(
-    isAndroidPhone && selection.isSelecting,
+  const phoneLook = phonePickingLook(platform);
+  const isPhone = $derived(phoneOf(platform, width.current) !== undefined);
+  const isPhonePicking = $derived(isPhone && selection.isSelecting);
+  const isAllPicked = $derived(
+    isPhonePicking &&
+      phoneLook.hasDeselectAll &&
+      covers.isComplete &&
+      selection.hasAll(pickKeysOf(tiles)),
   );
   let outcome: Outcome = $state({ kind: "none" });
   let area: HTMLElement | undefined = $state();
@@ -128,8 +131,7 @@
     notices,
     usesStandIns: () => covers.usesStandIns,
     onShown: (shown) => {
-      outcome =
-        shown.kind === "failed" && isAndroidPhone ? { kind: "none" } : shown;
+      outcome = shown.kind === "failed" && isPhone ? { kind: "none" } : shown;
     },
   });
   const pickedBookmark: BookmarkAction = $derived({
@@ -140,7 +142,12 @@
   });
 
   $effect(() => {
-    if (isAndroidPhonePicking && selection.count === 0 && !isPickingAll) {
+    if (
+      isPhonePicking &&
+      phoneLook.endsWhenNonePicked &&
+      selection.count === 0 &&
+      !isPickingAll
+    ) {
       void end();
     }
   });
@@ -301,7 +308,7 @@
       isPickingAll = false;
     }
     await tick();
-    if (!isAndroidPhonePicking) {
+    if (!isPhonePicking) {
       outcome = { kind: "pickedAll", count: pickedBooks.length };
     }
   }
@@ -450,7 +457,7 @@
   }
 
   function failMarking(round: number): void {
-    if (!isAndroidPhone && isStillPicking(round)) {
+    if (!isPhone && isStillPicking(round)) {
       outcome = { kind: "failed", action: "mark" };
       return;
     }
@@ -513,7 +520,7 @@
 
 <div
   bind:this={area}
-  {@attach isAndroidPhonePicking && marksPicking}
+  {@attach isPhonePicking && marksPicking}
   class="contents"
   onfocusin={noteTile}
   {@attach notesTouchedTile}
@@ -549,16 +556,15 @@
   {:else}
     {@render coversWithDragBox()}
   {/if}
-  {#if isAndroidPhonePicking}
+  {#if isPhonePicking}
     <PickingTopBar
       bind:element={topBar}
       bind:countElement={pickedCount}
-      picking={ANDROID_PICKING}
-      look={ANDROID_PICKING.overTopBar}
+      picking={phoneLook}
       count={pickedCoverCount}
       {countId}
       {isPickingAll}
-      isAllPicked={false}
+      {isAllPicked}
       onEnd={() => {
         void end();
       }}
@@ -566,12 +572,12 @@
         void pickAll();
       }}
       onPickNone={() => {
-        selection.pickOnly([]);
+        selection.unpickAll(pickKeysOf(tiles));
       }}
     />
     <PickingToolbar
       bind:element={bar}
-      picking={ANDROID_PICKING}
+      picking={phoneLook}
       count={pickedCoverCount}
       onMark={(read: ReadMark) => {
         void mark(read);

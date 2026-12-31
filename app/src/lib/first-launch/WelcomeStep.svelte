@@ -3,7 +3,8 @@
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import DeviceWording from "#lib/page/DeviceWording.svelte";
   import { onEveryDevice, type WordingByDevice } from "#lib/page/wording.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -17,7 +18,12 @@
 
   const PROMISE_ICON_SIZE = 20;
 
-  const look = welcomeStepLook(currentPlatform());
+  const width = new WindowWidth();
+  const platform = currentPlatform();
+  const look = $derived(welcomeStepLook(platform, width.current));
+  const usesPlatformIcons = $derived(
+    look.usesMaterialIcons || phoneOf(platform, width.current) === "ios",
+  );
 
   let {
     device,
@@ -109,11 +115,11 @@
         <span
           class={[
             "flex shrink-0 justify-center",
-            look.usesMaterialIcons ? "items-start" : "items-center",
+            usesPlatformIcons ? "items-start" : "items-center",
             look.marker,
           ]}
         >
-          {#if look.usesMaterialIcons}
+          {#if usesPlatformIcons}
             <Icon name={promise.iconName} />
           {:else}
             <promise.icon size={PROMISE_ICON_SIZE} aria-hidden="true" />

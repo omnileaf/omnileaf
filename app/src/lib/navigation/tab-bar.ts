@@ -54,7 +54,9 @@ const NATIVE_TABS = {
 export const FLOATING_GLASS =
   "ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-tab-bar ios:max-medium:shadow-native-shadow-glass ios:max-medium:backdrop-blur-glass ios:max-medium:backdrop-saturate-160";
 
-export const FLOATING_BAR = `${FLOATING_GLASS} max-medium:fixed max-medium:z-tab-bar max-medium:inset-be-floating-gap max-medium:inset-x-lg max-medium:mx-auto max-medium:inline-auto max-medium:max-inline-fit max-medium:py-native-tab-bar-inset max-medium:px-native-tab-bar-inline max-medium:block-native-tab-bar`;
+export const FLOATING_WIDE_BAR = `${FLOATING_GLASS} max-medium:fixed max-medium:z-tab-bar max-medium:inset-be-floating-gap max-medium:inset-s-page-start max-medium:inset-e-page-end max-medium:py-native-tab-bar-inset max-medium:px-native-tab-bar-inline max-medium:block-native-tab-bar`;
+
+export const FLOATING_BAR = `${FLOATING_WIDE_BAR} max-medium:mx-auto max-medium:inline-auto max-medium:max-inline-fit`;
 
 export const DOCKED_BAR =
   "max-medium:pe-safe-end max-medium:border-bs-0 max-medium:bg-native-tab-bar";

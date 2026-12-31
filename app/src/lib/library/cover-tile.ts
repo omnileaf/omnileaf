@@ -183,7 +183,7 @@ const TODAYS_LOOK: CoverTileLook = {
 };
 
 const NATIVE_BADGE =
-  "max-medium:rounded-native-cover-badge max-medium:bg-native-cover-badge max-medium:text-native-on-cover-badge";
+  "max-medium:rounded-full max-medium:bg-native-cover-badge max-medium:text-native-on-cover-badge";
 
 const NATIVE_SELECT_SIZE =
   "max-medium:rounded-native-select max-medium:block-native-select max-medium:inline-native-select";
@@ -244,7 +244,7 @@ const IOS_COUNT_BADGE = `${NATIVE_COUNT_BADGE} max-medium:flex max-medium:items-
 
 const IOS_SELECT_STYLE = `${NATIVE_SELECT_SIZE} max-medium:border-0 max-medium:inset-ring-(length:--native-spacing-select-edge) max-medium:inset-ring-native-select-ring max-medium:shadow-native-shadow-glass max-medium:backdrop-blur-native-glass`;
 
-const IOS_SELECT_CIRCLE = {
+export const IOS_SELECT_CIRCLE = {
   pickedRing: NO_PICKED_RING_ON_PHONES,
   mark: `${IOS_SELECT_STYLE} max-medium:inset-bs-auto max-medium:inset-be-badge-inset max-medium:inset-e-badge-inset`,
   compactMark: IOS_SELECT_STYLE,
@@ -301,8 +301,9 @@ const ANDROID_NOT_CONNECTED: NotConnectedLook = {
 
 const IOS_NOT_CONNECTED: NotConnectedLook = {
   dim: "opacity-45",
-  mark: "inline-flex items-center justify-center gap-2xs rounded-full bg-native-bar-badge px-xs text-caption font-semibold whitespace-nowrap text-foreground shadow-native-shadow-glass backdrop-blur-native-glass min-block-[1.25rem]",
-  place: "absolute inset-s-xs inset-be-read-mark-inset max-inline-full",
+  mark: "inline-flex items-center justify-center gap-2xs rounded-full bg-native-bar-badge px-xs text-caption font-semibold whitespace-nowrap text-foreground shadow-native-shadow-glass backdrop-blur-native-glass min-block-[1.25rem] max-medium:bg-native-cover-badge max-medium:text-native-on-cover-badge",
+  place:
+    "absolute inset-s-xs inset-be-read-mark-inset max-inline-full max-medium:max-inline-[calc(100%-2*var(--spacing-xs))]",
   books: "text-danger",
 };
 

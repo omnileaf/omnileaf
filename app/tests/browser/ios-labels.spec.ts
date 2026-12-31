@@ -9,6 +9,7 @@ import {
   framesPassed,
   settle,
   test,
+  tokenColour,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
@@ -16,6 +17,7 @@ const LIBRARY = sampleSeries(9);
 const PICKED = 3;
 const HELD_SIDEWAYS = { width: 844, height: 390 };
 const HELD_UPRIGHT = { width: 390, height: 844 };
+const CATEGORY_ROW = 52;
 
 let applied: unknown;
 
@@ -144,6 +146,26 @@ test.describe("labelling series on an iPhone", { tag: "@native" }, () => {
     await expect(
       sheet(page).getByRole("button", { name: "Add Letters" }),
     ).toHaveCSS("color", ink);
+  });
+
+  test("gives each category a 52-point row and rings the circles not chosen", async ({
+    page,
+  }) => {
+    await openLabels(page);
+    const box = sheet(page).getByRole("checkbox", { name: "Comics" });
+    const row = sheet(page)
+      .locator("label")
+      .filter({
+        has: page.getByRole("checkbox", { name: "Comics" }),
+      });
+
+    expect(
+      await row.evaluate((label: HTMLElement) => label.offsetHeight),
+    ).toBeGreaterThanOrEqual(CATEGORY_ROW);
+    await expect(box).toHaveCSS(
+      "border-top-color",
+      await tokenColour(page, "--color-muted"),
+    );
   });
 
   test("sets the categories in one grouped card with New category as its last row", async ({

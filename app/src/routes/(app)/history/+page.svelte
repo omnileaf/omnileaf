@@ -41,6 +41,11 @@
     type HistoryPlaces,
     historyReadTo,
   } from "#lib/history/held-history.ts";
+  import {
+    offerClearingUndo,
+    offerRemovalUndo,
+    readAgainAfterUndo,
+  } from "#lib/history/history-undo.ts";
   import { getOpenGroupsMemory } from "#lib/history/open-groups.ts";
   import {
     deviceLocale,
@@ -56,18 +61,20 @@
     depth,
     followsHistoryForBack,
   } from "#lib/navigation/android-back.ts";
+  import { bottomSearch } from "#lib/navigation/bottom-search.svelte.ts";
   import { pinRows } from "#lib/navigation/pinned-rows.ts";
   import { getReaderReturns } from "#lib/navigation/reader-returns.ts";
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
-  import { getNotices } from "#lib/notices/notices.ts";
-  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
+  import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { keepsRound } from "#lib/components/ui/button/round-button.ts";
   import { TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import { followKeyboard } from "#lib/page/keyboard-inset.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
+  import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
   import { whenInView } from "#lib/paging/in-view.ts";
@@ -76,7 +83,8 @@
   import { readingReportsFor } from "#lib/reader/reading-report.ts";
   import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
-  import { ANDROID_SEARCH_VIEW } from "#lib/search/search-look.ts";
+  import { ANDROID_SEARCH_VIEW, IOS_SEARCH } from "#lib/search/search-look.ts";
+  import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
   import { numberedNames } from "#lib/series-sections/book-number-words.ts";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import { shortcut } from "#lib/shortcut.ts";
@@ -123,6 +131,7 @@
   const headingId = $props.id();
   const android = new AndroidPhone();
   const ios = new IosPhone();
+  const swipe = new RowSwipe((side) => side === "towardStart");
   const goToLibraryLook = $derived.by(() => {
     if (ios.isOn) {
       return variantClasses("primary", "large", false, platform);
@@ -216,13 +225,37 @@
       void goto(resolve("/(app)/series/[id]", { id: entry.series }));
     },
     remove: (entry) => {
-      void remove(entry, nextBookInSeries(entry.book));
+      void remove(entry, focusAfter(entry.book));
     },
   };
 
+  function whereUndoIsOff(): Pick<UndoOffer, "body"> {
+    return (android.isOn || ios.isOn) && !undo.rules.isOffered
+      ? { body: m.history_undo_off() }
+      : {};
+  }
+
+  const removing = new SvelteSet<HistoryEntry["book"]>();
+
+  /** Asks once while a removal is under way, as a second one would record the first one's mark, which Undo would then put back. */
   async function remove(
     entry: HistoryEntry,
     nextFocus?: HTMLElement,
+  ): Promise<void> {
+    if (removing.has(entry.book)) {
+      return;
+    }
+    removing.add(entry.book);
+    try {
+      await removeOnce(entry, nextFocus);
+    } finally {
+      removing.delete(entry.book);
+    }
+  }
+
+  async function removeOnce(
+    entry: HistoryEntry,
+    nextFocus: HTMLElement | undefined,
   ): Promise<void> {
     const origin = document.activeElement;
     const removed = await commands.removeFromHistory(entry.book);
@@ -239,17 +272,12 @@
     if (nextFocus !== undefined) {
       await restoreRemovalFocus({ previous: nextFocus, origin });
     }
-    notices.offerUndo({
-      title: m.history_removed(),
-      ...(android.isOn && !undo.rules.isOffered
-        ? { body: m.history_undo_off() }
-        : {}),
-      undo: retryableUndo(
-        notices,
-        () => commands.restoreToHistory(entry.book, removed.data),
-        () => history.load(),
-      ),
-    });
+    offerRemovalUndo(
+      notices,
+      undo.rules,
+      { book: entry.book, mark: removed.data },
+      whereUndoIsOff(),
+    );
   }
 
   async function clear(): Promise<void> {
@@ -265,14 +293,7 @@
     }
     wasCleared = true;
     await history.load();
-    notices.offerUndo({
-      title: m.history_cleared(),
-      undo: retryableUndo(
-        notices,
-        () => commands.restoreHistory(cleared.data),
-        () => history.load(),
-      ),
-    });
+    offerClearingUndo(notices, cleared.data, whereUndoIsOff());
   }
 
   function find(text: string): void {
@@ -348,17 +369,23 @@
     ].filter((link) => link.closest("[inert]") === null);
   }
 
-  function nextBookInSeries(
-    book: HistoryEntry["book"],
+  function focusTargets(): HTMLElement[] {
+    return [
+      ...document.querySelectorAll<HTMLElement>(HISTORY_FOCUS_TARGETS),
+    ].filter((link) => link.closest("[inert]") === null);
+  }
+
+  function besideTarget(
+    links: readonly HTMLElement[],
+    at: number,
   ): HTMLElement | undefined {
-    const row = visibleBooks()
-      .find((link) => link.dataset.historyBook === book)
-      ?.closest("li");
-    return (
-      (
-        row?.nextElementSibling ?? row?.previousElementSibling
-      )?.querySelector<HTMLElement>("[data-history-book]") ?? undefined
-    );
+    return links[at + 1] ?? links[at - 1];
+  }
+
+  function focusAfter(book: HistoryEntry["book"]): HTMLElement | undefined {
+    const links = focusTargets();
+    const at = links.findIndex((link) => link.dataset.historyBook === book);
+    return at === -1 ? undefined : besideTarget(links, at);
   }
 
   async function restoreRemovalFocus({
@@ -395,9 +422,7 @@
     ) {
       return;
     }
-    const links = [
-      ...document.querySelectorAll<HTMLElement>(HISTORY_FOCUS_TARGETS),
-    ].filter((link) => link.closest("[inert]") === null);
+    const links = focusTargets();
     const at = links.indexOf(from);
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -409,8 +434,8 @@
       const entry = listed?.items.find(
         ({ book }) => book === from.dataset.historyBook,
       );
-      if (entry !== undefined) {
-        const next = links[at + 1] ?? links[at - 1];
+      if (entry !== undefined && !removing.has(entry.book)) {
+        const next = besideTarget(links, at);
         next?.focus();
         void remove(entry, next);
       }
@@ -424,6 +449,19 @@
 
   endsOnBack(() => isSearching, stopSearching);
 
+  $effect.pre(() =>
+    ios.isOn && isSearching
+      ? bottomSearch.hold({ backLabel: m.history_back, close: stopSearching })
+      : undefined,
+  );
+
+  $effect(() => {
+    const visual = window.visualViewport;
+    return ios.isOn && isSearching && visual !== null
+      ? followKeyboard(visual, document.documentElement)
+      : undefined;
+  });
+
   /** The books closed on the way back may not be saved yet, and would be listed as they were before. */
   async function catchUp(): Promise<void> {
     await readingReportsFor(document).settled;
@@ -432,7 +470,12 @@
 
   onMount(() => {
     void (returned === undefined ? history.start() : catchUp());
-    return listenForLibraryChanges(readAgain, reportFailure);
+    const stopReadingAfterUndo = readAgainAfterUndo(() => history.load());
+    const stopListening = listenForLibraryChanges(readAgain, reportFailure);
+    return () => {
+      stopReadingAfterUndo();
+      stopListening();
+    };
   });
 </script>
 
@@ -521,51 +564,68 @@
   </Tooltip>
 {/snippet}
 
+{#snippet narrowSearch()}
+  <HistorySearchField
+    bind:field={narrowField}
+    text={matching}
+    {platform}
+    look="bar"
+    class="flex-1"
+    onFind={find}
+  />
+{/snippet}
+
 {#snippet content()}
   {#if isSearching}
     <h1 class="sr-only">{m.history_title()}</h1>
-    <div
-      class={[
-        "flex items-center",
-        searchesInAField && "search-field:hidden",
-        android.isOn ? ANDROID_HISTORY_SEARCH_BAR : "gap-sm",
-      ]}
-    >
-      <Tooltip label={m.history_back()}>
-        {#snippet child({ props })}
-          <Button
-            {...props}
-            look="icon"
-            aria-label={m.history_back()}
-            class={[
-              "shrink-0 hover:tint-hover active:tint-pressed",
-              android.isOn
-                ? ANDROID_SEARCH_VIEW.back
-                : "block-touch-target inline-touch-target android:block-native-button android:inline-native-button",
-            ]}
-            onclick={stopSearching}
-          >
-            {#if platform === "android"}
-              <Icon name="arrow-left" class="rtl:-scale-x-100" />
-            {:else}
-              <ArrowLeft
-                size={ICON_SIZE}
-                aria-hidden="true"
-                class="rtl:-scale-x-100"
-              />
-            {/if}
-          </Button>
-        {/snippet}
-      </Tooltip>
-      <HistorySearchField
-        bind:field={narrowField}
-        text={matching}
-        {platform}
-        look="bar"
-        class="flex-1"
-        onFind={find}
-      />
-    </div>
+    {#if ios.isOn}
+      <p
+        aria-hidden="true"
+        class={[
+          "mbe-xl flex shrink-0 items-center justify-center min-block-native-target",
+          NATIVE_TOP_BAR.barTitle,
+        ]}
+      >
+        {m.history_title()}
+      </p>
+      <div class={["flex", IOS_SEARCH.bar]}>{@render narrowSearch()}</div>
+    {:else}
+      <div
+        class={[
+          "flex items-center",
+          searchesInAField && "search-field:hidden",
+          android.isOn ? ANDROID_HISTORY_SEARCH_BAR : "gap-sm",
+        ]}
+      >
+        <Tooltip label={m.history_back()}>
+          {#snippet child({ props })}
+            <Button
+              {...props}
+              look="icon"
+              aria-label={m.history_back()}
+              class={[
+                "shrink-0 hover:tint-hover active:tint-pressed",
+                android.isOn
+                  ? ANDROID_SEARCH_VIEW.back
+                  : "block-touch-target inline-touch-target android:block-native-button android:inline-native-button",
+              ]}
+              onclick={stopSearching}
+            >
+              {#if platform === "android"}
+                <Icon name="arrow-left" class="rtl:-scale-x-100" />
+              {:else}
+                <ArrowLeft
+                  size={ICON_SIZE}
+                  aria-hidden="true"
+                  class="rtl:-scale-x-100"
+                />
+              {/if}
+            </Button>
+          {/snippet}
+        </Tooltip>
+        {@render narrowSearch()}
+      </div>
+    {/if}
   {:else}
     <div class="android:-me-md">
       <CollectionHeading
@@ -614,8 +674,7 @@
     {#if matching.trim() !== ""}
       <EmptyState
         icon={Search}
-        iconName={ios.isOn ? "search" : undefined}
-        isBareOnIphone
+        iphoneIcon="search"
         class="android:max-medium:-mbe-xl android:max-medium:px-sm"
         title={m.history_no_match({ text: matching.trim() })}
         body={m.history_no_match_body()}
@@ -623,8 +682,7 @@
     {:else}
       <EmptyState
         icon={RotateCcwClock}
-        iconName={ios.isOn ? "history" : undefined}
-        isBareOnIphone
+        iphoneIcon="history"
         class="android:max-medium:-mbe-xl"
         title={wasCleared ? m.history_cleared_title() : m.history_empty_title()}
         body={wasCleared ? m.history_cleared_body() : m.history_empty_body()}
@@ -695,6 +753,7 @@
                 {isTextEnlarged}
                 {actions}
                 look={entryLook}
+                swipe={ios.isOn ? swipe : undefined}
               />
             {/each}
           </ul>

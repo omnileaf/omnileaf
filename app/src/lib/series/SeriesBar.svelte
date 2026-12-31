@@ -87,6 +87,7 @@
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
+  const isIphone = $derived(phoneOf(platform, width.current) === "ios");
   const placement = $derived(isTitleUnderBar ? "folded" : restingPlacement);
   const titleFold = new TitleFold();
   const titleShown = $derived(isTitleUnderBar ? 1 : titleFold.shown);
@@ -98,6 +99,9 @@
   const barBlock = $derived.by(() => {
     if (hasTabsAtTop) {
       return "block-top-tab-bar-row pbs-page-top pbe-sm";
+    }
+    if (isIphone) {
+      return "pbs-safe-top pbe-sm";
     }
     return isAndroidPhone ? ANDROID_TOP_APP_BAR : "pbs-series-bar-top pbe-sm";
   });
@@ -138,7 +142,10 @@
   {@attach marksHeroBar}
   {@attach followTitle}
   class={[
-    "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end flex items-center gap-sm ps-series-bar-start pe-series-bar-end while-picking:invisible",
+    "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end flex items-center gap-sm while-picking:invisible",
+    isIphone
+      ? "ps-page-start pe-page-end"
+      : "ps-series-bar-start pe-series-bar-end",
     !isAndroidPhone && TOP_BAR_FADE.colors,
     barBlock,
     isNative ? NATIVE_TOP_BAR.edge : "border-be",

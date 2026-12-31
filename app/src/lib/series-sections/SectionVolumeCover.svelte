@@ -69,7 +69,12 @@
       <CoverImage {cover} {coverUrl} />
       {#if isSelecting}
         {#if marksPicks}
-          <SelectionMark isOn={isPicked} onClass={look.pickedMark} />
+          <SelectionMark
+            isOn={isPicked}
+            class={look.mark}
+            onClass={look.markOn}
+            offClass={look.markOff}
+          />
         {/if}
       {:else if isRead}
         <span data-read-mark aria-hidden="true" class={look.readMark}>

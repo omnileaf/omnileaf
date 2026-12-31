@@ -17,7 +17,9 @@ import {
   expect,
   fakeAppInfo,
   LARGE_MIN_WIDTH,
+  LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
+  setTextScale,
   targetOf,
   test,
   testOnlyInItsWebview,
@@ -27,6 +29,7 @@ import {
 import { settleOnceAnswered } from "./screens.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
 import { foundByTitle } from "./found-series.ts";
+import { showKeyboard } from "./ios-keyboard.ts";
 
 const NARROW_DESKTOP_WINDOW = { width: 360, height: 800 };
 
@@ -149,19 +152,6 @@ async function openSearch(page: Page): Promise<void> {
     await page.getByRole("link", { name: "Search", exact: true }).click();
   }
   await expect(searchField(page)).toBeFocused();
-}
-
-async function showKeyboard(page: Page, covered: number): Promise<void> {
-  await page.evaluate((height) => {
-    const visual = window.visualViewport;
-    if (visual === null) {
-      throw new Error("no visual viewport to show the keyboard in");
-    }
-    Object.defineProperty(visual, "height", {
-      value: document.documentElement.clientHeight - height,
-    });
-    visual.dispatchEvent(new Event("resize"));
-  }, covered);
 }
 
 async function columnsOf(list: Locator): Promise<number> {
@@ -1034,12 +1024,12 @@ test.describe("on an iPhone", () => {
     backend: { ...SEARCHING_BACKEND, appInfo: () => fakeAppInfo("ios") },
   });
 
-  test("lays the search start on the grouped ground, and the results back on the page's own", async ({
+  test("keeps the grouped ground under the start, the results and a search that finds nothing", async ({
     page,
   }) => {
     test.skip(
       viewportOf(page).width >= MEDIUM_MIN_WIDTH,
-      "the grouped start is the iPhone's",
+      "the grouped ground is the iPhone's",
     );
     await page.goto("/search");
     const ground = page.locator('[data-ground="grouped"]');
@@ -1051,8 +1041,70 @@ test.describe("on an iPhone", () => {
     await expect(ground).toContainText("You can search for");
 
     await searchField(page).fill("market");
+    await expect(ground).toContainText("Lantern Market");
 
-    await expect(ground).toHaveCount(0);
+    await searchField(page).fill("harbor");
+    await expect(ground).toContainText("Nothing matches");
+  });
+
+  test("sets what a search finds in one white group, each row's rule at its words", async ({
+    page,
+  }) => {
+    const { width } = viewportOf(page);
+    test.skip(width >= MEDIUM_MIN_WIDTH, "the white group is the iPhone's");
+    await page.goto("/search");
+    await searchField(page).fill("market");
+    const list = results(page);
+    const rows = list.getByRole("option");
+    await expect(rows).toHaveCount(2);
+
+    const box = await boxOf(list);
+    const row = await boxOf(rows.nth(1));
+    const title = rows.nth(1).getByText("Market", { exact: true });
+    const rule = await rows
+      .nth(1)
+      .evaluate(
+        (element) => getComputedStyle(element, "::after").insetInlineStart,
+      );
+
+    await expect(list).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-group"),
+    );
+    expect([box.x, box.width]).toEqual([16, width - 32]);
+    expect(row.height).toBeGreaterThanOrEqual(64);
+    expect((await boxOf(title)).x - row.x).toBeCloseTo(
+      Number.parseFloat(rule),
+      0,
+    );
+    await expect(
+      page.getByRole("heading", { name: "Series and books · 2" }),
+    ).toHaveCSS("padding-inline-start", "16px");
+  });
+
+  test("shows a found title's words at the largest text on a narrow phone", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "the white group is the iPhone's",
+    );
+    await page.setViewportSize({ width: 320, height: 700 });
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await page.goto("/search");
+    await searchField(page).fill("market");
+    await expect(results(page).getByRole("option")).toHaveCount(2);
+
+    const cut = await results(page).evaluate((list) =>
+      [...list.querySelectorAll<HTMLElement>("p")]
+        .filter(
+          (line) =>
+            line.scrollWidth > line.clientWidth ||
+            line.scrollHeight > line.clientHeight + 1,
+        )
+        .map((line) => line.textContent.trim()),
+    );
+    expect(cut).toEqual([]);
   });
 
   test("fills the screen behind the start and names the library at its top", async ({

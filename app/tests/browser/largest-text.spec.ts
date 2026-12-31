@@ -42,6 +42,14 @@ const PAGES = [
   "/settings/privacy/screenshot-mode",
 ] as const;
 const PLATFORMS = ["ios", "android"] as const;
+const SMALLEST_IPHONE_WAYS = [
+  { width: 320, height: 568 },
+  { width: 568, height: 320 },
+];
+const WORDS_BESIDE_AN_ICON = [
+  "/settings/privacy/permissions",
+  "/settings/general/language",
+] as const;
 const FIELD_BOX = '[data-slot="input-group"]';
 const GLYPH_OVERSHOOT = 4;
 const IPAD_LANDSCAPE = { width: 1180, height: 820 };
@@ -201,6 +209,29 @@ function paintedOutside(container: Locator): Promise<string[]> {
       .map((part) => part.outerHTML.slice(0, 120));
   }, SUBPIXEL);
 }
+
+test.describe("with the largest text on the smallest iPhone", () => {
+  testOnlyInItsWebview("ios");
+  test.use(onPlatform("ios"));
+
+  for (const viewport of SMALLEST_IPHONE_WAYS) {
+    for (const path of WORDS_BESIDE_AN_ICON) {
+      test(`breaks a word longer than its row on ${path}, ${String(viewport.width)} wide`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(viewport);
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await page.addInitScript(() => {
+          window.localStorage.setItem("omnileaf.language", "en-XA");
+        });
+        await page.goto(path);
+        await appPageShown(page);
+
+        expect(await sidewaysOverflow(page, "body")).toEqual([]);
+      });
+    }
+  }
+});
 
 for (const platform of PLATFORMS) {
   test.describe(`with the largest text on ${platform}`, () => {

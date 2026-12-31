@@ -101,6 +101,9 @@ const ANDROID_PHONE: ListRowLook = {
 const IOS_PHONE: ListRowLook = {
   ...PHONE,
   cover: NATIVE_LIST_COVER,
+  progress: "mbs-sm block-xs inline-list-progress-ios",
+  continueButton: "shrink-0",
+  continueLook: "grey",
 };
 
 const PHONE_ROWS = {

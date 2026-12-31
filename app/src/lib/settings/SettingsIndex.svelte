@@ -85,7 +85,10 @@
           <li
             class="relative ios:not-last:after:absolute ios:not-last:after:inset-s-ios-separator ios:not-last:after:inset-e-none ios:not-last:after:inset-be-none ios:not-last:after:border-be ios:not-last:after:border-ios-separator"
           >
-            <Item look={android.isOn ? "row" : "settings-section"}>
+            <Item
+              look={android.isOn ? "row" : "settings-section"}
+              class="ios:max-medium:min-block-native-row"
+            >
               {#snippet child({ props })}
                 <a href={resolve(section.route)} {...props}>
                   {#if android.isOn}

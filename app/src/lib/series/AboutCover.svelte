@@ -12,6 +12,7 @@
   import { ABOUT_COVER } from "./series-about-layout.ts";
 
   const NO_COVER_ICON_SIZE = 32;
+  const IPHONE_NO_COVER_ICON_SIZE = 34;
 
   let {
     title,
@@ -29,9 +30,9 @@
 
   const platform = currentPlatform();
   const width = new WindowWidth();
-  const isAndroidPhone = $derived(
-    phoneOf(platform, width.current) === "android",
-  );
+  const phone = $derived(phoneOf(platform, width.current));
+  const isAndroidPhone = $derived(phone === "android");
+  const isEmptyOnIphone = $derived(cover.kind === "none" && phone === "ios");
 </script>
 
 <div
@@ -40,13 +41,16 @@
     ? m.series_cover_stand_in({ title })
     : m.series_cover({ title })}
   class={[
-    "relative flex items-center justify-center overflow-hidden rounded-series-cover bg-chip text-muted shadow-native-series-cover",
+    "relative flex items-center justify-center overflow-hidden rounded-series-cover text-muted shadow-native-series-cover",
     ABOUT_COVER,
+    isEmptyOnIphone ? "bg-native-button-secondary" : "bg-chip",
     isDimmed && "opacity-45",
   ]}
 >
   {#if cover.kind === "none" && isAndroidPhone}
     <Icon name="book" />
+  {:else if isEmptyOnIphone}
+    <Icon name="book" size={IPHONE_NO_COVER_ICON_SIZE} />
   {:else if cover.kind === "none"}
     <BookImage size={NO_COVER_ICON_SIZE} aria-hidden="true" />
   {/if}

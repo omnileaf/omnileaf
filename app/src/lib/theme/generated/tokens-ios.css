@@ -281,7 +281,6 @@
   --native-radius-picked-tile: 6px;
   --native-spacing-read-mark: 1.375rem;
   --native-color-cover-shade: var(--color-band);
-  --native-radius-cover-badge: 6px;
   --native-spacing-cover-badge: 20px;
   --native-color-veil: rgba(0, 0, 0, 0.55);
   --native-color-on-veil: #ffffff;
@@ -551,14 +550,14 @@
   --native-shadow-field-rim: none;
   --native-spacing-text-field-block-tall: var(--spacing-sm);
   --native-spacing-text-field-tall: var(--spacing-textarea);
-  --native-text-first-launch-title: var(--text-step-body);
-  --native-leading-first-launch-title: var(--text-step-body--line-height);
-  --native-weight-first-launch-title: var(--font-weight-regular);
-  --native-tracking-first-launch-title: 0;
-  --native-text-first-launch-lede: var(--text-step-body);
-  --native-leading-first-launch-lede: var(--text-step-body--line-height);
+  --native-text-first-launch-title: calc(1.75rem * var(--text-scale));
+  --native-leading-first-launch-title: calc(34 / 28);
+  --native-weight-first-launch-title: 700;
+  --native-tracking-first-launch-title: 0.38px;
+  --native-text-first-launch-lede: calc(1.0625rem * var(--text-scale));
+  --native-leading-first-launch-lede: calc(22 / 17);
   --native-weight-first-launch-lede: var(--font-weight-regular);
-  --native-tracking-first-launch-lede: 0;
+  --native-tracking-first-launch-lede: -0.43px;
   --native-text-first-launch-note: var(--text-footnote);
   --native-leading-first-launch-note: var(--text-footnote--line-height);
   --native-weight-first-launch-note: var(--font-weight-regular);
@@ -668,6 +667,7 @@
   --native-color-on-tab-current: #2f6f4f;
   --native-color-on-tab-bar-current: #2f6f4f;
   --native-color-on-tab-pill: #2f6f4f;
+  --native-color-attention-icon: var(--warning-foreground);
   --native-color-cover-badge: rgba(255, 255, 255, 0.78);
   --native-color-on-cover-badge: #000000;
   --native-color-cover-accent: #2f6f4f;
@@ -766,6 +766,7 @@
   --native-color-on-tab-current: #7fcb9d;
   --native-color-on-tab-bar-current: #7fcb9d;
   --native-color-on-tab-pill: #7fcb9d;
+  --native-color-attention-icon: #ff9230;
   --native-color-cover-badge: rgba(44, 44, 46, 0.72);
   --native-color-on-cover-badge: #ffffff;
   --native-color-cover-accent: #7fcb9d;

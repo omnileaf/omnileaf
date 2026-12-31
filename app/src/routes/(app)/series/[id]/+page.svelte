@@ -41,8 +41,10 @@
   } from "#lib/library/series-look.ts";
   import { shownCovers } from "#lib/library/shown-covers.ts";
   import { ANDROID_TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import { phoneAction } from "#lib/page/action-group.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
+  import { IPHONE_GROUND_TO_THE_END } from "#lib/page/plates.ts";
   import { phoneOf } from "#lib/page/platform.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -181,6 +183,9 @@
   const phone = $derived(phoneOf(data.appInfo.platform, width.current));
   const isAndroidPhone = $derived(phone === "android");
   const isIphone = $derived(phone === "ios");
+  const tryAgainOnIphone = $derived(
+    isIphone ? phoneAction("ios", width.current, "other") : undefined,
+  );
   const marksNotConnected = $derived(
     marksBooksNotConnected(data.appInfo.platform),
   );
@@ -745,6 +750,7 @@
   data-ground="grouped"
   class={[
     "@container relative isolate -me-page-end flex flex-1 flex-col pe-page-end max-medium:-ms-page-start max-medium:ps-page-start medium:-ms-gutter medium:ps-gutter touch:bg-native-grouped-ground",
+    IPHONE_GROUND_TO_THE_END,
     hasToolbar ? "pbs-xl" : "-mbs-page-top",
   ]}
 >
@@ -775,7 +781,7 @@
   {/if}
   {#if found !== undefined && overview !== undefined && cover !== undefined}
     <div
-      class="flex flex-col gap-xl max-expanded:mbs-sm @series-split:flex-row @series-split:items-start @series-split:gap-2xl"
+      class="flex flex-col gap-xl max-expanded:mbs-sm @series-split:flex-row @series-split:items-start @series-split:gap-2xl ios:max-medium:mbs-none"
     >
       {#snippet continueUnderHead()}
         {@render continueReading(overview, cover)}
@@ -923,6 +929,7 @@
     <div class="flex flex-1 flex-col">
       <EmptyState
         icon={CircleAlert}
+        iphoneIcon="circle-alert"
         role="alert"
         title={m.series_failed()}
         body={m.library_unchanged()}
@@ -936,6 +943,17 @@
             onclick={readAgain}
           >
             <Icon name="refresh-cw" size={TRY_AGAIN_ICON_SIZE_ANDROID} />
+            {m.library_try_again()}
+          </Button>
+        {:else if tryAgainOnIphone !== undefined}
+          <Button
+            type="button"
+            variant={tryAgainOnIphone.variant}
+            size={tryAgainOnIphone.size}
+            class={["mbs-lg", tryAgainOnIphone.fit]}
+            onclick={readAgain}
+          >
+            <Icon name="refresh-cw" size={TRY_AGAIN_ICON_SIZE} />
             {m.library_try_again()}
           </Button>
         {:else}

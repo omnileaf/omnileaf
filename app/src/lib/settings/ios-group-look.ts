@@ -16,7 +16,7 @@ export const IOS_ROW =
 export const IOS_WRAPPING_ROW = "ios-grouped:flex-wrap";
 
 export const IOS_WRAPPING_WORDS =
-  "ios-grouped:flex-longest-word ios-grouped:wrap-break-word";
+  "ios-grouped:flex-longest-word ios-grouped:min-inline-none ios-grouped:wrap-break-word";
 
 export const IOS_TWO_LINE_ROW = "ios-grouped:min-block-native-row-two";
 

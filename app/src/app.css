@@ -325,6 +325,7 @@
   --text-display--line-height: 1.2;
   --text-step-body: calc(1rem * var(--text-scale));
   --text-step-body--line-height: 1.5;
+  --text-first-launch-welcome-phone: min(2.125rem * var(--text-scale), 3.5rem);
   --text-welcome-title: calc(1.75rem * var(--text-scale));
   --text-welcome-title--line-height: 1.2;
   --text-iphone-empty: min(var(--native-text-empty), 11.5vw);
@@ -504,6 +505,14 @@
   --spacing-first-launch-lede-wide: 27.5rem;
   --spacing-first-launch-open-top: 4rem;
   --spacing-first-launch-app-icon: 6rem;
+  --spacing-first-launch-app-icon-phone: 6.25rem;
+  --spacing-first-launch-bar-end: calc(
+    var(--spacing-lg) + var(--native-spacing-target)
+  );
+  --spacing-step-glyph-phone: 3rem;
+  --spacing-promise-gap-phone: 1.375rem;
+  --spacing-promise-lead: 2.5rem;
+  --spacing-promise-icon: 2rem;
   --spacing-first-launch-sheet-bottom: calc(
     var(--spacing-safe-bottom) + var(--spacing-lg)
   );
@@ -547,6 +556,7 @@
   --spacing-list-cover: 3.25rem;
   --spacing-list-progress: 8.75rem;
   --spacing-list-progress-wide: 10rem;
+  --spacing-list-progress-ios: 7.5rem;
   --spacing-list-row-progress: 5.5rem;
   --spacing-list-row-block: 0.625rem;
   --spacing-field-card-block: 1.125rem;
@@ -750,6 +760,11 @@
   --spacing-section-gap: 1.375rem;
   --spacing-result-cover: 2.5rem;
   --spacing-result-cover-wide: 3.25rem;
+  --spacing-result-cover-phone: 2.25rem;
+  --spacing-result-text-start: calc(
+    var(--native-spacing-row-start) + var(--spacing-result-cover-phone) +
+      var(--native-spacing-row-gap)
+  );
   --spacing-result-card: 0.625rem;
   --spacing-nothing-found: 26.25rem;
   --spacing-nothing-found-lift: 10rem;
@@ -2704,6 +2719,14 @@
   }
 }
 
+@utility first-launch-foot {
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--foot-ground) var(--spacing-xl)
+  );
+}
+
 @utility rule-above {
   box-shadow: inset 0 1px 0 var(--color-border);
 }
@@ -2737,7 +2760,7 @@
 }
 
 @utility grid-cols-sheet-header {
-  grid-template-columns: 1fr minmax(0, auto) 1fr;
+  grid-template-columns: 1fr minmax(min-content, auto) minmax(max-content, 1fr);
 }
 
 @utility grid-strip-zones {
@@ -3058,6 +3081,12 @@
 
 @utility continue-disc-small {
   --continue-disc: var(--spacing-continue-disc-small);
+  block-size: var(--continue-disc);
+  inline-size: var(--continue-disc);
+}
+
+@utility continue-disc-native {
+  --continue-disc: var(--native-spacing-button);
   block-size: var(--continue-disc);
   inline-size: var(--continue-disc);
 }

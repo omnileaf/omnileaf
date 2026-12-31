@@ -1,1 +1,1 @@
-export type ContinueLook = "disc" | "icon";
+export type ContinueLook = "disc" | "icon" | "grey";

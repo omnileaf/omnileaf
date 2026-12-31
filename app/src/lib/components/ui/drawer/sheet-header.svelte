@@ -3,11 +3,17 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
+  import {
+    BALANCING_BUTTON,
+    CROWDED_TITLE,
+    SHEET_HEAD,
+    fitsSheetTitle,
+  } from "./crowded-title.ts";
+
   const CENTRED = {
-    row: "grid grid-cols-sheet-header items-center gap-sm px-sheet-inline pbs-sheet-gap",
-    heading:
-      "col-start-2 row-start-1 flex flex-col items-center text-center min-inline-none",
-    subtitle: "text-footnote",
+    row: `${SHEET_HEAD} flex px-sheet-inline pbs-sheet-gap`,
+    heading: `flex flex-1 basis-none flex-col items-center text-center min-inline-min ${CROWDED_TITLE}`,
+    subtitle: "text-footnote inline-none min-inline-full",
     done: "primary",
     isBalanced: true,
   } as const;
@@ -35,7 +41,7 @@
   const look = currentPlatform() === "android" ? AT_START : CENTRED;
 </script>
 
-<div class={look.row}>
+<div class={look.row} {@attach look.isBalanced && fitsSheetTitle}>
   {#if look.isBalanced}
     <Button
       type="button"
@@ -43,14 +49,14 @@
       aria-hidden="true"
       tabindex={-1}
       inert
-      class="invisible col-start-1 row-start-1"
+      class={BALANCING_BUTTON}
     >
       {doneLabel}
     </Button>
   {/if}
   <div class={look.heading}>
     <DialogTitle
-      class="text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title text-balance wrap-anywhere"
+      class="text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title text-balance wrap-break-word"
     >
       {title}
     </DialogTitle>
@@ -63,7 +69,7 @@
   <Button
     type="button"
     variant={look.done}
-    class="col-start-3 row-start-1 justify-self-end"
+    class="ms-auto shrink-0"
     onclick={onDone}
   >
     {doneLabel}

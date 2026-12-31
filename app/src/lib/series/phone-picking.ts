@@ -1,7 +1,10 @@
+import type { ComponentProps } from "svelte";
+
+import type { Button } from "#lib/components/ui/button/index.ts";
 import {
   DOCKED_BAR,
   DOCKED_ROW,
-  FLOATING_BAR,
+  FLOATING_WIDE_BAR,
 } from "#lib/navigation/tab-bar.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { PhonePlatform } from "#lib/page/platform.ts";
@@ -10,6 +13,11 @@ import { ANDROID_TOP_APP_BAR, NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
 import { backChip } from "./series-chip.ts";
 
 export type BarControl = "close" | "done" | "selectAll";
+
+type PickingButtonLook = Pick<
+  ComponentProps<typeof Button>,
+  "look" | "variant" | "class"
+>;
 
 export interface PhonePicking {
   readonly leading: readonly BarControl[];
@@ -25,8 +33,17 @@ export interface PhonePicking {
   readonly close: string | undefined;
   readonly isIconOnly: boolean;
   readonly isDocked: boolean;
-  readonly overTopBar: string | undefined;
+  readonly overTopBar: string;
+  readonly selectAll: PickingButtonLook;
 }
+
+const TOP_BAR_PLACE =
+  "fixed inset-bs-none inset-x-none z-series-bar flex flex-wrap items-center gap-sm";
+
+const IOS_BAR_CAPSULE =
+  "px-md whitespace-nowrap inline-auto min-inline-native-target";
+
+export const IOS_DONE = `${IOS_BAR_CAPSULE} bg-native-button-primary text-native-on-button-primary shadow-none ios:backdrop-blur-none`;
 
 const IOS_PICKING: PhonePicking = {
   leading: ["selectAll"],
@@ -34,15 +51,20 @@ const IOS_PICKING: PhonePicking = {
   endsWhenNonePicked: false,
   hasDeselectAll: true,
   title: "text-center",
-  toolbar: FLOATING_BAR,
-  toolbarRow: "flex items-center gap-2xs max-inline-full",
-  action: "disabled:text-faint",
-  deleteAction: "",
+  toolbar: FLOATING_WIDE_BAR,
+  toolbarRow:
+    "flex items-center justify-between gap-2xs block-full max-inline-full",
+  action: "text-foreground disabled:text-faint",
+  deleteAction: "text-danger",
   iconSize: undefined,
   close: undefined,
   isIconOnly: true,
   isDocked: false,
-  overTopBar: undefined,
+  selectAll: {
+    look: "bar-button",
+    class: `${IOS_BAR_CAPSULE} text-foreground`,
+  },
+  overTopBar: `${TOP_BAR_PLACE} ps-page-start pe-page-end pbs-safe-top pbe-sm ${NATIVE_TOP_BAR.edge} ${NATIVE_TOP_BAR.scrolled}`,
 };
 
 export const ANDROID_PICKING = {
@@ -60,7 +82,8 @@ export const ANDROID_PICKING = {
   close: `flex items-center justify-center rounded-full focus-visible:focus-ring ${backChip("android", "compact", "folded")}`,
   isIconOnly: true,
   isDocked: true,
-  overTopBar: `fixed inset-bs-none inset-x-none z-series-bar flex flex-wrap items-center gap-sm ps-series-bar-start pe-[calc(var(--spacing-safe-end)+var(--spacing-md))] ${ANDROID_TOP_APP_BAR} ${NATIVE_TOP_BAR.scrolled}`,
+  selectAll: { variant: "plain", class: "shrink-0 max-inline-full" },
+  overTopBar: `${TOP_BAR_PLACE} ps-series-bar-start pe-[calc(var(--spacing-safe-end)+var(--spacing-md))] ${ANDROID_TOP_APP_BAR} ${NATIVE_TOP_BAR.scrolled}`,
 } as const satisfies PhonePicking;
 
 export const PHONE_PICKING: Readonly<Record<PhonePlatform, PhonePicking>> = {

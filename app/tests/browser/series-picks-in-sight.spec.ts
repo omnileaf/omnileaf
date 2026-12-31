@@ -244,6 +244,47 @@ test.describe("picked book rows", { tag: "@native" }, () => {
     });
   }
 
+  test("take part one search after another, and all together once it is cleared", async ({
+    page,
+  }) => {
+    await pickRows(page, 0, 2);
+
+    await lookFor(page, "v02");
+    await expect(rowBox(page, 1)).toBeVisible();
+    await expect(rowBox(page, 0)).toHaveCount(0);
+    await expect(pickedCount(page, 0)).toBeVisible();
+    await expect(action(page, "Delete")).toBeDisabled();
+
+    await lookFor(page, "v03");
+    await expect(rowBox(page, 2)).toBeChecked();
+    await expect(pickedCount(page, 1)).toBeVisible();
+
+    await lookFor(page, "");
+    await expect(pickedCount(page, 2)).toBeVisible();
+    await lookFor(page, "v03");
+    await expect(rowBox(page, 0)).toHaveCount(0);
+    await removePicked(page);
+    expect(removed).toEqual([[{ kind: "book", id: rows.idOf(2) }]]);
+  });
+
+  test("stay picked while Deselect all clears those a search lists on an iPhone", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "an iPhone has Deselect all");
+    await pickRows(page, 0, 2);
+    await lookFor(page, "v03");
+    await expect(pickedCount(page, 1)).toBeVisible();
+
+    await page.getByRole("button", { name: "Deselect all" }).click();
+    await expect(pickedCount(page, 0)).toBeVisible();
+    await lookFor(page, "");
+
+    await expect(pickedCount(page, 1)).toBeVisible();
+    await expect(rowBox(page, 0)).toBeChecked();
+    await expect(rowBox(page, 2)).not.toBeChecked();
+  });
+
   test("untick the box over the table while none is listed", async ({
     page,
   }) => {
@@ -344,6 +385,47 @@ test.describe("picked covers", { tag: "@native" }, () => {
     );
   }
 
+  test("take part one search after another, and all together once it is cleared", async ({
+    page,
+  }) => {
+    await pickCovers(page, 1, 3);
+
+    await lookFor(page, "2");
+    await expect(coverBox(page, 2)).toHaveCount(1);
+    await expect(coverBox(page, 1)).toHaveCount(0);
+    await expect(pickedCount(page, 0)).toBeVisible();
+    await expect(action(page, "Mark read")).toBeDisabled();
+
+    await lookFor(page, "3");
+    await expect(coverBox(page, 3)).toBeChecked();
+    await expect(pickedCount(page, 1)).toBeVisible();
+
+    await lookFor(page, "");
+    await expect(pickedCount(page, 2)).toBeVisible();
+    await lookFor(page, "3");
+    await expect(coverBox(page, 1)).toHaveCount(0);
+    await removePicked(page);
+    expect(removed).toEqual([[{ kind: "book", id: tiles.idOf(2) }]]);
+  });
+
+  test("stay picked while Deselect all clears those a search lists on an iPhone", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "an iPhone has Deselect all");
+    await pickCovers(page, 1, 3);
+    await lookFor(page, "3");
+    await expect(pickedCount(page, 1)).toBeVisible();
+
+    await page.getByRole("button", { name: "Deselect all" }).click();
+    await expect(pickedCount(page, 0)).toBeVisible();
+    await lookFor(page, "");
+
+    await expect(pickedCount(page, 1)).toBeVisible();
+    await expect(coverBox(page, 1)).toBeChecked();
+    await expect(coverBox(page, 3)).not.toBeChecked();
+  });
+
   for (const hiding of HIDINGS) {
     test(`leave the count while ${hiding} hides them and come back with it`, async ({
       page,
@@ -371,11 +453,7 @@ test.describe("picked covers", { tag: "@native" }, () => {
       await hideFirst(page, hiding);
 
       await expect(pickedCount(page, 0)).toBeVisible();
-      const names =
-        platform === "ios"
-          ? ["Mark read", "Mark unread"]
-          : ["Mark read", "Mark unread", "Bookmark", "Delete"];
-      for (const name of names) {
+      for (const name of ["Mark read", "Mark unread", "Bookmark", "Delete"]) {
         await expect(action(page, name)).toBeDisabled();
       }
 
@@ -403,10 +481,6 @@ test.describe("picked covers", { tag: "@native" }, () => {
       platform,
     }) => {
       skipUnlessOffered(hiding, platform);
-      test.skip(
-        platform === "ios",
-        "an iPhone's and an iPad's covers only mark",
-      );
       await pickCovers(page, 1, 2);
       await hideFirst(page, hiding);
 
@@ -421,10 +495,6 @@ test.describe("picked covers", { tag: "@native" }, () => {
       platform,
     }) => {
       skipUnlessOffered(hiding, platform);
-      test.skip(
-        platform === "ios",
-        "an iPhone's and an iPad's covers only mark",
-      );
       await pickCovers(page, 1, 2);
       await hideFirst(page, hiding);
 

@@ -5,6 +5,8 @@ import {
   ROW_TITLE_TYPE,
 } from "#lib/components/ui/item/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
+import type { WidthClass } from "#lib/page/breakpoints.ts";
+import { phoneOf } from "#lib/page/platform.ts";
 
 export interface WelcomeStepLook {
   readonly badge: string;
@@ -63,6 +65,25 @@ const WELCOME_STEP_LOOKS = {
   windows: WINDOWS_LOOK,
 } satisfies Record<Platform, WelcomeStepLook>;
 
-export function welcomeStepLook(platform: Platform): WelcomeStepLook {
-  return WELCOME_STEP_LOOKS[platform];
+const IOS_PHONE_LOOK: WelcomeStepLook = {
+  badge: "",
+  appIcon:
+    "block-first-launch-app-icon-phone inline-first-launch-app-icon-phone",
+  isAppIconRound: false,
+  promises: "mbs-md gap-promise-gap-phone px-lg",
+  promise: "items-start gap-list-row",
+  marker:
+    "text-accent inline-promise-lead *:block-promise-icon *:inline-promise-icon",
+  title: `${ROW_TITLE_TYPE} font-semibold`,
+  detail: ROW_SUBTITLE_TYPE,
+  usesMaterialIcons: false,
+};
+
+export function welcomeStepLook(
+  platform: Platform,
+  width: WidthClass,
+): WelcomeStepLook {
+  return phoneOf(platform, width) === "ios"
+    ? IOS_PHONE_LOOK
+    : WELCOME_STEP_LOOKS[platform];
 }

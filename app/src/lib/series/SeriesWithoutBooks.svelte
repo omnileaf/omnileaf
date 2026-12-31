@@ -4,6 +4,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
+  import { actionGroupLook } from "#lib/page/action-group.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { phoneOf } from "#lib/page/platform.ts";
@@ -31,6 +32,12 @@
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
+  const isIphone = $derived(phoneOf(platform, width.current) === "ios");
+  const IPHONE_ACTIONS = actionGroupLook("ios", "compact", {
+    group: "",
+    main: "",
+    other: "",
+  });
   const nativeOrder = $derived(
     platform === "windows"
       ? (["rescan", "show"] as const)
@@ -44,11 +51,12 @@
 </script>
 
 <div
-  class="rounded-card border border-border bg-card py-2xl android:max-medium:border-0 android:max-medium:bg-transparent android:max-medium:py-empty-block-android android:max-medium:inset-ring android:max-medium:inset-ring-border"
+  class="rounded-card border border-border bg-card py-2xl ios:max-medium:border-0 ios:max-medium:bg-transparent ios:max-medium:py-none android:max-medium:border-0 android:max-medium:bg-transparent android:max-medium:py-empty-block-android android:max-medium:inset-ring android:max-medium:inset-ring-border"
 >
   <EmptyState
     icon={FolderSearch}
     iconName="folder-search"
+    iphoneIcon="folder-search"
     title={m.series_no_books()}
     body={m.series_no_books_body()}
   >
@@ -93,6 +101,22 @@
           <Icon name="folder-open" size={BUTTON_ICON_SIZE} />
           {showFolder}
         </Button>
+      </div>
+    {:else if isIphone}
+      <div class={["mbs-lg", IPHONE_ACTIONS.group]}>
+        <Button
+          type="button"
+          variant="primary"
+          size="large"
+          onClickPromise={onRescan}
+        >
+          <Icon name="refresh-cw" size={ICON_SIZE} />
+          {m.series_rescan()}
+        </Button>
+        <ComingSoonControl label={showFolder} class={IPHONE_ACTIONS.other}>
+          <Icon name="folder-open" size={ICON_SIZE} />
+          {showFolder}
+        </ComingSoonControl>
       </div>
     {:else}
       <div class="mbs-lg flex flex-wrap justify-center gap-sm">

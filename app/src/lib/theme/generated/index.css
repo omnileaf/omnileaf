@@ -351,9 +351,9 @@
   --radius-native-picked-tile: var(--native-radius-picked-tile);
   --spacing-native-read-mark: var(--native-spacing-read-mark);
   --color-native-cover-shade: var(--native-color-cover-shade);
+  --color-native-attention-icon: var(--native-color-attention-icon);
   --color-native-cover-badge: var(--native-color-cover-badge);
   --color-native-on-cover-badge: var(--native-color-on-cover-badge);
-  --radius-native-cover-badge: var(--native-radius-cover-badge);
   --spacing-native-cover-badge: var(--native-spacing-cover-badge);
   --color-native-veil: var(--native-color-veil);
   --color-native-on-veil: var(--native-color-on-veil);

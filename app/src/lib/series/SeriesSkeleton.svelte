@@ -6,7 +6,10 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { ANDROID_SKELETON } from "./series-skeleton-look.ts";
+  import {
+    ANDROID_SKELETON,
+    IPHONE_SKELETON_FILL,
+  } from "./series-skeleton-look.ts";
   import {
     ABOUT_COLUMN,
     ABOUT_COVER,
@@ -35,7 +38,10 @@
 <div
   role="status"
   aria-label={m.series_loading()}
-  class="flex flex-col gap-xl max-expanded:mbs-sm @series-split:flex-row @series-split:items-start @series-split:gap-2xl"
+  class={[
+    "flex flex-col gap-xl max-expanded:mbs-sm @series-split:flex-row @series-split:items-start @series-split:gap-2xl ios:max-medium:mbs-none",
+    IPHONE_SKELETON_FILL,
+  ]}
 >
   {#if isMacos}
     <div class={ABOUT_COLUMN}>

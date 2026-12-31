@@ -353,6 +353,7 @@ function shapeOf(button: Locator): Promise<ButtonShape> {
 
 const DESKTOP_BUTTON = { height: 40, radius: 10, fontSize: 14 };
 const TOUCH_PRIMARY_HEIGHT = 52;
+const IPHONE_PRIMARY_HEIGHT = 50;
 const ANDROID_PRIMARY_HEIGHT = 56;
 const TOUCH_BUTTON_TEXT = 16;
 const STACKED_BUTTON_GAP = 8;
@@ -473,14 +474,20 @@ test.describe("buttons on ios", () => {
     },
   });
 
-  test("makes the main step button 52px tall with 14px corners", async ({
+  test("makes an iPad's main step button 52px tall with 14px corners, an iPhone's a 50px capsule", async ({
     page,
   }) => {
+    const isIPhone = viewportOf(page).width < MEDIUM_MIN_WIDTH;
     device.folders = [HOME_FOLDER, SAMPLE_COMICS];
     await goTo(page, "Already have comics or books?", "ios");
 
     const shape = await shapeOf(page.getByRole("button", { name: "Continue" }));
 
+    if (isIPhone) {
+      expect(shape.height).toBe(IPHONE_PRIMARY_HEIGHT);
+      expect(shape.radius).toBeGreaterThanOrEqual(IPHONE_PRIMARY_HEIGHT / 2);
+      return;
+    }
     expect([shape.height, shape.radius]).toEqual([TOUCH_PRIMARY_HEIGHT, 14]);
   });
 });
@@ -1225,9 +1232,12 @@ function lookOf(control: Locator): Promise<ControlLook> {
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const LONG_ADD_FOLDER_HEIGHT = 52;
 const PHONE_ADD_FOLDER_HEIGHT = 56;
-const CHOICE_NAME_WEIGHT = { ios: "700", android: "500" } as const;
+const CHOICE_NAME_TYPE = {
+  ios: { size: "17px", weight: "600" },
+  android: { size: "14px", weight: "500" },
+} as const;
 const HAS_PHONE_CORNERS = {
-  ios: (radius: number) => radius === 14,
+  ios: (radius: number) => radius === 0,
   android: (radius: number) => radius >= LONG_ADD_FOLDER_HEIGHT / 2,
 } as const;
 
@@ -1291,7 +1301,11 @@ for (const platform of ["ios", "android"] as const) {
       const hintBox = await boxOf(hint);
       const look = await lookOf(add);
 
-      expect(button.y).toBeGreaterThan(list.y + list.height);
+      if (platform === "ios") {
+        expect(button.y).toBeCloseTo(list.y + list.height, 0);
+      } else {
+        expect(button.y).toBeGreaterThan(list.y + list.height);
+      }
       expect(hintBox.y).toBeGreaterThan(button.y + button.height);
       expect(look.width).toBe(list.width);
       expect(HAS_PHONE_CORNERS[platform](look.radius)).toBe(true);
@@ -1317,10 +1331,7 @@ for (const platform of ["ios", "android"] as const) {
 
       expect(controlBox.y).toBeGreaterThan(nameBox.y + nameBox.height);
       expect(helpBox.y).toBeGreaterThan(controlBox.y + controlBox.height);
-      expect(nameStyle).toEqual({
-        size: "14px",
-        weight: CHOICE_NAME_WEIGHT[platform],
-      });
+      expect(nameStyle).toEqual(CHOICE_NAME_TYPE[platform]);
       expect(card.background).toBe(TRANSPARENT);
       expect(card.border.startsWith("0px")).toBe(true);
     });

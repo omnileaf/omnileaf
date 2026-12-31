@@ -7,7 +7,7 @@
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { CHOICE_ROW } from "./choice-row.ts";
+  import { CHOICE_ROW, CHOICE_TITLE } from "./choice-row.ts";
   import { usesSetupPages } from "./setup-pages.ts";
 
   const ICON_SIZE = 20;
@@ -37,12 +37,7 @@
   {#if isSetupRow}
     <EyeOff size={ICON_SIZE} aria-hidden="true" class={CHOICE_ROW.icon} />
   {/if}
-  <h2
-    id={headingId}
-    class={isSetupRow
-      ? CHOICE_ROW.title
-      : "font-semibold ios:max-medium:font-bold ios:medium:text-muted android:font-medium touch:text-label desktop:text-footnote desktop:text-muted"}
-  >
+  <h2 id={headingId} class={isSetupRow ? CHOICE_ROW.title : CHOICE_TITLE}>
     {m.first_launch_choices_adult()}
   </h2>
   <SegmentedControl

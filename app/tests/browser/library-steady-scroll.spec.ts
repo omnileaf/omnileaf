@@ -41,7 +41,7 @@ const WRITTEN: Partial<Record<string, typeof LIBRARY>> = {
   "Author C": LIBRARY.slice(320, 440),
 };
 const DOWN = { px: 300, count: 40 };
-const UP = { px: -300, count: 40 };
+const UP = { px: -300, count: 44 };
 const PARTWAY = 0.5;
 const WITHIN_REACH_OF_THE_START = 0.25;
 const PAGE_READ_MS = 100;

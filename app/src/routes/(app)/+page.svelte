@@ -2243,6 +2243,7 @@
     {:else if isEmpty}
       <EmptyState
         icon={FolderOpen}
+        iphoneIcon="folder"
         title={m.library_empty()}
         body={m.library_empty_body()}
         class={LIBRARY_EMPTY_STATE}
@@ -2269,6 +2270,7 @@
     {:else if library.list.kind === "failed"}
       <EmptyState
         icon={CircleAlert}
+        iphoneIcon="circle-alert"
         title={m.library_series_failed()}
         body={m.library_unchanged()}
         role="alert"

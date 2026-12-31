@@ -28,6 +28,8 @@
     FIRST_LAUNCH_PICTURE_QUERY,
     firstLaunchPageLook,
   } from "#lib/first-launch/page-look.ts";
+  import { cn } from "#lib/components/cn.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { Presses } from "#lib/page/presses.svelte.ts";
   import { PickerQuestion } from "#lib/first-launch/picker-question.svelte.ts";
@@ -111,7 +113,10 @@
 
   const device = $derived(deviceKindOf(data.appInfo.platform));
   const isAndroid = $derived(data.appInfo.platform === "android");
-  const pageLook = $derived(firstLaunchPageLook(data.appInfo.platform));
+  const width = new WindowWidth();
+  const pageLook = $derived(
+    firstLaunchPageLook(data.appInfo.platform, width.current),
+  );
   const fitsPicture = new MediaQuery(FIRST_LAUNCH_PICTURE_QUERY);
   drawAndroidListsWith({ isOn: currentPlatform() === "android" });
   const homeArrival = arrivalToTell();
@@ -671,7 +676,13 @@
   }
 </script>
 
-<div class={["flex bg-background", pageLook.page]}>
+<div
+  class={cn(
+    "flex bg-background",
+    pageLook.page,
+    step === "welcome" && !showsFolderGuide && pageLook.welcomePage,
+  )}
+>
   {#if pageLook.hasPicture && fitsPicture.current}
     <img
       src={pictureUrl}

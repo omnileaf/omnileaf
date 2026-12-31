@@ -27,7 +27,7 @@
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { marksPicking, marksPickingBar } from "#lib/page/page-marks.ts";
+  import { marksPicking } from "#lib/page/page-marks.ts";
   import { type PhonePlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { searchedBookNames } from "#lib/series-sections/book-number-words.ts";
@@ -54,12 +54,7 @@
   import BookTable from "./BookTable.svelte";
   import { Selection } from "#lib/page/selection.svelte.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
-  import BarControls from "./BarControls.svelte";
-  import {
-    type BarControl,
-    PHONE_PICKING,
-    phonePickingLook,
-  } from "./phone-picking";
+  import { PHONE_PICKING, phonePickingLook } from "./phone-picking";
   import PickingToolbar from "./PickingToolbar.svelte";
   import PickingTopBar from "./PickingTopBar.svelte";
   import SelectionBar from "./SelectionBar.svelte";
@@ -172,12 +167,8 @@
   );
   const phoneLook = $derived(phonePickingLook(platform));
   const isPhonePicking = $derived(phone !== undefined && selection.isSelecting);
-  const overTopBar = $derived(isPhonePicking ? phone?.overTopBar : undefined);
   const isPickingInFlow = $derived(
-    selection.isSelecting && overTopBar === undefined,
-  );
-  const isPhonePickingInFlow = $derived(
-    isPhonePicking && overTopBar === undefined,
+    selection.isSelecting && phone === undefined,
   );
   const notices = getNotices();
   const headingId = $props.id();
@@ -189,7 +180,7 @@
   );
   const topBarCountId = `${headingId}-picked`;
   const labelledBy = $derived.by(() => {
-    if (overTopBar !== undefined) {
+    if (isPhonePicking) {
       return topBarCountId;
     }
     return controls.kind === "above" && !isPickingInFlow
@@ -493,7 +484,7 @@
   }
 
   function pickNone(): void {
-    selection.pickOnly([]);
+    selection.unpickAll(ids);
   }
 </script>
 
@@ -523,17 +514,6 @@
   </div>
 {/snippet}
 
-{#snippet barControls(controls: readonly BarControl[])}
-  <BarControls
-    {controls}
-    {isPickingAll}
-    {isAllPicked}
-    onEnd={endPicking}
-    onPickAll={pickAllShown}
-    onPickNone={pickNone}
-  />
-{/snippet}
-
 <section
   bind:this={section}
   {@attach selection.isSelecting && marksPicking}
@@ -542,19 +522,13 @@
 >
   {#if showsOwnHeading}
     <div
-      {@attach isPhonePickingInFlow && marksPickingBar}
       class={[
         "flex items-center gap-sm min-block-series-back",
         isPickingInFlow &&
-          "sticky -inset-bs-page-top z-series-bar -mx-page-start px-page-start pbs-series-bar-top pbe-xs",
-        isPhonePickingInFlow
-          ? "flex-wrap bg-native-grouped-ground"
-          : isPickingInFlow && "bg-background",
+          "sticky -inset-bs-page-top z-series-bar -mx-page-start bg-background px-page-start pbs-series-bar-top pbe-xs",
       ]}
     >
-      {#if isPhonePickingInFlow}
-        {@render barControls(phone?.leading ?? [])}
-      {:else if isPickingInFlow}
+      {#if isPickingInFlow}
         <Tooltip
           label={m.series_clear_selection()}
           type="button"
@@ -578,14 +552,9 @@
         bind:this={heading}
         id={headingId}
         tabindex="-1"
-        aria-live={isPhonePickingInFlow ? "polite" : undefined}
         class={[
           BOOKS_HEADING,
           isPickingInFlow && "flex-1",
-          isPhonePickingInFlow && [
-            "wrap-break-word max-inline-full",
-            phone?.title,
-          ],
           isWide && "sr-only",
         ]}
       >
@@ -593,9 +562,7 @@
           ? m.series_selected_count({ count: pickedBooks.length })
           : shownHeading.title}
       </h2>
-      {#if isPhonePickingInFlow}
-        {@render barControls(phone?.trailing ?? [])}
-      {:else if !isPickingInFlow && !isWide}
+      {#if !isPickingInFlow && !isWide}
         <p class="flex-1 {READ_SUMMARY}">
           {shownHeading.line}
         </p>
@@ -614,12 +581,11 @@
       {/if}
     </div>
   {/if}
-  {#if overTopBar !== undefined && phone !== undefined}
+  {#if isPhonePicking}
     <PickingTopBar
       bind:element={topBar}
       bind:countElement={topBarCount}
       picking={phoneLook}
-      look={overTopBar}
       count={pickedBooks.length}
       countId={topBarCountId}
       {isPickingAll}

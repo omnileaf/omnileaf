@@ -12,7 +12,6 @@
   import { SEARCH_MAX_CHARS } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import type { FilterCondition } from "#lib/library/library-listing.ts";
-  import { FLOATING_GLASS } from "#lib/navigation/tab-bar.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -27,7 +26,11 @@
   import ConditionChips from "./ConditionChips.svelte";
   import { isComposing } from "./composition";
   import { searchOpening } from "./search-opening";
-  import { ANDROID_SEARCH_VIEW, type FilterPlace } from "./search-look";
+  import {
+    ANDROID_SEARCH_VIEW,
+    type FilterPlace,
+    IOS_SEARCH,
+  } from "./search-look";
 
   const SEARCH_ICON_SIZE = 20;
   const CLEAR_ICON_SIZE = 14;
@@ -70,7 +73,7 @@
   const fieldClass = $derived(
     android.isOn
       ? ANDROID_SEARCH_VIEW.field
-      : `flex-1 gap-sm rounded-search-field border-2 border-border bg-card px-md block-search-field min-inline-none focus-within:border-accent large:rounded-card large:ps-search-field-inline large:pe-md large:block-search-field-wide ios:max-medium:gap-native-search-field-gap ios:max-medium:block-native-toolbar-button ios:max-medium:focus-within:focus-ring android:gap-md android:rounded-full android:border-0 android:bg-android-container-high android:block-touch-target macos:in-toolbar:ms-auto macos:in-toolbar:flex-none macos:in-toolbar:rounded-input-group macos:in-toolbar:border macos:in-toolbar:border-input-group-edge macos:in-toolbar:bg-input-group macos:in-toolbar:shadow-raised macos:in-toolbar:block-shadcn-control macos:in-toolbar:inline-library-search-toolbar ${FLOATING_GLASS}`,
+      : `flex-1 gap-sm rounded-search-field border-2 border-border bg-card px-md block-search-field min-inline-none focus-within:border-accent large:rounded-card large:ps-search-field-inline large:pe-md large:block-search-field-wide android:gap-md android:rounded-full android:border-0 android:bg-android-container-high android:block-touch-target macos:in-toolbar:ms-auto macos:in-toolbar:flex-none macos:in-toolbar:rounded-input-group macos:in-toolbar:border macos:in-toolbar:border-input-group-edge macos:in-toolbar:bg-input-group macos:in-toolbar:shadow-raised macos:in-toolbar:block-shadcn-control macos:in-toolbar:inline-library-search-toolbar ${IOS_SEARCH.field}`,
   );
   const platform = currentPlatform();
   const isMac = platform === "macos";
@@ -182,7 +185,7 @@
     <Search
       size={SEARCH_ICON_SIZE}
       aria-hidden="true"
-      class="shrink-0 ios:max-medium:block-native-icon ios:max-medium:inline-native-icon android:text-muted"
+      class={["shrink-0 android:text-muted", IOS_SEARCH.icon]}
     />
   {/if}
   {#if hasTokens}
@@ -242,8 +245,9 @@
     spellcheck="false"
     value={text}
     class={[
-      "no-search-cancel text-body ios:max-medium:self-stretch ios:max-medium:text-native-search-field/native-search-field ios:max-medium:font-native-search-field ios:max-medium:tracking-native-search-field",
+      "no-search-cancel text-body",
       platform !== "android" && "large:text-search-wide",
+      IOS_SEARCH.input,
       hasTokens && "shrink-0 basis-1/2",
     ]}
     oncompositionstart={() => {

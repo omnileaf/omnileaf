@@ -75,7 +75,7 @@ const CAPSULE_LOOK: QuickSettingLook = {
   hasKitIcons: true,
   hasChevron: true,
   directionName: "truncate",
-  autoMark: AUTO_MARK,
+  autoMark: "rounded-full border border-muted px-xs text-caption font-medium",
   autoMarkRoom: "inline",
   hasPill: false,
   fillsWhenOn: false,

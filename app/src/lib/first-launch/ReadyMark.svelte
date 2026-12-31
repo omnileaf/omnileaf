@@ -2,6 +2,7 @@
   import { CircleCheck, FolderOpen, Leaf, TriangleAlert } from "@lucide/svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
   import { usesSetupPages } from "./setup-pages.ts";
@@ -17,6 +18,7 @@
 
   const isSetupPage = usesSetupPages(currentPlatform());
   const isAndroid = currentPlatform() === "android";
+  const iosPhone = new IosPhone();
 </script>
 
 {#if isSetupPage}
@@ -40,14 +42,18 @@
 {:else if isEmpty}
   <span
     aria-hidden="true"
-    class="flex items-center justify-center rounded-full bg-chip block-app-icon inline-app-icon android:rounded-none android:bg-transparent android:text-native-on-button-plain android:block-ready-icon android:inline-ready-icon"
+    class="flex items-center justify-center rounded-full bg-chip block-app-icon inline-app-icon ios:max-medium:mbs-sm ios:max-medium:mbe-icon-gap ios:max-medium:bg-native-button-outline android:rounded-none android:bg-transparent android:text-native-on-button-plain android:block-ready-icon android:inline-ready-icon"
   >
-    <FolderOpen class="block-ready-icon inline-ready-icon" />
+    {#if iosPhone.isOn}
+      <Icon name="folder-open" class="block-ready-icon inline-ready-icon" />
+    {:else}
+      <FolderOpen class="block-ready-icon inline-ready-icon" />
+    {/if}
   </span>
 {:else}
   <span
     aria-hidden="true"
-    class="relative inline-flex pe-ready-leaf-reach android:mbe-sm android:px-ready-seal-leaf-reach"
+    class="relative inline-flex pe-ready-leaf-reach ios:max-medium:mbs-sm ios:max-medium:mbe-icon-gap ios:max-medium:ps-ready-leaf-reach android:mbe-sm android:px-ready-seal-leaf-reach"
   >
     <span
       data-ready-seal

@@ -131,6 +131,15 @@ test("picks only the books given, keeping what it picked before when asked", () 
   ]);
 });
 
+test("leaves the books listed again, keeping picks it does not list", () => {
+  const selection = new Selection<string>();
+  selection.pickAll([at(1), at(2), at(3)]);
+
+  selection.unpickAll([at(2), at(3)]);
+
+  expect(selection.picked).toEqual([at(1)]);
+});
+
 test("chooses one book alone, dropping the others, and shift-click then extends from it", () => {
   const selection = new Selection<string>();
   selection.begin(at(0));

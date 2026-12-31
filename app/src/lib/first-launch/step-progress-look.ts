@@ -1,7 +1,9 @@
 import type { Platform } from "#lib/ipc/bindings.ts";
+import type { WidthClass } from "#lib/page/breakpoints.ts";
+import { phoneOf } from "#lib/page/platform.ts";
 
 export interface StepProgressLook {
-  readonly isBar: boolean;
+  readonly shape: "dots" | "bar" | "count";
   readonly splitsTrack: boolean;
   readonly root: string;
   readonly track: string;
@@ -11,7 +13,7 @@ export interface StepProgressLook {
 }
 
 const DOTS_LOOK: StepProgressLook = {
-  isBar: false,
+  shape: "dots",
   splitsTrack: false,
   root: "flex-1 gap-sm",
   track: "",
@@ -21,7 +23,7 @@ const DOTS_LOOK: StepProgressLook = {
 };
 
 const BAR_LOOK: StepProgressLook = {
-  isBar: true,
+  shape: "bar",
   splitsTrack: false,
   root: "gap-md",
   track: "block-setup-bar-height inline-setup-bar",
@@ -31,7 +33,7 @@ const BAR_LOOK: StepProgressLook = {
 };
 
 const ANDROID_LOOK: StepProgressLook = {
-  isBar: true,
+  shape: "bar",
   splitsTrack: true,
   root: "flex-1 gap-xs",
   track: "flex gap-xs block-xs flex-1",
@@ -39,6 +41,14 @@ const ANDROID_LOOK: StepProgressLook = {
   fill: "bg-native-button-primary",
   count:
     "ps-sm pe-lg text-native-first-launch-note/native-first-launch-note font-native-first-launch-note tracking-native-first-launch-note",
+};
+
+const IOS_PHONE_LOOK: StepProgressLook = {
+  ...DOTS_LOOK,
+  shape: "count",
+  root: "flex-1 justify-center",
+  count:
+    "text-native-group-footer/native-group-footer font-semibold tracking-native-group-footer",
 };
 
 const STEP_PROGRESS_LOOKS = {
@@ -49,6 +59,11 @@ const STEP_PROGRESS_LOOKS = {
   windows: BAR_LOOK,
 } satisfies Record<Platform, StepProgressLook>;
 
-export function stepProgressLook(platform: Platform): StepProgressLook {
-  return STEP_PROGRESS_LOOKS[platform];
+export function stepProgressLook(
+  platform: Platform,
+  width: WidthClass,
+): StepProgressLook {
+  return phoneOf(platform, width) === "ios"
+    ? IOS_PHONE_LOOK
+    : STEP_PROGRESS_LOOKS[platform];
 }

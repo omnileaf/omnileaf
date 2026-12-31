@@ -10,9 +10,10 @@
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { type Platform, SEARCH_MAX_CHARS } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { searchShortcutLabel } from "#lib/search/quick-open-shortcut.ts";
-  import { ANDROID_SEARCH_VIEW } from "#lib/search/search-look.ts";
+  import { ANDROID_SEARCH_VIEW, IOS_SEARCH } from "#lib/search/search-look.ts";
 
   const ICON_SIZE = 16;
   const CLEAR_ICON_SIZE = 14;
@@ -35,7 +36,9 @@
   } = $props();
 
   const android = new AndroidPhone();
+  const ios = new IosPhone();
   const isAndroidBar = $derived(android.isOn && look === "bar");
+  const isIosBar = $derived(ios.isOn && look === "bar");
 </script>
 
 <InputGroup
@@ -48,6 +51,7 @@
           look === "bar"
             ? "rounded-search-field bg-well block-touch-target"
             : "rounded-control border border-field bg-card block-pointer-button focus-within:border-accent",
+          isIosBar && ["text-foreground", IOS_SEARCH.field],
         ],
     className,
   ]}
@@ -55,7 +59,11 @@
   {#if platform === "android" && !isAndroidBar}
     <Icon name="search" size={ICON_SIZE} class="shrink-0" />
   {:else if platform !== "android"}
-    <Search size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+    <Search
+      size={ICON_SIZE}
+      aria-hidden="true"
+      class={["shrink-0", isIosBar && IOS_SEARCH.icon]}
+    />
   {/if}
   <Input
     bind:ref={field}
@@ -67,6 +75,7 @@
     class={[
       "no-search-cancel text-foreground",
       look === "bar" ? "text-body" : "text-small",
+      isIosBar && IOS_SEARCH.input,
     ]}
     oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
       onFind(event.currentTarget.value);
@@ -88,7 +97,7 @@
           look="icon"
           class={isAndroidBar
             ? ANDROID_SEARCH_VIEW.clearAtEdge
-            : "shrink-0 bg-chip text-muted block-search-clear inline-search-clear"}
+            : "shrink-0 bg-chip text-muted block-search-clear inline-search-clear ios:max-medium:relative ios:max-medium:before:absolute ios:max-medium:before:block-touch-target ios:max-medium:before:inline-touch-target"}
         >
           {#if isAndroidBar}
             <Icon name="x" size={ANDROID_CLEAR_ICON_SIZE} />

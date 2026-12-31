@@ -314,6 +314,7 @@
       <EmptyState
         icon={FolderSearch}
         iconName="folder-search"
+        iphoneIcon="folder-search"
         title={m.creator_empty({ name: shownName })}
         body={m.creator_empty_body()}
         class={isAndroidPhone ? ANDROID_PHONE_EMPTY : undefined}

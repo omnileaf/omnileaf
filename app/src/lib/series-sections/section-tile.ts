@@ -3,6 +3,7 @@ import {
   ANDROID_PICKED_CAPTION,
   ANDROID_PICKED_COVER,
   ANDROID_PICKED_TILE,
+  IOS_SELECT_CIRCLE,
   LINUX_PICKED_COVER,
   PICKED_COVER_RING,
 } from "#lib/library/cover-tile.ts";
@@ -16,7 +17,9 @@ export interface SectionTileLook {
   readonly progressRow: string;
   readonly caption: string;
   readonly pickedCover: string;
-  readonly pickedMark: string;
+  readonly mark: string;
+  readonly markOn: string;
+  readonly markOff: string;
   readonly readMark: string;
   readonly readCheckSize: number;
   readonly gap: string;
@@ -47,7 +50,9 @@ const SHADCN_TILE: SectionTileLook = {
   progressRow: "contents",
   caption: CAPTION,
   pickedCover: PICKED_COVER_RING,
-  pickedMark: "",
+  mark: "",
+  markOn: "",
+  markOff: "",
   readMark: `${READ_MARK_CIRCLE} inset-e-read-mark-inset inset-bs-read-mark-inset ring-2 ring-background`,
   readCheckSize: 14,
   gap: `${MISSING_RUN_BOX} rounded-cover border-muted`,
@@ -61,6 +66,10 @@ const SHADCN_TILE: SectionTileLook = {
 const IOS_TILE: SectionTileLook = {
   ...SHADCN_TILE,
   link: `${SHADCN_TILE.link} inline-full`,
+  pickedCover: IOS_SELECT_CIRCLE.pickedRing,
+  mark: IOS_SELECT_CIRCLE.mark,
+  markOn: IOS_SELECT_CIRCLE.markOn,
+  markOff: IOS_SELECT_CIRCLE.markOff,
   away: AWAY_COVER,
   awayTag: `${AWAY_TAG} whitespace-normal *:data-icon:hidden`,
 };
@@ -72,7 +81,9 @@ const ANDROID_TILE: SectionTileLook = {
   progressRow: "contents max-medium:flex max-medium:block-progress-thin",
   caption: `${CAPTION} max-medium:gap-xs`,
   pickedCover: ANDROID_PICKED_COVER,
-  pickedMark: "",
+  mark: "",
+  markOn: "",
+  markOff: "",
   readMark: `${READ_MARK_CIRCLE} inset-s-xs inset-bs-xs`,
   readCheckSize: 16,
   gap: `${MISSING_RUN_BOX} rounded-native-cover border-native-gap-edge`,
@@ -86,7 +97,7 @@ const ANDROID_TILE: SectionTileLook = {
 const LINUX_TILE: SectionTileLook = {
   ...SHADCN_TILE,
   pickedCover: LINUX_PICKED_COVER.ring,
-  pickedMark: LINUX_PICKED_COVER.mark,
+  markOn: LINUX_PICKED_COVER.mark,
 };
 
 const SECTION_TILE_LOOKS = {
