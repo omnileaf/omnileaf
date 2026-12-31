@@ -18,6 +18,7 @@
 
   import type { InfoBarSeverity } from "./info-bar-severity";
   import type { NoticeAction, NoticeTone } from "./notices";
+  import { scrollsWhenTall } from "./tall-notice";
   import { titleAndBody } from "./title-and-body";
   import { putsActionUnderCrowdedWords } from "./toast-layout";
   import { SNACKBAR, toastLook } from "./toast-look";
@@ -148,6 +149,7 @@
     {@attach platform === "android" && room?.watches}
     {@attach !isSnackbar && tellsBarsOfItsHeight}
     {@attach yieldsToWords && putsActionUnderCrowdedWords}
+    {@attach scrollsWhenTall}
     data-folder-notice-id={folderNoticeId}
     class={cn(
       "group/card flex border font-ui wrap-anywhere shadow-toast group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent",
@@ -159,6 +161,7 @@
           ? "flex-wrap items-start"
           : "items-center data-action-under-words:flex-wrap data-action-under-words:items-start ios:medium:data-action-under-words:rounded-warning-toast",
       ],
+      "max-block-(--notice-room) data-scrolls:touch-pan-y data-scrolls:overflow-y-auto data-scrolls:overscroll-contain",
       TONES[tone],
       isSnackbar && snackbar.card,
       look.card,

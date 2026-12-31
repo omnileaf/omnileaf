@@ -2325,6 +2325,17 @@
   );
 }
 
+@utility max-block-floating-info-bars {
+  max-block-size: calc(
+    100dvh -
+      max(
+        var(--spacing-native-info-bar-floating-top),
+        calc(var(--top-bar-toast-room, 0px) + var(--spacing-xs))
+      ) -
+      var(--spacing-sm)
+  );
+}
+
 @utility toast-list-clip-below {
   --toast-room-below: var(--spacing-md);
 

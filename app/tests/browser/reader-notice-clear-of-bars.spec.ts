@@ -227,6 +227,8 @@ for (const { platform, window } of LOW_WINDOWS) {
           .dispatchEvent("click", { detail: 1 });
 
         await expect.poll(() => isUncovered(startOver(page))).toBe(true);
+        await expect(notice(page)).toBeInViewport({ ratio: 1 });
+        await expect(notice(page)).not.toHaveAttribute("data-scrolls");
       });
     },
   );

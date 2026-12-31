@@ -9,12 +9,13 @@
   import {
     isAndroidTabletUpright,
     keepOwnForm,
+    NARROW_POINTER_QUERY,
     paneFoldQuery,
+    WindowWidth,
   } from "#lib/page/breakpoints.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { categorySource } from "#lib/library/category-source.svelte.ts";
   import { tabKey } from "#lib/library/library-tabs.ts";
   import {
@@ -59,7 +60,12 @@
 
   const ownForm = keepOwnForm();
   const platform = currentPlatform();
-  const androidPhone = new AndroidPhone();
+  const width = new WindowWidth();
+  const isNarrowWithPointer = new MediaQuery(NARROW_POINTER_QUERY);
+  const isBottomBar = $derived(
+    width.current === "compact" &&
+      !(isPointer(platform) && isNarrowWithPointer.current),
+  );
   const platformLook = $derived(tabBarLook(platform, isAndroidTabletUpright()));
   const look = $derived(isCollapsed ? COLLAPSED_TAB_BAR_LOOK : platformLook);
   const sidebar = getSidebarSetting();
@@ -210,7 +216,7 @@
   data-app-navigation
   {...ownForm}
   bind:this={navigation}
-  {@attach androidPhone.isOn && makesToastRoom(NAVIGATION_TOAST_ROOM)}
+  {@attach isBottomBar && makesToastRoom(NAVIGATION_TOAST_ROOM)}
   aria-label={m.navigation_label()}
   data-sidebar-hidden={sidebar.isHidden || undefined}
   onanimationend={endArrivalOnceStill}

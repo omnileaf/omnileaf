@@ -1,12 +1,17 @@
 import { laysOutAgain } from "./lays-out-again";
+import { fillsItsRoom } from "./tall-notice";
 
 const ACTION_UNDER_WORDS = "data-action-under-words";
 
+function heightWanted(card: HTMLElement): number {
+  return fillsItsRoom(card) ? card.scrollHeight : card.offsetHeight;
+}
+
 function layOut(card: HTMLElement): void {
   card.removeAttribute(ACTION_UNDER_WORDS);
-  const besideWords = card.offsetHeight;
+  const besideWords = heightWanted(card);
   card.setAttribute(ACTION_UNDER_WORDS, "");
-  if (card.offsetHeight >= besideWords) {
+  if (heightWanted(card) >= besideWords) {
     card.removeAttribute(ACTION_UNDER_WORDS);
   }
 }
