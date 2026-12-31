@@ -16,7 +16,6 @@
     ALERT_TEXT_BUTTON,
     type MissingFolderCardContent,
   } from "./missing-folder-card.ts";
-  import { AndroidPhone } from "./android-phone.svelte.ts";
   import NativeFolderCard from "./NativeFolderCard.svelte";
 
   let {
@@ -27,10 +26,11 @@
     onDismiss: () => void;
   } = $props();
 
-  const android = new AndroidPhone();
+  const platform = currentPlatform();
+  const isAndroid = platform === "android";
 </script>
 
-{#if currentPlatform() === "ios"}
+{#if platform === "ios"}
   <NativeFolderCard {content} {onDismiss} />
 {:else}
   <div role="status">
@@ -41,7 +41,7 @@
       class="rounded-card"
     >
       <AlertTitle
-        class={android.isOn
+        class={isAndroid
           ? "text-native-notice-label/native-notice-label tracking-native-notice-label"
           : undefined}
       >
@@ -49,21 +49,19 @@
       </AlertTitle>
       <AlertDismiss
         label={m.notice_dismiss()}
-        class={android.isOn
+        class={isAndroid
           ? "native-target col-start-auto row-start-auto text-muted opacity-100 before:block-auto before:inline-auto"
           : undefined}
         {onDismiss}
       />
       <AlertDescription
-        class={android.isOn
+        class={isAndroid
           ? "text-native-notice-body/native-notice-body tracking-native-notice-body"
           : undefined}
       >
         {content.body}
       </AlertDescription>
-      <AlertActions
-        class={android.isOn ? "-ms-md mbs-xs" : "col-span-2 -ms-md"}
-      >
+      <AlertActions class={isAndroid ? "-ms-md mbs-xs" : "col-span-2 -ms-md"}>
         {#each content.actions as action, index (index)}
           <AlertButton
             emphasis="quiet"

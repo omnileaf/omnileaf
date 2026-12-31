@@ -69,6 +69,11 @@
     iconSize: 48,
     title: "text-native-empty/native-empty font-normal tracking-native-empty",
   };
+  const ANDROID_WIDE_FRAME = {
+    ...ANDROID_PHONE_FRAME,
+    column: TODAYS_FRAME.column,
+    stack: "text-wrap max-inline-full",
+  };
   const IPHONE_FRAME = {
     ...TODAYS_FRAME,
     column: "px-lg pbe-xl",
@@ -133,7 +138,10 @@
   const width = new WindowWidth();
   const look = $derived(bookProblemLook(platform, width.current));
   const phone = $derived(phoneOf(platform, width.current));
-  const frame = $derived(phone === undefined ? TODAYS_FRAME : FRAMES[phone]);
+  const wideFrame = $derived(
+    platform === "android" ? ANDROID_WIDE_FRAME : TODAYS_FRAME,
+  );
+  const frame = $derived(phone === undefined ? wideFrame : FRAMES[phone]);
   const actions = $derived(
     problemActionGroup(platform, width.current, TODAYS_PROBLEM_ACTIONS),
   );

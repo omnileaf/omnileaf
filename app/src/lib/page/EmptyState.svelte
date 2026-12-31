@@ -44,20 +44,17 @@
     "text-native-empty/native-empty tracking-native-empty font-normal";
 
   const titleId = $props.id();
-  const look = emptyLook(currentPlatform());
+  const platform = currentPlatform();
+  const look = emptyLook(platform);
+  const isAndroid = platform === "android";
   const width = new WindowWidth();
   const isBare = $derived(
-    isBareOnIphone && phoneOf(currentPlatform(), width.current) === "ios",
+    isBareOnIphone && phoneOf(platform, width.current) === "ios",
   );
   const IOS_TITLE =
     "mbs-xs text-native-empty/native-empty font-native-empty-title tracking-native-empty";
   const IOS_BODY =
     "text-native-empty/native-empty font-native-empty-body tracking-native-empty text-muted";
-  const android = {
-    get isOn(): boolean {
-      return phoneOf(currentPlatform(), width.current) === "android";
-    },
-  };
 </script>
 
 <Empty
@@ -65,24 +62,24 @@
   {role}
   class={[
     "flex-1 justify-center px-xl pbe-empty-lift",
-    android.isOn && "text-wrap",
+    isAndroid && "text-wrap",
     className,
   ]}
 >
   <EmptyMedia
     class={[
-      android.isOn && "bg-transparent text-muted block-auto inline-auto",
+      isAndroid && "bg-transparent text-muted block-auto inline-auto",
       isBare && "bg-transparent text-accent block-auto inline-auto",
     ]}
   >
-    {#if android.isOn && iconName !== undefined}
+    {#if isAndroid && iconName !== undefined}
       <NamedIcon name={iconName} size={ANDROID_ICON_SIZE} />
     {:else if isBare && iconName !== undefined}
       <NamedIcon
         name={iconName}
         class="block-empty-icon-phone inline-empty-icon-phone"
       />
-    {:else if android.isOn}
+    {:else if isAndroid}
       <Icon size={ANDROID_ICON_SIZE} />
     {:else}
       <Icon size={ICON_SIZE} class="block-empty-icon inline-empty-icon" />
@@ -90,12 +87,12 @@
   </EmptyMedia>
   <EmptyTitle
     id={titleId}
-    class={[android.isOn && ANDROID_TITLE, isBare && IOS_TITLE]}
+    class={[isAndroid && ANDROID_TITLE, isBare && IOS_TITLE]}
   >
     {title}
   </EmptyTitle>
   <EmptyDescription
-    class={android.isOn
+    class={isAndroid
       ? [ROW_SUBTITLE_TYPE, "mbs-sm text-muted", look.prose]
       : [isBare ? IOS_BODY : "text-small", look.prose]}
   >

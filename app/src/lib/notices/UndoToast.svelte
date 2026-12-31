@@ -2,8 +2,7 @@
   import { Undo2 } from "@lucide/svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { NoticeAction, ToastHandle, UndoOffer } from "./notices";
@@ -25,14 +24,13 @@
   const shortcut = getUndoShortcut();
   const platform = currentPlatform();
   const look = toastLook(platform);
-  const width = new WindowWidth();
   const detail = $derived(batch.isCleared ? undefined : offer.detail);
   const undo: NoticeAction = $derived({
     label: m.undo_action(),
     run: offer.undo,
   });
   const isUndoUnderWords = $derived(
-    phoneOf(platform, width.current) === "android" && detail !== undefined,
+    platform === "android" && detail !== undefined,
   );
 </script>
 
@@ -64,9 +62,6 @@
   onDismiss={toast.dismiss}
 >
   {#snippet icon()}
-    <Undo2
-      size={TOAST_ICON_SIZE}
-      class="text-muted android:text-snackbar-muted"
-    />
+    <Undo2 size={TOAST_ICON_SIZE} class="text-muted" />
   {/snippet}
 </ToastCard>

@@ -14,7 +14,7 @@ export interface ToastLook {
 }
 
 const WARNING_ACTION =
-  "bg-on-warning px-lg text-label font-medium text-warning-soft min-block-touch-target android:medium:font-semibold desktop:rounded-toast-action desktop:px-sm desktop:text-caption desktop:min-block-xl";
+  "bg-on-warning px-lg text-label font-medium text-warning-soft min-block-touch-target desktop:rounded-toast-action desktop:px-sm desktop:text-caption desktop:min-block-xl";
 
 const TODAYS_LOOK: ToastLook = {
   card: "",
@@ -48,12 +48,30 @@ const NATIVE_LOOK: ToastLook = {
   putsWarningActionUnderWords: true,
 };
 
+/** The snackbar's type, colours and buttons, the same in every Android window. */
+const ANDROID_ACTION =
+  "native-target rounded-full border-0 bg-native-notice-action px-native-notice-action-inline text-native-notice-label leading-native-notice-label font-native-notice-label tracking-native-notice-label text-native-on-notice-action min-block-native-notice-action hover:tint-hover hover:opacity-100 active:tint-pressed active:opacity-100";
+
+const ANDROID_LOOK: ToastLook = {
+  card: "border-0 bg-native-notice ps-native-notice-start pe-native-notice-end text-native-on-notice shadow-native-notice-lift min-block-native-notice",
+  oneLineCard: "",
+  tallCard: "",
+  oneLineWords: "",
+  icon: "hidden",
+  title:
+    "text-native-notice-title leading-native-notice-title font-native-notice-title tracking-native-notice-title",
+  body: "text-native-notice-body leading-native-notice-body font-native-notice-body tracking-native-notice-body text-native-on-notice",
+  action: ANDROID_ACTION,
+  warningAction: `${WARNING_ACTION} ${ANDROID_ACTION}`,
+  putsWarningActionUnderWords: true,
+};
+
 const TOAST_LOOKS = {
   ios: {
     ...NATIVE_LOOK,
     card: `${NATIVE_LOOK.card} max-medium:backdrop-blur-glass max-medium:backdrop-saturate-180`,
   },
-  android: { ...NATIVE_LOOK, icon: "max-medium:hidden" },
+  android: ANDROID_LOOK,
   linux: TODAYS_LOOK,
   macos: TODAYS_LOOK,
   windows: { ...TODAYS_LOOK, putsWarningActionUnderWords: false },
@@ -68,12 +86,12 @@ const SNACKBAR_DISMISS =
 
 export const SNACKBAR = {
   row: {
-    card: "items-center gap-xs max-medium:rounded-native-notice",
+    card: "items-center gap-xs rounded-native-notice",
     words: "py-native-notice-tall-block",
     dismiss: SNACKBAR_DISMISS,
   },
   stacked: {
-    card: "flex-wrap items-start gap-x-xs gap-y-none max-medium:rounded-native-notice",
+    card: "flex-wrap items-start gap-x-xs gap-y-none rounded-native-notice",
     words: "pbs-native-notice-tall-block pbe-xs",
     dismiss: `${SNACKBAR_DISMISS} self-start mbs-xs`,
   },

@@ -23,8 +23,7 @@
   const ANDROID_LOOK = {
     icon: Info,
     iconName: "info",
-    banner:
-      "rounded-android-md shadow-android-level-2 android:gap-y-xs android:max-medium:gap-y-xs",
+    banner: "rounded-android-md shadow-android-level-2",
     title: "text-body font-medium touch:android:max-medium:text-body",
     body: "text-label text-muted",
   } as const;

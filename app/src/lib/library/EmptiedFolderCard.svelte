@@ -49,20 +49,22 @@
   const look: EmptiedFolderLook = $derived(EMPTIED_FOLDER_LOOKS[emptied]);
   const name = $derived(folderTitle(folder));
   const android = new AndroidPhone();
-  const showLabel = showFolderLabel(currentPlatform());
+  const platform = currentPlatform();
+  const isAndroid = platform === "android";
+  const showLabel = showFolderLabel(platform);
   const actions = $derived(
     emptiedFolderActions(look, {
       isAndroidPhone: android.isOn,
       showsFolder: onShow !== undefined,
     }),
   );
-  const showsTextButton = $derived(android.isOn && actions.includes("show"));
+  const startsWithTextButton = $derived(isAndroid && actions[0] === "show");
 </script>
 
 <Alert
   tone="warning"
   icon={look.icon}
-  iconName={android.isOn ? "triangle-alert" : look.iconName}
+  iconName={isAndroid ? "triangle-alert" : look.iconName}
   role={look.role}
   aria-labelledby={titleId}
   class="mx-sm mbe-sm android:max-medium:mx-none android:max-medium:mbs-sm"
@@ -70,13 +72,13 @@
   <AlertTitle id={titleId} level={3}>{look.title({ name })}</AlertTitle>
   <AlertDescription
     class={[
-      android.isOn ? ROW_SUBTITLE_TYPE : "text-body text-foreground",
+      isAndroid ? ROW_SUBTITLE_TYPE : "text-body text-foreground",
       "opacity-100",
     ]}
   >
     {android.isOn ? look.androidPhoneBody({ name }) : look.body({ name })}
   </AlertDescription>
-  <AlertActions class={showsTextButton ? "-ms-md mbs-xs" : undefined}>
+  <AlertActions class={startsWithTextButton ? "-ms-md mbs-xs" : undefined}>
     {#each actions as action (action)}
       {#if action === "remove"}
         <AlertButton
@@ -105,7 +107,7 @@
           emphasis="quiet"
           aria-label={m.library_show_folder_label({ action: showLabel, name })}
           disabled={isBusy || isOpening}
-          class={android.isOn
+          class={isAndroid
             ? [
                 ALERT_TEXT_BUTTON,
                 "native-target inline-flex items-center gap-sm",
@@ -115,7 +117,7 @@
             onShow?.(event.currentTarget);
           }}
         >
-          {#if showsTextButton}
+          {#if isAndroid}
             <Icon
               name="folder-open"
               class="block-native-button-icon inline-native-button-icon"

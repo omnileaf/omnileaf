@@ -354,3 +354,51 @@ test.each([
     );
   },
 );
+
+describe.each([
+  ["an upright Android phone", "android", { width: 390, height: 844 }, true],
+  [
+    "an Android phone on its side",
+    "android",
+    { width: 844, height: 390 },
+    true,
+  ],
+  ["an Android tablet", "android", { width: 1280, height: 800 }, true],
+  ["Linux", "linux", { width: 1280, height: 800 }, false],
+] as const)("on %s", (_, platform, viewport, isAndroid) => {
+  afterEach(() => {
+    delete document.documentElement.dataset.platform;
+    document.body.replaceChildren();
+  });
+
+  test(`${isAndroid ? "offers Clear and names no" : "names the"} Escape key`, async () => {
+    followCorePlatform(platform);
+    await page.viewport(viewport.width, viewport.height);
+    const screen = await render(SearchField, {
+      text: "harbour",
+      conditions: [],
+      filterPlace: "field",
+      onType: () => undefined,
+      onCompose: () => undefined,
+      onRemove: () => undefined,
+      onClear: () => undefined,
+      onEscape: () => undefined,
+      listId: "results",
+      activeId: undefined,
+      hasChoices: false,
+      onKey: () => false,
+    });
+    const key = screen.container.querySelector("kbd");
+    const clear = screen.container.querySelector("button");
+    const { width, height } = clear?.getBoundingClientRect() ?? {};
+
+    expect({
+      showsKey: key?.checkVisibility() ?? false,
+      clear: [width, height],
+    }).toEqual(
+      isAndroid
+        ? { showsKey: false, clear: [48, 48] }
+        : { showsKey: true, clear: [0, 0] },
+    );
+  });
+});

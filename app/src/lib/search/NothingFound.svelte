@@ -46,7 +46,7 @@
   const width = new WindowWidth();
   const phone = $derived(phoneOf(platform, width.current));
   const isNative = $derived(phone === "ios");
-  const isMaterial = $derived(phone === "android");
+  const isMaterial = platform === "android";
   const [beforeSuggestion, afterSuggestion] = $derived(
     m
       .search_did_you_mean({ suggestion: SUGGESTION_SPOT })

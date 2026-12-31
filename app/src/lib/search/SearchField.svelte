@@ -216,7 +216,7 @@
       {conditions}
       {onRemove}
       {input}
-      look={android.isOn ? "material" : "field"}
+      look={platform === "android" ? "material" : "field"}
       class={android.isOn
         ? "-me-sm max-inline-2/3 min-inline-none"
         : isMac
@@ -242,7 +242,8 @@
     spellcheck="false"
     value={text}
     class={[
-      "no-search-cancel text-body large:text-search-wide ios:max-medium:self-stretch ios:max-medium:text-native-search-field/native-search-field ios:max-medium:font-native-search-field ios:max-medium:tracking-native-search-field",
+      "no-search-cancel text-body ios:max-medium:self-stretch ios:max-medium:text-native-search-field/native-search-field ios:max-medium:font-native-search-field ios:max-medium:tracking-native-search-field",
+      platform !== "android" && "large:text-search-wide",
       hasTokens && "shrink-0 basis-1/2",
     ]}
     oncompositionstart={() => {
@@ -266,14 +267,12 @@
         <Button
           {...props}
           look="icon"
-          class={android.isOn
+          class={platform === "android"
             ? ANDROID_SEARCH_VIEW.clearAtEdge
             : "relative shrink-0 bg-chip text-muted block-search-clear inline-search-clear large:hidden touch:before:absolute touch:before:block-touch-target touch:before:inline-touch-target"}
         >
-          {#if android.isOn}
+          {#if platform === "android"}
             <Icon name="x" size={ANDROID_CLEAR_ICON_SIZE} />
-          {:else if platform === "android"}
-            <Icon name="x" size={CLEAR_ICON_SIZE} />
           {:else}
             <X size={CLEAR_ICON_SIZE} strokeWidth={2.5} aria-hidden="true" />
           {/if}
@@ -281,7 +280,9 @@
       {/snippet}
     </Tooltip>
   {/if}
-  <Kbd aria-hidden="true" class="hidden large:inline macos:in-toolbar:hidden">
-    {m.search_escape_key()}
-  </Kbd>
+  {#if platform !== "android"}
+    <Kbd aria-hidden="true" class="hidden large:inline macos:in-toolbar:hidden">
+      {m.search_escape_key()}
+    </Kbd>
+  {/if}
 </InputGroup>

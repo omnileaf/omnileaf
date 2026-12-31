@@ -1159,7 +1159,7 @@
   data-ground={isGroupedStart ? "grouped" : undefined}
   data-search-view={isAndroidPhone || undefined}
   class={[
-    "flex flex-col",
+    "flex flex-col android:shrink-0",
     !isGroupedStart && "min-block-full ios:max-medium:flex-none",
     isAndroidPhone ? "gap-xs" : "gap-search-gap",
     isAndroidPhone && ANDROID_SEARCH_VIEW.ground,
@@ -1210,7 +1210,7 @@
                     ],
               ]}
             >
-              {#if isAndroidPhone}
+              {#if data.appInfo.platform === "android"}
                 <Icon name={backIcon("android")} class="rtl:-scale-x-100" />
               {:else}
                 <ArrowLeft

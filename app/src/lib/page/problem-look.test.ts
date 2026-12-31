@@ -24,14 +24,21 @@ test("leaves every other platform's problem actions as they were", () => {
       actionGroupLook(platform, "compact", TODAYS),
     );
   }
-  expect(problemActionGroup("android", "expanded", TODAYS)).toEqual(
-    actionGroupLook("android", "expanded", TODAYS),
-  );
 });
 
-test("sets an Android phone problem's second action in the muted ink", () => {
-  const actions = problemActionGroup("android", "compact", TODAYS);
+test.each(["compact", "expanded"] as const)(
+  "sets Android's second action in the muted ink in a window that is %s",
+  (width) => {
+    const actions = problemActionGroup("android", width, TODAYS);
 
-  expect(actions.other.split(" ")).toContain("text-muted");
-  expect(actions.main).toBe(actionGroupLook("android", "compact", TODAYS).main);
+    expect(actions.other.split(" ")).toContain("text-muted");
+    expect(actions.main).toBe(actionGroupLook("android", width, TODAYS).main);
+  },
+);
+
+test("keeps a wide Android window's own arrangement of the phone's buttons", () => {
+  const phone = problemActionGroup("android", "compact", TODAYS);
+  const wide = problemActionGroup("android", "expanded", TODAYS);
+
+  expect(wide).toEqual({ ...phone, group: TODAYS.group });
 });
