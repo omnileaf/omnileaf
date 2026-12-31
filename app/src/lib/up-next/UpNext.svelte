@@ -570,7 +570,7 @@
                 {#if !isWindows}
                   <Kbd
                     aria-hidden="true"
-                    class="hidden border-transparent bg-on-accent text-accent desktop:inline"
+                    class="hidden border-transparent bg-on-accent text-accent shadow-none desktop:inline"
                   >
                     {nextKey}
                   </Kbd>
@@ -593,7 +593,7 @@
                 {#if !isWindows}
                   <Kbd
                     aria-hidden="true"
-                    class="hidden border-transparent bg-transparent px-none font-medium text-muted desktop:inline"
+                    class="hidden border-transparent bg-transparent px-none font-medium text-muted shadow-none desktop:inline"
                   >
                     {m.reader_key_esc()}
                   </Kbd>

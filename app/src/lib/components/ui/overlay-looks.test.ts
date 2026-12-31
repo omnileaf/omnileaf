@@ -25,10 +25,10 @@ const PHONE_SCREEN = { width: 390, height: 844 } as const;
 const MENUS: readonly MenuLook[] = [
   {
     platform: "linux",
-    menuPadding: "4px",
-    itemHeight: 32,
+    menuPadding: "6px",
+    itemHeight: 34,
     itemCorner: "14px",
-    itemInline: "8px",
+    itemInline: "10px",
   },
   {
     platform: "macos",

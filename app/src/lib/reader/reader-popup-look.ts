@@ -24,7 +24,8 @@ export interface ReaderPopupLook {
 const TODAYS_LOOK: ReaderPopupLook = {
   menu: "",
   menuHeading: "px-sm py-icon-gap text-caption font-medium text-muted",
-  menuRule: "-mx-xs my-xs border-bs border-border",
+  menuRule:
+    "-mx-xs my-xs border-bs border-border linux:-mx-menu-pad linux:my-menu-rule",
   menuNote: "px-sm py-icon-gap text-caption text-muted max-inline-reader-note",
   panel:
     "flex flex-col gap-md p-lg inline-reader-light android:overflow-y-auto android:max-block-(--bits-popover-content-available-height)",

@@ -81,7 +81,13 @@ const OTHER_LOOKS: readonly {
     name: "the Linux desktop",
     platform: "linux",
     screen: DESKTOP,
-    drawn: [LARGE, `${LINUX_RING}, ${MEDIUM}`, LARGE, MEDIUM, LARGE],
+    drawn: [
+      LARGE,
+      `${LINUX_RING}, ${MEDIUM}`,
+      LARGE,
+      `${LINUX_RING}, ${LARGE}`,
+      LARGE,
+    ],
   },
 ];
 

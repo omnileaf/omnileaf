@@ -326,7 +326,9 @@
         {#if chrome.isOnPhone || chrome.platform === "android"}
           <DropdownMenuSeparator />
         {:else}
-          <hr class="-mx-xs my-xs border-border" />
+          <hr
+            class="-mx-xs my-xs border-border linux:-mx-menu-pad linux:my-menu-rule"
+          />
         {/if}
         {#if series !== undefined}
           {const { href, goBack } = $derived(series)}

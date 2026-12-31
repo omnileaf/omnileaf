@@ -926,6 +926,10 @@
   --input-group-radius: var(--radius-3xl);
   --shadcn-control-radius: var(--radius-3xl);
   --menu-radius: var(--radius-2xl);
+  --menu-shadow: 0 0 0 1px var(--card-ring), var(--shadow-lg);
+  --tooltip-radius: var(--radius-2xl);
+  --key-fill: var(--background);
+  --key-shadow: 0 0 0 1px var(--border);
   --toast-radius: var(--radius-2xl);
 
   --font-desktop:

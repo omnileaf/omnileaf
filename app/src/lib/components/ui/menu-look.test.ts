@@ -4,6 +4,8 @@ import { render } from "vitest-browser-svelte";
 
 import "../../../app.css";
 
+import { resolvedColour } from "../../../../tests/components/resolved-colour";
+
 import type { Platform } from "#lib/ipc/bindings.ts";
 import LibraryMore from "#lib/library/LibraryMore.svelte";
 import { followCorePlatform } from "#lib/page/platform.ts";
@@ -543,7 +545,28 @@ test.each<[Platform, typeof PHONE, number, string]>([
   },
 );
 
-test("keeps today's menu on Linux at a phone's width", async () => {
+test("draws Linux's menu without a border, its icons muted and its rules edge to edge", async () => {
+  await page.viewport(1280, 800);
+
+  const menu = await openMenuOn("linux", "light");
+  const markRead = item("Mark read");
+  const [rule] = rules(menu);
+  if (rule === undefined) {
+    throw new Error("the menu drew no rule");
+  }
+
+  expect(style(menu).borderTopWidth).toBe("0px");
+  expect(style(markRead).columnGap).toBe("10px");
+  expect(style(checkOf(markRead)).color).toBe(
+    resolvedColour("--muted-foreground", "color"),
+  );
+  expect(style(rule).marginBlock).toBe("5px");
+  expect(rule.getBoundingClientRect().width).toBe(
+    menu.getBoundingClientRect().width,
+  );
+});
+
+test("keeps Linux's menu its own at a phone's width", async () => {
   await page.viewport(PHONE.width, PHONE.height);
 
   const menu = await openMenuOn("linux", "light");
@@ -554,7 +577,7 @@ test("keeps today's menu on Linux at a phone's width", async () => {
       .join(" "),
   ).not.toContain("native");
   expect(style(menu).borderTopLeftRadius).toBe("18px");
-  expect(style(menu).padding).toBe("4px");
+  expect(style(menu).padding).toBe("6px");
 });
 
 test("draws an iPad's menu as the iPhone's glass card, with the check leading", async () => {
