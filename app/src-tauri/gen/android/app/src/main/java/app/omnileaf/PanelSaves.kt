@@ -10,9 +10,10 @@ internal class PanelSaves(
     /** The documents a stalled save may still touch once its provider answers. */
     private val underWay: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** Closes [png] once nothing can read it any more, which for a stalled save is after this has answered. */
     fun save(
         panel: PickedPanel.Usable,
-        png: ByteArray?,
+        png: PanelPng?,
         limit: Duration,
         isLive: () -> Boolean,
     ): PanelEnding {
@@ -21,9 +22,11 @@ internal class PanelSaves(
         val permission = SavePermission(isLive, turn::isAwaited)
         val ending =
             steps.run(limit, {
-                alone(panel.document) {
-                    savePanel(panel, png, permission, older).also { if (it == PanelEnding.Saved) turn.keep() }
-                } ?: PanelEnding.Failed
+                png.use {
+                    alone(panel.document) {
+                        savePanel(panel, png, permission, older).also { if (it == PanelEnding.Saved) turn.keep() }
+                    } ?: PanelEnding.Failed
+                }
             })
         return ending ?: if (turn.giveUp()) older.endingOnceGivenUp() else PanelEnding.Saved
     }

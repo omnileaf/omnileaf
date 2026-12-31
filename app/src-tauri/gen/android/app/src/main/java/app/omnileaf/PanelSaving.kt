@@ -92,7 +92,7 @@ internal class OldFile {
 /** Writes the approved bytes and reads them back, finishing a file once it was emptied, and never deletes one that held something. */
 internal fun savePanel(
     panel: PickedPanel.Usable,
-    png: ByteArray?,
+    png: PanelPng?,
     permission: SavePermission,
     older: OldFile = OldFile(),
 ): PanelEnding {
@@ -120,7 +120,7 @@ internal fun savePanel(
 
 private fun fill(
     panel: PickedPanel.Usable,
-    png: ByteArray,
+    png: PanelPng,
     permission: SavePermission,
     older: OldFile,
 ): PanelEnding {
@@ -184,7 +184,7 @@ private fun PickedDocument.stillHolds(): Boolean? {
 
 /** Takes back a document the picker made; a file the reader agreed to replace keeps whatever it holds. */
 private fun PickedPanel.Usable.undo(
-    png: ByteArray,
+    png: PanelPng,
     permission: SavePermission,
     hasWritten: Boolean,
 ) {
@@ -195,7 +195,7 @@ private fun PickedPanel.Usable.undo(
 }
 
 /** Once nobody waits, a retry may have filled the document through another address, with the same picture or another. */
-private fun PickedDocument.holdsOnlyTheStartOf(png: ByteArray): Boolean {
+private fun PickedDocument.holdsOnlyTheStartOf(png: PanelPng): Boolean {
     val length = reached { read()?.use { lengthOfStart(png.inputStream(), it) } }
     return length != null && length < png.size && length == size()
 }

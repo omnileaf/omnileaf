@@ -40,7 +40,7 @@ class PanelSharesTest {
     private fun staged(
         content: String,
         book: String = BOOK,
-    ): File = (shares.stage(content.toByteArray(), NAME, book) as StagedShare.Ready).file
+    ): File = (shares.stage(PanelBytes(content.toByteArray()), NAME, book) as StagedShare.Ready).file
 
     private fun linkTo(file: File): List<String> = listOf("panels", requireNotNull(file.parentFile).name, file.name)
 
@@ -279,7 +279,7 @@ class PanelSharesTest {
     fun aShareWhoseBookCannotBeKeptIsRefused() {
         books.writeText("a file where the folder should be")
 
-        val refused = shares.stage(byteArrayOf(1), NAME, BOOK)
+        val refused = shares.stage(PanelBytes(byteArrayOf(1)), NAME, BOOK)
 
         assertEquals(StagedShare.Refused(PanelEnding.Failed), refused)
         assertEquals(0, root.list().orEmpty().size)
@@ -289,12 +289,12 @@ class PanelSharesTest {
 
     @Test
     fun saysWhenTooManySharesAreOpen() {
-        val staged = (1..MANY).map { shares.stage(byteArrayOf(1), NAME, BOOK) }
+        val staged = (1..MANY).map { shares.stage(PanelBytes(byteArrayOf(1)), NAME, BOOK) }
 
         assertTrue(staged.first() is StagedShare.Ready)
         assertEquals(StagedShare.Refused(PanelEnding.TooManyShares), staged.last())
         afterTheLifetime()
-        assertTrue(shares.stage(byteArrayOf(1), NAME, BOOK) is StagedShare.Ready)
+        assertTrue(shares.stage(PanelBytes(byteArrayOf(1)), NAME, BOOK) is StagedShare.Ready)
     }
 
     @Test

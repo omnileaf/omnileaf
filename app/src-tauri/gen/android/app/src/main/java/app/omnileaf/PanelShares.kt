@@ -71,7 +71,7 @@ internal class PanelShares(
     private val revoke: (File) -> Unit,
 ) {
     fun stage(
-        png: ByteArray,
+        png: PanelPng,
         name: String,
         book: String,
     ): StagedShare =
@@ -81,7 +81,7 @@ internal class PanelShares(
         }
 
     private fun write(
-        png: ByteArray,
+        png: PanelPng,
         name: String,
         book: String,
     ): StagedShare {
@@ -90,7 +90,7 @@ internal class PanelShares(
         return try {
             if (!folder.mkdirs()) throw IOException("make the folder of a share")
             books.keep(folder.name, book)
-            file.writeBytes(png)
+            file.outputStream().use { png.inputStream().copyTo(it) }
             if (!folder.setLastModified(now())) throw IOException("stamp the folder of a share")
             StagedShare.Ready(file)
         } catch (_: IOException) {

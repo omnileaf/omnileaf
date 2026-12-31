@@ -160,7 +160,7 @@ class PanelExportPlugin(
         val share = invoke.parseArgs(ApprovedShareArgs::class.java)
         PANEL_WORK.execute {
             val png = previews.png(share.token) ?: return@execute answer(invoke, PanelEnding.Expired)
-            when (val staged = sheet.shares.stage(png, share.name, share.book)) {
+            when (val staged = png.use { sheet.shares.stage(it, share.name, share.book) }) {
                 is StagedShare.Refused -> {
                     answer(invoke, staged.ending)
                 }

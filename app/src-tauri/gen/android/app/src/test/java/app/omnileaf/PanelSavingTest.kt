@@ -228,7 +228,7 @@ class PanelSavingTest {
         document.write().use { it.write(older) }
         document.changes.clear()
 
-        val ending = savePanel(made, png, SavePermission(isLive = { true }))
+        val ending = savePanel(made, PanelBytes(png), SavePermission(isLive = { true }))
         made.discard()
 
         assertEquals(PanelEnding.Failed, ending)
@@ -305,7 +305,7 @@ class PanelSavingTest {
         val unread = UnreadDocument()
         val picks = listOf(PickedPanel.Made(unread), PickedPanel.Existing(unread))
 
-        val endings = picks.map { savePanel(it, png, SavePermission(isLive = { true })) }
+        val endings = picks.map { savePanel(it, PanelBytes(png), SavePermission(isLive = { true })) }
         picks.forEach { it.discard() }
 
         assertEquals(PickedPanel.Unknown, unread.picked { true })
@@ -318,7 +318,7 @@ private fun savePanel(
     document: PickedDocument,
     png: ByteArray?,
     permission: SavePermission,
-) = savePanel(document.picked { true } as PickedPanel.Usable, png, permission)
+) = savePanel(document.picked { true } as PickedPanel.Usable, png?.let(::PanelBytes), permission)
 
 private fun savePanel(
     document: PickedDocument,
