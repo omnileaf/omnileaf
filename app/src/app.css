@@ -112,6 +112,11 @@
     @slot;
   }
 }
+@custom-variant book-columns-dropped {
+  @container (width < 36em) {
+    @slot;
+  }
+}
 @custom-variant facts-stacked {
   @container (width < 14em) {
     @slot;
@@ -1640,6 +1645,11 @@
 :root {
   @variant linux {
     --radius-shadcn-button: 9999px;
+    --spacing-series-row-check: 2rem;
+    --spacing-series-row-actions: 3rem;
+    --spacing-series-column-added: calc(6.5rem * var(--text-scale));
+    --spacing-series-column-pages: calc(4rem * var(--text-scale));
+    --spacing-series-column-progress: calc(6.75rem * var(--text-scale));
     --radius-control: var(--radius-xl);
     --radius-button: 9999px;
     --radius-small-control: 9999px;

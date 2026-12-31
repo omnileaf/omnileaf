@@ -38,6 +38,7 @@
   import { progressWords } from "./book-reading";
   import BookMarks from "./BookMarks.svelte";
   import BookProgress from "./BookProgress.svelte";
+  import JustReadBadge from "./JustReadBadge.svelte";
   import type { Selection } from "#lib/page/selection.svelte.ts";
 
   type BookId = SeriesBook["id"];
@@ -59,6 +60,7 @@
     onShowInFolder,
     onNotConnected,
     onFindFolder,
+    justRead,
     hasContextMenu = false,
     selectAllBox = $bindable(null),
     orderedBy,
@@ -77,6 +79,7 @@
     onShowInFolder?: ((book: BookId) => void) | undefined;
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
     onFindFolder?: ((book: SeriesBook) => void) | undefined;
+    justRead?: BookId | undefined;
     hasContextMenu?: boolean;
     selectAllBox?: HTMLElement | null;
     orderedBy?: SortDirection | undefined;
@@ -112,6 +115,7 @@
     return isAndroid ? withTheText : fixed;
   }
 
+  const marksJustRead = platform === "linux";
   const foundBook = foundBookReturn();
 
   let menuBook: SeriesBook | undefined = $state();
@@ -165,7 +169,7 @@
     <Card
       {@attach isAndroid ? followsWidth : undefined}
       class={[
-        "relative overflow-hidden px-sm shadow-card-rest macos:rounded-none macos:border-0 macos:bg-transparent macos:px-none macos:shadow-none",
+        "relative overflow-hidden px-sm shadow-card-rest macos:rounded-none macos:border-0 macos:bg-transparent macos:px-none macos:shadow-none linux:@container linux:text-small",
         WINDOWS_CARD_PLATE,
       ]}
     >
@@ -183,10 +187,11 @@
         class="table-fixed select-none macos:macos-books-table"
       >
         {#snippet head()}
-          <TableHeader>
+          <TableHeader class="linux:text-small">
             <tr aria-rowindex={1}>
               <TableHead
-                class="inline-series-row-check macos:inline-series-row-check-macos"
+                scope="col"
+                class="inline-series-row-check macos:inline-series-row-check-macos linux:first:ps-sm"
               >
                 <Checkbox
                   bind:ref={selectAllBox}
@@ -203,11 +208,12 @@
                   }}
                 />
               </TableHead>
-              <TableHead>{m.series_column_book()}</TableHead>
+              <TableHead scope="col">{m.series_column_book()}</TableHead>
               {#if !folded.dates}
                 <TableHead
+                  scope="col"
                   class={columnLook(
-                    "inline-series-column-added macos:inline-series-column-added-macos",
+                    "inline-series-column-added macos:inline-series-column-added-macos linux:book-columns-dropped:hidden",
                     "inline-[calc(var(--spacing-series-column-added)*var(--shown-text-scale))]",
                   )}
                 >
@@ -216,8 +222,9 @@
               {/if}
               {#if !folded.pages}
                 <TableHead
+                  scope="col"
                   class={columnLook(
-                    "inline-series-column-pages",
+                    "inline-series-column-pages linux:book-columns-dropped:hidden",
                     "inline-[max(var(--spacing-series-column-pages),3.25rem*var(--shown-text-scale))]",
                   )}
                 >
@@ -225,6 +232,7 @@
                 </TableHead>
               {/if}
               <TableHead
+                scope="col"
                 class={columnLook(
                   "inline-series-column-progress macos:inline-series-column-progress-macos",
                   "inline-[max(var(--spacing-series-column-progress),6.5rem*var(--shown-text-scale))]",
@@ -233,7 +241,8 @@
                 {m.series_column_progress()}
               </TableHead>
               <TableHead
-                class="inline-series-row-actions macos:inline-series-row-actions-macos"
+                scope="col"
+                class="inline-series-row-actions macos:inline-series-row-actions-macos linux:last:pe-sm"
               >
                 <span class="sr-only">{m.series_column_actions()}</span>
               </TableHead>
@@ -242,8 +251,9 @@
         {/snippet}
         {#snippet row(book: SeriesBook, rowIndex: number)}
           {const isPicked = $derived(selection.has(book.id))}
+          {const isJustRead = $derived(marksJustRead && book.id === justRead)}
           {const detailTone = $derived(
-            isPicked ? "text-foreground" : "text-muted",
+            isPicked || isJustRead ? "text-foreground" : "text-muted",
           )}
           {const added = $derived(dates.format(book.addedAtMs))}
           {const whyAway = $derived(
@@ -258,12 +268,13 @@
             data-stripe={rowIndex % 2 === 0}
             class={[
               "block-book-row-wide macos:border-0 macos:block-auto windows:border-native-row-rule",
+              isJustRead && !isPicked && "bg-hover",
               isPicked &&
                 "bg-selected-row hover:bg-selected-row macos:bg-transparent",
             ]}
             onmousedown={keepTextUnselectedOnShift}
           >
-            <TableCell class="relative">
+            <TableCell class="relative linux:first:ps-sm">
               {#if isPicked}
                 <span
                   aria-hidden="true"
@@ -289,7 +300,7 @@
                     draggable="false"
                     class={[
                       "truncate font-medium",
-                      book.reading.state === "read" && !isPicked
+                      book.reading.state === "read" && !isPicked && !isJustRead
                         ? "text-muted"
                         : "text-foreground",
                       isPicked && "macos:text-inherit",
@@ -310,6 +321,19 @@
                   </button>
                 {/if}
                 <BookMarks {book} />
+                {#if isJustRead}
+                  <JustReadBadge />
+                {/if}
+              </span>
+              <span
+                class="hidden truncate text-caption text-muted linux:book-columns-dropped:block"
+              >
+                {book.pageCount === null
+                  ? m.series_book_added({ date: added })
+                  : m.series_book_date_and_pages({
+                      date: added,
+                      pages: book.pageCount,
+                    })}
               </span>
               {#if folded.dates}
                 <span class={["block", detailTone]}>
@@ -323,17 +347,27 @@
               {/if}
             </TableCell>
             {#if !folded.dates}
-              <TableCell class={["whitespace-nowrap", detailTone]}>
+              <TableCell
+                class={[
+                  "whitespace-nowrap linux:book-columns-dropped:hidden",
+                  detailTone,
+                ]}
+              >
                 {@render addedOn(added)}
               </TableCell>
             {/if}
             {#if !folded.pages}
-              <TableCell class={["tabular-nums", detailTone]}>
+              <TableCell
+                class={[
+                  "tabular-nums linux:book-columns-dropped:hidden",
+                  detailTone,
+                ]}
+              >
                 {book.pageCount ?? ""}
               </TableCell>
             {/if}
             <TableCell
-              class={isPicked || book.reading.state === "started"
+              class={isPicked || isJustRead || book.reading.state === "started"
                 ? "text-foreground"
                 : "text-muted"}
             >
@@ -345,7 +379,9 @@
                     ? "text-caption"
                     : "text-small"}
                 >
-                  {progressWords(book)}
+                  {isJustRead && book.reading.state === "read"
+                    ? m.series_book_read_just_now()
+                    : progressWords(book)}
                 </span>
                 <BookProgress
                   {book}
@@ -353,7 +389,7 @@
                 />
               </span>
             </TableCell>
-            <TableCell>
+            <TableCell class="linux:last:pe-sm">
               <BookMenu
                 {book}
                 onMark={(mark: ReadMark) => {

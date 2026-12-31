@@ -47,6 +47,7 @@ const BOOKS = [1, 2, 3, 4].map((position) => ({
 afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  document.documentElement.style.removeProperty("--text-scale");
   document.body.replaceChildren();
 });
 
@@ -205,4 +206,128 @@ test("keeps a book that isn't connected from opening and tags it on a wide Andro
     links: screen.getByRole("link", { name: /^Volume/ }).elements().length,
     touched,
   }).toEqual({ links: 3, touched: ["Volume 3"] });
+});
+
+async function linuxTable(
+  given: {
+    readonly justRead?: BookId;
+    readonly books?: readonly SeriesBook[];
+  } = {},
+  textScale = 1,
+) {
+  await page.viewport(1280, 800);
+  followCorePlatform("linux");
+  document.documentElement.style.setProperty("--text-scale", String(textScale));
+  const column = document.createElement("main");
+  column.style.inlineSize = "664px";
+  document.body.append(column);
+  await render(BookTable, {
+    target: column,
+    props: {
+      books: BOOKS,
+      dates: new Intl.DateTimeFormat("en", { dateStyle: "medium" }),
+      isComplete: true,
+      onNearEnd: () => undefined,
+      selection: new Selection<BookId>(),
+      isPickingAll: false,
+      onPickAll: () => undefined,
+      onClear: () => undefined,
+      onMark: () => undefined,
+      ...given,
+    },
+  });
+}
+
+function headerWords(): string[] {
+  return page
+    .getByRole("columnheader")
+    .elements()
+    .map((header) => header.textContent.trim());
+}
+
+function rightOfWords(cell: Element): number {
+  const seen = [...cell.querySelectorAll("*")].filter(
+    (part) => part.closest(".sr-only") === null,
+  );
+  return Math.max(
+    ...(seen.length === 0 ? [cell] : seen).flatMap((part) => {
+      const words = document.createRange();
+      words.selectNodeContents(part);
+      return [...words.getClientRects()].map(({ right }) => right);
+    }),
+  );
+}
+
+test("gives Linux's table a header for every column, the tick 8px in from its rows' start", async () => {
+  await linuxTable();
+
+  expect(headerWords()).toEqual([
+    "",
+    "Book",
+    "Added",
+    "Pages",
+    "Progress",
+    "Actions",
+  ]);
+  const [tick] = cellsOf(0);
+  const box = tick?.querySelector("[role=checkbox]");
+  expect(
+    (box?.getBoundingClientRect().left ?? 0) -
+      (tick?.getBoundingClientRect().left ?? 0),
+  ).toBe(8);
+});
+
+test("marks the book just read on Linux until the page is left", async () => {
+  const [first, second] = BOOKS;
+  if (first === undefined || second === undefined) {
+    throw new Error("the table has no books");
+  }
+  const read = { ...first, reading: { state: "read" } as const };
+  await linuxTable({ books: [read, second], justRead: read.id });
+
+  const words = cellsOf(0).map((cell) => cell.textContent);
+  expect([words[1], words[4]]).toEqual([
+    expect.stringContaining("Just read"),
+    expect.stringContaining("Read just now"),
+  ]);
+  expect(cellsOf(1)[4]?.textContent).not.toContain("just now");
+});
+
+for (const textScale of [1, 1.2, 1.35, 2]) {
+  test(`keeps every column's words off the next on Linux with text at ${String(textScale * 100)}%`, async () => {
+    const [first] = BOOKS;
+    if (first === undefined) {
+      throw new Error("the table has no books");
+    }
+    await linuxTable(
+      {
+        books: [
+          { ...first, addedAtMs: Date.UTC(2026, 9, 28), pageCount: 1888 },
+        ],
+      },
+      textScale,
+    );
+
+    const cells = cellsOf(0).filter(
+      (cell) => cell.getBoundingClientRect().width > 0,
+    );
+    for (const [place, cell] of cells.slice(1, -2).entries()) {
+      const next = cells[place + 2];
+      expect(rightOfWords(cell)).toBeLessThanOrEqual(
+        next?.getBoundingClientRect().left ?? 0,
+      );
+    }
+    expect(document.querySelector("tbody tr")?.textContent).toContain(
+      "Oct 28, 2026",
+    );
+  });
+}
+
+test("moves the added date and the pages under the book's name on Linux once large text leaves no room", async () => {
+  await linuxTable({}, 2);
+
+  expect(headerWords()).toEqual(["", "Book", "Progress", "Actions"]);
+  await expect
+    .element(page.getByText(/1970 · 180 pages/).first())
+    .toBeVisible();
 });
