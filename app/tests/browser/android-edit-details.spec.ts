@@ -50,6 +50,7 @@ const EDITED = {
 
 const BAR_HEIGHT = 56;
 const PAGE_INSET = 16;
+const EDITED_ROOM = 32;
 const SHORT_SCREEN = { width: 390, height: 600 };
 const NARROW_SCREEN = { width: 320, height: 700 };
 
@@ -792,7 +793,9 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     }
   });
 
-  test("draws no row above a field that is not edited", async ({ page }) => {
+  test("keeps the Edited chip's room above a field that is not edited", async ({
+    page,
+  }) => {
     await open(page);
     const intro = await boxOf(
       page.getByText(
@@ -801,10 +804,13 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     );
     const field = await boxOf(fieldBox(page, "Title"));
 
-    expect(field.y - (intro.y + intro.height)).toBeCloseTo(PAGE_INSET, 0);
+    expect(field.y - (intro.y + intro.height)).toBeCloseTo(
+      PAGE_INSET + EDITED_ROOM,
+      0,
+    );
   });
 
-  test("leaves 16px between the Tags line and the Summary field", async ({
+  test("leaves 16px between the Tags line and the Edited chip's room above the Summary field", async ({
     page,
     detailEdits,
   }) => {
@@ -816,7 +822,7 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     const summary = await boxOf(fieldBox(page, "Summary"));
 
     expect(summary.y - (tagsNote.y + tagsNote.height)).toBeCloseTo(
-      PAGE_INSET,
+      PAGE_INSET + EDITED_ROOM,
       0,
     );
   });

@@ -23,6 +23,8 @@
   const ROW = "flex items-center gap-sm min-block-field-head";
   const ANDROID_ROW = "flex items-center gap-sm -my-xs min-block-touch-target";
   const ANDROID_FIELD_ROW = "flex justify-end mbe-sm";
+  /** Keeps a chip's height for the row, so the field stays put once "Edited" shows. */
+  const NO_WORDS = "\u00A0";
   const LABEL = "flex-1 text-label font-medium";
   const ANDROID_LABEL = `flex-1 ${FILTER_SETTING_LABEL_TYPE}`;
   const UNDO =
@@ -72,11 +74,19 @@
 {/snippet}
 
 {#if isAndroidField}
-  {#if isEdited}
-    <div class={ANDROID_FIELD_ROW}>
+  <div class={ANDROID_FIELD_ROW}>
+    {#if isEdited}
       {@render androidEditedChip()}
-    </div>
-  {/if}
+    {:else}
+      <Badge
+        look="secondary"
+        aria-hidden="true"
+        class={`invisible ${ANDROID_EDITED_CHIP}`}
+      >
+        {NO_WORDS}
+      </Badge>
+    {/if}
+  </div>
 {:else if isAndroid}
   <div class={ANDROID_ROW}>
     <p id={labelId} class={ANDROID_LABEL}>{label}</p>
