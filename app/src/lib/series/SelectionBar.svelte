@@ -174,7 +174,7 @@
           <Button
             {...props}
             look="bar-icon"
-            class="block-pointer-target inline-pointer-target ios:native-target android:native-target"
+            class="block-pointer-target inline-pointer-target ios:native-target android:native-target linux:text-danger"
           >
             <Trash size={ICON_SIZE} aria-hidden="true" />
           </Button>

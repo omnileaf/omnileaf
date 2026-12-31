@@ -3,6 +3,7 @@
   import type { HTMLAttributes } from "svelte/elements";
 
   import { Card } from "#lib/components/ui/card/index.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
 
   let {
     label,
@@ -17,6 +18,8 @@
     countRoom?: string | undefined;
     children: Snippet;
   } = $props();
+
+  const hasRuleAfterCount = currentPlatform() === "linux";
 </script>
 
 <Card
@@ -29,7 +32,7 @@
   ]}
 >
   <span
-    class="relative me-xs rounded-control bg-accent-soft px-sm text-detail font-bold whitespace-nowrap tabular-nums desktop:bg-transparent"
+    class="relative me-xs rounded-control bg-accent-soft px-sm text-detail font-bold whitespace-nowrap tabular-nums linux:text-small linux:font-semibold desktop:bg-transparent"
   >
     {#if countRoom === undefined}
       {count}
@@ -42,5 +45,9 @@
       <span class="absolute inset-none truncate px-sm">{count}</span>
     {/if}
   </span>
+  {#if hasRuleAfterCount}
+    <span aria-hidden="true" class="me-xs self-stretch border-s border-border"
+    ></span>
+  {/if}
   {@render children()}
 </Card>
