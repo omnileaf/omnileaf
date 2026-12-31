@@ -575,7 +575,13 @@
   }
 
   $effect(() => {
-    if (waiting === undefined || isSettling || slide !== 0) {
+    if (
+      waiting === undefined ||
+      isSettling ||
+      slide !== 0 ||
+      isUnderTwoFingers ||
+      zoomLanding !== undefined
+    ) {
       return;
     }
     const { crop: behind } = waiting;
@@ -923,6 +929,7 @@
   const isPagePanning = $derived(isPinched || zoom > 1);
   /** The zoom the page is drawn at under two fingers, until they lift. */
   let pinchedZoom: number | undefined = $state();
+  const isUnderTwoFingers = $derived(pinchedZoom !== undefined);
   /** The zoom two fingers left the page at, where a tap at its side ends a pan rather than asks for the next page. */
   let zoomFromFingers: number | undefined = $state();
   const isZoomedByFingers = $derived(zoom > 1 && zoom === zoomFromFingers);

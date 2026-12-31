@@ -724,53 +724,104 @@ test.describe("a pinch on the long strip", { tag: "@native" }, () => {
   });
 });
 
-test.describe("a pinch on a guided page", { tag: "@native" }, () => {
-  test.skip(
-    ({ browserName, isMobile, platform }) =>
-      browserName !== "chromium" || !isMobile || platform !== "android",
-    REAL_TOUCHES_ONLY,
-  );
+test.describe(
+  "a pinch while a page is guided or cropped",
+  { tag: "@native" },
+  () => {
+    test.skip(
+      ({ browserName, isMobile, platform }) =>
+        browserName !== "chromium" || !isMobile || platform !== "android",
+      REAL_TOUCHES_ONLY,
+    );
 
-  test.use({
-    backend: {
-      ...DEFAULT_BACKEND,
-      openBook: () => readerBook(NOT_STARTED),
-      pagePanels: () => ({
-        kind: "wholePage",
-        size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
-      }),
-    } satisfies FakeBackend,
-  });
+    let croppedPagesCome: () => void = () => undefined;
 
-  for (const { name, layout, number } of [
-    { name: "without panels", layout: "one", number: 1 },
-    { name: "beside another", layout: "two", number: 2 },
-  ]) {
-    test(`makes a page ${name} larger in Guided panels, drawn by the reader itself`, async ({
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        openBook: () => readerBook(NOT_STARTED),
+        pagePanels: () => ({
+          kind: "wholePage",
+          size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
+        }),
+        croppedPagePaths: async (...asked) => {
+          await new Promise<void>((come) => {
+            croppedPagesCome = come;
+          });
+          return DEFAULT_BACKEND.croppedPagePaths(...asked);
+        },
+      } satisfies FakeBackend,
+    });
+
+    for (const { name, layout, number } of [
+      { name: "without panels", layout: "one", number: 1 },
+      { name: "beside another", layout: "two", number: 2 },
+    ]) {
+      test(`makes a page ${name} larger in Guided panels, drawn by the reader itself`, async ({
+        page,
+      }) => {
+        await openReader(page, { look: { layout } });
+        if (number > 1) {
+          await page.keyboard.press("ArrowRight");
+          await expect.poll(() => shownPage(page)).toBe(String(number));
+        }
+        await page.keyboard.press("m");
+        await pressControl(page.getByRole("button", { name: READER_MORE }));
+        await settle(page.getByRole("dialog", { name: BOOK_TITLE }));
+        await page.getByText("Guided panels", { exact: true }).click();
+        await expect(
+          page.getByRole("group", { name: "Guided panels" }),
+        ).toBeVisible();
+        await hideControls(page);
+        const fitted = await drawnPage(page, number);
+
+        await pinch(page, await pointAt(page, 0.5, 0.5), CLOSE_GAP, OPEN_GAP);
+        await rested(page);
+
+        expect((await drawnPage(page, number)).width).toBeGreaterThan(
+          fitted.width * (OPEN_GAP / CLOSE_GAP) * (1 - SLOP_SHARE),
+        );
+        expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
+      });
+    }
+
+    test("brings in the cropped pages only once the fingers have lifted, at the zoom they left", async ({
       page,
     }) => {
-      await openReader(page, { look: { layout } });
-      if (number > 1) {
-        await page.keyboard.press("ArrowRight");
-        await expect.poll(() => shownPage(page)).toBe(String(number));
-      }
+      await openReader(page);
+      const picture = page.locator('[data-shown-page] img[alt="Page 1"]');
       await page.keyboard.press("m");
-      await pressControl(page.getByRole("button", { name: READER_MORE }));
-      await settle(page.getByRole("dialog", { name: BOOK_TITLE }));
-      await page.getByText("Guided panels", { exact: true }).click();
-      await expect(
-        page.getByRole("group", { name: "Guided panels" }),
-      ).toBeVisible();
-      await hideControls(page);
-      const fitted = await drawnPage(page, number);
-
-      await pinch(page, await pointAt(page, 0.5, 0.5), CLOSE_GAP, OPEN_GAP);
-      await rested(page);
-
-      expect((await drawnPage(page, number)).width).toBeGreaterThan(
-        fitted.width * (OPEN_GAP / CLOSE_GAP) * (1 - SLOP_SHARE),
+      await pressControl(
+        page.getByRole("button", { name: "Reading settings", exact: true }),
       );
-      expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
+      const crop = page.getByRole("switch", { name: "Crop white borders" });
+      await crop.press("Space");
+      await expect(crop).toBeChecked();
+      await page.keyboard.press("Escape");
+      await expect(crop).toBeHidden();
+      await hideControls(page);
+      const at = await pointAt(page, 0.5, 0.5);
+      const pill = page.locator("[data-reader-zoom]");
+
+      const fingers = await twoFingersOn(page, at, CLOSE_GAP);
+      await fingers.spreadTo(100);
+      const label = await pill.textContent();
+      croppedPagesCome();
+      await expect(
+        page.locator('main img[src$="/cropped"]').first(),
+      ).toBeAttached();
+      await rested(page);
+      await expect(picture.first()).not.toHaveAttribute("src", /cropped/u);
+      await fingers.release();
+
+      await expect(
+        page.locator('[data-shown-page] img[alt="Page 1"]:not([aria-hidden])'),
+      ).toHaveAttribute("src", /cropped$/u);
+      await expect(pill).toHaveText(label ?? "");
+      await rested(page);
+      await pastDoubleTap(page);
+      await doubleTap(page, at);
+      await expect(pill).toHaveCount(0);
     });
-  }
-});
+  },
+);
