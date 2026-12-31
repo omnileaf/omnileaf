@@ -1187,6 +1187,16 @@
     heldPoint = pointInArtwork(point, staysThroughResize);
   }
 
+  /** Keeps a point of the page in place through a zoom drawn at once, the middle of the window when none is named, and the first of several asked for within a frame. */
+  export function holdStillAt(
+    point: { x: number; y: number } | undefined,
+    staysThroughResize: boolean,
+  ): void {
+    if (scroller !== undefined && !isHoldPending()) {
+      holdPoint(point ?? viewportCentre(scroller), staysThroughResize);
+    }
+  }
+
   /** A zoom still on its way to the point it holds keeps that point when a finger lands. */
   function isHoldPending(): boolean {
     return heldPoint !== undefined && heldPoint.appliedZoom === undefined;
@@ -1208,13 +1218,11 @@
 
   const releasesZoomAnchor: Attachment<HTMLDivElement> = (element) => {
     const release = () => {
-      heldPoint = undefined;
-    };
-    const stopPointer = on(element, "pointerdown", () => {
       if (!isHoldPending()) {
-        release();
+        heldPoint = undefined;
       }
-    });
+    };
+    const stopPointer = on(element, "pointerdown", release);
     const stopWheel = on(element, "wheel", release);
     const stopKey = on(element, "keydown", release);
     return () => {

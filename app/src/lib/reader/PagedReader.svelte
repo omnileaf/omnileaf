@@ -639,6 +639,10 @@
     ) => void;
     panBy: (by: { x: number; y: number }) => { x: number; y: number };
     readyToZoom: () => void;
+    holdStillAt: (
+      point: { x: number; y: number } | undefined,
+      staysThroughResize: boolean,
+    ) => void;
     catchZoom: (at: { x: number; y: number }) => void;
     zoomRested: () => Promise<void>;
     imageState: (
@@ -1765,7 +1769,11 @@
     };
   });
 
-  function act(action: ReaderAction, press: KeyPress = "pressed"): void {
+  function act(
+    action: ReaderAction,
+    press: KeyPress = "pressed",
+    around?: { x: number; y: number },
+  ): void {
     if (isPanelExportOpen) {
       return;
     }
@@ -1802,13 +1810,13 @@
         void toggleFullScreen();
         return;
       case "zoomIn":
-        zoomTo(zoom * ZOOM_STEP);
+        zoomAround(around, zoom * ZOOM_STEP);
         return;
       case "zoomOut":
-        zoomTo(zoom / ZOOM_STEP);
+        zoomAround(around, zoom / ZOOM_STEP);
         return;
       case "zoomFit":
-        zoomTo(1);
+        zoomAround(around, 1);
         return;
       case "back":
         void leaveReader();
@@ -2117,6 +2125,17 @@
     controls.hide();
   }
 
+  /** Zooms at once around a point of the window, or around its middle when none is named. */
+  function zoomAround(
+    point: { x: number; y: number } | undefined,
+    scale: number,
+  ): void {
+    if (Math.min(ZOOM_MOST, Math.max(1, scale)) !== zoom) {
+      paged?.holdStillAt(point, showsGuidance);
+    }
+    zoomTo(scale);
+  }
+
   /** Takes Ctrl and the wheel as zoom, which the webview would otherwise give to its own zoom. */
   const zoomsOnWheel: Attachment<HTMLElement> = (element) =>
     on(
@@ -2125,7 +2144,10 @@
       (event: WheelEvent) => {
         if (event.ctrlKey || event.metaKey) {
           event.preventDefault();
-          act(event.deltaY < 0 ? "zoomIn" : "zoomOut");
+          act(event.deltaY < 0 ? "zoomIn" : "zoomOut", "pressed", {
+            x: event.clientX,
+            y: event.clientY,
+          });
         }
       },
       { passive: false },
