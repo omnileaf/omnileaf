@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -272,4 +272,76 @@ test("says a changed choice has settled once the menu has closed", async () => {
 
 test("says nothing has settled when the shown choice is picked again", async () => {
   expect(await pickAndHear("Paged")).not.toContain("settled, menu closed");
+});
+
+const END_CORNER = "12px";
+const INNER_CORNER = "4px";
+const FOOTNOTE = "Time left counts only series you’ve started.";
+
+function cornersOf(option: Element): { top: string; bottom: string } {
+  const style = getComputedStyle(option);
+  return {
+    top: `${style.borderTopLeftRadius} ${style.borderTopRightRadius}`,
+    bottom: `${style.borderBottomLeftRadius} ${style.borderBottomRightRadius}`,
+  };
+}
+
+async function menuCorners(
+  names: readonly string[],
+  menuNote: string | undefined,
+) {
+  await render(OutlinedSelectHarness, {
+    choices: names.map((name) => ({ value: name, label: name })),
+    value: "",
+    ...(menuNote === undefined ? {} : { menuNote }),
+  });
+  await page.getByRole("combobox").click();
+  await expect.element(page.getByRole("listbox")).toBeVisible();
+  return page.getByRole("option").elements().map(cornersOf);
+}
+
+describe.each([
+  ["phone", 400],
+  ["tablet", 800],
+] as const)("the menu on an Android %s", (_, width) => {
+  describe.each(["light", "dark"] as const)("in the %s theme", (theme) => {
+    beforeEach(async () => {
+      document.documentElement.dataset.theme = theme;
+      followCorePlatform("android");
+      await page.viewport(width, 800);
+    });
+
+    test.each([
+      ["no footnote", undefined],
+      ["a footnote", FOOTNOTE],
+    ] as const)(
+      "rounds the first choice's top and the last one's foot like the menu, with %s",
+      async (_note, menuNote) => {
+        const ends = `${END_CORNER} ${END_CORNER}`;
+        const inner = `${INNER_CORNER} ${INNER_CORNER}`;
+
+        expect(await menuCorners(["Title", "Added", "Read"], menuNote)).toEqual(
+          [
+            { top: ends, bottom: inner },
+            { top: inner, bottom: inner },
+            { top: inner, bottom: ends },
+          ],
+        );
+      },
+    );
+
+    test.each([
+      ["no footnote", undefined],
+      ["a footnote", FOOTNOTE],
+    ] as const)(
+      "rounds every corner of an only choice, with %s",
+      async (_note, menuNote) => {
+        const ends = `${END_CORNER} ${END_CORNER}`;
+
+        expect(await menuCorners(["Title"], menuNote)).toEqual([
+          { top: ends, bottom: ends },
+        ]);
+      },
+    );
+  });
 });
