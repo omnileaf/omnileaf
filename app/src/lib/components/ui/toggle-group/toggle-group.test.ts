@@ -16,21 +16,23 @@ interface SegmentLook {
   readonly innerCorner: string;
   readonly outerCorner: string;
   readonly chosenFill: string;
-  readonly otherFill: string;
+  readonly otherFill: string | undefined;
 }
 
 const DESKTOP_WINDOW = { width: 1280, height: 800 } as const;
 const PHONE_WINDOW = { width: 390, height: 844 } as const;
 const PILL_CORNER = "9999px";
+const CLEAR = "rgba(0, 0, 0, 0)";
+const FULL_CORNER = "3.35544e+07px";
 
 const LOOKS: readonly SegmentLook[] = [
   {
     platform: "linux",
-    height: 36,
-    innerCorner: "0px",
-    outerCorner: "8px",
-    chosenFill: "--accent",
-    otherFill: "--background",
+    height: 28,
+    innerCorner: FULL_CORNER,
+    outerCorner: PILL_CORNER,
+    chosenFill: "--color-raised",
+    otherFill: undefined,
   },
   {
     platform: "macos",
@@ -79,7 +81,7 @@ for (const look of LOOKS) {
       colourOf(look.chosenFill),
     );
     expect(getComputedStyle(middle).backgroundColor).toBe(
-      colourOf(look.otherFill),
+      look.otherFill === undefined ? CLEAR : colourOf(look.otherFill),
     );
   });
 }
@@ -124,3 +126,23 @@ test("writes the chosen Windows segment in the colour on the accent", async () =
 
   expect(getComputedStyle(chosen).color).toBe(inkOf("--primary-foreground"));
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`slides linux's segments in one muted pill track in ${theme}`, async () => {
+    await page.viewport(DESKTOP_WINDOW.width, DESKTOP_WINDOW.height);
+    document.documentElement.dataset.platform = "linux";
+    document.documentElement.dataset.theme = theme;
+    await render(ToggleGroupHarness);
+
+    const track = page.getByRole("group", { name: "Show" }).element();
+    const chosen = page.getByRole("radio", { name: "Grid" }).element();
+    const other = page.getByRole("radio", { name: "Compact" }).element();
+
+    expect(track.getBoundingClientRect().height).toBe(36);
+    expect(getComputedStyle(track).backgroundColor).toBe(colourOf("--muted"));
+    expect(getComputedStyle(chosen).color).toBe(inkOf("--foreground"));
+    expect(getComputedStyle(chosen).boxShadow).toContain("0px 0px 0px 1px");
+    expect(getComputedStyle(other).borderTopColor).toBe(CLEAR);
+    expect(getComputedStyle(other).color).toBe(inkOf("--color-tab-idle"));
+  });
+}

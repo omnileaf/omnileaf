@@ -1658,6 +1658,7 @@
     --spacing-setting-grid-row: 3.75rem;
     --spacing-settings-row: 3.75rem;
     --spacing-list-row: 1rem;
+    --radius-segment-outer: 9999px;
     --spacing-progress: 0.25rem;
     --spacing-progress-compact: 0.25rem;
     --spacing-toolbar: 3.75rem;
