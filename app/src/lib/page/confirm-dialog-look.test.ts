@@ -34,7 +34,7 @@ const LOOKS: readonly DialogLook[] = [
     corner: "28px",
     fill: "--android-container-high",
     edge: "transparent",
-    shadow: "--shadow-lg",
+    shadow: "--shadow-android-level-3",
   },
   {
     platform: "ios",

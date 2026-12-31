@@ -3569,12 +3569,13 @@
 :root,
 [data-theme] {
   @variant android {
+    --dialog-shadow: var(--shadow-android-level-3);
+
     @variant max-medium {
       --shadow-series-cover: var(--shadow-android-level-2);
       --card-rest-shadow: var(--shadow-android-level-1);
       --reader-glass-shadow: var(--shadow-android-level-1);
       --menu-shadow: var(--shadow-android-level-2);
-      --dialog-shadow: var(--shadow-android-level-3);
     }
   }
 }

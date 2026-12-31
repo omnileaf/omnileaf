@@ -233,6 +233,18 @@ for (const { held, viewport } of FORMS) {
       ).toHaveCSS("font-size", TITLE_SIZE);
     });
 
+    test("stands on Android's dialog shadow with no line around it", async ({
+      page,
+    }) => {
+      const dialog = await openLabels(page);
+
+      await expect(dialog).toHaveCSS("border-top-width", "0px");
+      await expect(dialog).toHaveCSS(
+        "box-shadow",
+        /rgba\(0, 0, 0, 0\.15\) 0px 4px 8px 3px$/u,
+      );
+    });
+
     test("ends with Done alone, as wide as the rows", async ({ page }) => {
       const dialog = await openLabels(page);
       const panel = await insideOf(dialog);
