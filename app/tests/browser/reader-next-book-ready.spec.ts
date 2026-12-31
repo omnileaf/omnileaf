@@ -52,7 +52,7 @@ test.use({
     readyBook: (id, crop, cause, generation) => {
       asked.readied.push([id, crop, cause]);
       asked.generations.push(generation);
-      return null;
+      return true;
     },
     dropReadyBook: (generation) => {
       asked.dropped.push(generation);

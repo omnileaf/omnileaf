@@ -177,10 +177,12 @@ impl Readying {
 }
 
 impl Settling {
-    pub(crate) async fn settled(mut self) {
-        if self.0.wait_for(Readiness::is_settled).await.is_err() {
-            tracing::trace!("a book stopped being made ready as the app closed");
-        }
+    /// Answers whether the book was made ready.
+    pub(crate) async fn settled(mut self) -> bool {
+        self.0
+            .wait_for(Readiness::is_settled)
+            .await
+            .is_ok_and(|readiness| matches!(*readiness, Readiness::Ready(_)))
     }
 }
 

@@ -1989,8 +1989,10 @@ test.describe("turning between books", () => {
   let nextBookIs: Partial<ReturnType<typeof readerBook>> = {};
   let previousBookOpened: Promise<void> = Promise.resolve();
   let seriesRead: Promise<void> = Promise.resolve();
+  let isNextBookMadeReady = true;
 
   test.afterEach(() => {
+    isNextBookMadeReady = true;
     seriesRead = Promise.resolve();
     nextBookOpened = Promise.resolve();
     nextBookIs = {};
@@ -2000,6 +2002,7 @@ test.describe("turning between books", () => {
   test.use({
     backend: {
       ...DEFAULT_BACKEND,
+      readyBook: () => isNextBookMadeReady,
       seriesOverview: async (id) => {
         await seriesRead;
         return DEFAULT_BACKEND.seriesOverview(id);
@@ -2481,6 +2484,21 @@ test.describe("turning between books", () => {
     expect(heldAcross).toBeGreaterThan(CLOSE_PX);
     expect(letGoAcross).toBeLessThanOrEqual(heldAcross);
     expect(letGoAcross).toBeGreaterThan(heldAcross / 2);
+  });
+
+  test("stays in this book when turned straight back on the way to a next book that can't be got ready", async ({
+    page,
+  }) => {
+    isNextBookMadeReady = false;
+    await onUpNext(page, { pageTurn: "slide" });
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
+
+    await page.keyboard.press("ArrowLeft");
+    await finishSlides(page);
+
+    await expect(upNext(page)).toBeVisible();
+    await framesPassed(page);
+    await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`));
   });
 
   test("goes back to the series though the next book opens while the series is still being read", async ({
