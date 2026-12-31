@@ -297,8 +297,6 @@ const ANDROID_WIDE_START_LOOK: StartLook = {
   head: "flex items-center justify-between gap-sm",
   rows: "-mx-lg flex flex-col",
   filters: "flex flex-wrap gap-sm",
-  example: `${ROW_SUBTITLE_MUTED_TYPE} pbs-sm`,
-  soonWord: undefined,
 };
 
 export function startLook(

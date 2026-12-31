@@ -15,6 +15,7 @@ import SearchStart from "./SearchStart.svelte";
 
 const PHONE = { width: 390, height: 800 } as const;
 const TABLET = { width: 1024, height: 800 } as const;
+const UPRIGHT_TABLET = { width: 800, height: 1280 } as const;
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
@@ -304,12 +305,14 @@ function visibleWord(word: HTMLElement): string {
   return shown.textContent.trim();
 }
 
-for (const [platform, phone] of [
-  ["android", "an Android phone"],
-  ["ios", "an iPhone"],
+for (const [platform, phone, size] of [
+  ["android", "an Android phone", PHONE],
+  ["android", "an Android tablet on its side", TABLET],
+  ["android", "an Android tablet held upright", UPRIGHT_TABLET],
+  ["ios", "an iPhone", PHONE],
 ] as const) {
   test(`lists all seven typed filters on ${phone}, the four that cannot narrow a search yet last`, async () => {
-    await startOn(platform, PHONE);
+    await startOn(platform, size);
 
     expect(typedWords().map(visibleWord)).toEqual([
       ...Object.values(filterWords()),
@@ -318,7 +321,7 @@ for (const [platform, phone] of [
   });
 
   test(`tells a screen reader which typed filters are coming soon on ${phone}`, async () => {
-    await startOn(platform, PHONE);
+    await startOn(platform, size);
 
     const words = typedWords();
     const live = words.slice(0, FILTER_CONDITIONS.length);
@@ -337,7 +340,7 @@ for (const [platform, phone] of [
   });
 
   test(`draws the typed filters coming soon in the muted colour at full opacity, their spoken suffix hidden, on ${phone}`, async () => {
-    await startOn(platform, PHONE);
+    await startOn(platform, size);
 
     const words = typedWords();
     const live = words.slice(0, FILTER_CONDITIONS.length);
@@ -360,16 +363,66 @@ for (const [platform, phone] of [
   });
 }
 
-test("keeps the three typed filters the app understands on an Android tablet and an iPad", async () => {
-  for (const [platform, size] of [
-    ["android", TABLET],
-    ["ios", TABLET],
-  ] as const) {
-    document.body.replaceChildren();
-    await startOn(platform, size);
+test("keeps the three typed filters the app understands on an iPad", async () => {
+  await startOn("ios", TABLET);
 
-    expect(typedWords().map(visibleWord)).toEqual(Object.values(filterWords()));
+  expect(typedWords().map(visibleWord)).toEqual(Object.values(filterWords()));
+});
+
+const EVERY_WAY = [
+  "Title or series",
+  "Writer or artist",
+  "Tag",
+  "Chapter title",
+  "Words inside books",
+] as const;
+
+function waysListed(): readonly (string | undefined)[] {
+  return [...rowsOf("You can search for").children].map((row) =>
+    row.querySelector("[data-slot='item-title']")?.textContent.trim(),
+  );
+}
+
+test.each([
+  ["on its side", TABLET],
+  ["held upright", UPRIGHT_TABLET],
+] as const)(
+  "lists the five things to look through on an Android tablet %s, as on the phone",
+  async (_, size) => {
+    await startOn("android", size);
+
+    expect(waysListed()).toEqual(EVERY_WAY);
+    expect(rowOf("Title or series").titleStart).toBe(56);
+    await expect
+      .element(page.getByText("Coming with books", { exact: true }))
+      .toBeVisible();
+  },
+);
+
+test("keeps the one thing to look through and its example on an iPad", async () => {
+  await startOn("ios", TABLET);
+
+  expect(waysListed()).toEqual(["Title or series"]);
+});
+
+test("sets a recent search's day in Android's label small on an Android tablet", async () => {
+  await startOn("android", TABLET, RECENT);
+
+  const day = rowsOf("Recent searches").querySelector(
+    "[data-slot='item-title'] + span",
+  );
+  if (day === null) {
+    throw new Error("no day beside a recent search");
   }
+  const { fontSize, lineHeight, fontWeight, letterSpacing } =
+    getComputedStyle(day);
+
+  expect([fontSize, lineHeight, fontWeight, letterSpacing]).toEqual([
+    "11px",
+    "16px",
+    "500",
+    "0.5px",
+  ]);
 });
 
 function exampleTextTop(): number {
@@ -391,14 +444,17 @@ test("starts the example sentence's text 12px under the typed filters on an Andr
   expect(exampleTextTop() - lastTypedWordBottom()).toBeCloseTo(12, 0);
 });
 
-test("keeps the example sentence's own gap under the typed filters on an Android tablet and an iPad", async () => {
-  for (const platform of ["android", "ios"] as const) {
-    document.body.replaceChildren();
+test.each([
+  ["an Android tablet", "android", 4],
+  ["an iPad", "ios", 8],
+] as const)(
+  "starts the example sentence's text under the typed filters on %s",
+  async (_, platform, gap) => {
     await startOn(platform, TABLET);
 
-    expect(exampleTextTop() - lastTypedWordBottom()).toBeCloseTo(8, 0);
-  }
-});
+    expect(exampleTextTop() - lastTypedWordBottom()).toBeCloseTo(gap, 0);
+  },
+);
 
 test("dims Words inside books on an iPhone, its note at the row's end", async () => {
   await startOn("ios", PHONE);
