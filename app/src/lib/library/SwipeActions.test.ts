@@ -110,6 +110,58 @@ test("only opens a closed row swiped just past its actions", async () => {
   expect(openGap(shown)).toBeCloseTo(0);
 });
 
+interface Spot {
+  readonly id: number;
+  readonly across: number;
+  readonly down?: number;
+}
+
+const FIRST = 7;
+const SECOND = 8;
+
+function touch(
+  target: Element,
+  type: "pointerdown" | "pointermove" | "pointerup",
+  { id, across, down = 0 }: Spot,
+): void {
+  const box = target.getBoundingClientRect();
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      pointerType: "touch",
+      pointerId: id,
+      isPrimary: id === FIRST,
+      bubbles: true,
+      clientX: box.x + box.width / 2 + across,
+      clientY: box.y + box.height / 2 + down,
+    }),
+  );
+}
+
+test("runs nothing when a second finger lands before the first one swipes", async () => {
+  const { row, widthPx, ran } = await renderRow();
+
+  touch(row, "pointerdown", { id: FIRST, across: 0 });
+  touch(row, "pointerdown", { id: SECOND, across: 40 });
+  touch(row, "pointermove", { id: FIRST, across: -widthPx * FULL_SWIPE });
+  touch(row, "pointerup", { id: FIRST, across: -widthPx * FULL_SWIPE });
+
+  expect(ran).toEqual([]);
+});
+
+test("opens a row instead of running the full swipe when the finger ends farther down than across", async () => {
+  const shown = await renderRow();
+  const { row, widthPx, ran } = shown;
+  const end = { id: FIRST, across: -widthPx * FULL_SWIPE, down: widthPx };
+
+  touch(row, "pointerdown", { id: FIRST, across: 0 });
+  touch(row, "pointermove", { id: FIRST, across: -12 });
+  touch(row, "pointermove", end);
+  touch(row, "pointerup", end);
+
+  expect(ran).toEqual([]);
+  expect(openGap(shown)).toBeCloseTo(0);
+});
+
 test("runs nothing on a full swipe toward the end", async () => {
   const shown = await renderRow({ canSwipe: () => true });
 

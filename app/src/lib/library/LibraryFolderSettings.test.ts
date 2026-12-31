@@ -2200,6 +2200,7 @@ test("keeps a row in place and square when it is dragged toward its end on an iP
   title.dispatchEvent(
     new PointerEvent("pointerdown", {
       pointerType: "touch",
+      isPrimary: true,
       bubbles: true,
       clientX: 100,
       clientY: 10,
@@ -2209,6 +2210,7 @@ test("keeps a row in place and square when it is dragged toward its end on an iP
   title.dispatchEvent(
     new PointerEvent("pointermove", {
       pointerType: "touch",
+      isPrimary: true,
       bubbles: true,
       clientX: 180,
       clientY: 10,

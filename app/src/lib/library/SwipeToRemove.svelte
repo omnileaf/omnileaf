@@ -5,7 +5,12 @@
   import { ROW_SWIPE_MOTION } from "#lib/series/swipe-action-look.ts";
 
   import { m } from "#lib/paraglide/messages.js";
-  import type { OpenAction, RowSwipe } from "#lib/series/row-swipe.svelte.ts";
+  import {
+    ACT_PAST_OPEN_PX,
+    type OpenAction,
+    type RowSwipe,
+  } from "#lib/series/row-swipe.svelte.ts";
+  import { isClearlySidewaysDrag } from "#lib/series/swipe.ts";
 
   let {
     swipe,
@@ -26,15 +31,33 @@
 
   const opensOnRemove: OpenAction = {
     revealPx: () => actions?.getBoundingClientRect().width ?? 0,
-    actPastOpenPx: 0,
+    actPastOpenPx: ACT_PAST_OPEN_PX,
+    closedRowClearsItsActions: true,
+    actsOn: isClearlySidewaysDrag,
   };
 
   const isOpen = $derived(swipe.sideOf(key) !== undefined);
 
-  function released(): void {
-    if (swipe.released(opensOnRemove).kind === "act") {
+  function released(event: PointerEvent): void {
+    if (swipe.isDragging) {
+      event.stopPropagation();
+    }
+    if (swipe.follows(event) && swipe.released(opensOnRemove).kind === "act") {
       onRemove();
     }
+  }
+
+  function clicked(event: MouseEvent): void {
+    if (!isPressOn(event, actions)) {
+      swipe.clicked(event, key);
+    }
+  }
+
+  function letGoWhenGone(): () => void {
+    const row = key;
+    return () => {
+      swipe.rowGone(row);
+    };
   }
 </script>
 
@@ -47,17 +70,16 @@
     }
   }}
   onpointermove={(event) => {
-    swipe.moved(event);
+    swipe.moved(event, isClearlySidewaysDrag);
   }}
-  onpointerup={released}
-  onpointercancel={() => {
-    swipe.cancelled();
-  }}
-  onclickcapture={(event) => {
-    if (!isPressOn(event, actions)) {
-      swipe.clicked(event, key);
+  onpointerupcapture={released}
+  onpointercancel={(event) => {
+    if (swipe.follows(event)) {
+      swipe.cancelled();
     }
   }}
+  onclickcapture={clicked}
+  {@attach letGoWhenGone}
 >
   <div
     bind:this={content}

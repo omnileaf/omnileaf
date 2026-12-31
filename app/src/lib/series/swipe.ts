@@ -10,6 +10,7 @@ const REVEAL_PX = 48;
 const ACT_SHARE = 0.5;
 const FARTHEST_ACT_SHARE = 0.85;
 const ROW_SWIPE_SLOP_PX = 10;
+const CLEARLY_SIDEWAYS_RATIO = 2;
 
 export interface SwipeEnd {
   /** Pixels moved toward the row's inline end, negative toward its start. */
@@ -50,6 +51,14 @@ export function crossesRowSwipeSlop(travel: number): boolean {
 export function isSidewaysDrag(across: number, down: number): boolean {
   return (
     crossesRowSwipeSlop(Math.abs(across)) && Math.abs(across) > Math.abs(down)
+  );
+}
+
+/** A finger scrolling a list drifts sideways too, so a swipe that removes something waits for a drag no scroll would make. */
+export function isClearlySidewaysDrag(across: number, down: number): boolean {
+  return (
+    isSidewaysDrag(across, down) &&
+    Math.abs(across) >= Math.abs(down) * CLEARLY_SIDEWAYS_RATIO
   );
 }
 

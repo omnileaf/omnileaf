@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import {
+  isClearlySidewaysDrag,
   isSidewaysDrag,
   type SwipeSide,
   swipeOutcome,
@@ -111,4 +112,18 @@ test("caps how far a closed narrow row must travel to act short of its width", (
         ).kind,
     ),
   ).toEqual(["reveal", "reveal", "act"]);
+});
+
+test("takes a drag for clearly sideways once it goes twice as far across as down", () => {
+  const drags = [
+    { across: -60, down: 30 },
+    { across: -60, down: 31 },
+    { across: -230, down: -215 },
+    { across: 60, down: 0 },
+    { across: 10, down: 0 },
+  ];
+
+  expect(
+    drags.map(({ across, down }) => isClearlySidewaysDrag(across, down)),
+  ).toEqual([true, false, false, true, false]);
 });

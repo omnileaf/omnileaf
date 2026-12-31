@@ -1,3 +1,5 @@
+import { on } from "svelte/events";
+
 import {
   isSidewaysDrag,
   type SwipeOutcome,
@@ -9,12 +11,19 @@ import {
 type Direction = "ltr" | "rtl";
 
 interface Press {
+  readonly pointerId: number;
   readonly key: string;
   readonly x: number;
   readonly y: number;
   readonly base: number;
   readonly direction: Direction;
   readonly width: number;
+  readonly stopWatching: () => void;
+}
+
+interface Movement {
+  readonly across: number;
+  readonly down: number;
 }
 
 interface Revealed {
@@ -30,6 +39,8 @@ export interface OpenAction {
   readonly revealPx: () => number;
   readonly actPastOpenPx: number;
   readonly closedRowClearsItsActions?: boolean;
+  /** Asked of the whole way the finger went, and a swipe it turns down opens the row instead. */
+  readonly actsOn?: (across: number, down: number) => boolean;
 }
 
 export function fixedAction(revealPx: number): OpenAction {
@@ -60,6 +71,7 @@ export class RowSwipe {
   #press: Press | undefined = $state();
   #revealed: Revealed | undefined = $state();
   #isClickSwallowed = false;
+  #movement: Movement = { across: 0, down: 0 };
 
   constructor(private readonly canSwipe: (side: SwipeSide) => boolean) {}
 
@@ -85,32 +97,60 @@ export class RowSwipe {
   }
 
   pressed(event: PointerEvent, key: string, row: HTMLElement): void {
-    if (event.pointerType === "mouse") {
+    if (event.pointerType === "mouse" || !event.isPrimary) {
       return;
     }
+    this.cancelled();
     this.#isClickSwallowed = false;
     this.#press = {
+      pointerId: event.pointerId,
       key,
       x: event.clientX,
       y: event.clientY,
       base: this.offsetOf(key),
       direction: directionOf(row),
       width: row.getBoundingClientRect().width,
+      stopWatching: this.#watchForAnotherFinger(row.ownerDocument),
     };
+    this.#movement = { across: 0, down: 0 };
     this.#movedRight = this.#press.base;
   }
 
+  /** Two fingers are no swipe, wherever the second one lands, unless the first was already swiping. */
+  #watchForAnotherFinger(page: Document): () => void {
+    return on(
+      page,
+      "pointerdown",
+      () => {
+        if (!this.isDragging) {
+          this.cancelled();
+        }
+      },
+      { capture: true },
+    );
+  }
+
+  /** Tells the one finger being followed from any other that touches the list meanwhile. */
+  follows(event: PointerEvent): boolean {
+    return this.#press?.pointerId === event.pointerId;
+  }
+
   /** Returns whether the press has become a sideways drag. */
-  moved(event: PointerEvent): boolean {
+  moved(
+    event: PointerEvent,
+    isDrag: (across: number, down: number) => boolean = isSidewaysDrag,
+  ): boolean {
     const press = this.#press;
-    if (press === undefined) {
+    if (press?.pointerId !== event.pointerId) {
       return false;
     }
     const across = event.clientX - press.x;
-    if (!this.isDragging && !isSidewaysDrag(across, event.clientY - press.y)) {
+    const down = event.clientY - press.y;
+    if (!this.isDragging && !isDrag(across, down)) {
       return false;
     }
     this.isDragging = true;
+    this.#movement = { across, down };
     this.#movedRight = this.#heldToSwipeableSides(
       press.base + across,
       press.direction,
@@ -133,7 +173,7 @@ export class RowSwipe {
   }
 
   #outcomeOf(press: Press, action: OpenAction): SwipeOutcome {
-    return swipeOutcome(
+    const outcome = swipeOutcome(
       {
         travel: travelToward(this.#movedRight, press.direction),
         rowWidth: press.width,
@@ -146,6 +186,10 @@ export class RowSwipe {
       },
       this.canSwipe,
     );
+    const { across, down } = this.#movement;
+    return outcome.kind === "act" && action.actsOn?.(across, down) === false
+      ? { kind: "reveal", side: outcome.side }
+      : outcome;
   }
 
   released(
@@ -153,7 +197,7 @@ export class RowSwipe {
     releaseClick: "swallow" | "handledByCaller" = "swallow",
   ): SwipeOutcome {
     const press = this.#press;
-    this.#press = undefined;
+    this.#letGo();
     if (press === undefined || !this.isDragging) {
       return { kind: "rest" };
     }
@@ -175,9 +219,20 @@ export class RowSwipe {
     return outcome;
   }
 
-  cancelled(): void {
+  #letGo(): void {
+    this.#press?.stopWatching();
     this.#press = undefined;
+  }
+
+  cancelled(): void {
+    this.#letGo();
     this.isDragging = false;
+  }
+
+  rowGone(key: string): void {
+    if (this.#press?.key === key) {
+      this.cancelled();
+    }
   }
 
   reveal(
