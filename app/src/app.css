@@ -92,6 +92,12 @@
     @slot;
   }
 }
+/* A phone on its side, too low for the reader's bars and a column of words between them. */
+@custom-variant low-and-wide {
+  @media (min-width: 600px) and (max-height: 479.98px) {
+    @slot;
+  }
+}
 @custom-variant heading-crowded (&:where([data-crowded] *));
 @custom-variant more-contrast (&:where([data-contrast="more"] *));
 @custom-variant picked (&:where([data-picked] *));
@@ -974,6 +980,16 @@
   --spacing-page-problem-iphone: 30ch;
   --spacing-page-problem-block: calc(
     max(var(--spacing-safe-top), var(--spacing-safe-bottom)) + 1rem
+  );
+  --spacing-page-problem-under-bar: calc(
+    var(--top-bar-toast-room, 0px) + var(--spacing-sm)
+  );
+  --spacing-page-problem-over-count: calc(
+    var(--spacing-reader-count-bottom) + var(--text-native-tab) *
+      var(--leading-native-tab) + 2 * var(--spacing-xs) + var(--spacing-sm)
+  );
+  --spacing-page-problem-over-bar: calc(
+    var(--reader-toast-room, 0px) + var(--spacing-sm)
   );
   --spacing-android-problem-gap: 1.25rem;
   --spacing-book-problem: 22rem;

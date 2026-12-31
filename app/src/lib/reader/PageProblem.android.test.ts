@@ -21,9 +21,17 @@ import {
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 900, height: 800 };
+const WIDE_WINDOWS = [
+  ["a small tablet held upright", { width: 600, height: 960 }],
+  ["a small tablet on its side", { width: 960, height: 600 }],
+  ["a tablet held upright", { width: 800, height: 1280 }],
+  ["a tablet on its side", { width: 1280, height: 800 }],
+  ["a phone on its side", { width: 800, height: 360 }],
+] as const;
 const FAILED_PAGE = 14;
 
 afterEach(() => {
+  document.documentElement.removeAttribute("style");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
@@ -167,18 +175,67 @@ test("draws Try again outlined in the muted ink and Next page filled, both 40px 
   ]);
 });
 
-test("draws a page that can't be shown with Material's icons on an Android tablet", async () => {
+function lookOf(element: Element | null): Readonly<Record<string, string>> {
+  const style = getComputedStyle(drawn(element));
+  return {
+    size: sizeOf(element).join(" by "),
+    metrics: metricsOf(drawn(element)).join(" "),
+    corner: style.borderTopLeftRadius,
+    edge: style.boxShadow,
+    ink: style.color,
+    ground: style.backgroundColor,
+  };
+}
+
+async function problemLookAt(size: typeof PHONE) {
   const screen = await showProblem(
     { failedPage: FAILED_PAGE },
     "android",
-    TABLET,
+    size,
   );
-
   const tryAgain = screen.getByRole("button", { name: "Try again" }).element();
+  const next = screen.getByRole("button", { name: "Next page" }).element();
+  const words = screen.getByText(/^Page 15 may be damaged/).element();
+  return {
+    icon: lookOf(screen.container.querySelector("[data-icon=image-off]")),
+    title: lookOf(screen.getByRole("heading").element()),
+    words: lookOf(words),
+    tryAgain: lookOf(tryAgain),
+    tryAgainIcon: lookOf(tryAgain.querySelector("[data-icon=refresh-cw]")),
+    next: lookOf(next),
+    nextIcon: lookOf(next.querySelector("[data-icon=chevron-right]")),
+    gaps: gapsBetween([
+      drawn(screen.container.querySelector("[data-slot=empty-media]")),
+      screen.getByRole("heading").element(),
+      words,
+      tryAgain,
+    ]),
+  };
+}
 
-  expect(tryAgain.querySelector("svg")).toBeNull();
-  expect(tryAgain.querySelector("[data-icon=refresh-cw]")).not.toBeNull();
-});
+for (const [name, size] of WIDE_WINDOWS) {
+  test(`draws a page that can't be shown on ${name} as an Android phone does`, async () => {
+    const onPhone = await problemLookAt(PHONE);
+
+    expect(await problemLookAt(size)).toEqual(onPhone);
+  });
+
+  test(`draws a slow page on ${name} as an Android phone does`, async () => {
+    const lookAt = async (window: typeof PHONE) => {
+      const { container } = await showLoading("android", window);
+      return {
+        indicator: lookOf(
+          container.querySelector("[data-slot=loading-indicator]"),
+        ),
+        label: lookOf(container.querySelector("p")),
+        gap: gapUnder(container, "loading-indicator"),
+      };
+    };
+    const onPhone = await lookAt(PHONE);
+
+    expect(await lookAt(size)).toEqual(onPhone);
+  });
+}
 
 test("shows a page that can't be shown with a 41px accent icon and semibold words on an iPhone", async () => {
   const screen = await showProblem({ failedPage: FAILED_PAGE }, "ios");
@@ -210,6 +267,106 @@ test("keeps a slow page's words muted on an iPhone", async () => {
   const label = screen.getByText("Loading page 15").element();
 
   expect(getComputedStyle(label).color).toBe(colourOfClass("text-muted"));
+});
+
+const LARGEST_TEXT = "2";
+const BAR_ROOMS = { top: "--top-bar-toast-room", foot: "--reader-toast-room" };
+const BARS = {
+  none: { top: 24, foot: 72 },
+  onLowWindow: { top: 118, foot: 142 },
+  onTablet: { top: 104, foot: 100 },
+} as const;
+const PLACES = [
+  ["small tablet held upright", { width: 600, height: 960 }, BARS.onTablet],
+  ["small tablet on its side", { width: 960, height: 600 }, BARS.onTablet],
+  ["tablet held upright", { width: 800, height: 1280 }, BARS.onTablet],
+  ["tablet on its side", { width: 1280, height: 800 }, BARS.onTablet],
+  ["phone on its side", { width: 800, height: 360 }, BARS.onLowWindow],
+  ["phone held upright", PHONE, BARS.onLowWindow],
+] as const;
+
+async function showProblemBetween(
+  size: typeof PHONE,
+  bars: (typeof BARS)[keyof typeof BARS] | undefined,
+  textScale: string,
+  state: { failedPage?: number; slowPage?: number } = {
+    failedPage: FAILED_PAGE,
+  },
+) {
+  const root = document.documentElement.style;
+  root.setProperty("--system-inset-top", "24px");
+  root.setProperty("--system-inset-bottom", "24px");
+  root.setProperty("--text-scale", textScale);
+  if (bars !== undefined) {
+    root.setProperty(BAR_ROOMS.top, `${String(bars.top)}px`);
+    root.setProperty(BAR_ROOMS.foot, `${String(bars.foot)}px`);
+  }
+  const screen = await showProblem(state, "android", size);
+  await screen.rerender({ areBarsShown: bars !== undefined });
+  return screen;
+}
+
+for (const [name, size, bars] of PLACES) {
+  for (const [shown, textScale] of [
+    [undefined, "1"],
+    [undefined, LARGEST_TEXT],
+    [bars, "1"],
+    [bars, LARGEST_TEXT],
+  ] as const) {
+    test(`keeps a page that can't be shown inside a ${name}${shown === undefined ? "" : ", clear of the reader's bars,"} at ${textScale}x text`, async () => {
+      const screen = await showProblemBetween(size, shown, textScale);
+      const edges = shown ?? BARS.none;
+      const words = screen.getByRole("status").element();
+
+      for (const part of [
+        words,
+        screen.getByRole("button", { name: "Try again" }).element(),
+        screen.getByRole("button", { name: "Next page" }).element(),
+      ]) {
+        const box = boxOf(part);
+        expect(box.top).toBeGreaterThanOrEqual(edges.top);
+        expect(box.bottom).toBeLessThanOrEqual(size.height - edges.foot);
+        expect(box.left).toBeGreaterThanOrEqual(0);
+        expect(box.right).toBeLessThanOrEqual(size.width);
+      }
+      expect(boxOf(words).height).toBeGreaterThanOrEqual(
+        Number.parseFloat(
+          getComputedStyle(screen.getByRole("heading").element()).lineHeight,
+        ),
+      );
+      words.scrollTop = words.scrollHeight;
+      expect(
+        boxOf(screen.getByText(/^Page 15 may be damaged/).element()).bottom,
+      ).toBeLessThanOrEqual(boxOf(words).bottom + 1);
+    });
+  }
+}
+
+for (const [name, size, bars] of PLACES) {
+  test(`shows all of a slow page's words on a ${name} between the reader's bars at the largest text`, async () => {
+    const screen = await showProblemBetween(size, bars, LARGEST_TEXT, {
+      slowPage: FAILED_PAGE,
+    });
+
+    for (const part of [
+      drawn(screen.container.querySelector("[data-slot=loading-indicator]")),
+      screen.getByText("Loading page 15").element(),
+    ]) {
+      expect(boxOf(part).top).toBeGreaterThanOrEqual(bars.top);
+      expect(boxOf(part).bottom).toBeLessThanOrEqual(size.height - bars.foot);
+    }
+  });
+}
+
+test("keeps a page that can't be shown in the middle of a tablet when the bars come", async () => {
+  const size = { width: 1280, height: 800 };
+  const placeOf = async (bars: typeof BARS.onTablet | undefined) => {
+    const screen = await showProblemBetween(size, bars, "1");
+    return boxOf(screen.getByRole("heading").element()).top;
+  };
+  const before = await placeOf(undefined);
+
+  expect(await placeOf(BARS.onTablet)).toBe(before);
 });
 
 const LOOKS = [
@@ -416,7 +573,6 @@ test("draws a slow page as the system's 35px activity indicator 12px over its wo
 });
 
 for (const [name, platform, size] of [
-  ["an Android tablet", "android", TABLET],
   ["a Windows window", "windows", TABLET],
   ["a Mac window", "macos", TABLET],
   ["a Linux window", "linux", TABLET],

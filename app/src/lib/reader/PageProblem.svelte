@@ -26,6 +26,7 @@
     isLate,
     surface,
     bookTitle,
+    areBarsShown = false,
     onTryAgain,
     onNextPage,
     onFocusLeft,
@@ -36,6 +37,7 @@
     isLate: boolean;
     surface: PageSurface;
     bookTitle: string;
+    areBarsShown?: boolean;
     onTryAgain: (page: number) => void;
     onNextPage: () => void;
     onFocusLeft: () => void;
@@ -46,6 +48,7 @@
   const actionsPage = $derived(failedPage ?? retryingPage);
   const isRetrying = $derived(!isFailed && retryingPage !== undefined);
   const loadingPage = $derived(isRetrying ? retryingPage : slowPage);
+  const saysSomething = $derived(isFailed || loadingPage !== undefined);
   let actions: HTMLElement | undefined;
   let isFocusLeavingWithActions = false;
 
@@ -95,18 +98,21 @@
   data-theme={SURFACE_THEMES[surface]}
   class={[
     "pointer-events-none absolute inset-none flex flex-col items-center justify-center gap-lg",
-    look.section,
+    areBarsShown ? look.sectionBetweenBars : look.section,
   ]}
 >
   <div
     role="status"
     bind:clientHeight={wordsRoom}
-    class={[look.room, isScrolling && "pointer-events-auto touch-pan-y"]}
+    class={[
+      saysSomething && look.room,
+      isScrolling && "pointer-events-auto touch-pan-y",
+    ]}
     {@attach isScrolling && passesTapsToZoneUnder}
   >
     <div bind:offsetHeight={wordsHeight} class={look.words}>
       {#if failedPage !== undefined}
-        <EmptyMedia class={look.media}>
+        <EmptyMedia class={areBarsShown ? look.mediaBetweenBars : look.media}>
           <ReaderIcon
             name="image-off"
             fallback={ImageOff}
@@ -130,6 +136,7 @@
         <PageLoading
           label={m.reader_page_loading({ page: loadingPage + 1 })}
           {surface}
+          class={areBarsShown ? look.loadingBetweenBars : ""}
         />
       {/if}
     </div>
