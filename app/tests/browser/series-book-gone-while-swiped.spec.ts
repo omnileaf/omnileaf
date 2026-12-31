@@ -271,6 +271,7 @@ for (const { look, swipes } of LOOKS) {
         await readAgain(page);
         await hand.up(THUMB);
         const swiped = rowOf(page, 1).locator("[data-swiped]");
+        await settle(swiped);
         const { x: rest } = await boxOf(rowOf(page, 1));
         expect((await boxOf(swiped)).x).not.toBe(rest);
         await hand.move(FINGER, below);
