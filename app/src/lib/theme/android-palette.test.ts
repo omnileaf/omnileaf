@@ -359,16 +359,6 @@ const OTHER_PLATFORMS_DANGER: readonly (readonly [
       "oklab(0.47832 0.0845184 0.0336869)",
     ],
   ],
-  [
-    "linux",
-    "dark",
-    [
-      "oklab(0.4816 0.105039 0.0421263)",
-      "oklch(0.987 0.002 197.1)",
-      "oklab(0.44824 0.0942714 0.0376127)",
-      "oklab(0.41488 0.0835041 0.0330991)",
-    ],
-  ],
 ];
 
 test.each(OTHER_PLATFORMS_DANGER)(

@@ -1835,7 +1835,7 @@
   --color-on-sidebar-selection: var(--sidebar-selection-foreground);
   --color-faint: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
   --color-border: var(--border);
-  --color-field: var(--input);
+  --color-field: var(--input-border, var(--input));
   --color-card: var(--card);
   --color-chip: var(--muted);
   --color-tab-idle: var(--tab-idle-ink);
@@ -1934,7 +1934,7 @@
   --color-on-band: var(--on-band);
   --color-series-cover-edge: var(--cover-highlight);
   --color-selected-row: var(--muted);
-  --color-check-off: var(--input);
+  --color-check-off: var(--input-border, var(--input));
   --color-reader: var(--reader-ground);
   --color-reader-wide: var(--reader-ground);
   --color-reader-page: var(--reader-page);
