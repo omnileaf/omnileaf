@@ -50,7 +50,7 @@ const NATIVE_LOOK: ToastLook = {
 
 /** The snackbar's type, colours and buttons, the same in every Android window. */
 const ANDROID_ACTION =
-  "native-target rounded-full border-0 bg-native-notice-action px-native-notice-action-inline text-native-notice-label leading-native-notice-label font-native-notice-label tracking-native-notice-label text-native-on-notice-action min-block-native-notice-action";
+  "native-target rounded-full border-0 bg-native-notice-action px-native-notice-action-inline text-native-notice-label leading-native-notice-label font-native-notice-label tracking-native-notice-label text-native-on-notice-action min-block-native-notice-action hover:tint-hover hover:opacity-100 active:tint-pressed active:opacity-100";
 
 const ANDROID_LOOK: ToastLook = {
   card: "border-0 bg-native-notice ps-native-notice-start pe-native-notice-end text-native-on-notice shadow-native-notice-lift min-block-native-notice",

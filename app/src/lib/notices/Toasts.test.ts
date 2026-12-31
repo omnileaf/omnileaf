@@ -1562,3 +1562,18 @@ async function madeWayOnAndroid(isScreenReaderOn: boolean) {
   await expect.poll(() => politenessOf(UNAVAILABLE)).toBe("assertive");
   return notices;
 }
+
+test("keeps a snackbar's action at full strength under a mouse", async () => {
+  await page.viewport(900, 800);
+  const notices = await renderToastsOn("android");
+  notices.show({ ...BACK_ON_PAGE, action: { label: "Undo", run: vi.fn() } });
+
+  const undo = page.getByRole("button", { name: "Undo" });
+  await expect.element(undo).toBeVisible();
+  await userEvent.hover(undo);
+
+  await expect
+    .poll(() => getComputedStyle(undo.element()).backgroundImage)
+    .toContain("linear-gradient");
+  expect(getComputedStyle(undo.element()).opacity).toBe("1");
+});
