@@ -84,10 +84,15 @@ function spreadBackend(thirdPageSize: Size | null): FakeBackend {
   };
 }
 
+/** Waits for the turn to land too, since the pages sliding in widen what a zoomed spread scrolls over. */
 async function turnToSecondSpread(page: Page): Promise<void> {
   await expect(shownPage(page, 1)).not.toHaveClass(/invisible/);
   await page.keyboard.press("ArrowRight");
   await expect(shownPage(page, 2)).not.toHaveClass(/invisible/);
+  await settle(pagedScroller(page));
+  await expect(
+    pagedScroller(page).locator('[data-turns="0"]'),
+  ).not.toHaveAttribute("style", /translate/);
 }
 
 async function openBook(
