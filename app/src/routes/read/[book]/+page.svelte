@@ -36,10 +36,10 @@
   import { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
-  import BookBackNav from "#lib/reader/BookBackNav.svelte";
   import BookProblem from "#lib/reader/BookProblem.svelte";
   import DamagedBook from "#lib/reader/DamagedBook.svelte";
   import type { BookId, BookShown } from "#lib/reader/opened-book.ts";
+  import OpeningBook from "#lib/reader/OpeningBook.svelte";
   import PagedReader from "#lib/reader/PagedReader.svelte";
   import UnsupportedBook from "#lib/reader/UnsupportedBook.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -49,7 +49,6 @@
   import { readerTapWindow } from "#lib/reader/double-tap-window.ts";
   import { allowPinchZoom } from "#lib/reader/pinch-zoom.ts";
   import { readingReportsFor } from "#lib/reader/reading-report.ts";
-  import { m } from "#lib/paraglide/messages.js";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { shortcut } from "#lib/shortcut.ts";
   import { readerLeaving } from "#lib/reader/reader-leaving.ts";
@@ -297,15 +296,11 @@
   {/if}
 {:else if named.kind === "opening"}
   <ReaderBackSwipe {swiped}>
-    <main aria-busy="true" class="flex flex-col gap-lg">
-      <BookBackNav
-        place={null}
-        platform={data.appInfo.platform}
-        {wayBack}
-        onBack={leaveReader}
-      />
-      <h1 tabindex="-1" class="px-lg text-body">{m.reader_opening_handed()}</h1>
-    </main>
+    <OpeningBook
+      platform={data.appInfo.platform}
+      {wayBack}
+      onBack={leaveReader}
+    />
   </ReaderBackSwipe>
 {:else if named.kind === "unsupported"}
   <UnsupportedBook

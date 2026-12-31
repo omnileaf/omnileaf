@@ -37,6 +37,7 @@ import {
 import { fingerOn, type Point, twoFingersOn } from "./touch-finger.ts";
 
 const PAGE_REFRAME = "reader-page-reframe";
+const PAGES_ARRIVE = "reader-pages-arrive";
 const IOS_MOVE_MS = 300;
 const PART_WAY_MS = 40;
 const BEFORE_THE_START_MS = -1;
@@ -123,6 +124,7 @@ async function openReader(
   await page.goto(`/read/${BOOK_ID}`);
   await waitForTheBook(page);
   await expect(artwork(page, 1)).toBeVisible();
+  await finishHeldMotions(page, PAGES_ARRIVE);
   await hideControls(page);
 }
 

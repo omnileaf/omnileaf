@@ -71,6 +71,7 @@
   import DirectionMenu from "#lib/reader/DirectionMenu.svelte";
   import OpenedFolderAdding from "#lib/reader/OpenedFolderAdding.svelte";
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { READER_GROUNDS, SURFACE_THEMES } from "#lib/reader/page-surface.ts";
   import { canSlidePageTurn } from "#lib/reader/page-flight.ts";
   import { FingerSpeed, PageGlide } from "#lib/reader/page-glide.ts";
@@ -109,6 +110,7 @@
     type ReaderAction,
     readerShortcuts,
   } from "#lib/reader/reader-keys.ts";
+  import { ReaderEntrance } from "#lib/reader/reader-entrance.ts";
   import { ReaderControls } from "#lib/reader/reader-controls.svelte.ts";
   import LightQuickSetting from "#lib/reader/LightQuickSetting.svelte";
   import {
@@ -664,6 +666,17 @@
   /** Grows the page back by itself once the drawer closes, as the drawer leaves faster and faster and would hand it the last tenth of its size in one frame. */
   const growsBack = $derived(chrome.usesSettingsDrawer && !isSettingsOpen);
   const showsBars = $derived(controls.isShown && !previewingSettings);
+  const motion = new AndroidMotion("reader");
+  const entrance = new ReaderEntrance({
+    allowed: () => motion.allowed,
+    showsBars: () => showsBars,
+  });
+
+  $effect(() => {
+    if (!showsBars) {
+      entrance.letBarsGo();
+    }
+  });
   let areShortcutsOpen = $state(false);
   let isJumpOpen = $state(false);
   let panelTakesFocus = $state(true);
@@ -705,6 +718,13 @@
       !isOffPages &&
       hasOpened,
   );
+
+  function bookOpened(): void {
+    hasOpened = true;
+    controls.bookOpened();
+    forgetPagedInto();
+    entrance.firstPageShown();
+  }
 
   function openPanelExport(): void {
     const { generation } = book;
@@ -1337,6 +1357,10 @@
     if (platform === "android") {
       bookPresence.androidStatusBarTheme = statusBarTheme;
     }
+  });
+
+  $effect(() => {
+    bookPresence.ground = look.background;
   });
 
   $effect(() => {
@@ -3272,6 +3296,7 @@
     {/if}
     <div
       data-reader-preview
+      {@attach entrance.pages}
       style:transform={previewTransform(
         readerHeight,
         growsBack ? 0 : sheetHeight,
@@ -3325,9 +3350,7 @@
               onShownReady={() => {
                 startAt = undefined;
                 if (!hasOpened && !isHandingOff) {
-                  hasOpened = true;
-                  controls.bookOpened();
-                  forgetPagedInto();
+                  bookOpened();
                 }
               }}
             />
@@ -3383,9 +3406,7 @@
               onShownReady={() => {
                 startAt = undefined;
                 if (!hasOpened && !isHandingOff) {
-                  hasOpened = true;
-                  controls.bookOpened();
-                  forgetPagedInto();
+                  bookOpened();
                 }
               }}
             />
@@ -3452,6 +3473,7 @@
             "pointer-events-none opacity-0 android:reader-header-raised",
         ]}
         {...controlEvents}
+        {@attach entrance.bar}
         {@attach keepsToastsBelowTopBar}
         {@attach keepsNoticesOffBar(showsBars && !isTryingPreset)}
       >
@@ -3564,6 +3586,7 @@
           ]}
           style:--reader-title-height="{commandBarHeight}px"
           {...controlEvents}
+          {@attach entrance.bar}
         >
           <StripScrubber
             progress={stripProgress}
@@ -3599,6 +3622,7 @@
         ]}
         inert={coversPage || isTryingPreset}
         {...controlEvents}
+        {@attach entrance.bar}
         {@attach makesToastRoom}
         {@attach keepsNoticesOffBar(
           showsBars && !coversPage && !isTryingPreset,
