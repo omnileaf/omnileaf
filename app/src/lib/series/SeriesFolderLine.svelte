@@ -1,11 +1,18 @@
 <script lang="ts">
   import { Folder } from "@lucide/svelte";
+  import { MediaQuery } from "svelte/reactivity";
 
   import { PLACE_SEPARATOR } from "#lib/library/folder-location.ts";
+  import { ANDROID_TABLET_QUERY } from "#lib/page/breakpoints.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { ABOUT_META } from "./series-about-layout.ts";
 
+  const isTablet = new MediaQuery(ANDROID_TABLET_QUERY);
+  const wrapsNames = $derived(
+    currentPlatform() === "android" && isTablet.current,
+  );
   const NO_BREAK_SPACE = "\u00a0";
   const SEPARATOR_KEPT_AT_THE_EDGE = PLACE_SEPARATOR.replaceAll(
     " ",
@@ -16,7 +23,11 @@
 
   const own = $derived(folders.at(-1) ?? folders[0]);
   const above = $derived(folders.slice(0, -1).join(PLACE_SEPARATOR));
-  const ownAfterAbove = $derived(`${SEPARATOR_KEPT_AT_THE_EDGE}${own}`);
+  const names = $derived(
+    wrapsNames
+      ? [`${above}${SEPARATOR_KEPT_AT_THE_EDGE}`, own]
+      : [above, `${SEPARATOR_KEPT_AT_THE_EDGE}${own}`],
+  );
 </script>
 
 <p class={["flex items-center gap-icon-gap max-inline-full", ABOUT_META]}>
@@ -33,10 +44,16 @@
     </span>
   {:else}
     <span
-      class="grid grid-cols-folder-path justify-start font-mono text-native-series-path/native-series-path min-inline-none android:text-caption"
+      class={[
+        "font-mono text-native-series-path/native-series-path min-inline-none android:text-caption",
+        wrapsNames
+          ? "flex flex-wrap"
+          : "grid grid-cols-folder-path justify-start",
+      ]}
     >
-      <span class="truncate">{above}</span>
-      <span class="truncate">{ownAfterAbove}</span>
+      {#each names as name, index (index)}
+        <span class="truncate">{name}</span>
+      {/each}
     </span>
   {/if}
 </p>
