@@ -1,10 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect } from "./fixtures.ts";
+import { expect, settle } from "./fixtures.ts";
 import { pressControl, READER_MORE } from "./reader-book.ts";
 
+/** Waits for More to stop moving first, since a row that slides between the press and the release loses the click. */
 export async function openJump(page: Page): Promise<Locator> {
   await pressControl(page.getByRole("button", { name: READER_MORE }));
+  await settle(page.getByRole("dialog").or(page.getByRole("menu")).first());
   await page
     .getByRole("menuitem", { name: "Jump to page" })
     .or(page.getByRole("button", { name: "Jump to page" }))

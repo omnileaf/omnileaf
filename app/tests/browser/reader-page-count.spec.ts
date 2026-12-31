@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
 import {
   BOOK_ID,
   NOT_STARTED,
@@ -120,6 +120,7 @@ test.describe("the reader page count", { tag: "@native" }, () => {
     await pressControl(page.getByRole("button", { name: READER_MORE }));
     const more = page.getByRole("menu").or(page.getByRole("dialog"));
     await expect(more.getByText(/Page 1 of 30/)).toHaveCount(0);
+    await settle(more.first());
     await page
       .getByRole("menuitem", { name: "Jump to page" })
       .or(page.getByRole("button", { name: "Jump to page" }))
