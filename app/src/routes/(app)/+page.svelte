@@ -268,7 +268,9 @@
   const PAGE_STRIDE = "100% + var(--spacing-pager-gap)";
   const PAGE_INSET = "pe-page-end max-medium:ps-page-start medium:ps-gutter";
   const PAGE_BLEED = "-me-page-end max-medium:-ms-page-start medium:-ms-gutter";
-  const COVERS_GAP = "mbs-lg medium:mbs-xl android:max-medium:mbs-sm";
+  const COVERS_GAP =
+    "mbs-lg medium:not-android:mbs-xl android:max-medium:mbs-sm";
+  const COVERS_GAP_UNDER_FILTERS = "mbs-lg medium:mbs-xl android:mbs-sm";
 
   const libraryReturn = getLibraryReturn();
   const groupKeepers = new GroupKeepers();
@@ -853,6 +855,9 @@
       : filtersOn(chosenListing.filter, filterChoices.tagAliases, adultSeen),
   );
   const isListingFiltered = $derived(filtersCount > 0);
+  const coversGap = $derived(
+    isListingFiltered ? COVERS_GAP_UNDER_FILTERS : COVERS_GAP,
+  );
   const emptyBesideTabs = $derived(
     shownTabs.filter(({ id }) =>
       pagerSlots.some(
@@ -1864,7 +1869,7 @@
 {/snippet}
 
 {#snippet continueRow()}
-  <div class={COVERS_GAP}>
+  <div class={coversGap}>
     <ContinueRow usesStandIns={screenshotMode.isOn} reading={continueReading} />
   </div>
 {/snippet}
@@ -2236,7 +2241,7 @@
         onDismissed={returnFocusFromNotice}
       />
       {#if !hasAskedForFolders}
-        <div class={COVERS_GAP}>
+        <div class={coversGap}>
           {@render loadingCovers()}
         </div>
       {/if}
@@ -2264,7 +2269,7 @@
         </div>
       </EmptyState>
     {:else if library.list.kind === "loading" && !keepsLoadingPager}
-      <div class={COVERS_GAP}>
+      <div class={coversGap}>
         {@render loadingCovers()}
       </div>
     {:else if library.list.kind === "failed"}
@@ -2317,7 +2322,7 @@
             !isPaging &&
               emptyCause === undefined &&
               !opensOnPaddedGroupHead &&
-              COVERS_GAP,
+              coversGap,
             "flex flex-1 flex-col overflow-x-clip",
           ]}
         >
@@ -2377,7 +2382,7 @@
                         {#if tabsWithContinue.includes(slot.key)}
                           {@render continueRow()}
                         {/if}
-                        <div class={COVERS_GAP}>
+                        <div class={coversGap}>
                           {#if isChosen && slot.page.series.list.kind === "loaded"}
                             <FastScroll total={seriesCount.count} {letterAt} />
                           {/if}
