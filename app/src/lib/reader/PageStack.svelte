@@ -445,34 +445,43 @@
     };
   });
 
-  /** A new size is reported before the next frame, which starts this again, so a hold waits for one frame at most and is then used in the size there is. */
+  /** Keeps the held point as soon as the zoom is laid out, so that no scroll can come in between, and waits only for a new size, which is reported before the next frame and starts this again. */
   $effect(() => {
     const scale = zoom;
     const page = shown;
     const reported = { width: outerWidth, height: outerHeight };
     if (untrack(() => heldPoint ?? viewsZoomed) === undefined) return;
-    let frame = requestAnimationFrame(() => {
-      const caught = catchReframe();
-      const before = viewsZoomed ?? caught;
-      viewsZoomed = undefined;
-      if (
-        scroller?.offsetWidth === reported.width &&
-        scroller.offsetHeight === reported.height
-      ) {
+    if (
+      scroller?.offsetWidth === reported.width &&
+      scroller.offsetHeight === reported.height
+    ) {
+      untrack(() => {
+        const before = takeViewsZoomed();
         keepHeldPoint(scale, page);
-      } else {
-        frame = requestAnimationFrame(() => {
-          onSettledLayout(() => {
-            keepHeldPoint(scale, page);
-          });
+        reframeFrom(before);
+      });
+      return;
+    }
+    let frame = requestAnimationFrame(() => {
+      const before = takeViewsZoomed();
+      frame = requestAnimationFrame(() => {
+        onSettledLayout(() => {
+          keepHeldPoint(scale, page);
         });
-      }
+      });
       reframeFrom(before);
     });
     return () => {
       cancelAnimationFrame(frame);
     };
   });
+
+  function takeViewsZoomed(): PageViews | undefined {
+    const caught = catchReframe();
+    const before = viewsZoomed ?? caught;
+    viewsZoomed = undefined;
+    return before;
+  }
 
   $effect(() => {
     const heldOn = isSliderHeld ? shown : undefined;

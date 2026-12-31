@@ -583,6 +583,55 @@ test.describe("a zoom from the keys and the wheel", () => {
     await expectMiddle(page, 1, wanted);
   });
 
+  for (const controls of ["hidden", "shown"] as const) {
+    test(`stays where it is scrolled as soon as the zoom is laid out, with the controls ${controls}`, async ({
+      page,
+      platform,
+    }) => {
+      const usesCommand = platform === "ios" || platform === "macos";
+      const to = { left: 30, top: 50 };
+      await openReader(page);
+      await zoomAt(page, 0.5, 0.5);
+      if (controls === "shown") {
+        await showControls(page);
+      }
+
+      await reader(page).evaluate(
+        async (element, { to, usesCommand }) => {
+          await new Promise(requestAnimationFrame);
+          const across = element.scrollWidth;
+          element.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "=",
+              code: "Equal",
+              bubbles: true,
+              cancelable: true,
+              ctrlKey: !usesCommand,
+              metaKey: usesCommand,
+            }),
+          );
+          for (let turn = 0; element.scrollWidth === across; turn += 1) {
+            if (turn === 100) {
+              throw new Error("the zoom was not laid out within a frame");
+            }
+            await Promise.resolve();
+          }
+          element.scrollTo({ ...to, behavior: "instant" });
+        },
+        { to, usesCommand },
+      );
+
+      await expect(page.getByText(/^250%/u)).toBeVisible();
+      await framesPassed(page);
+      expect(
+        await reader(page).evaluate(({ scrollLeft, scrollTop }) => ({
+          left: scrollLeft,
+          top: scrollTop,
+        })),
+      ).toEqual(to);
+    });
+  }
+
   test("holds the point under the pointer with the wheel, however fast it turns", async ({
     page,
   }) => {
