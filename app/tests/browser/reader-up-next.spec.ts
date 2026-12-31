@@ -49,6 +49,8 @@ const TABLET = { width: 820, height: 1180 };
 const PAST_A_DOUBLE_TAP_MS = 600;
 const BESIDE_THE_SWITCH_PX = 4;
 const JUST_OFF_PX = 2;
+const SHORT_DRAG_PX = 20;
+const SHAKE_PX = 3;
 
 interface PhoneType {
   readonly size: string;
@@ -987,12 +989,19 @@ test("goes back to the last page on turning back from up next", async ({
   );
 });
 
+async function turnPagesAtNormal(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "omnileaf.readerSettings.all",
+      JSON.stringify({ pageTurn: "normal" }),
+    );
+  });
+}
+
 test("stays on up next when a press on a button is let go just off it", async ({
   page,
 }) => {
-  await page.addInitScript((look) => {
-    localStorage.setItem("omnileaf.readerSettings.all", JSON.stringify(look));
-  }, INSTANT_TURNS);
+  await turnPagesAtNormal(page);
   await openBook(page);
   await turnPastTheEnd(page);
   const back = page.getByRole("link", { name: "Back to the series" });
@@ -1007,6 +1016,45 @@ test("stays on up next when a press on a button is let go just off it", async ({
 
   await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`));
   await expect(upNext(page)).toBeVisible();
+});
+
+test("stays on up next when a press on a button drags the page along with it", async ({
+  page,
+}) => {
+  await turnPagesAtNormal(page);
+  await openBook(page);
+  await turnPastTheEnd(page);
+  await settle(page.getByRole("main"));
+  const back = page.getByRole("link", { name: "Back to the series" });
+  const { x, y, width, height } = await boxOf(back);
+  const [from, down] = [x + width / 2, y + height / 2];
+
+  await page.mouse.move(from, down);
+  await page.mouse.down();
+  await page.mouse.move(from - SHORT_DRAG_PX, down, { steps: 3 });
+  await page.mouse.up();
+  await page.waitForTimeout(PAST_A_DOUBLE_TAP_MS);
+
+  await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`));
+  await expect(upNext(page)).toBeVisible();
+});
+
+test("follows a link on up next for a press that shakes a little", async ({
+  page,
+}) => {
+  await turnPagesAtNormal(page);
+  await openBook(page);
+  await turnPastTheEnd(page);
+  await settle(page.getByRole("main"));
+  const back = page.getByRole("link", { name: "Back to the series" });
+  const { x, y, width, height } = await boxOf(back);
+
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 - SHAKE_PX, y + height / 2);
+  await page.mouse.up();
+
+  await expect(page).toHaveURL(SERIES_PAGE);
 });
 
 test("goes back to the series from up next with Escape", async ({ page }) => {

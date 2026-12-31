@@ -11,6 +11,7 @@
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import { coalescedMoves } from "#lib/components/long-press.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { TOUCH_SLOP_PX } from "#lib/components/ui/touch-slop.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import {
     commands,
@@ -241,6 +242,12 @@
     readonly y: number;
   }
 
+  interface MousePress {
+    /** Where the control under it stood, before the page followed the mouse. */
+    readonly control: DOMRect | undefined;
+    readonly pageFollowed: number;
+  }
+
   const PREVIOUS_BOOK_AT = -1;
   const TURNS_BEFORE_UP_NEXT = 2;
   const LATE_TIMER_MS = 16;
@@ -354,6 +361,7 @@
   let slide = $state(untrack(() => caught?.shift ?? 0));
   let screenLeft = $state.raw(untrack(() => caught?.screenLeft));
   let dragFrom = 0;
+  let mousePress: MousePress | undefined;
   let isSettling = $state(false);
   let isSliderHeld = $state(false);
   let leaving: "previous" | "next" | undefined = $state();
@@ -2576,11 +2584,14 @@
     return event.detail > 0;
   }
 
+  function upNextControlOf(event: Event): Element | null {
+    return event.target instanceof Element
+      ? event.target.closest(UP_NEXT_CONTROLS)
+      : null;
+  }
+
   function isOnUpNextControl(event: Event): boolean {
-    return (
-      event.target instanceof Element &&
-      event.target.closest(UP_NEXT_CONTROLS) !== null
-    );
+    return upNextControlOf(event) !== null;
   }
 
   function isOnMiddleZone(event: Event): boolean {
@@ -2676,6 +2687,13 @@
     swipe.started(event);
     isSwipingAcross = false;
     tappedWith = event.pointerType;
+    mousePress =
+      event.pointerType === "mouse"
+        ? {
+            control: upNextControlOf(event)?.getBoundingClientRect(),
+            pageFollowed: 0,
+          }
+        : undefined;
     dragFrom = 0;
     const isInWindow = tapWindow.isSecondTap(notePress(event)) && !isOffPages;
     const isSecondTap = isInWindow && waitingTap !== undefined;
@@ -2731,6 +2749,12 @@
       isSettling = false;
     }
     slide = dragFrom + across;
+    if (mousePress !== undefined) {
+      mousePress = {
+        ...mousePress,
+        pageFollowed: Math.max(mousePress.pageFollowed, Math.abs(across)),
+      };
+    }
   }
 
   function onSwipeEnd(event: PointerEvent): void {
@@ -2781,9 +2805,29 @@
     );
   }
 
+  function isPointIn(
+    { left, right, top, bottom }: DOMRect,
+    { clientX: x, clientY: y }: MouseEvent,
+  ): boolean {
+    return x >= left && x <= right && y >= top && y <= bottom;
+  }
+
+  /** A page that follows the mouse keeps the control pressed under it, so the browser still clicks it wherever the button is let go. */
+  function isClickOfADrag(event: MouseEvent): boolean {
+    if (mousePress === undefined || !isPointerClick(event)) {
+      return false;
+    }
+    const { control, pageFollowed } = mousePress;
+    return (
+      pageFollowed > TOUCH_SLOP_PX ||
+      (control !== undefined && pageFollowed > 0 && !isPointIn(control, event))
+    );
+  }
+
   function swallowClickOfASwipe(event: MouseEvent): void {
     if (
       swipe.isClickASwipe(pointerIdOf(event)) ||
+      isClickOfADrag(event) ||
       isClickOfGlideStopper(event)
     ) {
       glideStopper = undefined;
