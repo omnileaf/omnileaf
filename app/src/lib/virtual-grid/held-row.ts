@@ -40,13 +40,9 @@ function spans(box: DOMRect, list: DOMRect): boolean {
   );
 }
 
-function isPinnedOver(element: Element, list: DOMRect, top: number): boolean {
+function isPinned(element: Element): boolean {
   const { position, visibility } = getComputedStyle(element);
-  if (!PINNED.includes(position) || visibility === "hidden") {
-    return false;
-  }
-  const box = element.getBoundingClientRect();
-  return box.top <= top && box.bottom > top && spans(box, list);
+  return PINNED.includes(position) && visibility !== "hidden";
 }
 
 /** What the reader sees of a list, below the bars pinned over its start, which are looked for beside `within` where nothing inside it is one. */
@@ -57,18 +53,26 @@ export function viewOver(
 ): View {
   const area = areaOf(scroller);
   const box = list.getBoundingClientRect();
-  let top = area.top;
+  const bars: DOMRect[] = [];
   for (
     let at: Element = within;
     at !== scroller && at.parentElement !== null;
     at = at.parentElement
   ) {
     for (const beside of at.parentElement.children) {
-      if (beside !== at && isPinnedOver(beside, box, top)) {
-        top = beside.getBoundingClientRect().bottom;
+      if (beside !== at && isPinned(beside)) {
+        bars.push(beside.getBoundingClientRect());
       }
     }
   }
+  const top = bars
+    .filter((bar) => spans(bar, box))
+    .sort((one, other) => one.top - other.top)
+    .reduce(
+      (covered, bar) =>
+        bar.top <= covered && bar.bottom > covered ? bar.bottom : covered,
+      area.top,
+    );
   return { top, bottom: area.bottom };
 }
 
