@@ -8,7 +8,16 @@ import {
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
+import { readRightToLeft } from "./right-to-left.ts";
 import { SCREENS, type Screen, visit } from "./screens.ts";
+import {
+  differing,
+  growAndroidFontTo,
+  growTextTo,
+  widthSpilled,
+  withFontScale,
+  wordsIn,
+} from "./words-look.ts";
 
 const SIDEWAYS = { width: 1280, height: 800 } as const;
 const UPRIGHT = { width: 800, height: 1280 } as const;
@@ -22,6 +31,7 @@ const FORMS = [
 const SCHEMES = ["light", "dark"] as const;
 const SHADE = "rgba(0, 0, 0, 0.32)";
 const TEXT_SCALES = [1, LARGEST_TEXT_SCALE] as const;
+const LARGEST_ANDROID_FONT = 200;
 const SETTINGS_SCREENS = [
   "library settings with a folder that looks empty",
   "adult content settings",
@@ -43,11 +53,6 @@ const SETTINGS_SCREENS = [
   "screenshot mode settings",
 ] as const;
 
-interface WordsLook {
-  readonly words: string;
-  readonly look: string;
-}
-
 function screenNamed(name: string): Screen {
   const found = SCREENS.find((screen) => screen.name === name);
   if (found === undefined) {
@@ -61,64 +66,6 @@ function shadeOf(page: Page): Promise<string> {
     .locator("[data-dialog-overlay], [data-alert-dialog-overlay]")
     .last()
     .evaluate((element) => getComputedStyle(element).backgroundColor);
-}
-
-async function growTextTo(page: Page, scale: number): Promise<void> {
-  await page.evaluate((shown) => {
-    document.documentElement.style.setProperty("--text-scale", String(shown));
-  }, scale);
-}
-
-/** Every run of words in the page's own part, not the list beside it, a notice or a field whose label rests where it fits, with its type and the height and corner of the button around it. */
-function wordsIn(page: Page): Promise<readonly WordsLook[]> {
-  return page.locator("main").evaluate((main) =>
-    [...main.querySelectorAll<HTMLElement>("*")].flatMap((element) => {
-      const words = [...element.childNodes]
-        .filter((node) => node.nodeType === Node.TEXT_NODE)
-        .map((node) => node.textContent?.trim() ?? "")
-        .join(" ")
-        .trim();
-      const isElsewhere =
-        element.closest(
-          "nav, [data-slot=alert], [data-slot=outlined-field]",
-        ) !== null;
-      if (words === "" || isElsewhere || !element.checkVisibility()) {
-        return [];
-      }
-      const type = getComputedStyle(element);
-      const button = element.closest("button");
-      return [
-        {
-          words,
-          look: [
-            type.fontSize,
-            type.fontWeight,
-            type.letterSpacing,
-            type.color,
-            ...(button === null || button.role !== null
-              ? []
-              : [
-                  getComputedStyle(button).minBlockSize,
-                  getComputedStyle(button).borderRadius,
-                ]),
-          ].join(" "),
-        },
-      ];
-    }),
-  );
-}
-
-/** The words two windows both show whose looks differ, first window's look first. */
-function differing(
-  before: readonly WordsLook[],
-  after: readonly WordsLook[],
-): readonly string[] {
-  return before.flatMap(({ words, look }) => {
-    const others = after.filter((other) => other.words === words);
-    return others.length === 0 || others.some((other) => other.look === look)
-      ? []
-      : [`${words}: ${look}, not ${others[0]?.look ?? ""}`];
-  });
 }
 
 testOnlyInItsWebview("android");
@@ -220,6 +167,32 @@ test.describe("Android's type beside the sidebar", { tag: "@native" }, () => {
             .toEqual([]);
         });
       }
+
+      test("looks alike once its window is a phone's, read right to left", async ({
+        page,
+      }) => {
+        await readRightToLeft(page);
+        await visit(page, screen, "android");
+        const beside = await wordsIn(page);
+
+        await expect(page.locator("main")).toHaveCSS("direction", "rtl");
+        expect(await widthSpilled(page)).toBeLessThanOrEqual(0);
+        await page.setViewportSize(PHONE);
+        await expect
+          .poll(async () => differing(beside, await wordsIn(page)))
+          .toEqual([]);
+      });
+    });
+
+    test.describe(`the screen of ${name} at Android's largest font`, () => {
+      test.use({ backend: withFontScale(screen.backend("android")) });
+
+      test("keeps to its window", async ({ page }) => {
+        await visit(page, screen, "android");
+        await growAndroidFontTo(page, LARGEST_ANDROID_FONT);
+
+        expect(await widthSpilled(page)).toBeLessThanOrEqual(0);
+      });
     });
   }
 });
