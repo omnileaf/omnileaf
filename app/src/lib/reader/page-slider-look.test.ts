@@ -142,8 +142,25 @@ test("recuts Android's unfilled track and moves its stop dot when reading right 
   expect(mirrored.backgroundImage).not.toBe(backgroundImage);
 });
 
-test("keeps the thin track and round thumb on the desktops", async () => {
+test("rides linux's thin track with a white 24 by 16 pill", async () => {
   await openSlider("linux", PHONE);
+  const root = part("[data-slider-root]").getBoundingClientRect();
+  const thumb = part("[data-progress-thumb]").getBoundingClientRect();
+  const progress = SHOWN_INDEX / (PAGE_COUNT - 1);
+
+  expect(track().getBoundingClientRect().height).toBe(DESKTOP_TRACK_HEIGHT);
+  expect([thumb.width, thumb.height]).toEqual([24, 16]);
+  expect(thumb.left).toBeCloseTo(
+    root.left + progress * (root.width - thumb.width),
+    0,
+  );
+  expect(getComputedStyle(part("[data-progress-thumb]")).backgroundColor).toBe(
+    "oklch(1 0 0)",
+  );
+});
+
+test("keeps the thin track and round thumb on macOS", async () => {
+  await openSlider("macos", PHONE);
   expect(track().getBoundingClientRect().height).toBe(DESKTOP_TRACK_HEIGHT);
   expect(part("[data-progress-thumb]").getBoundingClientRect().width).toBe(
     part("[data-progress-thumb]").getBoundingClientRect().height,

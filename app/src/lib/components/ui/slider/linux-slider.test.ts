@@ -24,7 +24,6 @@ test.each(["light", "dark"])(
       value: 40,
       min: 0,
       max: 100,
-      onValueChange: () => undefined,
     });
     const thumb = page.getByRole("slider", { name: "Brightness" }).element();
     const box = thumb.getBoundingClientRect();
