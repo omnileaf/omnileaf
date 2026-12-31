@@ -914,6 +914,16 @@
   --destructive-fill-hover: var(--destructive-soft-hover);
   --destructive-fill-pressed: var(--destructive-soft-hover);
   --destructive-fill-foreground: var(--destructive-ink);
+
+  --radius-2xl: 1.125rem;
+  --radius-3xl: 1.375rem;
+  --radius-4xl: 1.625rem;
+  --card-radius: var(--radius-4xl);
+  --dialog-radius: var(--radius-4xl);
+  --select-radius: var(--radius-3xl);
+  --input-group-radius: var(--radius-3xl);
+  --menu-radius: var(--radius-2xl);
+  --toast-radius: var(--radius-2xl);
 }
 
 [data-platform="linux"][data-theme="dark"],

@@ -1575,6 +1575,25 @@
 }
 
 :root {
+  @variant linux {
+    --radius-shadcn-button: 9999px;
+    --radius-field: var(--radius-3xl);
+    --radius-search-field: var(--radius-3xl);
+    --radius-card: var(--radius-4xl);
+    --radius-menu-item: var(--radius-xl);
+    --radius-checkbox: 0.3125rem;
+    --radius-cover: var(--radius-xl);
+    --radius-list-cover: var(--radius-md);
+    --radius-result-cover: var(--radius-md);
+    --radius-quick-open-cover: var(--radius-md);
+    --radius-series-cover: var(--radius-md);
+    --radius-history-cover: var(--radius-md);
+    --radius-reader-thumbnail: var(--radius-md);
+    --spacing-setting-grid-row: 3.75rem;
+  }
+}
+
+:root {
   @variant touch {
     --spacing-reader-control-wide: var(--spacing-reader-control);
     --spacing-reader-slider-wide: var(--spacing-reader-slider);

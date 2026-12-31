@@ -1,0 +1,15 @@
+:root[data-platform="linux"],
+:root[data-platform="linux"] [data-theme] {
+  --native-spacing-switch-length: 44px;
+  --native-spacing-switch-thickness: 20px;
+  --native-spacing-switch-knob: 16px;
+  --native-spacing-switch-knob-length: 24px;
+  --native-spacing-switch-knob-on: 16px;
+  --native-spacing-switch-knob-on-length: 24px;
+  --native-spacing-switch-inset: 1px;
+  --native-spacing-switch-inset-on: 1px;
+  --native-radius-segmented: 9999px;
+  --native-radius-segment: 9999px;
+  --native-radius-segment-end: 9999px;
+  --native-radius-segment-selected: 9999px;
+}
