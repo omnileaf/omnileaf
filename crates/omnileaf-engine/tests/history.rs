@@ -595,7 +595,7 @@ async fn names_the_series_with_any_reading() {
 }
 
 #[tokio::test]
-async fn lists_the_books_started_and_not_finished_for_continuing() {
+async fn lists_the_books_started_and_not_finished_for_continuing_until_marked_unread() {
     let shelf = Shelf::with_two_books("history-unfinished").await;
     let finished = shelf.restore(0).await;
     shelf.show(&finished, PAGE_COUNT - 1).await;
@@ -604,21 +604,29 @@ async fn lists_the_books_started_and_not_finished_for_continuing() {
     let started = shelf.restore(1).await;
     shelf.clock.advance(MINUTE_MS);
     shelf.show(&started, PAGE_COUNT - 1).await;
+    shelf.library.put_away().await.unwrap();
+    shelf.show(&started, 0).await;
     shelf.close(&started).await;
+
+    assert_eq!(books_to_continue(&shelf).await, [started.id]);
+
     shelf
         .library
         .mark_books(vec![started.id], ReadMark::Unread)
         .await
         .unwrap();
 
+    assert_eq!(books_to_continue(&shelf).await, []);
+}
+
+async fn books_to_continue(shelf: &Shelf) -> Vec<BookId> {
     let page = shelf
         .library
         .history(None, HistoryOf::Unfinished)
         .await
         .unwrap();
 
-    let books: Vec<BookId> = page.entries.iter().map(|entry| entry.book).collect();
-    assert_eq!(books, [started.id]);
+    page.entries.iter().map(|entry| entry.book).collect()
 }
 
 async fn books_read(shelf: &Shelf) -> Vec<BookId> {

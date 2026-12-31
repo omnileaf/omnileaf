@@ -11,9 +11,14 @@ function isLastPage(page: number, pageCount: number): boolean {
   return page + 1 >= pageCount;
 }
 
+function readingAt(page: number, pageCount: number): SampleReading {
+  return isLastPage(page, pageCount)
+    ? { state: "read" }
+    : { state: "started", page: page + 1 };
+}
+
 export class SampleReadingProgress {
   readonly #places = new Map<string, Place>();
-  readonly #kept = new Map<string, number>();
 
   restored(
     book: string,
@@ -25,7 +30,7 @@ export class SampleReadingProgress {
     this.#places.set(book, { page, isLook });
     const isFirstViewTheLast =
       !isLook && reading.state === "notStarted" && isLastPage(page, pageCount);
-    return isFirstViewTheLast ? this.#keep(book, page, pageCount) : undefined;
+    return isFirstViewTheLast ? readingAt(page, pageCount) : undefined;
   }
 
   shown(
@@ -38,7 +43,7 @@ export class SampleReadingProgress {
       return undefined;
     }
     this.#places.set(book, { page, isLook: false });
-    return this.#keep(book, page, pageCount);
+    return readingAt(page, pageCount);
   }
 
   turnedPastEnd(book: string, pageCount: number): SampleReading | undefined {
@@ -50,31 +55,10 @@ export class SampleReadingProgress {
     ) {
       return undefined;
     }
-    return this.#keep(book, place.page, pageCount);
+    return readingAt(place.page, pageCount);
   }
 
   closed(book: string): void {
     this.#places.delete(book);
-  }
-
-  markedRead(book: string, reading: SampleReading): SampleReading {
-    if (reading.state === "started" && !this.#kept.has(book)) {
-      this.#kept.set(book, reading.page - 1);
-    }
-    return { state: "read" };
-  }
-
-  markedUnread(book: string): SampleReading | undefined {
-    const page = this.#kept.get(book);
-    return page === undefined
-      ? undefined
-      : { state: "started", page: page + 1 };
-  }
-
-  #keep(book: string, page: number, pageCount: number): SampleReading {
-    this.#kept.set(book, page);
-    return isLastPage(page, pageCount)
-      ? { state: "read" }
-      : { state: "started", page: page + 1 };
   }
 }

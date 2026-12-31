@@ -44,7 +44,7 @@ test.use({
     }),
     markSeriesRead: (series) => {
       markedRead = [...markedRead, series];
-      return [];
+      return null;
     },
     showSeriesInFolder: (series) => {
       shownInFolder = [...shownInFolder, series];

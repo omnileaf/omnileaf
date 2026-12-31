@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { CircleAlert, FolderOpen, RefreshCw } from "@lucide/svelte";
+  import {
+    CircleAlert,
+    CircleCheck,
+    FolderOpen,
+    RefreshCw,
+  } from "@lucide/svelte";
   import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
   import { leavingToShow } from "#lib/page/own-excursions.ts";
@@ -181,7 +186,7 @@
     noticeIfFailed,
   } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
-  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
+  import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
   import { keepFocusThrough } from "#lib/page/kept-focus.svelte.ts";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
   import { isPhone, isPointer, phoneOf } from "#lib/page/platform.ts";
@@ -1543,12 +1548,12 @@
       return;
     }
     selection.end();
-    notices.offerUndo({
-      title: m.library_marked_read({ count: series.length }),
-      undo: retryableUndo(notices, () =>
-        commands.markBooks(marked.data, "unread"),
-      ),
-    });
+    const title = m.library_marked_read({ count: series.length });
+    if (marked.data === null) {
+      notices.show({ tone: "plain", icon: CircleCheck, title });
+      return;
+    }
+    offerLibraryUndo(notices, title, marked.data);
   }
 
   function endOnEscape(event: KeyboardEvent): void {

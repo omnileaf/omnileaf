@@ -1154,7 +1154,7 @@ test("lists the series downloaded and finished as ready to clean up", async () =
   ]);
 });
 
-test("marks the series chosen read, and puts every book back as it was once those books are marked unread", async () => {
+test("marks the series chosen read, and puts every book back as it was on Undo", async () => {
   const { backend } = backendFor();
   const before = await backend.librarySeries(null, NEW_LIBRARY_LISTING);
   const chosen = before.series
@@ -1163,12 +1163,14 @@ test("marks the series chosen read, and puts every book back as it was once thos
 
   const marked = await backend.markSeriesRead(chosen.map(({ id }) => id));
   const read = await backend.librarySeries(null, NEW_LIBRARY_LISTING);
-  await backend.markBooks(marked, "unread");
+  const again = await backend.markSeriesRead(chosen.map(({ id }) => id));
+  if (marked === null) {
+    throw new Error("expected an Undo receipt");
+  }
+  await backend.undoLibraryChange(marked);
   const after = await backend.librarySeries(null, NEW_LIBRARY_LISTING);
 
-  expect(marked).toHaveLength(
-    chosen.reduce((sum, series) => sum + series.unreadCount, 0),
-  );
+  expect(again).toBeNull();
   expect(
     read.series
       .filter((series) => chosen.some(({ id }) => id === series.id))
@@ -3245,16 +3247,29 @@ test("goes on inside a volume of the sample series from its started chapter befo
   ]);
 });
 
-test("puts a started chapter back on its page when it is marked read, then unread", async () => {
+const STARTED_CHAPTER = sampleBookId(21, 6);
+
+async function readingOfChapter(
+  backend: ReturnType<typeof backendFor>["backend"],
+) {
+  const { books } = await backend.seriesBooks(
+    sampleSeriesId(21),
+    VOLUME_TWO,
+    null,
+  );
+  return books.find((book) => book.id === STARTED_CHAPTER)?.reading;
+}
+
+test("puts a started chapter back on its page when its mark as read is undone", async () => {
   const { backend } = backendFor();
-  const series = sampleSeriesId(21);
-  const started = sampleBookId(21, 6);
-  await backend.markBooks([started], "read");
+  const undo = await backend.markBooksUndoable([STARTED_CHAPTER], "read");
+  if (undo === null) {
+    throw new Error("expected an Undo receipt");
+  }
 
-  await backend.markBooks([started], "unread");
+  await backend.undoLibraryChange(undo);
 
-  const { books } = await backend.seriesBooks(series, VOLUME_TWO, null);
-  expect(books.find((book) => book.id === started)?.reading).toEqual({
+  expect(await readingOfChapter(backend)).toEqual({
     state: "started",
     page: 11,
   });
@@ -3298,17 +3313,43 @@ test("does not replace the receipt from the first mark when the book is already 
   expect(await backend.undoLibraryChange(undo)).toBe("restored");
 });
 
-test("leaves a started chapter on its page when it is marked unread", async () => {
+test("takes a started chapter off its page when it is marked unread, and puts it back on Undo", async () => {
   const { backend } = backendFor();
-  const series = sampleSeriesId(21);
-  const started = sampleBookId(21, 6);
 
-  await backend.markBooks([started], "unread");
+  const undo = await backend.markBooksUndoable([STARTED_CHAPTER], "unread");
+  const unread = await readingOfChapter(backend);
+  const opened = await backend.openBook(STARTED_CHAPTER, []);
+  const again = await backend.markBooksUndoable([STARTED_CHAPTER], "unread");
+  if (undo === null) {
+    throw new Error("expected an Undo receipt");
+  }
+  const undone = await backend.undoLibraryChange(undo);
 
-  const { books } = await backend.seriesBooks(series, VOLUME_TWO, null);
-  expect(books.find((book) => book.id === started)?.reading).toEqual({
+  expect([unread, opened.startPage, again, undone]).toEqual([
+    { state: "notStarted" },
+    0,
+    null,
+    "restored",
+  ]);
+  expect(await readingOfChapter(backend)).toEqual({
     state: "started",
     page: 11,
+  });
+});
+
+test("refuses to undo a mark as unread once the chapter is read again", async () => {
+  const { backend } = backendFor();
+  const undo = await backend.markBooksUndoable([STARTED_CHAPTER], "unread");
+  if (undo === null) {
+    throw new Error("expected an Undo receipt");
+  }
+  await backend.readingRestored(STARTED_CHAPTER, 0, 0, "opened");
+  await backend.pageShown(STARTED_CHAPTER, 1, 0);
+
+  expect(await backend.undoLibraryChange(undo)).toBe("unavailable");
+  expect(await readingOfChapter(backend)).toEqual({
+    state: "started",
+    page: 2,
   });
 });
 

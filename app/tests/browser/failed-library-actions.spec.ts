@@ -40,7 +40,13 @@ function seriesList(page: Page): Locator {
 }
 
 test.describe("series marked read, when the Undo is refused", () => {
-  test.use({ backend: { ...BACKEND, markBooks: refused } });
+  test.use({
+    backend: {
+      ...BACKEND,
+      markSeriesRead: () => 1,
+      undoLibraryChange: refused,
+    },
+  });
 
   test("says the Undo failed, in one notice and no error dialog", async ({
     page,

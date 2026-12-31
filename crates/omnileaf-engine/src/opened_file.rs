@@ -258,9 +258,16 @@ impl Library {
 }
 
 fn reading_from(state: ReadingState) -> BookReading {
-    match (state.is_read, state.position_page, state.furthest_page) {
-        (Some(true), position_page, _) => BookReading::Read { position_page },
-        (_, None, None) => BookReading::NotStarted,
-        (_, position_page, _) => BookReading::Started { position_page },
+    let ReadingState {
+        position_page,
+        is_read,
+        ..
+    } = state;
+    if is_read == Some(true) {
+        BookReading::Read { position_page }
+    } else if state.is_started() {
+        BookReading::Started { position_page }
+    } else {
+        BookReading::NotStarted
     }
 }

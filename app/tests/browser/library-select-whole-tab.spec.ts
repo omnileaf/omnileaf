@@ -45,7 +45,8 @@ interface IdsAsked {
 let catalog: WireSeries[] = [];
 let listing: LibraryListing = NEW_LIBRARY_LISTING;
 let marked: string[] = [];
-let markedBack: string[] = [];
+const UNDO = 7;
+let undone: number[] = [];
 let idsAsked: IdsAsked[] = [];
 let answer: () => Promise<void> = () => Promise.resolve();
 const reports = new ErrorReports();
@@ -86,11 +87,11 @@ const BACKEND: FakeBackend = {
   },
   markSeriesRead: (series) => {
     marked = [...series];
-    return [...series];
+    return UNDO;
   },
-  markBooks: (books) => {
-    markedBack = [...books];
-    return null;
+  undoLibraryChange: (id) => {
+    undone.push(id);
+    return "restored";
   },
   seriesLabels: () => ({
     keepsLabels: true,
@@ -112,7 +113,7 @@ test.beforeEach(() => {
   catalog = [...LIBRARY];
   listing = NEW_LIBRARY_LISTING;
   marked = [];
-  markedBack = [];
+  undone = [];
   idsAsked = [];
   answer = () => Promise.resolve();
   reports.clear();
@@ -215,7 +216,7 @@ test.describe("selecting a whole tab", { tag: "@native" }, () => {
     await page.getByRole("button", { name: "Undo" }).click();
 
     expect(marked.toSorted()).toEqual(idsOf(LIBRARY));
-    await expect.poll(() => markedBack.toSorted()).toEqual(idsOf(LIBRARY));
+    await expect.poll(() => undone).toEqual([UNDO]);
   });
 
   test("turns the whole tab around after two are picked", async ({

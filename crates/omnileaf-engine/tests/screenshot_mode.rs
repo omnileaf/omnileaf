@@ -23,9 +23,8 @@ use books::write_book_with;
 use omnileaf_engine::{
     AdultContent, AdultTreatment, Clock, DetailEdits, FolderId, FolderKind, FoundDetail, HistoryOf,
     Inclusion, LabelChanges, Library, LibraryListing, LibrarySearch, LibrarySort, LibrarySortBy,
-    ListedTitles, ProbedFormat, ReadMark, ReadingArrival, RescanOutcome, ResourceRouter,
-    SeriesBookListing, ShareLookup, SortDirection, StandInKind, StandInsAsked, UnreachableShare,
-    UtcOffset,
+    ListedTitles, ProbedFormat, ReadingArrival, RescanOutcome, ResourceRouter, SeriesBookListing,
+    ShareLookup, SortDirection, StandInKind, StandInsAsked, UnreachableShare, UtcOffset,
 };
 use support::{NOW_UNIX_MS, ScratchFolder};
 
@@ -234,12 +233,13 @@ impl Scanned {
             .page_shown(opened.id, 1, UtcOffset::UTC)
             .await
             .unwrap();
-        self.clock.0.fetch_add(MINUTE_MS, Ordering::Relaxed);
-        self.library.close_book(opened.id).await.unwrap();
+        self.library.put_away().await.unwrap();
         self.library
-            .mark_books(vec![opened.id], ReadMark::Unread)
+            .page_shown(opened.id, 0, UtcOffset::UTC)
             .await
             .unwrap();
+        self.clock.0.fetch_add(MINUTE_MS, Ordering::Relaxed);
+        self.library.close_book(opened.id).await.unwrap();
         self.clock.0.fetch_add(MINUTE_MS, Ordering::Relaxed);
         opened.id
     }

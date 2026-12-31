@@ -697,16 +697,16 @@ fn cases_arriving_without_reading() -> Vec<LastPageCase> {
                 read_to_the_end_then_marked_unread(),
                 [Step::Open, Step::Close],
             ),
-            started_on(PAGED_BACK_BOOK_PAGES),
+            BookReading::NotStarted,
         ),
         case(
             "marked-unread-opened-again-and-turned-forward",
             PAGED_BACK_BOOK_PAGES,
             with(
                 read_to_the_end_then_marked_unread(),
-                [Step::Open, Step::TurnPastEnd, Step::Close],
+                [Step::Open, Step::Show(1), Step::Close],
             ),
-            BookReading::Read,
+            started_on(2),
         ),
         case(
             "one-page-opened-and-closed",
@@ -718,7 +718,7 @@ fn cases_arriving_without_reading() -> Vec<LastPageCase> {
             "one-page-marked-unread-and-opened-again",
             1,
             with(unread_again(), [Step::Close]),
-            started_on(1),
+            BookReading::Read,
         ),
         case(
             "one-page-marked-unread-opened-again-and-turned-forward",
@@ -1111,7 +1111,68 @@ async fn keeps_a_book_marked_unread_while_open_unread_after_the_save_that_comes_
         .unwrap();
     shelf.close(&opened).await;
 
-    assert_eq!(shelf.reading(0).await, started_on(PAGES));
+    assert_eq!(shelf.reading(0).await, BookReading::NotStarted);
+}
+
+#[tokio::test(start_paused = true)]
+async fn keeps_a_book_in_progress_marked_unread_while_open_unread_once_it_closes() {
+    let shelf = Shelf::with_two_books("in-progress-marked-unread").await;
+    let opened = shelf.restore(0).await;
+    shelf.show(&opened, 3).await;
+
+    shelf
+        .library
+        .mark_books(vec![opened.id], ReadMark::Unread)
+        .await
+        .unwrap();
+    shelf.close(&opened).await;
+
+    assert_eq!(shelf.reading(0).await, BookReading::NotStarted);
+}
+
+#[tokio::test(start_paused = true)]
+async fn starts_a_book_marked_unread_again_from_its_first_page_and_undo_brings_its_page_back() {
+    let shelf = Shelf::with_two_books("unread-from-the-first-page").await;
+    let opened = shelf.restore(0).await;
+    shelf.show(&opened, 3).await;
+    shelf.close(&opened).await;
+
+    let undo = shelf
+        .library
+        .mark_books_undoable(vec![opened.id], ReadMark::Unread)
+        .await
+        .unwrap()
+        .unwrap();
+    let marked = shelf.open(0).await;
+    shelf.close(&marked).await;
+    let outcome = shelf.library.undo_library_change(undo).await.unwrap();
+    let undone = shelf.open(0).await;
+
+    assert_eq!(
+        (marked.start_page, marked.reading),
+        (0, BookReading::NotStarted)
+    );
+    assert_eq!(outcome, omnileaf_engine::LibraryUndoOutcome::Restored);
+    assert_eq!((undone.start_page, undone.reading), (3, started_on(4)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn starts_a_book_marked_unread_again_once_another_of_its_pages_is_read() {
+    let shelf = Shelf::with_two_books("unread-then-read-on").await;
+    let opened = shelf.restore(0).await;
+    shelf.show(&opened, 4).await;
+    shelf.close(&opened).await;
+    shelf
+        .library
+        .mark_books(vec![opened.id], ReadMark::Unread)
+        .await
+        .unwrap();
+    let again = shelf.restore(0).await;
+    shelf.show(&again, 1).await;
+
+    shelf.close(&again).await;
+
+    assert_eq!(shelf.reading(0).await, started_on(2));
 }
 
 #[tokio::test(start_paused = true)]

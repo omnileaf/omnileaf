@@ -13,8 +13,9 @@ use std::{
 };
 
 use omnileaf_engine::{
-    BookId, Clock, Inclusion, Library, LibraryFilter, LibraryListing, LibrarySeries, LibrarySort,
-    LibrarySortBy, ReadMark, SeriesBookListing, SeriesId, SeriesShown, ShownOnDisk, SortDirection,
+    BookId, BookReading, Clock, Inclusion, Library, LibraryFilter, LibraryListing, LibrarySeries,
+    LibrarySort, LibrarySortBy, LibraryUndoOutcome, ReadMark, ReadingArrival, ResourceRouter,
+    SeriesBookListing, SeriesId, SeriesShown, ShownOnDisk, SortDirection, UtcOffset,
 };
 use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, write_sample_library};
 use support::{FixedClock, NOW_UNIX_MS, ScratchFolder};
@@ -357,21 +358,16 @@ async fn counts_only_the_series_the_filter_lets_through() {
 }
 
 #[tokio::test]
-async fn marks_every_book_of_the_series_chosen_read_and_names_the_ones_it_marked() {
+async fn marks_every_book_of_the_series_chosen_read_once() {
     let (library, _comics, _home) = library_with_the_sample_series("series-marked-read").await;
     let listed = library
         .series(LibraryListing::default(), None)
         .await
         .unwrap();
     let chosen: Vec<SeriesId> = listed.series.iter().take(2).map(|one| one.id).collect();
-    let unread_before: u32 = listed
-        .series
-        .iter()
-        .take(2)
-        .map(|one| one.unread_count)
-        .sum();
 
     let marked = library.mark_series_read(chosen.clone()).await.unwrap();
+    let again = library.mark_series_read(chosen.clone()).await.unwrap();
 
     let after = library
         .series(LibraryListing::default(), None)
@@ -383,26 +379,63 @@ async fn marks_every_book_of_the_series_chosen_read_and_names_the_ones_it_marked
         .filter(|one| chosen.contains(&one.id))
         .map(|one| one.unread_count)
         .sum();
-    assert_eq!((marked.len(), unread_after), (unread_before as usize, 0));
+    assert_eq!(
+        (marked.is_some(), again.is_some(), unread_after),
+        (true, false, 0)
+    );
 }
 
 #[tokio::test]
-async fn leaves_the_series_as_before_once_the_books_it_marked_read_are_marked_unread() {
+async fn leaves_the_series_as_before_with_the_page_of_a_book_in_progress_once_its_mark_is_undone() {
     let (library, _comics, _home) = library_with_the_sample_series("series-marked-back").await;
+    let first = first_series(&library).await.id;
+    let in_progress = books_of(&library, first).await[0];
+    let cache = ScratchFolder::new("series-marked-back-cache");
+    let opened = ResourceRouter::open(cache.path())
+        .unwrap()
+        .open_book(&library, in_progress, Vec::new())
+        .await
+        .unwrap();
+    library
+        .reading_restored(
+            in_progress,
+            opened.start_page,
+            UtcOffset::UTC,
+            ReadingArrival::Opened,
+        )
+        .await
+        .unwrap();
+    library
+        .page_shown(in_progress, 1, UtcOffset::UTC)
+        .await
+        .unwrap();
+    library.close_book(in_progress).await.unwrap();
     let before = library
         .series(LibraryListing::default(), None)
         .await
         .unwrap();
+    let books_before = readings_of(&library, first).await;
     let chosen: Vec<SeriesId> = before.series.iter().take(2).map(|one| one.id).collect();
 
-    let marked = library.mark_series_read(chosen).await.unwrap();
-    library.mark_books(marked, ReadMark::Unread).await.unwrap();
+    let marked = library.mark_series_read(chosen).await.unwrap().unwrap();
+    let undone = library.undo_library_change(marked).await.unwrap();
 
     let after = library
         .series(LibraryListing::default(), None)
         .await
         .unwrap();
+    assert_eq!(undone, LibraryUndoOutcome::Restored);
     assert_eq!(after.series, before.series);
+    assert_eq!(books_before[0], BookReading::Started { page: Some(2) });
+    assert_eq!(readings_of(&library, first).await, books_before);
+}
+
+async fn readings_of(library: &Library, series: SeriesId) -> Vec<BookReading> {
+    let page = library
+        .series_books(series, SeriesBookListing::default(), None)
+        .await
+        .unwrap();
+    page.books.into_iter().map(|book| book.reading).collect()
 }
 
 async fn first_series(library: &Library) -> LibrarySeries {
