@@ -29,6 +29,7 @@
     IOS_PRESSED_ROW,
     IOS_ROW,
     IOS_TWO_LINE_ROW,
+    IOS_WRAPPING_WORDS,
   } from "#lib/settings/ios-group-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingsGround from "#lib/settings/SettingsGround.svelte";
@@ -148,7 +149,10 @@
             <span
               class={[
                 "flex flex-1 flex-col",
-                !android.isOn && "gap-2xs ios-grouped:gap-none",
+                !android.isOn && [
+                  "gap-2xs ios-grouped:gap-none",
+                  IOS_WRAPPING_WORDS,
+                ],
               ]}
             >
               <span id={systemTitleId}>{m.language_use_system()}</span>
