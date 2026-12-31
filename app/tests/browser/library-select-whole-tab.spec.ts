@@ -289,7 +289,7 @@ test.describe("selecting a whole tab", { tag: "@native" }, () => {
     await expect.poll(() => idsAsked.length).toBe(1);
 
     await page
-      .getByRole("button", { name: /^(Cancel selecting|Done)$/ })
+      .getByRole("button", { name: /^(Cancel selecting|Done)/ })
       .first()
       .click();
     await expect(seriesList(page).getByRole("checkbox")).toHaveCount(0);
