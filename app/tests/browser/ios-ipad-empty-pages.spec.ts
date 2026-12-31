@@ -28,6 +28,13 @@ function failure(): never {
   });
 }
 
+function gone(): never {
+  throw new CommandFailure({
+    code: "seriesNotFound",
+    message: "no such series",
+  });
+}
+
 const PAGES = [
   {
     name: "an empty library",
@@ -60,6 +67,14 @@ const PAGES = [
     title: "No books in this series",
     action: "Rescan the folder",
     fill: "--native-color-button-primary",
+  },
+  {
+    name: "a series that isn't in the library",
+    backend: { ...IPAD, seriesOverview: gone },
+    path: `/series/${SERIES_ID}`,
+    title: "This series isn’t in your library",
+    action: "Back to the library",
+    fill: "--native-color-button-secondary",
   },
 ] as const;
 
@@ -129,5 +144,23 @@ test.describe("an address that leads nowhere", () => {
         )
       ).height,
     ).toBe(LARGE_BUTTON);
+  });
+});
+
+test.describe("a creator whose series can't be read", () => {
+  test.use({ backend: { ...IPAD, creatorSeries: failure } });
+
+  test("centres its icon over its words on an iPad", async ({ page }) => {
+    await page.goto("/creator/Nobody");
+    const words = page.getByRole("heading", {
+      name: "Couldn’t load the series by Nobody",
+    });
+    await expect(words).toHaveCSS("text-align", "center");
+    const [icon, title] = await Promise.all([
+      boxOf(page.getByRole("alert").locator("[data-icon], svg").first()),
+      boxOf(words),
+    ]);
+
+    expect(title.y).toBeGreaterThanOrEqual(icon.y + icon.height);
   });
 });

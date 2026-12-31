@@ -100,7 +100,9 @@
   const shownName = $derived(
     screenshotMode.isOn ? writerStandIn(data.name) : data.name,
   );
-  const layout = $derived(problemLayout(platform, width.current));
+  const layout = $derived(
+    problemLayout(platform, emptyPageWidth(platform, width.current)),
+  );
   let isReadingAgain = $state(false);
   let attempts = $state(0);
   let tryAgainButton: HTMLButtonElement | null = $state(null);
