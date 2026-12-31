@@ -50,6 +50,7 @@ const STRIP_INSET = 24;
 const MORE_LABEL_INSET = 12;
 const MORE_CHEVRON_GAP = 8;
 const ANDROID_TOUCH_TARGET_PX = 48;
+const SHORTEST_TAB_PX = 80;
 const LAYOUT_ROUNDING_PX = 0.25;
 const SWIPE_PX = 200;
 const SWIPE_STEPS = 6;
@@ -343,7 +344,7 @@ test.describe("with two categories", () => {
     });
     testOnlyInItsWebview("android");
 
-    test("gives the All tab a 48 dp target on a phone on its side while drawing it as narrow as its name", async ({
+    test("draws the All tab at least 48 dp each way on a phone on its side", async ({
       page,
     }) => {
       await page.setViewportSize(PHONE_ON_ITS_SIDE);
@@ -358,7 +359,7 @@ test.describe("with two categories", () => {
       expect(target.height).toBeGreaterThanOrEqual(
         ANDROID_TOUCH_TARGET_PX - LAYOUT_ROUNDING_PX,
       );
-      expect((await boxOf(all)).width).toBeLessThan(ANDROID_TOUCH_TARGET_PX);
+      expect((await boxOf(all)).width).toBeGreaterThanOrEqual(SHORTEST_TAB_PX);
     });
   });
 });

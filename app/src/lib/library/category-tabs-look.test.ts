@@ -24,7 +24,7 @@ test("keeps every class of every look through the class merge", () => {
   expect(classes.map((value) => cn(value))).toEqual(classes);
 });
 
-test("gives only Android's phone tabs no badge beside the sheet's title and Material icons", () => {
+test("gives only Android's tabs no badge beside the sheet's title and Material icons", () => {
   expect(
     LOOKS.map(({ usesMaterialIcons, sheet }) => [
       usesMaterialIcons,
@@ -33,7 +33,7 @@ test("gives only Android's phone tabs no badge beside the sheet's title and Mate
   ).toEqual([
     [true, false],
     [false, true],
-    [false, true],
+    [true, false],
     [false, true],
   ]);
 });
