@@ -44,6 +44,7 @@
   --native-ease-in-out: ease-in-out;
   --native-ease-activity: steps(8);
   --native-ease-steady: linear;
+  --native-delay-press: 100ms;
   --native-delay-scroll-mark: 1s;
   --native-delay-ready-check: 300ms;
   --native-delay-ready-leaf: 600ms;

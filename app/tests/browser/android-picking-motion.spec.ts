@@ -266,10 +266,14 @@ test.describe("picking on an Android phone", { tag: "@native" }, () => {
     await selectByLongPress(page, cover(page, PICKED));
 
     await expect(pickingBar(page)).toBeAttached();
-    expect(await moving(page)).toEqual([
-      { id: "count-fades-in", duration: FADE_REDUCED_MS },
-      { id: "bar-fades-in", duration: FADE_REDUCED_MS },
-    ]);
+    expect(await moving(page)).toEqual(
+      expect.arrayContaining([
+        { id: "count-fades-in", duration: FADE_REDUCED_MS },
+        { id: "bar-fades-in", duration: FADE_REDUCED_MS },
+        { id: "panel-fades-in", duration: FADE_REDUCED_MS },
+      ]),
+    );
+    expect(await moving(page)).toHaveLength(3);
     await expect(leavingBar(page)).toHaveCount(0);
   });
 

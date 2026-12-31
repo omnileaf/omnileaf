@@ -14,6 +14,7 @@ import {
   literalColour,
   tokenColour,
 } from "./fixtures.ts";
+import { holdScriptedAnimations } from "./held-animations.ts";
 import { touch } from "./library-frames.ts";
 import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
@@ -172,6 +173,30 @@ test.describe(
   () => {
     test.beforeEach(({ platform }) => {
       test.skip(platform !== "android", "Android's contextual bar");
+    });
+
+    test("shrinks a picked cover into its panel from its own size", async ({
+      page,
+    }) => {
+      await holdScriptedAnimations(page);
+      await openSeries(page);
+      const art = cover(page, 0).locator(".aspect-cover");
+      const { width: whole } = await boxOf(art);
+
+      await selectByLongPress(page, cover(page, 0));
+      await expect(
+        cover(page, 0).getByRole("checkbox", { checked: true }),
+      ).toBeAttached();
+
+      expect((await boxOf(art)).width).toBeCloseTo(whole, 0);
+      expect(
+        await covers(page).evaluate((list) =>
+          list
+            .getAnimations({ subtree: true })
+            .map(({ id }) => id)
+            .filter((id) => id !== ""),
+        ),
+      ).toEqual(["cover-settles", "panel-fades-in"]);
     });
 
     test("puts close, the count and Select all in the contextual bar once a cover is held", async ({

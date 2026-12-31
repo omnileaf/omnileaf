@@ -61,6 +61,7 @@
     shareFolderRemovals,
   } from "#lib/library/folder-removals.ts";
   import { followPressRipples } from "#lib/components/ui/ripple/press-ripple.ts";
+  import { followPressSinks } from "#lib/components/ui/ripple/press-sink.ts";
   import { followTouches } from "#lib/haptics/touch-response.ts";
   import {
     followHistoryForBack,
@@ -386,6 +387,11 @@
   $effect(() =>
     data.appInfo.platform === "android"
       ? followPressRipples(document)
+      : undefined,
+  );
+  $effect(() =>
+    data.appInfo.platform === "android"
+      ? followPressSinks(document)
       : undefined,
   );
   $effect(() =>

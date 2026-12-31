@@ -1,3 +1,4 @@
+import { SINKS } from "#lib/components/ui/ripple/press-sink.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import {
   ANDROID_PICKED_CAPTION,
@@ -76,7 +77,7 @@ const IOS_TILE: SectionTileLook = {
 
 const ANDROID_TILE: SectionTileLook = {
   cell: "max-medium:flex max-medium:flex-col max-medium:block-full",
-  link: `${TILE_LINK} gap-cover-caption max-medium:gap-sm rounded-native-cover medium:inline-full ${ANDROID_PICKED_TILE}`,
+  link: `${TILE_LINK} gap-cover-caption max-medium:gap-sm rounded-native-cover medium:inline-full ${ANDROID_PICKED_TILE} ${SINKS}`,
   cover: `${COVER_BOX} rounded-native-cover`,
   progressRow: "contents max-medium:flex max-medium:block-progress-thin",
   caption: `${CAPTION} max-medium:gap-xs`,

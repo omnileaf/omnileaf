@@ -2294,6 +2294,21 @@
   }
 }
 
+@utility sinks {
+  @variant android {
+    @variant max-medium {
+      @variant motion-navigation {
+        transition: scale var(--transition-duration-fast-spatial)
+          var(--ease-fast-spatial);
+        &[data-pressed] {
+          scale: 0.97;
+          transition-delay: var(--delay-press);
+        }
+      }
+    }
+  }
+}
+
 @utility ripple-part {
   @variant android {
     @variant max-medium {

@@ -75,11 +75,20 @@ export class AndroidMotion {
   }
 }
 
-/** Fades an element in as one named animation, and says nothing played when the phone allows none. */
+/** Fades an element, or a layer it draws itself, in as one named animation, and says nothing played when the phone allows none. */
 export function fadeIn(
   element: Element,
   id: string,
   allowed: AndroidMotionAllowed,
+  {
+    from = 0,
+    to = 1,
+    pseudoElement,
+  }: {
+    readonly from?: number;
+    readonly to?: number;
+    readonly pseudoElement?: "::before";
+  } = {},
 ): Animation | undefined {
   if (allowed === "still") {
     return undefined;
@@ -87,9 +96,10 @@ export function fadeIn(
   const { duration, easing } = feedbackTiming(element, allowed);
   return duration === 0
     ? undefined
-    : element.animate([{ opacity: 0 }, { opacity: 1 }], {
+    : element.animate([{ opacity: from }, { opacity: to }], {
         id,
         duration,
         easing,
+        ...(pseudoElement === undefined ? {} : { pseudoElement }),
       });
 }

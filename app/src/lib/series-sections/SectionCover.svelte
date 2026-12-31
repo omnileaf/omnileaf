@@ -5,6 +5,7 @@
   import CoverImage from "#lib/library/CoverImage.svelte";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import PickableLink from "#lib/library/PickableLink.svelte";
+  import type { PicksSettle } from "#lib/library/picks-settle.ts";
   import SelectionMark from "#lib/library/SelectionMark.svelte";
   import type { ShownCover } from "#lib/library/series-look.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
@@ -31,6 +32,7 @@
     look,
     selection,
     marksPicks,
+    picksSettle,
     showsNew,
     showsPages = false,
     isJustRead = false,
@@ -43,6 +45,7 @@
     look: SectionTileLook;
     selection: Selection<PickKey> | undefined;
     marksPicks: boolean;
+    picksSettle: PicksSettle<PickKey>;
     showsNew: boolean;
     showsPages?: boolean;
     isJustRead?: boolean;
@@ -88,6 +91,7 @@
     ]}
   >
     <span
+      {@attach picksSettle.cover(book.id)}
       class={[look.cover, isPicked && look.pickedCover, isAway && look.away]}
     >
       <CoverImage {cover} {coverUrl} />
