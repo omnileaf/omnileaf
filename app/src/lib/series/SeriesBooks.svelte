@@ -171,6 +171,7 @@
     selection.isSelecting && phone === undefined,
   );
   const notices = getNotices();
+  const hidesHeading = $derived(isWide && platform !== "ios");
   const headingId = $props.id();
   const headsListingChoices = $derived(
     phonePlatform === "android" && controls.kind === "own",
@@ -555,14 +556,14 @@
         class={[
           BOOKS_HEADING,
           isPickingInFlow && "flex-1",
-          isWide && "sr-only",
+          hidesHeading && "sr-only",
         ]}
       >
         {isPickingInFlow
           ? m.series_selected_count({ count: pickedBooks.length })
           : shownHeading.title}
       </h2>
-      {#if !isPickingInFlow && !isWide}
+      {#if !isPickingInFlow && !hidesHeading}
         <p class="flex-1 {READ_SUMMARY}">
           {shownHeading.line}
         </p>

@@ -22,6 +22,8 @@ import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 const IPAD: FakeBackend = { ...DEFAULT_BACKEND, ...onPlatform("ios").backend };
 const LARGE_BUTTON = 50;
 const NARROWEST_ROW = 44;
+const ON_ITS_SIDE = { width: 1180, height: 820 };
+const HEADING_GAP = 48;
 const CATEGORIES = [
   { id: "reading", name: "Reading" },
   { id: "manga", name: "Manga" },
@@ -223,5 +225,27 @@ test.describe("the library's own pages in an iPad's Settings", () => {
     ]);
     expect(row.width).toBeCloseTo(plate.width, 0);
     expect(row.height).toBeGreaterThanOrEqual(NARROWEST_ROW);
+  });
+});
+
+test.describe("a volume's page on an iPad on its side", () => {
+  test.use({
+    backend: sampleLibraryOn("ios"),
+    viewport: ON_ITS_SIDE,
+  });
+
+  test("heads the chapters with their count instead of an empty band", async ({
+    page,
+  }) => {
+    await page.goto(`/series/${sampleSeriesId(21)}/volume/1`);
+    const heading = page.getByRole("heading", { name: /^\d+ chapters$/ });
+
+    await expect(heading).toBeVisible();
+    expect((await boxOf(heading)).height).toBeGreaterThan(1);
+    const [name, find] = await Promise.all([
+      boxOf(heading),
+      boxOf(page.getByRole("searchbox", { name: "Find a book" })),
+    ]);
+    expect(find.y - (name.y + name.height)).toBeLessThan(HEADING_GAP);
   });
 });
