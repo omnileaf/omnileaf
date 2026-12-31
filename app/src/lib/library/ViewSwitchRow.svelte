@@ -4,10 +4,10 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { Switch } from "#lib/components/ui/switch/index.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { watchLineCount } from "#lib/settings/line-count.ts";
   import { androidRowHeight } from "#lib/settings/setting-row-look.ts";
 
-  import { AndroidPhone } from "./android-phone.svelte.ts";
   import { MAC_INSPECTOR_SMART } from "./filter-sheet-look";
 
   let {
@@ -27,7 +27,7 @@
   } = $props();
 
   const id = $props.id();
-  const phone = new AndroidPhone();
+  const phone = androidListLook();
   let lineCount = $state(0);
   const isMac = currentPlatform() === "macos";
   const isCheckbox = $derived(isMac && !isInspector);

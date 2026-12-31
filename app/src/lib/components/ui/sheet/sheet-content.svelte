@@ -17,12 +17,14 @@
     class: className,
     to = "body",
     dimsBehind = false,
+    overlayClass,
     onInteractOutside,
     children,
     ...restProps
   }: WithoutChildrenOrChild<DialogPrimitive.ContentProps> & {
     to?: PortalProps["to"];
     dimsBehind?: boolean;
+    overlayClass?: string | undefined;
     children: Snippet;
   } = $props();
 
@@ -35,6 +37,7 @@
     class={cn(
       "fixed inset-none z-dialog",
       dimsBehind && "bg-scrim fade-motion",
+      overlayClass,
     )}
   />
   <DialogPrimitive.Content

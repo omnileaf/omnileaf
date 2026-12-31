@@ -10,10 +10,10 @@
     LibrarySortBy,
     SmartFilter,
   } from "#lib/ipc/bindings.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
+  import { drawAndroidListsWith } from "#lib/settings/android-list-look.svelte.ts";
   import SettingChoice from "#lib/reader/SettingChoice.svelte";
 
   import {
@@ -84,15 +84,13 @@
     isInspector?: boolean;
   } = $props();
 
-  const width = new WindowWidth();
-  const isAndroidPhone = $derived(
-    phoneOf(currentPlatform(), width.current) === "android",
-  );
+  const isAndroid = currentPlatform() === "android";
+  drawAndroidListsWith({ isOn: isAndroid });
   const look = $derived(groups ?? PLAIN_GROUP_LOOK);
   const isGrouped = $derived(groups !== undefined);
 
   function headingClassOf(): string {
-    if (isAndroidPhone) {
+    if (isAndroid) {
       return ANDROID_FILTER_HEADING;
     }
     return isInspector ? MAC_INSPECTOR.heading : look.heading;
@@ -105,21 +103,21 @@
     if (isGrouped) {
       return look.section;
     }
-    return isFilter && !isAndroidPhone && "pbs-lg";
+    return isFilter && !isAndroid && "pbs-lg";
   }
 
   function filterGroupClassOf(): string {
     if (isInspector) {
       return MAC_INSPECTOR.group;
     }
-    return isAndroidPhone ? "flex flex-col" : look.group;
+    return isAndroid ? "flex flex-col" : look.group;
   }
 
   function moreTagsClassOf(): string | string[] {
     if (isInspector) {
       return "px-native-inspector-chip-inline";
     }
-    if (isAndroidPhone) {
+    if (isAndroid) {
       return ANDROID_SUGGESTION_CHIP.chip;
     }
     return "flex items-center gap-xs rounded-control px-md text-small font-medium block-search-chip ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-button-outline ios:max-medium:block-native-segment touch:touch-target-around";
@@ -129,7 +127,7 @@
     if (isInspector) {
       return MAC_INSPECTOR_CHIP.iconSize;
     }
-    return isAndroidPhone ? ANDROID_SUGGESTION_CHIP.plusSize : PLUS_SIZE;
+    return isAndroid ? ANDROID_SUGGESTION_CHIP.plusSize : PLUS_SIZE;
   }
 
   const headingClass = $derived(headingClassOf());
@@ -241,7 +239,7 @@
           }
         }}
       />
-    {:else if isAndroidPhone}
+    {:else if isAndroid}
       <FilterSetting
         label={m.library_read_state()}
         options={READ_STATES}
@@ -310,14 +308,14 @@
             <Plus
               size={plusSizeOf()}
               aria-hidden="true"
-              class={isAndroidPhone ? ANDROID_SUGGESTION_CHIP.plus : undefined}
+              class={isAndroid ? ANDROID_SUGGESTION_CHIP.plus : undefined}
             />
             {m.library_more_tags()}
           </Button>
         {/if}
       </FilterToggles>
     {/if}
-    {#if choices.ratesAdult && isAndroidPhone}
+    {#if choices.ratesAdult && isAndroid}
       <FilterSetting
         isRow
         label={m.library_filter_adult()}
@@ -351,7 +349,7 @@
         }}
       />
     {/if}
-    {#if choices.keepsBookmarks && isAndroidPhone}
+    {#if choices.keepsBookmarks && isAndroid}
       <FilterSetting
         isRow
         label={m.library_filter_bookmarked()}
@@ -385,7 +383,7 @@
         }}
       />
     {/if}
-    {#if isAndroidPhone && choices.smart.length > 0}
+    {#if isAndroid && choices.smart.length > 0}
       <div class="flex flex-col">
         <h3 class={ANDROID_FILTER_HEADING}>{m.library_smart_filters()}</h3>
         <p class="{ROW_SUBTITLE_TYPE} ps-lg pe-xl pbe-sm text-muted">

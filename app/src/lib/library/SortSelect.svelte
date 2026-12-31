@@ -4,8 +4,7 @@
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import { OutlinedSelect } from "#lib/components/ui/outlined-field/index.ts";
   import type { LibrarySort, LibrarySortBy } from "#lib/ipc/bindings.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { MAC_INSPECTOR } from "./filter-sheet-look";
@@ -25,11 +24,7 @@
     onReverse: () => void;
   } = $props();
 
-  const platform = currentPlatform();
-  const width = new WindowWidth();
-  const isAndroidPhone = $derived(
-    phoneOf(platform, width.current) === "android",
-  );
+  const isAndroid = currentPlatform() === "android";
   const labelId = $props.id();
   const footnoteId = `${labelId}-footnote`;
   const isTimedSort = $derived(sort.by === "timeLeft");
@@ -39,7 +34,7 @@
   );
 </script>
 
-{#if isAndroidPhone}
+{#if isAndroid}
   <div class="flex items-center gap-sm py-sm ps-lg pe-xl">
     <OutlinedSelect
       label={m.library_sort_by()}
@@ -91,7 +86,7 @@
 {#if isTimedSort}
   <p
     id={footnoteId}
-    hidden={isAndroidPhone}
+    hidden={isAndroid}
     class="pbe-setting-grid-pad text-detail text-muted"
   >
     {m.library_sort_time_left_footnote()}

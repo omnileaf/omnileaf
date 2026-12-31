@@ -2,7 +2,11 @@
   import { ROW_SUBTITLE_MUTED_TYPE } from "#lib/components/ui/item/looks.ts";
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
 
-  import { FILTER_SETTING_LABEL_TYPE } from "./filter-sheet-look";
+  import { AndroidPhone } from "./android-phone.svelte.ts";
+  import {
+    ANDROID_PANEL_SEGMENTS,
+    FILTER_SETTING_LABEL_TYPE,
+  } from "./filter-sheet-look";
 
   let {
     label,
@@ -25,6 +29,8 @@
   const LABEL_WEIGHTED_SEGMENTS = "*:flex-auto";
 
   const id = $props.id();
+  const phone = new AndroidPhone();
+  const size = $derived(isRow ? "small" : "regular");
 </script>
 
 <div
@@ -33,7 +39,7 @@
     isRow ? "flex-wrap items-center gap-x-lg" : "flex-col",
   ]}
 >
-  <div class={["flex flex-1 flex-col gap-2xs", "min-inline-none"]}>
+  <div class={["flex flex-1 flex-col gap-2xs", "min-inline-min"]}>
     <span id="{id}-label" class={FILTER_SETTING_LABEL_TYPE}>{label}</span>
     {#if hint !== undefined}
       <span class={ROW_SUBTITLE_MUTED_TYPE}>{hint}</span>
@@ -44,7 +50,8 @@
     {labels}
     {chosen}
     labelledBy="{id}-label"
-    size={isRow ? "small" : "regular"}
+    {size}
+    segmentClass={phone.isOn ? "" : ANDROID_PANEL_SEGMENTS[size]}
     isFullWidth={!isRow}
     isAtRowEnd={isRow}
     class={isRow ? "" : LABEL_WEIGHTED_SEGMENTS}

@@ -12,6 +12,26 @@ export const ANDROID_FILTER_SHEET = {
   headRule: "border-be border-native-sheet-rule",
 } as const;
 
+/** Where a tablet or a phone on its side shows the filter sheet: over the page from the end, its contents as far in as its title. */
+export const ANDROID_SIDE_SHEET = {
+  panel:
+    "inline-android-side-sheet rounded-s-android-lg border-none bg-native-sheet",
+  header:
+    "flex flex-wrap items-center justify-end gap-x-xs ps-xl pe-md pbs-md pbe-lg",
+  title:
+    "flex-auto text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
+  body: "flex flex-1 flex-col overflow-y-auto ps-sm pbe-sm min-block-none",
+  foot: "px-xl pbs-lg pbe-xl",
+  count: "text-native-row-subtitle text-muted",
+} as const;
+
+/** The room and type a phone gives the segments, which it otherwise takes from its width. */
+export const ANDROID_PANEL_SEGMENTS = {
+  small:
+    "gap-sm px-lg text-native-segment leading-native-segment tracking-native-segment large:text-native-segment",
+  regular: "px-md",
+} as const;
+
 export const FILTER_SETTING_LABEL_TYPE =
   "text-native-segment/native-segment font-native-segment tracking-native-segment";
 
