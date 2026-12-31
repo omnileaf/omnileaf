@@ -251,27 +251,35 @@ export async function handOn(page: Page, browserName: string): Promise<Hand> {
   return browserName === "chromium" ? devToolsHand(page) : dispatchedHand(page);
 }
 
+/** Chromium ends the touches it is told of, and keeps one down that a move leaves out. */
 async function devToolsHand(page: Page): Promise<Hand> {
   const session = await page.context().newCDPSession(page);
   const touching = new Map<number, Point>();
-  const send = async (type: "touchStart" | "touchMove" | "touchEnd") => {
+  const send = async (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    points: ReadonlyMap<number, Point>,
+  ) => {
     await session.send("Input.dispatchTouchEvent", {
       type,
-      touchPoints: [...touching].map(([id, at]) => ({ id, ...at })),
+      touchPoints: [...points].map(([id, at]) => ({ id, ...at })),
     });
   };
   return {
     down: async (finger, at) => {
       touching.set(finger, at);
-      await send("touchStart");
+      await send("touchStart", touching);
     },
     move: async (finger, at) => {
       touching.set(finger, at);
-      await send("touchMove");
+      await send("touchMove", touching);
     },
     up: async (finger) => {
+      const at = touching.get(finger);
+      if (at === undefined) {
+        throw new Error("the finger is not down");
+      }
       touching.delete(finger);
-      await send(touching.size === 0 ? "touchEnd" : "touchMove");
+      await send("touchEnd", new Map([[finger, at]]));
     },
   };
 }
