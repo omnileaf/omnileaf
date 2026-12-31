@@ -39,6 +39,7 @@
 </script>
 
 <InputGroup
+  as={look === "field" ? "label" : "div"}
   class={[
     isAndroidBar
       ? ANDROID_SEARCH_VIEW.field

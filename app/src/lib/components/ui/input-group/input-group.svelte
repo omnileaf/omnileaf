@@ -4,6 +4,9 @@
 
   import { cn } from "#lib/components/cn.ts";
 
+  /** The touch area a bar lays over its children would otherwise take the click meant for the field. */
+  const FIELD_ABOVE_TARGET = "[&>input]:relative";
+
   let {
     ref = $bindable(null),
     as = "div",
@@ -20,7 +23,7 @@
   this={as}
   bind:this={ref}
   data-slot="input-group"
-  class={cn("flex items-center", className)}
+  class={cn("flex items-center", FIELD_ABOVE_TARGET, className)}
   {...restProps}
 >
   {@render children?.()}

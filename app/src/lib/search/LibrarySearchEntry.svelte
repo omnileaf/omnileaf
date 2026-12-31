@@ -126,7 +126,7 @@
     aria-label={m.search_field()}
     placeholder={m.search_field()}
     maxlength={SEARCH_MAX_CHARS}
-    class="no-search-cancel relative text-small text-foreground"
+    class="no-search-cancel text-small text-foreground"
     oninput={openSearch}
   />
   <Kbd aria-hidden="true">{searchShortcutLabel(platform)}</Kbd>
