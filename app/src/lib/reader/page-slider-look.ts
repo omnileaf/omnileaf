@@ -41,7 +41,7 @@ export const ANDROID_PHONE_LOOK: ProgressSliderLook = {
 const IPHONE_LOOK: ProgressSliderLook = {
   root: "relative flex-1 rounded-full block-reader-dense has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent",
   track:
-    "absolute inset-none my-auto overflow-hidden rounded-full bg-native-button-secondary block-native-slider-track",
+    "absolute inset-none my-auto overflow-hidden rounded-full bg-native-slider-unread block-native-slider-track",
   fill: "absolute inset-y-none inset-s-none rounded-full bg-accent reader-pill-fill",
   thumb:
     "absolute inset-y-none my-auto rounded-full bg-native-switch-thumb shadow-native-shadow-glass reader-pill-thumb",

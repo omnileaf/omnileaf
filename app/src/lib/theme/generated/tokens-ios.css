@@ -659,6 +659,7 @@
   --native-color-on-bar-badge: #ffffff;
   --native-color-tab-bar: rgba(255, 255, 255, 0.7);
   --native-color-tab-pill: rgba(0, 0, 0, 0.075);
+  --native-color-slider-unread: rgba(60, 60, 67, 0.3);
   --native-color-accent-soft: #ddebe2;
   --native-color-jump-current: transparent;
   --native-color-on-jump-current: #2f6f4f;
@@ -756,6 +757,7 @@
   --native-color-on-bar-badge: #2a0e0e;
   --native-color-tab-bar: rgba(153, 153, 153, 0.17);
   --native-color-tab-pill: rgba(255, 255, 255, 0.14);
+  --native-color-slider-unread: rgba(235, 235, 245, 0.3);
   --native-color-accent-soft: #243a2c;
   --native-color-jump-current: transparent;
   --native-color-on-jump-current: #7fcb9d;
@@ -816,6 +818,7 @@
   --native-color-top-bar-scrolled: rgba(255, 255, 255, 0.94);
   --native-color-reader-bar-fill: rgba(255, 255, 255, 0.94);
   --native-color-tab-bar: rgba(255, 255, 255, 0.65);
+  --native-color-slider-unread: rgba(60, 60, 67, 0.7);
   --native-color-on-jump-current: #245a40;
   --native-color-on-tab-current: #245a40;
   --native-color-on-tab-bar-current: #245a40;
@@ -856,6 +859,7 @@
   --native-color-top-bar-scrolled: rgba(0, 0, 0, 0.88);
   --native-color-reader-bar-fill: rgba(0, 0, 0, 0.88);
   --native-color-tab-bar: rgba(153, 153, 153, 0.13);
+  --native-color-slider-unread: rgba(235, 235, 245, 0.55);
   --native-color-on-jump-current: #a8e0bf;
   --native-color-on-tab-current: #a8e0bf;
   --native-color-on-tab-bar-current: #a8e0bf;
