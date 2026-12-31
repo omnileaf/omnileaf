@@ -748,6 +748,7 @@ export const TOKEN_THEME = {
     "radio-dot",
     "rail",
     "rail-foot",
+    "rail-item",
     "rail-top",
     "read-mark-inset",
     "reader-auto-bar",

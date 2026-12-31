@@ -258,7 +258,8 @@ test("finds series and pages by what is typed", async ({ page }) => {
   await field(page).fill("se");
 
   const series = quickOpen(page).getByRole("group", {
-    name: "Series and books",
+    name: "Series",
+    exact: true,
   });
   await expect(series.getByRole("option")).toHaveCount(SERIES_SHOWN);
   await expect(series.getByRole("option").first()).toContainText(

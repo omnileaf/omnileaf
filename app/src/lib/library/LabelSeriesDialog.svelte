@@ -7,7 +7,10 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
-  import { alertLook } from "#lib/components/ui/dialog/alert-look.ts";
+  import {
+    alertLook,
+    ANDROID_DIALOG_TITLE,
+  } from "#lib/components/ui/dialog/alert-look.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
@@ -33,7 +36,6 @@
 
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
-  import { AndroidPhone } from "./android-phone.svelte";
   import { labelConfirmation } from "./label-confirmation.ts";
   import { LabelDraft } from "./label-draft.svelte";
   import { LabelEditing } from "./label-editing.svelte.ts";
@@ -83,7 +85,6 @@
     }
   });
 
-  const android = new AndroidPhone();
   const screenshotMode = getScreenshotMode();
   const names = $derived(
     screenshotMode.isOn ? standInLabelNames() : REAL_LABEL_NAMES,
@@ -93,45 +94,60 @@
   const categoryFieldId = `${idBase}-category`;
   const tagFieldId = `${idBase}-tag`;
   const platform = currentPlatform();
-  const isOutlined = platform === "android";
+  const isAndroid = platform === "android";
   const isIos = platform === "ios";
   const actionOrder = alertLook(platform).actionOrder;
   const ANDROID_ROW =
-    "flex min-block-native-row flex-row-reverse items-center justify-between gap-lg py-native-row-block ps-lg pe-xl";
+    "flex flex-row-reverse items-center justify-between gap-lg py-native-row-block ps-lg pe-xl";
   const ANDROID_CHECK_ROOM =
     "m-[calc((var(--spacing-native-button)-var(--spacing-checkbox))/2)]";
   const SHARED_FIELD =
     "gap-sm rounded-control border border-border bg-background px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
 
-  function outlinedFieldClass(isWide: boolean): string {
-    return isWide ? "" : "ms-lg me-xl";
-  }
-
-  function outlinedLabelClass(isWide: boolean): string {
-    return isWide ? "bg-dialog" : "bg-native-sheet";
-  }
-
-  function phoneClass(): string {
-    if (isIos) {
-      return "";
-    }
-    return android.isOn
-      ? "inset-bs-large-sheet-top block-auto"
-      : "inset-bs-sheet-top block-auto";
-  }
+  const PHONE_SHEET = {
+    ios: "",
+    android: "inset-bs-large-sheet-top block-auto",
+    other: "inset-bs-sheet-top block-auto",
+  } as const;
+  const look = isAndroid
+    ? {
+        heading: ANDROID_FILTER_HEADING,
+        rows: "flex flex-col",
+        name: ROW_TITLE_TYPE,
+        note: ROW_SUBTITLE_MUTED_TYPE,
+        field: "ms-lg me-xl",
+        tags: "ps-lg pe-xl",
+      }
+    : {
+        heading: "text-small font-semibold",
+        rows: "flex flex-col divide-y divide-border",
+        name: "text-body",
+        note: "text-detail text-muted",
+        field: "",
+        tags: "",
+      };
 
   function rowClass(isWide: boolean): string {
-    return android.isOn && !isWide
-      ? ANDROID_ROW
-      : "flex items-center gap-md py-sm";
+    if (isAndroid) {
+      return `${ANDROID_ROW} ${isWide ? "min-block-touch-target" : "min-block-native-row"}`;
+    }
+    return "flex items-center gap-md py-sm";
   }
 
-  function checkClass(isWide: boolean): string {
-    return android.isOn && !isWide ? ANDROID_CHECK_ROOM : "";
+  function bodyClass(isWide: boolean): string {
+    if (isAndroid) {
+      return isWide ? "ps-sm pbs-xl" : "";
+    }
+    return isWide ? "gap-md p-lg" : "gap-md px-sheet-inline pbs-md";
   }
 
-  function titleClass(isWide: boolean): string {
-    return android.isOn && !isWide ? ROW_TITLE_TYPE : "text-body";
+  function footClass(isWide: boolean): string {
+    if (isAndroid) {
+      return isWide ? "px-xl pbs-lg pbe-xl" : ANDROID_FILTER_SHEET.foot;
+    }
+    return isWide
+      ? "px-lg pbe-lg"
+      : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom";
   }
 
   $effect(() => {
@@ -277,7 +293,7 @@
     wideClass="inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge bg-dialog text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
     phoneHeight={isIos ? "large" : "fit"}
     phoneGround={isIos ? "grouped" : "plain"}
-    phoneClass={phoneClass()}
+    phoneClass={PHONE_SHEET[isIos ? "ios" : isAndroid ? "android" : "other"]}
     onDismiss={close}
   >
     {#snippet children(view)}
@@ -301,14 +317,16 @@
         <div
           class={[
             "flex flex-1 flex-col overflow-y-auto min-block-none",
-            view !== "wide" && android.isOn
-              ? undefined
-              : ["gap-md", view === "wide" ? "p-lg" : "px-sheet-inline pbs-md"],
+            bodyClass(view === "wide"),
           ]}
         >
-          {#if view !== "wide" && android.isOn}
+          {#if isAndroid}
             <div class={ANDROID_FILTER_SHEET.header}>
-              <DialogTitle class={ANDROID_FILTER_SHEET.title}>
+              <DialogTitle
+                class={view === "wide"
+                  ? ANDROID_DIALOG_TITLE
+                  : ANDROID_FILTER_SHEET.title}
+              >
                 {m.library_labels_title()}
               </DialogTitle>
             </div>
@@ -333,31 +351,22 @@
           {#if problem !== undefined}
             <InlineProblem
               message={problem.message}
-              class={android.isOn && view !== "wide"
-                ? "ps-lg pe-lg"
-                : undefined}
+              class={isAndroid ? "ps-lg pe-lg" : undefined}
             />
           {/if}
           <section class="flex flex-col">
-            <h3
-              class={android.isOn && view !== "wide"
-                ? ANDROID_FILTER_HEADING
-                : "text-small font-semibold"}
-            >
+            <h3 class={look.heading}>
               {m.library_categories()}
             </h3>
-            <div
-              class={[
-                "flex flex-col",
-                !(android.isOn && view !== "wide") && "divide-y divide-border",
-              ]}
-            >
+            <div class={look.rows}>
               {#each draft.labels?.categories ?? [] as held (held.category.id)}
                 {const { category, holding } = $derived(held)}
                 {const choice = $derived(draft.choiceOf(held))}
                 <label class={rowClass(view === "wide")}>
                   <Checkbox
-                    class={checkClass(view === "wide")}
+                    class={isAndroid && view !== "wide"
+                      ? ANDROID_CHECK_ROOM
+                      : ""}
                     disabled={editing.isSaving}
                     bind:checked={
                       () => choice === "all",
@@ -370,16 +379,14 @@
                       ? `${names.category(category)} ${m.library_in_some({ holding, count })}`
                       : names.category(category)}
                   />
-                  <span class="flex flex-1 flex-col">
-                    <span class={titleClass(view === "wide")}>
+                  <span
+                    class="flex flex-1 flex-col wrap-anywhere min-inline-none"
+                  >
+                    <span class={look.name}>
                       {names.category(category)}
                     </span>
                     {#if choice === "some"}
-                      <span
-                        class={android.isOn && view !== "wide"
-                          ? ROW_SUBTITLE_MUTED_TYPE
-                          : "text-detail text-muted"}
-                      >
+                      <span class={look.note}>
                         {m.library_in_some({ holding, count })}
                       </span>
                     {/if}
@@ -392,7 +399,9 @@
                   {@attach confirmLabel("category", name)}
                 >
                   <Checkbox
-                    class={checkClass(view === "wide")}
+                    class={isAndroid && view !== "wide"
+                      ? ANDROID_CHECK_ROOM
+                      : ""}
                     disabled={editing.isSaving}
                     bind:checked={
                       () => true,
@@ -402,22 +411,21 @@
                     }
                     aria-label={names.draftCategory(name)}
                   />
-                  <span class={["flex-1", titleClass(view === "wide")]}>
+                  <span
+                    class={["flex-1 wrap-anywhere min-inline-none", look.name]}
+                  >
                     {names.draftCategory(name)}
                   </span>
                 </label>
               {/each}
             </div>
-            {#if !screenshotMode.isOn && isOutlined}
+            {#if !screenshotMode.isOn && isAndroid}
               <OutlinedField
                 label={m.library_new_category()}
                 labelFor={categoryFieldId}
-                labelClass={outlinedLabelClass(view === "wide")}
+                labelClass={view === "wide" ? "bg-dialog" : "bg-native-sheet"}
                 isEmpty={editing.newCategory === ""}
-                class={[
-                  view === "wide" && "mbs-sm",
-                  outlinedFieldClass(view === "wide"),
-                ]}
+                class={[look.field, view === "wide" && "mbs-sm"]}
               >
                 {@render categoryInput(OUTLINED_FIELD_CONTROL)}
                 {#snippet trailing()}
@@ -435,20 +443,16 @@
             {/if}
           </section>
           <section class="flex flex-col gap-sm">
-            <h3
-              class={android.isOn && view !== "wide"
-                ? ANDROID_FILTER_HEADING
-                : "text-small font-semibold"}
-            >
+            <h3 class={look.heading}>
               {m.library_tags()}
             </h3>
-            {#if !screenshotMode.isOn && isOutlined}
+            {#if !screenshotMode.isOn && isAndroid}
               <OutlinedField
                 label={m.library_add_tag()}
                 labelFor={tagFieldId}
-                labelClass={outlinedLabelClass(view === "wide")}
+                labelClass={view === "wide" ? "bg-dialog" : "bg-native-sheet"}
                 isEmpty={editing.newTag === ""}
-                class={outlinedFieldClass(view === "wide")}
+                class={look.field}
               >
                 {@render tagInput(OUTLINED_FIELD_CONTROL)}
                 {#snippet trailing()}
@@ -465,18 +469,13 @@
               </InputGroup>
             {/if}
             {#if draft.tagsShown.length > 0}
-              <ul
-                class={[
-                  "flex flex-wrap gap-sm",
-                  android.isOn && view !== "wide" && "ps-lg pe-xl",
-                ]}
-              >
+              <ul class={["flex flex-wrap gap-sm", look.tags]}>
                 {#each draft.tagsShown as { tag, holding } (tag)}
                   <li
                     {@attach confirmLabel("tag", tag)}
                     class={[
                       "max-inline-full min-inline-none",
-                      android.isOn && view !== "wide"
+                      isAndroid
                         ? cn(
                             ANDROID_FILTER_CHIP_LOOK.chip,
                             "flex items-center",
@@ -506,7 +505,7 @@
                       aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
                       class={[
                         "shrink-0",
-                        android.isOn && view !== "wide"
+                        isAndroid
                           ? ANDROID_FILTER_CHIP_LOOK.remove
                           : "block-chip-remove inline-chip-remove touch:touch-target-around",
                       ]}
@@ -515,7 +514,7 @@
                       }}
                     >
                       <X
-                        size={android.isOn && view !== "wide"
+                        size={isAndroid
                           ? ANDROID_FILTER_CHIP_LOOK.removeSize
                           : REMOVE_ICON_SIZE}
                         strokeWidth={2.5}
@@ -527,15 +526,14 @@
               </ul>
             {/if}
             {#if draft.suggested.length > 0}
-              {const isAndroidSheet = $derived(android.isOn && view !== "wide")}
               <div
-                class={isAndroidSheet
+                class={isAndroid
                   ? "flex flex-col gap-sm ps-lg pe-xl"
                   : "flex flex-wrap items-center gap-sm"}
               >
                 <span
                   id={suggestedLabelId}
-                  class={isAndroidSheet
+                  class={isAndroid
                     ? FILTER_SETTING_LABEL_TYPE
                     : "text-detail text-muted"}
                 >
@@ -544,7 +542,7 @@
                 <div
                   role="group"
                   aria-labelledby={suggestedLabelId}
-                  class={isAndroidSheet ? "flex flex-wrap gap-sm" : "contents"}
+                  class={isAndroid ? "flex flex-wrap gap-sm" : "contents"}
                 >
                   {#each draft.suggested as tag (tag)}
                     <Button
@@ -554,7 +552,7 @@
                       aria-label={m.library_add_named_tag({
                         tag: names.tag(tag),
                       })}
-                      class={isAndroidSheet
+                      class={isAndroid
                         ? ANDROID_SUGGESTION_CHIP.chip
                         : "flex items-center gap-xs rounded-control px-sm text-small font-medium block-search-chip max-inline-full touch:touch-target-around"}
                       onclick={() => {
@@ -562,11 +560,11 @@
                       }}
                     >
                       <Plus
-                        size={isAndroidSheet
+                        size={isAndroid
                           ? ANDROID_SUGGESTION_CHIP.plusSize
                           : REMOVE_ICON_SIZE}
                         aria-hidden="true"
-                        class={isAndroidSheet
+                        class={isAndroid
                           ? ANDROID_SUGGESTION_CHIP.plus
                           : "shrink-0"}
                       />
@@ -580,19 +578,12 @@
           <NoticeRoom />
         </div>
         <div
-          class={[
-            "flex gap-sm",
-            view === "wide"
-              ? "px-lg pbe-lg"
-              : android.isOn
-                ? ANDROID_FILTER_SHEET.foot
-                : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom",
-          ]}
+          class={["flex gap-sm", footClass(view === "wide")]}
           {@attach marksActionRow}
         >
           {#each actionOrder as action (action)}
             {#if action === "cancel"}
-              {#if view === "wide"}
+              {#if view === "wide" && !isAndroid}
                 <Button
                   type="button"
                   look="dialog-secondary"
@@ -605,12 +596,10 @@
             {:else}
               <Button
                 type="button"
-                {...view !== "wide" && android.isOn
+                {...isAndroid
                   ? { variant: "primary", size: "large" }
                   : { look: "dialog-primary" }}
-                class={view !== "wide" && android.isOn
-                  ? "inline-full"
-                  : "flex-1"}
+                class={isAndroid ? "inline-full" : "flex-1"}
                 disabled={draft.labels === undefined || editing.isSaving}
                 onClickPromise={apply}
               >

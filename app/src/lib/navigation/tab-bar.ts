@@ -102,6 +102,7 @@ const UPRIGHT_RAIL_LOOK: TabBarLook = {
   bar: `${TAB_BAR_LOOKS.android.bar} rail-upright`,
   ground: "bg-native-tab-bar",
   row: `${ANDROID_ROW} medium:pbs-rail-top medium:pbe-rail-foot`,
+  tab: `${TAB_BAR_LOOKS.android.tab} medium:max-expanded:py-none medium:max-expanded:min-block-rail-item`,
   currentTab: "font-medium text-native-on-tab-bar-current",
   otherTab: "font-medium text-native-on-tab",
   tone: "bg-native-tab-pill",

@@ -6,6 +6,7 @@ import {
   expect,
   LARGEST_TEXT_SCALE,
   literalColour,
+  setAndroidFontSize,
   setTextScale,
   settle,
   test,
@@ -23,8 +24,11 @@ const ICON = 24;
 const PILL = { width: 56, height: 32 } as const;
 const FIRST_PILL_TOP = 20;
 const PITCH = 68;
-const SETTINGS_PILL_FROM_THE_FOOT = 114;
+const SETTINGS_PILL_FROM_THE_FOOT = 112;
 const NAME_SPACING = "0.5px";
+const LARGER = 1.3;
+const LARGER_PITCH = 68.8;
+const LARGER_NAME_SPACING = 0.65;
 const PAGES = ["/", "/browse", "/history", "/settings"] as const;
 const NAMES = ["Library", "Browse", "History", "Settings"] as const;
 
@@ -121,6 +125,40 @@ test.describe("the rail of an Android tablet", { tag: "@native" }, () => {
       );
     }
   });
+
+  for (const by of ["the app's text size", "Android's font size"] as const) {
+    test(`grows only its names, and the space between their letters, at 130% by ${by}`, async ({
+      page,
+      browserName,
+      isMobile,
+    }) => {
+      const isAndroids = by === "Android's font size";
+      test.skip(
+        isAndroids && (browserName !== "chromium" || !isMobile),
+        "only a mobile Chromium zooms type alone",
+      );
+      if (!isAndroids) {
+        await setTextScale(page, LARGER);
+      }
+      await open(page);
+      if (isAndroids) {
+        await setAndroidFontSize(page, LARGER);
+      }
+
+      for (const [index, name] of NAMES.slice(0, -1).entries()) {
+        expect((await boxOf(pill(page, name))).y).toBeCloseTo(
+          FIRST_PILL_TOP + index * LARGER_PITCH,
+          0,
+        );
+      }
+      const spacing = await rail(page)
+        .getByText("Library", { exact: true })
+        .evaluate((name) =>
+          Number.parseFloat(getComputedStyle(name).letterSpacing),
+        );
+      expect(spacing).toBeCloseTo(LARGER_NAME_SPACING, 2);
+    });
+  }
 
   test("becomes the side bar when the tablet is turned, and the rail again", async ({
     page,
