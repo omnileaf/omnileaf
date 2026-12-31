@@ -59,15 +59,6 @@
       swipe.clicked(event, key);
     }
   }
-
-  const rowKey = $derived(key);
-
-  function letGoWhenGone(): () => void {
-    const row = rowKey;
-    return () => {
-      swipe.rowGone(row);
-    };
-  }
 </script>
 
 <div
@@ -88,7 +79,7 @@
     }
   }}
   onclickcapture={clicked}
-  {@attach letGoWhenGone}
+  {@attach swipe.watchRow}
 >
   <div
     bind:this={content}

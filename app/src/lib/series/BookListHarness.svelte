@@ -13,10 +13,14 @@
     phone,
     books,
     onNotConnected = () => undefined,
+    onStartPicking = () => undefined,
+    onSwiped = () => undefined,
   }: {
     phone: PhonePlatform | undefined;
     books: readonly SeriesBook[];
     onNotConnected?: (book: SeriesBook) => void;
+    onStartPicking?: (book: SeriesBook) => void;
+    onSwiped?: (book: SeriesBook) => void;
   } = $props();
 
   setSwipeActionsSetting(new SwipeActionsSetting(undefined));
@@ -34,10 +38,10 @@
     isComplete
     onNearEnd={() => undefined}
     {selection}
-    onStartPicking={() => undefined}
+    {onStartPicking}
     onPickedNone={() => undefined}
     onMark={() => undefined}
-    onSwiped={() => undefined}
+    {onSwiped}
     {onNotConnected}
   />
 </main>

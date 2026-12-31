@@ -13,6 +13,7 @@ type Direction = "ltr" | "rtl";
 interface Press {
   readonly pointerId: number;
   readonly key: string;
+  readonly row: HTMLElement;
   readonly x: number;
   readonly y: number;
   readonly base: number;
@@ -105,21 +106,35 @@ export class RowSwipe {
     this.#press = {
       pointerId: event.pointerId,
       key,
+      row,
       x: event.clientX,
       y: event.clientY,
       base: this.offsetOf(key),
       direction: directionOf(row),
       width: row.getBoundingClientRect().width,
-      stopWatching: this.#watchForAnotherFinger(row.ownerDocument),
+      stopWatching: this.#watchThePage(),
     };
     this.#movement = { across: 0, down: 0 };
     this.#movedRight = this.#press.base;
   }
 
+  #watchThePage(): () => void {
+    const stops = [
+      this.#watchForAnotherFinger(),
+      this.#letGoOnceNoRowHears("pointerup"),
+      this.#letGoOnceNoRowHears("pointercancel"),
+    ];
+    return () => {
+      for (const stop of stops) {
+        stop();
+      }
+    };
+  }
+
   /** Two fingers are no swipe, wherever the second one lands, unless the first was already swiping. */
-  #watchForAnotherFinger(page: Document): () => void {
+  #watchForAnotherFinger(): () => void {
     return on(
-      page,
+      window,
       "pointerdown",
       () => {
         if (!this.isDragging) {
@@ -128,6 +143,15 @@ export class RowSwipe {
       },
       { capture: true },
     );
+  }
+
+  /** Chromium takes a finger off its row when the row is moved in the list, so the finger may leave the glass where no row is. */
+  #letGoOnceNoRowHears(ending: "pointerup" | "pointercancel"): () => void {
+    return on(window, ending, (event) => {
+      if (this.follows(event)) {
+        this.cancelled();
+      }
+    });
   }
 
   /** Tells the one finger being followed from any other that touches the list meanwhile. */
@@ -234,11 +258,14 @@ export class RowSwipe {
     this.isDragging = false;
   }
 
-  rowGone(key: string): void {
-    if (this.#press?.key === key) {
-      this.cancelled();
-    }
-  }
+  /** Lets go of a finger once the row it pressed leaves the page. */
+  readonly watchRow = (row: HTMLElement): (() => void) => {
+    return () => {
+      if (this.#press?.row === row) {
+        this.cancelled();
+      }
+    };
+  };
 
   reveal(
     key: string,

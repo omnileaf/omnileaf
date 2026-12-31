@@ -15,6 +15,7 @@ import {
   skipUnlessPhone,
   test,
 } from "./fixtures.ts";
+import { expectNoRowPushedAside } from "./swiped-rows.ts";
 import { handOn, type Hand, type Point } from "./touch-finger.ts";
 
 type WireFolder = Awaited<
@@ -252,6 +253,36 @@ test.describe("a linked folder's row on an iPhone", { tag: "@native" }, () => {
 
     await settle(page.getByRole("region", { name: "Folders" }));
     await expect(rows(page).filter({ hasText: FIRST })).toHaveCount(1);
+    await expect(rows(page).filter({ hasText: THIRD })).toHaveCount(1);
+  });
+
+  test("goes back when another folder's row takes its place and the finger lifts outside the window", async ({
+    page,
+    browserName,
+  }) => {
+    await openFolders(page);
+    const hand = await handOn(page, browserName);
+    const row = await rowOf(page, SECOND);
+    const from = { x: row.right - EDGE_PX, y: row.middle };
+    await hand.down(FOREFINGER, from);
+    await draw(hand, FOREFINGER, from, {
+      x: from.x - row.width * FULL_SWIPE,
+      y: row.middle,
+    });
+    await readFoldersAgain(page, LINKED.toReversed());
+    await readFoldersAgain(
+      page,
+      [THIRD, FIRST, SECOND].flatMap((name) =>
+        LINKED.filter((folder) => folder.name === name),
+      ),
+    );
+
+    await hand.move(FOREFINGER, { x: -EDGE_PX, y: row.middle });
+    await hand.up(FOREFINGER);
+
+    await expectNoRowPushedAside(page.getByRole("region", { name: "Folders" }));
+    await swipeTowardStart(page, hand, FIRST, share(FULL_SWIPE));
+    await expect(rows(page).filter({ hasText: FIRST })).toHaveCount(0);
     await expect(rows(page).filter({ hasText: THIRD })).toHaveCount(1);
   });
 

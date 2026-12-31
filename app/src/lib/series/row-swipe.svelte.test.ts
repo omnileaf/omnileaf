@@ -1,4 +1,6 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { pageListeners } from "../../../tests/components/page-listeners";
 
 import { ACT_PAST_OPEN_PX, RowSwipe } from "./row-swipe.svelte";
 import { isClearlySidewaysDrag } from "./swipe";
@@ -9,6 +11,7 @@ const CAPSULE = { revealPx: () => 112, actPastOpenPx: ACT_PAST_OPEN_PX };
 let row: HTMLElement | undefined;
 
 afterEach(() => {
+  vi.restoreAllMocks();
   row?.remove();
 });
 
@@ -352,12 +355,13 @@ test("starts afresh for a new first finger when the last one never let go", () =
 
 test("lets go of a finger once the row it pressed is gone, and of no other", () => {
   const swipe = new RowSwipe(() => true);
-  swipe.pressed(finger("pointerdown", 0), "book", narrowRow());
+  const pressed = narrowRow();
+  swipe.pressed(finger("pointerdown", 0), "book", pressed);
   swipe.moved(finger("pointermove", -200));
 
-  swipe.rowGone("other");
+  swipe.watchRow(document.createElement("div"))();
   const afterOther = swipe.isDragging;
-  swipe.rowGone("book");
+  swipe.watchRow(pressed)();
 
   expect([afterOther, swipe.isDragging, swipe.released().kind]).toEqual([
     true,
@@ -365,6 +369,65 @@ test("lets go of a finger once the row it pressed is gone, and of no other", () 
     "rest",
   ]);
 });
+
+for (const ending of ["pointerup", "pointercancel"]) {
+  test(`lets the row go back on a ${ending} no row hears`, () => {
+    const swipe = new RowSwipe(() => true);
+    swipe.pressed(finger("pointerdown", 0), "book", narrowRow());
+    swipe.moved(finger("pointermove", -200));
+
+    window.dispatchEvent(finger(ending, -200));
+
+    expect({
+      offset: swipe.offsetOf("book"),
+      isDragging: swipe.isDragging,
+      released: swipe.released(),
+    }).toEqual({ offset: 0, isDragging: false, released: { kind: "rest" } });
+  });
+
+  test(`goes on with a swipe on another finger's ${ending} no row hears`, () => {
+    const swipe = new RowSwipe(() => true);
+    const start = { id: FIRST, across: 0 };
+    swipe.pressed(oneOfTwo("pointerdown", start), "book", narrowRow());
+    swipe.moved(oneOfTwo("pointermove", { id: FIRST, across: -200 }));
+
+    window.dispatchEvent(oneOfTwo(ending, { id: SECOND, across: 40 }));
+
+    expect(swipe.released()).toEqual({ kind: "act", side: "towardStart" });
+  });
+}
+
+for (const [ending, end] of [
+  ["it is let go on its row", (swipe: RowSwipe) => swipe.released()],
+  ["it lifts elsewhere", () => window.dispatchEvent(finger("pointerup", -200))],
+  [
+    "its row leaves the page",
+    (swipe: RowSwipe, pressed: HTMLElement) => {
+      swipe.watchRow(pressed)();
+    },
+  ],
+  [
+    "the next press begins and ends",
+    (swipe: RowSwipe, pressed: HTMLElement) => {
+      swipe.pressed(finger("pointerdown", 0), "other", pressed);
+      swipe.released();
+    },
+  ],
+] as const) {
+  test(`listens to the page while a finger is down, and no longer once ${ending}`, () => {
+    const listeners = pageListeners();
+    const swipe = new RowSwipe(() => true);
+    const pressed = narrowRow();
+
+    swipe.pressed(finger("pointerdown", 0), "book", pressed);
+    swipe.moved(finger("pointermove", -200));
+    const held = listeners.left().length;
+    end(swipe, pressed);
+
+    expect(held).toBeGreaterThan(0);
+    expect(listeners.left()).toEqual([]);
+  });
+}
 
 test("waits for the drag its caller asks for", () => {
   const swipe = new RowSwipe(() => true);
