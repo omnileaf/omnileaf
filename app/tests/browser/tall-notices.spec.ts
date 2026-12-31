@@ -15,12 +15,20 @@ import {
   testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
+import { keepNotices } from "./notice-shown.ts";
+import {
+  BOOK_ID,
+  readerBackend,
+  readerBook,
+  servePages,
+} from "./reader-book.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { devToolsFinger } from "./touch-finger.ts";
 
 const TITLE = "Comics isn’t there";
 const FOLDER_ID = "5a4d1e00-0000-4000-8002-000000000002";
 const SERIES = sampleSeries(60);
+const LONG_TITLE = `Sample Series 01 ${"with a very long name ".repeat(12)}v02`;
 const WHEEL = 2000;
 const FINGER = { steps: 12, travel: 90 };
 const LEAST_SCROLL = 20;
@@ -266,6 +274,66 @@ test.describe("on an Android phone on its side", { tag: "@native" }, () => {
       expect(await accessibilityViolations(page)).toEqual([]);
     });
   }
+});
+
+test.describe("a notice over the reader on windows", () => {
+  testOnlyInItsWebview("windows");
+  test.use({
+    platform: "windows",
+    viewport: { width: 500, height: 480 },
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      appInfo: () => fakeAppInfo("windows"),
+      openBook: () => ({
+        ...readerBook({
+          reading: { state: "started", page: 14 },
+          startPage: 13,
+        }),
+        title: LONG_TITLE,
+      }),
+    },
+  });
+
+  test("stays in the window and scrolls to its words and buttons at 200% text", async ({
+    page,
+    isMobile,
+    browserName,
+  }) => {
+    test.skip(
+      isMobile && browserName === "webkit",
+      "a mobile WebKit has no wheel",
+    );
+    await keepNotices(page);
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({ showsPageCount: false, layout: "one" }),
+      );
+    });
+    await servePages(page);
+    await page.goto(`/read/${BOOK_ID}`);
+    const bars = page.locator("section[data-floating]");
+    const startOver = bars.getByRole("button", { name: "Start over" });
+    await expect(startOver).toBeAttached();
+    await settle(bars);
+
+    await expect(bars).toBeInViewport({ ratio: WHOLE });
+    for (const button of await bars.getByRole("button").all()) {
+      await expectInReach(page, button);
+    }
+    await bars.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    const { x, y } = await middleOf(bars);
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, WHEEL);
+
+    await expect
+      .poll(() => scrolledBy(bars))
+      .toBeGreaterThanOrEqual(LEAST_SCROLL);
+    await expect.poll(() => leftToScroll(bars)).toBeLessThanOrEqual(1);
+  });
 });
 
 test.describe("a notice at the usual text size", () => {
