@@ -1307,6 +1307,28 @@ test.describe("on an iPhone", { tag: "@native" }, () => {
     }
   });
 
+  for (const colorScheme of ["light", "dark"] as const) {
+    for (const contrast of ["no-preference", "more"] as const) {
+      test(`raises every card off the sheet's own ground in ${colorScheme}, contrast ${contrast}`, async ({
+        page,
+        platform,
+      }) => {
+        await page.emulateMedia({ colorScheme, contrast });
+        const shown = await openEditor(page, platform);
+        const plate = await tokenColour(page, "--native-color-sheet-group");
+        const cards = shown.locator('[data-slot="card"]');
+
+        expect(plate).not.toBe(
+          await tokenColour(page, "--native-color-grouped-sheet"),
+        );
+        await expect(cards).toHaveCount(5);
+        for (const card of await cards.all()) {
+          await expect(card).toHaveCSS("background-color", plate);
+        }
+      });
+    }
+  }
+
   test("lets a card be its field, with grey chips and the file's value in footnote type", async ({
     page,
     platform,
