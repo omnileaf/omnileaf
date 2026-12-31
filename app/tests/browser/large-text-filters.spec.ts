@@ -32,6 +32,7 @@ const SEARCH_CHIP = 30;
 const OUTLINED_FIELD = 56;
 const MENU_ROW = 48;
 const ROUNDING_PX = 0.5;
+const SCROLL_ROUNDING_PX = 1;
 const COUNT = 16;
 const LEAST_ICON_FOOT = 5;
 const SORT_NAMES = [
@@ -97,6 +98,25 @@ function wordsPast(part: Locator): Promise<number> {
     words.selectNodeContents(text);
     const lines = words.getBoundingClientRect();
     return Math.max(box.top - lines.top, lines.bottom - box.bottom);
+  });
+}
+
+/** How far a menu row and its words reach past the part of the menu a reader sees. */
+function pastTheMenu(row: Locator): Promise<{ row: number; words: number }> {
+  return row.evaluate((element) => {
+    const menu = element.closest("[data-select-viewport]");
+    const name = element.querySelector("span");
+    if (menu === null || name === null) {
+      throw new Error("the row is not in a menu");
+    }
+    const seen = menu.getBoundingClientRect();
+    const top = Math.max(seen.top, 0);
+    const bottom = Math.min(seen.bottom, innerHeight);
+    const past = (part: Element): number => {
+      const box = part.getBoundingClientRect();
+      return Math.max(top - box.top, box.bottom - bottom);
+    };
+    return { row: past(element), words: past(name) };
   });
 }
 
@@ -333,9 +353,14 @@ for (const { held, size } of WINDOWS.filter(
       const menu = page.getByRole("listbox");
       await settle(menu);
 
-      await expect(menu.getByRole("option", { selected: true })).toBeInViewport(
-        { ratio: 1 },
-      );
+      const chosen = menu.getByRole("option", { selected: true });
+      await expect(chosen).toBeInViewport();
+      const past = await pastTheMenu(chosen);
+      expect(past.words, "every word is in view").toBeLessThanOrEqual(0);
+      expect(
+        past.row,
+        "the row's edge is in view, give or take the pixel a scroll rounds to",
+      ).toBeLessThanOrEqual(SCROLL_ROUNDING_PX);
     });
 
     test("keeps a one-line value 56px tall", async ({ page }) => {
