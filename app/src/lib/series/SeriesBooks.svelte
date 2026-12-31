@@ -284,6 +284,12 @@
     }
   }
 
+  async function endUnlessEnded(round: number): Promise<void> {
+    if (selection.round === round) {
+      await end();
+    }
+  }
+
   let isPickingAll = $state(false);
 
   $effect(() => {
@@ -384,10 +390,11 @@
   }
 
   async function mark(read: ReadMark): Promise<void> {
+    const { round } = selection;
     const marked = await onMarkWithUndo(pickedIds, read);
     outcome = marked ? { kind: "none" } : { kind: "failed", action: "mark" };
     if (marked) {
-      await end();
+      await endUnlessEnded(round);
     }
   }
 
@@ -400,8 +407,9 @@
   );
 
   async function toggleBookmarksPicked(): Promise<void> {
+    const { round } = selection;
     if (await picks.toggleBookmarks(pickedBooks)) {
-      await end();
+      await endUnlessEnded(round);
     }
   }
 

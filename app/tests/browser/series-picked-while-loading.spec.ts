@@ -69,6 +69,7 @@ let shelf = new SectionShelf([]);
 let bookmarked: string[] = [];
 let rest = Promise.withResolvers<undefined>();
 let isRestRefused = false;
+let isVolumeEmptied = false;
 let removed: RemovalTargets[] = [];
 let volumeReads: PromiseWithResolvers<undefined>[] = [];
 let volumeReadsAsked = 0;
@@ -85,6 +86,7 @@ test.beforeEach(({ platform }) => {
   bookmarked = [];
   rest = Promise.withResolvers<undefined>();
   isRestRefused = false;
+  isVolumeEmptied = false;
   removed = [];
   volumeReads = [];
   volumeReadsAsked = 0;
@@ -120,7 +122,7 @@ test.use({
       }
       const listed = await shelf.backend().seriesBooks(id, listing, after);
       if (listing.volume != null) {
-        return listed;
+        return isVolumeEmptied ? { books: [], next: null } : listed;
       }
       return isFirstPage && listed.books.length > BOOKS_ON_THE_FIRST_PAGE
         ? { books: listed.books.slice(0, BOOKS_ON_THE_FIRST_PAGE), next: REST }
@@ -498,7 +500,30 @@ test.describe(
         expect(shelf.marked).toEqual([]);
         expect(bookmarked).toEqual([]);
       });
+
+      test(`says so when ${action} finds none left in it`, async ({ page }) => {
+        await pressOnVolumeTwo(page, action);
+
+        isVolumeEmptied = true;
+        rest.resolve(undefined);
+
+        await expect(notice(page, said)).toBeVisible();
+        expect(shelf.marked).toEqual([]);
+        expect(bookmarked).toEqual([]);
+      });
     }
+
+    test("leaves the other picked volume to be marked when none are left in it", async ({
+      page,
+    }) => {
+      await pressOnBothVolumes(page, "Mark read");
+
+      isVolumeEmptied = true;
+      rest.resolve(undefined);
+
+      await expect(notice(page, "Marked 1 book read")).toBeVisible();
+      expect(shelf.marked).toEqual([{ books: [shelf.idOf(0)], mark: "read" }]);
+    });
 
     test("is asked about once when Delete is pressed twice", async ({
       page,

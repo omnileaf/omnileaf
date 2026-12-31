@@ -162,3 +162,53 @@ test("reads on for a picked book that another order puts further down the list",
   await expect.element(selectedBooks()).toHaveTextContent("1 book Esc");
   await expect.element(rowBoxes().last()).toBeChecked();
 });
+
+/** Shows the books with commands that answer only once the returned save is let through. */
+async function showBooksSavingSlowly(): Promise<
+  PromiseWithResolvers<undefined>
+> {
+  await page.viewport(DESKTOP.width, DESKTOP.height);
+  followCorePlatform("linux");
+  const saved = Promise.withResolvers<undefined>();
+  await render(SeriesBooksHarness, {
+    platform: "linux",
+    books: BOOKS,
+    onMarkWithUndo: () => saved.promise.then(() => true),
+    onBookmark: () =>
+      saved.promise.then(() => ({ newlyBookmarked: [], failed: false })),
+  });
+  return saved;
+}
+
+async function pressOnFirstRow(action: string): Promise<void> {
+  await rowBoxes().first().click();
+  await selectedBooks()
+    .getByRole("button", { name: action, exact: true })
+    .click();
+}
+
+for (const action of ["Mark read", "Mark unread", "Bookmark"]) {
+  test(`keeps books picked anew while ${action} is still being saved`, async () => {
+    const saved = await showBooksSavingSlowly();
+    await pressOnFirstRow(action);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(rowBoxes().first()).not.toBeChecked();
+    await rowBoxes().nth(1).click();
+
+    saved.resolve(undefined);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    await expect.element(rowBoxes().nth(1)).toBeChecked();
+  });
+
+  test(`stops picking once ${action} is saved`, async () => {
+    const saved = await showBooksSavingSlowly();
+    await pressOnFirstRow(action);
+    await expect.element(rowBoxes().first()).toBeChecked();
+
+    saved.resolve(undefined);
+
+    await expect.element(selectedBooks()).not.toBeInTheDocument();
+    await expect.element(rowBoxes().first()).not.toBeChecked();
+  });
+}

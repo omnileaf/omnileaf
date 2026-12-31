@@ -15,12 +15,16 @@
     books,
     furtherDown = [],
     sections = ["volumes"],
+    onMarkWithUndo = () => Promise.resolve(true),
+    onBookmark = () => Promise.resolve({ newlyBookmarked: [], failed: false }),
     onRemove = () => Promise.resolve(undefined),
   }: {
     platform: Platform;
     books: readonly SeriesBook[];
     furtherDown?: readonly SeriesBook[];
     sections?: readonly BookSection[];
+    onMarkWithUndo?: SeriesBookCommands["markWithUndo"];
+    onBookmark?: SeriesBookCommands["bookmark"];
     onRemove?: SeriesBookCommands["remove"];
   } = $props();
 
@@ -50,8 +54,8 @@
       return Promise.resolve();
     }}
     onMark={() => Promise.resolve(true)}
-    onMarkWithUndo={() => Promise.resolve(true)}
-    onBookmark={() => Promise.resolve({ newlyBookmarked: [], failed: false })}
+    {onMarkWithUndo}
+    {onBookmark}
     onRemoveBookmarks={() => Promise.resolve([])}
     {onRemove}
     onShowInFolder={() => undefined}
