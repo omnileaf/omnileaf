@@ -48,6 +48,7 @@ const SHAPES = {
   "--radius-history-cover": { linux: "8px", ios: "5px", android: "5px" },
   "--radius-reader-thumbnail": { linux: "8px", ios: "4px", android: "4px" },
   "--spacing-setting-grid-row": { linux: "60px", ios: "48px", android: "48px" },
+  "--spacing-radio-dot": { linux: "6px", ios: "8px", android: "10px" },
   "--native-spacing-switch-length": {
     linux: "44px",
     ios: "63px",

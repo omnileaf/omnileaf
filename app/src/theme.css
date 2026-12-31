@@ -904,7 +904,7 @@
   --destructive-ink: oklch(0.505 0.213 27.518);
 
   --control-edge: var(--input-border);
-  --radio-edge-on: var(--input-border);
+  --radio-edge-on: var(--primary);
   --select-edge: var(--input-border);
   --switch-edge: var(--input-border);
   --button-outline-edge: var(--input-border);

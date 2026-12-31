@@ -108,7 +108,7 @@ const DRAWN_FROM = {
   "--color-field": "--input-border",
   "--color-check-off": "--input-border",
   "--control-edge": "--input-border",
-  "--radio-edge-on": "--input-border",
+  "--radio-edge-on": "--primary",
   "--select-edge": "--input-border",
   "--button-outline-edge": "--input-border",
   "--input-group-edge": "--input-border",

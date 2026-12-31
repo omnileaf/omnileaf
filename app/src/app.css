@@ -1630,6 +1630,7 @@
     --radius-tile: var(--radius-md);
     --radius-menu-item: var(--radius-xl);
     --radius-checkbox: 0.3125rem;
+    --spacing-radio-dot: 0.375rem;
     --radius-cover: var(--radius-xl);
     --radius-list-cover: var(--radius-md);
     --radius-result-cover: var(--radius-md);
