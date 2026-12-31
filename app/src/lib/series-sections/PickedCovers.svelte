@@ -320,7 +320,7 @@
     }
   });
 
-  /** The covers picked as an action is pressed, with the rest of a volume still loading, or nothing when that can't be read. */
+  /** The covers picked as an action is pressed, with the rest of a volume still loading, or nothing when that can't be read or leaves no book under any of them. */
   async function coversPickedNow(): Promise<
     readonly PickedCover[] | undefined
   > {
@@ -334,12 +334,13 @@
       return picked;
     }
     const books = await volumeBooks(coming);
-    return (
-      books &&
-      picked.map((cover) =>
-        cover.key === volumeKey(coming) ? { ...cover, books } : cover,
-      )
+    if (books === undefined) {
+      return undefined;
+    }
+    const read = picked.map((cover) =>
+      cover.key === volumeKey(coming) ? { ...cover, books } : cover,
     );
+    return booksUnder(read).length > 0 ? read : undefined;
   }
 
   async function booksPickedNow(): Promise<readonly SeriesBook[] | undefined> {
