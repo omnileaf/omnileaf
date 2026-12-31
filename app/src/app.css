@@ -1587,7 +1587,7 @@
     --radius-list-cover: var(--radius-md);
     --radius-result-cover: var(--radius-md);
     --radius-quick-open-cover: var(--radius-md);
-    --radius-series-cover: var(--radius-md);
+    --radius-series-cover: var(--radius-xl);
     --radius-history-cover: var(--radius-md);
     --radius-reader-thumbnail: var(--radius-md);
     --spacing-setting-grid-row: 3.75rem;

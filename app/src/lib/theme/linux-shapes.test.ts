@@ -34,7 +34,7 @@ const SHAPES = {
   "--radius-list-cover": { linux: "8px", ios: "4px", android: "4px" },
   "--radius-result-cover": { linux: "8px", ios: "5px", android: "5px" },
   "--radius-quick-open-cover": { linux: "8px", ios: "3px", android: "3px" },
-  "--radius-series-cover": { linux: "8px", ios: "6px", android: "6px" },
+  "--radius-series-cover": { linux: "14px", ios: "6px", android: "6px" },
   "--radius-history-cover": { linux: "8px", ios: "5px", android: "5px" },
   "--radius-reader-thumbnail": { linux: "8px", ios: "4px", android: "4px" },
   "--spacing-setting-grid-row": { linux: "60px", ios: "48px", android: "48px" },
