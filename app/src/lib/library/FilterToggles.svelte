@@ -5,8 +5,7 @@
   import type { Snippet } from "svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
 
   import {
     ANDROID_FILTER_CHIP,
@@ -40,10 +39,7 @@
   } = $props();
 
   const id = $props.id();
-  const width = new WindowWidth();
-  const isAndroidPhone = $derived(
-    phoneOf(currentPlatform(), width.current) === "android",
-  );
+  const isAndroid = currentPlatform() === "android";
 
   const DEFAULT_CHIP =
     "flex shrink-0 items-center gap-xs rounded-control border px-md text-small font-medium whitespace-nowrap block-search-chip ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:block-native-segment touch:touch-target-around";
@@ -56,7 +52,7 @@
     if (isInspector) {
       return MAC_INSPECTOR.label;
     }
-    return isAndroidPhone ? FILTER_SETTING_LABEL_TYPE : SETTING_LABEL;
+    return isAndroid ? FILTER_SETTING_LABEL_TYPE : SETTING_LABEL;
   }
 
   function groupClassOf(): string {
@@ -70,7 +66,7 @@
         isChosen ? MAC_INSPECTOR_CHIP.chosen : MAC_INSPECTOR_CHIP.other,
       ];
     }
-    if (isAndroidPhone) {
+    if (isAndroid) {
       return [
         ANDROID_FILTER_CHIP.chip,
         isChosen ? ANDROID_FILTER_CHIP.chosen : ANDROID_FILTER_CHIP.other,
@@ -83,8 +79,8 @@
 <div
   class={[
     "flex flex-col gap-sm",
-    !isInspector && (isAndroidPhone ? "py-sm" : "py-setting-grid-pad"),
-    isAndroidPhone && "ps-lg pe-xl",
+    !isInspector && (isAndroid ? "py-sm" : "py-setting-grid-pad"),
+    isAndroid && "ps-lg pe-xl",
   ]}
 >
   <p {id} class={labelClassOf()}>
@@ -102,7 +98,7 @@
         }
         class={chipClassOf(isChosen)}
       >
-        {#if isChosen && isAndroidPhone}
+        {#if isChosen && isAndroid}
           <Icon name="check" size={ANDROID_CHECK_SIZE} />
         {:else if isChosen}
           <Check

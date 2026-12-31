@@ -72,9 +72,7 @@
   const isIosPhone = $derived(
     phoneOf(currentPlatform(), width.current) === "ios",
   );
-  const isAndroidPhone = $derived(
-    phoneOf(currentPlatform(), width.current) === "android",
-  );
+  const isAndroid = currentPlatform() === "android";
 
   let series = $state<EditedSeries | undefined>();
   const fieldsId = $props.id();
@@ -114,7 +112,7 @@
   });
 
   $effect(() => {
-    if (scroller === null || !isAndroidPhone) {
+    if (scroller === null || !isAndroid) {
       return;
     }
     return watchScrolled(scroller, (isNowScrolled) => {
@@ -282,14 +280,14 @@
     <header
       class={[
         "flex shrink-0 items-center gap-xs ps-safe-start pe-safe-end pbs-safe-top",
-        isAndroidPhone && ANDROID_BAR,
-        isAndroidPhone && isScrolled && "bg-native-top-bar-scrolled",
+        isAndroid && ANDROID_BAR,
+        isAndroid && isScrolled && "bg-native-top-bar-scrolled",
       ]}
     >
       <div
         class={[
           "flex flex-1 items-center gap-xs",
-          isAndroidPhone
+          isAndroid
             ? "flex-wrap justify-end ps-sm pe-md"
             : "p-sm min-block-row",
           isIosPhone && "gap-sm px-lg py-md",
@@ -302,12 +300,12 @@
           label={m.edit_details_close()}
           class={isIosPhone
             ? "ios:backdrop-blur-none"
-            : isAndroidPhone
+            : isAndroid
               ? "relative block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target hover:bg-hover active:bg-pressed"
               : `relative block-touch-target inline-touch-target hover:bg-hover active:bg-pressed android:m-xs ${ANDROID_BAR_BUTTON}`}
           onclick={requestClose}
         >
-          {#if isAndroidPhone}
+          {#if isAndroid}
             <Icon name="x" />
           {:else}
             <X size={CLOSE_ICON_SIZE} aria-hidden="true" />
@@ -316,7 +314,7 @@
         <h1
           class={[
             "flex-1 text-bar-title",
-            isAndroidPhone && ANDROID_BAR_TITLE_INSET,
+            isAndroid && ANDROID_BAR_TITLE_INSET,
             isIosPhone &&
               "text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
           ]}
@@ -331,7 +329,7 @@
           isBusy={editing?.saving === true}
           class={isIosPhone
             ? "bg-native-button-primary px-md text-native-on-button-primary shadow-none ios:backdrop-blur-none"
-            : isAndroidPhone
+            : isAndroid
               ? "relative rounded-full bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-native-on-button-plain shadow-none min-block-native-button before:absolute before:inset-x-none before:block-touch-target hover:bg-native-button-plain-hover active:bg-native-button-plain-pressed"
               : "rounded-full px-lg font-semibold min-block-touch-target"}
           onclick={() => {
@@ -346,12 +344,12 @@
       bind:this={scroller}
       class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom"
     >
-      <div class={["px-lg", isAndroidPhone ? "pbs-lg pbe-lg" : "pbe-xl"]}>
-        <div class={["flex flex-col", isAndroidPhone ? "gap-lg" : "gap-md"]}>
+      <div class={["px-lg", isAndroid ? "pbs-lg pbe-lg" : "pbe-xl"]}>
+        <div class={["flex flex-col", isAndroid ? "gap-lg" : "gap-md"]}>
           <p
             class={[
               "text-muted",
-              isAndroidPhone ? "text-native-row-subtitle" : "text-label",
+              isAndroid ? "text-native-row-subtitle" : "text-label",
             ]}
           >
             {m.edit_details_intro()}
@@ -365,7 +363,7 @@
               {adding}
               {addingTag}
               isGrouped={isIosPhone}
-              isAndroid={isAndroidPhone}
+              {isAndroid}
               onDraft={(draft: DetailDraft) => {
                 if (editing !== undefined) {
                   editing.draft = draft;

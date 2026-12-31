@@ -13,7 +13,6 @@ import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
-  hasPhoneForm,
   onPlatform,
   screenSizeOf,
   settle,
@@ -905,27 +904,18 @@ for (const platform of ["android", "ios"] as const) {
       }
 
       const order = panel.getByRole("button", {
-        name: hasPhoneForm(page, platform)
-          ? "Order: A to Z"
-          : "Order: A to Z. Change to Z to A",
+        name: "Order: A to Z",
         exact: true,
       });
       const direction = await boxOf(order);
-      if (hasPhoneForm(page, platform)) {
-        const reach = (TOUCH_TARGET - direction.height) / 2 - 1;
-        const edge = await order.evaluate((button, corner) => {
-          const { left, top } = button.getBoundingClientRect();
-          return (
-            document.elementFromPoint(left - corner, top - corner) === button
-          );
-        }, reach);
-        expect(edge).toBe(true);
-        return;
-      }
-      expect([direction.width, direction.height]).toEqual([
-        TOUCH_TARGET,
-        TOUCH_TARGET,
-      ]);
+      const reach = (TOUCH_TARGET - direction.height) / 2 - 1;
+      const edge = await order.evaluate((button, corner) => {
+        const { left, top } = button.getBoundingClientRect();
+        return (
+          document.elementFromPoint(left - corner, top - corner) === button
+        );
+      }, reach);
+      expect(edge).toBe(true);
     });
   });
 }

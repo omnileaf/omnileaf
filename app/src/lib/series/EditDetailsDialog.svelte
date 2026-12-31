@@ -39,7 +39,8 @@
   import DetailUndoToast from "./DetailUndoToast.svelte";
   import {
     editDetailsLook,
-    PHONE_EDIT_DETAILS_LOOK,
+    type EditDetailsLook,
+    phoneEditDetailsLook,
   } from "./edit-details-look.ts";
   import DiscardDetailsDialog from "./DiscardDetailsDialog.svelte";
   import EditDetailsFields from "./EditDetailsFields.svelte";
@@ -64,9 +65,11 @@
   } = $props();
 
   const wideLook = $derived(editDetailsLook(platform));
+  const phoneLook = $derived(phoneEditDetailsLook(platform));
   const shown = lastShown(() => series);
   const notices = getNotices();
   const isIos = $derived(platform === "ios");
+  const heading: Snippet<[EditDetailsLook]> = head;
   const detailFields: Snippet<[boolean, boolean]> = fields;
   const undoNotice: Snippet<[boolean]> = undoToast;
   const fieldsId = $props.id();
@@ -211,6 +214,8 @@
       {isGrouped}
       isSheet={isGrouped}
       isMacos={platform === "macos" && isWide}
+      isAndroid={platform === "android"}
+      place={isWide ? "dialog" : "sheet"}
       onDraft={(draft: DetailDraft) => {
         if (editing !== undefined) {
           editing.draft = draft;
@@ -225,6 +230,22 @@
       }}
     />
   {/if}
+{/snippet}
+
+{#snippet head(look: EditDetailsLook)}
+  <div class={look.header}>
+    <div class="flex items-center gap-md">
+      {#if look.hasBadge}
+        <HeaderBadge icon={Pencil} look="header-accent" />
+      {/if}
+      <DialogTitle class={look.title}>
+        {m.series_edit_details()}
+      </DialogTitle>
+    </div>
+    <Dialog.Description class={look.subtitle}>
+      {m.edit_details_for({ series: shown.current?.title ?? "" })}
+    </Dialog.Description>
+  </div>
 {/snippet}
 
 {#snippet undoToast(isOverBar: boolean)}
@@ -252,7 +273,7 @@
     phoneGround={isIos ? "grouped" : "plain"}
     wideClass={wideLook.panel}
     wideOverlayClass={wideLook.overlay}
-    phoneClass={isIos ? "" : PHONE_EDIT_DETAILS_LOOK.panel}
+    phoneClass={isIos ? "" : phoneLook.panel}
     onDismiss={leave}
   >
     {#snippet children(view)}
@@ -292,23 +313,14 @@
           </div>
           {@render undoNotice(true)}
         {:else}
-          {const look = $derived(
-            view === "wide" ? wideLook : PHONE_EDIT_DETAILS_LOOK,
-          )}
-          <div class={look.header}>
-            <div class="flex items-center gap-md">
-              {#if look.hasBadge}
-                <HeaderBadge icon={Pencil} look="header-accent" />
-              {/if}
-              <DialogTitle class={look.title}>
-                {m.series_edit_details()}
-              </DialogTitle>
-            </div>
-            <Dialog.Description class={look.subtitle}>
-              {m.edit_details_for({ series: shown.current?.title ?? "" })}
-            </Dialog.Description>
-          </div>
+          {const look = $derived(view === "wide" ? wideLook : phoneLook)}
+          {#if !look.hasScrollingHeader}
+            {@render heading(look)}
+          {/if}
           <div class={look.body}>
+            {#if look.hasScrollingHeader}
+              {@render heading(look)}
+            {/if}
             {#if problem !== undefined}
               <InlineProblem message={problem.message} class="pbe-md" />
             {/if}

@@ -7,6 +7,7 @@ import {
   expect,
   lengthOf,
   literalColour,
+  settle,
   test,
   testOnlyInItsWebview,
   tokenColour,
@@ -254,7 +255,7 @@ test.describe("Edit details on macOS", () => {
   });
 });
 
-for (const platform of ["linux", "windows", "android", "ios"] as const) {
+for (const platform of ["linux", "windows", "ios"] as const) {
   test.describe(`Edit details on ${platform}`, () => {
     test.use({ platform });
 
@@ -273,3 +274,26 @@ for (const platform of ["linux", "windows", "android", "ios"] as const) {
     });
   });
 }
+
+test.describe("Edit details on android", () => {
+  testOnlyInItsWebview("android");
+  test.use({ platform: "android" });
+
+  test("stays a centred dialog under a plain title without a badge", async ({
+    page,
+  }) => {
+    const sheet = await openEditor(page);
+    await settle(sheet);
+    const title = sheet.getByRole("heading", { name: "Edit details" });
+
+    const box = await boxOf(sheet);
+
+    expect(box.y + box.height / 2).toBeCloseTo(WINDOW.height / 2, 0);
+    await expect(sheet).toHaveCSS("border-top-left-radius", "28px");
+    await expect(title).toHaveCSS("font-size", "24px");
+    await expect(title).toHaveCSS("font-weight", "400");
+    await expect(
+      title.locator("xpath=..").locator("svg, [data-icon]"),
+    ).toHaveCount(0);
+  });
+});

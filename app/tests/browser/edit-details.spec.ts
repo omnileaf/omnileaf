@@ -1127,9 +1127,9 @@ test.describe("while the window crosses a width", { tag: "@native" }, () => {
 
     await expect(dialog).toHaveCount(0);
     await expect(add).toBeFocused();
-    await expect(
-      shown.getByRole("button", { name: /Letters · Author Z/u }),
-    ).toBeVisible();
+    await expect(shown.getByRole("group", { name: "People" })).toContainText(
+      "Letters · Author Z",
+    );
   });
 
   test("closes Add a person alone, and opens it empty the next time", async ({

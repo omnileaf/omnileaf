@@ -5,6 +5,7 @@
 
   import { IconCount } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { alertLook } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { SheetBar } from "#lib/components/ui/drawer/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -24,7 +25,10 @@
   import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
-  import { ANDROID_FILTER_SHEET } from "./filter-sheet-look";
+  import {
+    ANDROID_FILTER_SHEET,
+    ANDROID_SIDE_SHEET,
+  } from "./filter-sheet-look";
   import FilterChoices from "./FilterChoices.svelte";
   import { GROUPED_GROUP_LOOK } from "./group-look";
   import {
@@ -84,6 +88,7 @@
   const panel = viewPanelLook(platform);
   const opener = $derived(showsButton ? button : returnFocusTo);
   const isMac = platform === "macos";
+  const isAndroid = platform === "android";
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
@@ -246,7 +251,8 @@
   <Dialog.Root bind:open={isOpen}>
     <ModalContent
       wideLook="sheet"
-      wideClass="inline-filter-panel"
+      wideClass={isAndroid ? ANDROID_SIDE_SHEET.panel : "inline-filter-panel"}
+      wideOverlayClass={isAndroid ? alertLook(platform).scrim : undefined}
       phoneClass={isIos
         ? ""
         : isAndroidPhone
@@ -258,7 +264,47 @@
       onCloseAutoFocus={focusButton}
     >
       {#snippet children(view)}
-        {#if view === "wide"}
+        {#if view === "wide" && isAndroid}
+          <div
+            class={[
+              ANDROID_SIDE_SHEET.header,
+              scrollRules.above && ANDROID_FILTER_SHEET.headRule,
+            ]}
+          >
+            <DialogTitle class={ANDROID_SIDE_SHEET.title}>
+              {m.library_filter_and_sort()}
+            </DialogTitle>
+            <Button type="button" variant="plain" onclick={reset}>
+              {m.library_reset()}
+            </Button>
+            <Button
+              type="button"
+              variant="plain"
+              iconOnly
+              label={m.library_close()}
+              class="text-muted"
+              onclick={close}
+            >
+              <Icon name="x" />
+            </Button>
+          </div>
+          <div {@attach followsScroll} class={ANDROID_SIDE_SHEET.body}>
+            <FilterChoices {listing} {choices} {tagName} {onChoose} />
+          </div>
+          <div
+            class={[
+              ANDROID_SIDE_SHEET.foot,
+              scrollRules.below && ANDROID_FILTER_SHEET.rule,
+            ]}
+            {@attach marksActionRow}
+          >
+            <p role="status" class={ANDROID_SIDE_SHEET.count}>
+              {#if matching !== undefined}
+                {m.library_series_match({ count: matching })}
+              {/if}
+            </p>
+          </div>
+        {:else if view === "wide"}
           <div
             class="flex items-center gap-md ps-filter-panel-inline pe-lg pbs-filter-panel-top pbe-filter-panel-title-gap"
           >

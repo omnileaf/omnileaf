@@ -5,8 +5,9 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 
 import {
   editDetailsLook,
-  PHONE_EDIT_DETAILS_LOOK,
   type EditDetailsLook,
+  PHONE_EDIT_DETAILS_LOOK,
+  phoneEditDetailsLook,
 } from "./edit-details-look.ts";
 
 const PLATFORMS: readonly Platform[] = [
@@ -38,13 +39,35 @@ test.each(PLATFORMS)(
   },
 );
 
-test("keeps every class of the phone look through the class merge", () => {
-  const classes = classesOf(PHONE_EDIT_DETAILS_LOOK);
+test.each(PLATFORMS)(
+  "keeps every class of the narrow %s look through the class merge",
+  (platform) => {
+    const classes = classesOf(phoneEditDetailsLook(platform));
 
-  expect(classes.map((value) => cn(value))).toEqual(classes);
+    expect(classes.map((value) => cn(value))).toEqual(classes);
+  },
+);
+
+test("gives Android its own title, text buttons and no badge at every width", () => {
+  for (const look of [
+    editDetailsLook("android"),
+    phoneEditDetailsLook("android"),
+  ]) {
+    expect(look.hasBadge).toBe(false);
+    expect(look.hasScrollingHeader).toBe(true);
+    expect(look.cancel.variant).toBe("plain");
+    expect(look.save.variant).toBe("plain");
+  }
 });
 
-test.each(["android", "ios", "windows"] as const)(
+test.each(["ios", "linux", "macos", "windows"] as const)(
+  "keeps the shared narrow look on %s",
+  (platform) => {
+    expect(phoneEditDetailsLook(platform)).toBe(PHONE_EDIT_DETAILS_LOOK);
+  },
+);
+
+test.each(["ios", "windows"] as const)(
   "gives %s the Linux look",
   (platform) => {
     expect(editDetailsLook(platform)).toBe(editDetailsLook("linux"));

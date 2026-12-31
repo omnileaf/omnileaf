@@ -47,7 +47,7 @@
     phoneHeight?: SheetHeight;
     phoneGround?: SheetGround;
     phoneOverlayClass?: string;
-    wideOverlayClass?: string;
+    wideOverlayClass?: string | undefined;
     holdsBackHistory?: boolean | undefined;
     /** Gives an Android phone held on its side the form it has upright. */
     keepsPhoneForm?: boolean;
@@ -141,6 +141,8 @@
   <SheetContent
     bind:ref
     class={wideClass}
+    dimsBehind={wideOverlayClass !== undefined}
+    overlayClass={wideOverlayClass}
     onOpenAutoFocus={focusOnOpening}
     onCloseAutoFocus={focusOnClosing}
     {...restProps}

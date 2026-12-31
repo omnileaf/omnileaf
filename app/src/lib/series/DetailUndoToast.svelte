@@ -2,8 +2,10 @@
   import { Undo2 } from "@lucide/svelte";
   import type { Snippet } from "svelte";
 
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { UNDO_WINDOW_MS, type UndoOffer } from "#lib/notices/notices.ts";
   import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   let {
@@ -17,6 +19,7 @@
   } = $props();
 
   const undoIcon: Snippet = icon;
+  const isAndroid = currentPlatform() === "android";
   let offeredUndo: (() => void) | undefined;
 
   $effect(() => {
@@ -37,7 +40,11 @@
 </script>
 
 {#snippet icon()}
-  <Undo2 size={TOAST_ICON_SIZE} class="text-muted" />
+  {#if isAndroid}
+    <Icon name="undo-2" size={TOAST_ICON_SIZE} class="text-muted" />
+  {:else}
+    <Undo2 size={TOAST_ICON_SIZE} class="text-muted" />
+  {/if}
 {/snippet}
 
 <div

@@ -8,6 +8,7 @@
     ACCENT_CONFIRM_FILL,
     alertLook,
     ANDROID_FIELD_DIALOG,
+    ANDROID_PHONE_DIALOG_FIELD,
     CONTENT_DIALOG_PANEL,
   } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
@@ -60,8 +61,6 @@
   const platform = currentPlatform();
   const look = alertLook(platform);
   const isOutlined = platform === "android";
-  const DIALOG_FIELD =
-    "android:max-medium:inline-android-dialog-field android:max-medium:min-inline-full android:max-medium:max-inline-full";
   const showsReasonIcon = isPointer(platform);
   const fieldId = $props.id();
   const reasonId = `${fieldId}-reason`;
@@ -157,7 +156,7 @@
               label={m.library_tabs_category_name()}
               labelFor={fieldId}
               labelClass="bg-dialog"
-              class={DIALOG_FIELD}
+              class={ANDROID_PHONE_DIALOG_FIELD}
               isInvalid={problem !== undefined}
               isEmpty={typed === ""}
             >

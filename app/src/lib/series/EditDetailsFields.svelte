@@ -16,6 +16,7 @@
   import type { SeriesDetails } from "#lib/ipc/bindings.ts";
   import type { UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { drawAndroidListsWith } from "#lib/settings/android-list-look.svelte.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   import {
@@ -87,6 +88,11 @@
     "text-native-group-footer/native-group-footer tracking-native-group-footer text-muted";
   const ANDROID_FROM_FILE = `px-lg pbs-xs ${ANDROID_NOTE}`;
   const ANDROID_TEXT_FIELD = "flex flex-col";
+  const ANDROID_PLACES = {
+    page: { ground: "bg-background", switchRow: "-mx-lg inline-auto" },
+    sheet: { ground: "bg-native-sheet", switchRow: "-mx-lg inline-auto" },
+    dialog: { ground: "bg-dialog", switchRow: "-mx-xl px-xl inline-auto" },
+  } as const;
   const ANDROID_FIELD_TRAIL = "absolute -mbs-px -me-px inset-bs-sm inset-e-xs";
 
   let {
@@ -98,6 +104,7 @@
     addingTag,
     isGrouped = false,
     isAndroid = false,
+    place = "page",
     isSheet = false,
     isMacos = false,
     onDraft,
@@ -113,6 +120,8 @@
     addingTag: AddingTag;
     isGrouped?: boolean;
     isAndroid?: boolean;
+    /** What Android's form lies on, whose ground its floating labels keep and whose edges its switch row reaches. */
+    place?: keyof typeof ANDROID_PLACES;
     isSheet?: boolean;
     isMacos?: boolean;
     onDraft: (draft: DetailDraft) => void;
@@ -120,6 +129,12 @@
     onRemoved: (name: string) => void;
   } = $props();
 
+  drawAndroidListsWith({
+    get isOn() {
+      return isAndroid;
+    },
+  });
+  const androidPlace = $derived(ANDROID_PLACES[place]);
   const fromFileClass = $derived(
     isSheet
       ? GROUPED_FOOTNOTE
@@ -450,7 +465,7 @@
       description={adultNote}
       isOn={draft.isMarkedAdult}
       onToggle={toggleAdult}
-      class={isAndroid ? "-mx-lg inline-auto" : "-mx-lg -mbe-xs inline-auto"}
+      class={isAndroid ? androidPlace.switchRow : "-mx-lg -mbe-xs inline-auto"}
     />
   {/if}
 {/snippet}
@@ -473,6 +488,7 @@
       <OutlinedField
         label={m.edit_details_title()}
         labelFor="{id}-title"
+        labelClass={androidPlace.ground}
         isEmpty={draft.title === ""}
         trailing={titleUndo}
       >
@@ -602,6 +618,7 @@
       <OutlinedField
         label={m.edit_details_summary()}
         labelFor="{id}-summary"
+        labelClass={androidPlace.ground}
         isEmpty={draft.summary === ""}
         restsAtTop
         trailing={summaryUndo}

@@ -275,6 +275,34 @@ export const ANDROID_DIALOGS: readonly AndroidDialog[] = [
     },
   },
   {
+    what: "picking a folder at first launch",
+    kind: "sheet",
+    backend: {
+      ...DEFAULT_BACKEND,
+      firstLaunchFinished: () => false,
+      libraryFolders: () => ({
+        folders: [
+          {
+            id: "1",
+            kind: "home",
+            name: "Omnileaf",
+            location: "Internal storage › Documents › Omnileaf",
+            isAvailable: true,
+          },
+        ],
+        next: null,
+      }),
+    },
+    title: english.first_launch_pick_folder_title,
+    actions: [],
+    open: async (page) => {
+      await page.goto("/first-launch");
+      await button(page, english.first_launch_get_started).click();
+      await button(page, english.first_launch_continue).click();
+      await button(page, english.library_add_folder).click();
+    },
+  },
+  {
     what: "saving a copy",
     kind: "sheet",
     backend: backendOf("backups save a copy"),

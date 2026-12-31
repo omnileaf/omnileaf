@@ -7,7 +7,6 @@
     alertLook,
     ANDROID_FIELD_DIALOG,
     CONTENT_DIALOG_PANEL,
-    STACKS_CONFIRM_ON_TOP,
   } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
@@ -38,8 +37,13 @@
 
   const isAndroid = currentPlatform() === "android";
   const android = alertLook("android");
+  const ANDROID_PANEL = cn(
+    CONTENT_DIALOG_PANEL,
+    android.surface,
+    ANDROID_FIELD_DIALOG,
+  );
   const WIDE = isAndroid
-    ? cn(CONTENT_DIALOG_PANEL, android.surface, ANDROID_FIELD_DIALOG)
+    ? ANDROID_PANEL
     : "inset-none m-auto flex flex-col gap-md overflow-hidden rounded-panel border border-dialog-edge bg-dialog p-lg text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
 
   let typed = $derived(tag?.label ?? "");
@@ -74,11 +78,13 @@
   <ModalContent
     wideClass={WIDE}
     wideOverlayClass={isAndroid ? android.scrim : ""}
-    phoneClass="inset-bs-sheet-top block-auto"
+    phoneLook={isAndroid ? "dialog" : "drawer"}
+    phoneClass={isAndroid ? ANDROID_PANEL : "inset-bs-sheet-top block-auto"}
+    phoneOverlayClass={isAndroid ? android.scrim : ""}
     onDismiss={onClose}
   >
     {#snippet children(view)}
-      {#if !usesStandIns && isAndroid && view === "wide"}
+      {#if !usesStandIns && isAndroid}
         <AndroidNameDialog
           title={m.manage_tags_rename({ tag: tag?.label ?? "" })}
           label={m.manage_tags_tag()}
@@ -119,10 +125,7 @@
           {#if problem !== undefined}
             <InlineProblem message={problem} />
           {/if}
-          <div
-            class={["flex gap-sm", STACKS_CONFIRM_ON_TOP]}
-            {@attach marksActionRow}
-          >
+          <div class="flex gap-sm" {@attach marksActionRow}>
             <DialogActionPair>
               {#snippet cancel()}
                 <Button

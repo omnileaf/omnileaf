@@ -114,7 +114,7 @@ const LONGEST_PACKAGE_NAME = PACKAGES.reduce((longest, licensed) =>
 );
 
 const UNKNOWN_ID = "0190a3e4-0000-8000-8000-00000000000f";
-const SAMPLE_SERIES = sampleSeriesId(4);
+export const SAMPLE_SERIES = sampleSeriesId(4);
 const SAMPLE_LONG_TITLED_SERIES = sampleSeriesId(19);
 const SAMPLE_CREATOR = "Author A";
 const SAMPLE_CHAPTER_WORD = "Arrival";
@@ -457,7 +457,7 @@ function filledIn(message: string): RegExp {
   );
 }
 
-function sampleTitleOf(number: number): string {
+export function sampleTitleOf(number: number): string {
   const series = SAMPLE_LIBRARY.find((sample) => sample.number === number);
   if (series === undefined) {
     throw new Error(`the sample library has no series ${String(number)}`);

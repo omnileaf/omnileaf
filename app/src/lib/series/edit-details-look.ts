@@ -1,6 +1,13 @@
 import type { ComponentProps } from "svelte";
 
+import { cn } from "#lib/components/cn.ts";
 import type Button from "#lib/components/ui/button/button.svelte";
+import {
+  alertLook,
+  ANDROID_DIALOG_TITLE,
+  CONTENT_DIALOG_PANEL,
+  STACKS_CONFIRM_ON_TOP,
+} from "#lib/components/ui/dialog/alert-look.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 
 type ButtonChoice = Pick<
@@ -13,6 +20,8 @@ export interface EditDetailsLook {
   readonly overlay: string;
   readonly header: string;
   readonly hasBadge: boolean;
+  /** Whether the head scrolls away with the fields, which leaves them a low window's height. */
+  readonly hasScrollingHeader: boolean;
   readonly title: string;
   readonly subtitle: string;
   readonly body: string;
@@ -30,6 +39,7 @@ const WIDE_LOOK: EditDetailsLook = {
   overlay: "",
   header: "flex flex-col gap-2xs px-xl pbs-xl pbe-md",
   hasBadge: true,
+  hasScrollingHeader: false,
   title: "text-title font-bold",
   subtitle: "text-label text-muted",
   body: "flex-1 overflow-y-auto min-block-none px-xl",
@@ -59,6 +69,7 @@ const MACOS_LOOK: EditDetailsLook = {
   overlay: "bg-native-scrim",
   header: "flex flex-col gap-md",
   hasBadge: false,
+  hasScrollingHeader: false,
   title:
     "text-native-sheet-title leading-native-sheet-title font-native-sheet-title",
   subtitle: "text-native-sheet-text leading-native-sheet-text text-foreground",
@@ -68,13 +79,48 @@ const MACOS_LOOK: EditDetailsLook = {
   save: { variant: "primary" },
 };
 
+const ANDROID_ALERT = alertLook("android");
+
+const ANDROID_LOOK: EditDetailsLook = {
+  panel: cn(
+    CONTENT_DIALOG_PANEL,
+    "gap-none rounded-native-dialog border-none p-none fade-when-reduced inline-edit-dialog max-block-edit-dialog-height",
+  ),
+  overlay: ANDROID_ALERT.scrim,
+  header: "flex flex-col gap-lg pbs-xl pbe-lg",
+  hasBadge: false,
+  hasScrollingHeader: true,
+  title: ANDROID_DIALOG_TITLE,
+  subtitle: "text-native-row-subtitle text-muted",
+  body: "flex-1 overflow-y-auto min-block-none px-xl",
+  actions: `flex justify-end gap-sm px-xl pbs-lg pbe-xl ${STACKS_CONFIRM_ON_TOP}`,
+  cancel: { variant: "plain", class: ANDROID_ALERT.cancel },
+  save: { variant: "plain", class: ANDROID_ALERT.confirm },
+};
+
+const ANDROID_PHONE_LOOK: EditDetailsLook = {
+  ...ANDROID_LOOK,
+  panel: "inset-bs-large-sheet-top block-auto",
+  overlay: "",
+  header: "flex flex-col gap-xs pbe-lg",
+  title:
+    "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
+  body: "flex-1 overflow-y-auto min-block-none px-lg",
+  actions: `flex justify-end gap-sm px-lg pbs-md pbe-native-sheet-foot-bottom ${STACKS_CONFIRM_ON_TOP}`,
+};
+
 const LOOKS = {
-  android: WIDE_LOOK,
+  android: ANDROID_LOOK,
   ios: WIDE_LOOK,
   linux: WIDE_LOOK,
   macos: MACOS_LOOK,
   windows: WIDE_LOOK,
 } satisfies Record<Platform, EditDetailsLook>;
+
+/** The look of the narrow form, which a window drawn narrower than a phone gives an open editor. */
+export function phoneEditDetailsLook(platform: Platform): EditDetailsLook {
+  return platform === "android" ? ANDROID_PHONE_LOOK : PHONE_EDIT_DETAILS_LOOK;
+}
 
 export function editDetailsLook(platform: Platform): EditDetailsLook {
   return LOOKS[platform];

@@ -5,6 +5,7 @@
     ROW_SUBTITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
   import { Switch } from "#lib/components/ui/switch/index.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import RatedAdultNote from "./RatedAdultNote.svelte";
@@ -20,6 +21,7 @@
   let { isSheet = false }: { isSheet?: boolean } = $props();
 
   const id = $props.id();
+  const isAndroid = currentPlatform() === "android";
 </script>
 
 <div
@@ -31,7 +33,11 @@
     <span
       class={isSheet
         ? SHEET_ROW_TITLE
-        : ["font-medium expanded:font-semibold", IOS_ROW_TITLE_TYPE]}
+        : [
+            "font-medium",
+            !isAndroid && "expanded:font-semibold",
+            IOS_ROW_TITLE_TYPE,
+          ]}
     >
       {m.edit_details_mark_adult()}
     </span>

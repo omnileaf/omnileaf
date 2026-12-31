@@ -285,6 +285,7 @@ export const TOKEN_THEME = {
     "android-sheet",
     "android-sheet-end",
     "android-sheet-start",
+    "android-side-sheet",
     "android-summary-field",
     "app-icon",
     "app-shortcuts",
