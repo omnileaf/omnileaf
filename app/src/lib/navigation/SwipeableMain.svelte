@@ -267,8 +267,7 @@
     const main = swiped.element;
     if (
       main !== undefined &&
-      isAndroid &&
-      width.current === "compact" &&
+      movesAsOnPhone &&
       coverMotion() === "allowed" &&
       !backGoesUp.isPassingThrough
     ) {

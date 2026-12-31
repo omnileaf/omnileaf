@@ -9,9 +9,9 @@ import {
   boxOf,
   expect,
   framesPassed,
-  MEDIUM_MIN_WIDTH,
+  hasPhoneForm,
+  screenSizeOf,
   test,
-  viewportOf,
 } from "./fixtures.ts";
 import { followInApp } from "./follow-in-app.ts";
 import {
@@ -27,6 +27,7 @@ import { serveCovers } from "./served-covers.ts";
 const SERIES = `/series/${SAMPLE_SERIES}`;
 const SERIES_NUMBER = 4;
 const FIRST_VOLUME = `/read/${sampleBookId(SERIES_NUMBER, 1)}`;
+const VOLUME_BEING_READ = `/read/${sampleBookId(SERIES_NUMBER, 3)}`;
 const VOLUME_OUT_OF_SIGHT = `/read/${sampleBookId(SERIES_NUMBER, 8)}`;
 const COVERS = "covers/";
 const COVER_LIFTS = "book-cover-lifts";
@@ -67,7 +68,7 @@ test.use({ platform: "android", backend: backendOn("android") });
 
 test.beforeEach(async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "covers served by DevTools");
-  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "a phone's covers");
+  test.skip(!hasPhoneForm(page, "android"), "a phone's covers");
   opening = Promise.resolve();
   for (const start of startAfresh) {
     start();
@@ -108,14 +109,24 @@ async function drawn(cover: Locator): Promise<Locator> {
   return cover;
 }
 
+const volumeCover = (page: Page, book: string) =>
+  page.locator(`main li a[href="${book}"] .aspect-cover`).first();
+
+/** A tablet's series page has no cover beside Continue, so there the volume's own cover is the one that moves. */
+function continueCover(page: Page): Locator {
+  return screenSizeOf(page) === "phone"
+    ? page.locator("[data-continue-cover]")
+    : volumeCover(page, VOLUME_BEING_READ);
+}
+
 async function openSeries(page: Page): Promise<void> {
   await page.goto(SERIES);
-  await drawn(page.locator("[data-continue-cover] img[data-cover-art]"));
+  await drawn(continueCover(page).locator("img[data-cover-art]"));
 }
 
 async function expectSeries(page: Page): Promise<void> {
   await expect(page).toHaveURL(SERIES);
-  await expect(page.locator("[data-continue-cover]")).toBeVisible();
+  await expect(continueCover(page)).toBeVisible();
 }
 
 async function expectOpen(page: Page): Promise<void> {
@@ -139,7 +150,7 @@ const CONTINUE: Way = {
   name: "Continue",
   from: SERIES,
   link: (page) => page.getByRole("link", { name: /^Continue / }),
-  cover: (page) => page.locator("[data-continue-cover]"),
+  cover: continueCover,
 };
 
 const WAYS: readonly Way[] = [
@@ -147,8 +158,7 @@ const WAYS: readonly Way[] = [
     name: "a volume",
     from: SERIES,
     link: (page) => page.locator(`main li a[href="${FIRST_VOLUME}"]`).first(),
-    cover: (page) =>
-      page.locator(`main li a[href="${FIRST_VOLUME}"] .aspect-cover`).first(),
+    cover: (page) => volumeCover(page, FIRST_VOLUME),
   },
   CONTINUE,
   {
