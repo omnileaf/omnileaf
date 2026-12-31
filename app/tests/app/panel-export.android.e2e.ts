@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { basename, dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
@@ -19,6 +20,7 @@ import {
 } from "./documents-fixture.ts";
 import {
   backOutOfThePicker,
+  listedInPicker,
   openFolderInPicker,
   saveInPicker,
   saveOverInPicker,
@@ -320,6 +322,77 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
       expect(await adbFile(`${folder.path}/${PANEL}`)).toEqual(shown);
       expect(newIn(await shares(), sharedBefore)).toEqual([]);
       expect(await appSession().run(IN_THE_READER)).toBe(true);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "adds no book to the Library for panels saved into its folder",
+    async () => {
+      const [place = ""] = (
+        await adbShell("ls -d /sdcard/Documents/*/Sample*Library*")
+      ).split(/\r?\n/u);
+      const saved = [PANEL, `Second ${PANEL}`].map(
+        (name) => `${place}/${name}`,
+      );
+      const [first = "", second = ""] = saved;
+      try {
+        await openReview();
+        await press(SAVE);
+        await saveInPicker(
+          appSession(),
+          basename(dirname(place)),
+          basename(place),
+        );
+        await appSession().waitUntil(IS_SAVED, "the crop saved");
+        const added = async (): Promise<unknown[]> =>
+          (
+            (await call("rescan_library_folders", {})) as {
+              outcome: { added: number };
+            }[]
+          ).map(({ outcome }) => outcome.added);
+        expect(await adbShell(`ls '${first}'`)).toBe(first);
+        expect(await added()).toEqual([0, 0]);
+
+        await adbShell(`cp '${first}' '${second}'`);
+
+        expect(await added()).toEqual([0, 1]);
+      } finally {
+        await adbShell(`rm -f '${first}' '${second}'`);
+        await call("rescan_library_folders", {});
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "starts the picker in Pictures, wherever it was left",
+    async () => {
+      const elsewhere = await newFolder();
+      const place = `/sdcard/Pictures/Omnileaf E2E ${randomUUID().slice(0, 8)}`;
+      await adbShell("mkdir", "-p", `'${place}'`);
+      try {
+        await openReview();
+        await press(SAVE);
+        await saveInPicker(appSession(), elsewhere.name);
+        await appSession().waitUntil(IS_SAVED, "the crop saved");
+        await leaveTheReader();
+        await openLibraryPage(appSession());
+        await openReview();
+
+        await press(SAVE);
+
+        const shown = await appSession().inNativeContext(() =>
+          appSession().findWithin(
+            listedInPicker(basename(place)),
+            SYSTEM_TIMEOUT_MS,
+          ),
+        );
+        expect(shown, "the folder in Pictures listed").toBeDefined();
+      } finally {
+        await backOutOfThePicker(appSession());
+        await adbShell("rmdir", `'${place}'`);
+      }
     },
     TEST_TIMEOUT_MS,
   );

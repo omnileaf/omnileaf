@@ -116,13 +116,17 @@ export async function openFolderInPicker(
   await tapInPicker(session, folder);
 }
 
-/** Saves the document the Save picker names into a folder of the shared Documents folder. */
+/** Saves the document the Save picker names into a folder of the shared Documents folder, or into one inside it. */
 export async function saveInPicker(
   session: Session,
   folder: string,
+  ...inside: readonly string[]
 ): Promise<void> {
   await session.inNativeContext(async () => {
     await openFolderInPicker(session, folder);
+    for (const name of inside) {
+      await tapInPicker(session, name);
+    }
     await (await session.waitFor(SAVE)).click();
   });
 }
