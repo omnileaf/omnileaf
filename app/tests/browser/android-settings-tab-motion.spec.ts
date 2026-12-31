@@ -6,10 +6,9 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
-  MEDIUM_MIN_WIDTH,
+  hasPhoneForm,
   settle,
   test,
-  viewportOf,
 } from "./fixtures.ts";
 import { heldAnimations, holdScriptedAnimations } from "./held-animations.ts";
 import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
@@ -38,7 +37,7 @@ test.use({ platform: "android", backend: readerBackend(backend) });
 
 test.beforeEach(({ page }) => {
   systemMotions = undefined;
-  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "a phone's sheet");
+  test.skip(!hasPhoneForm(page, "android"), "the phone's form");
 });
 
 interface Moving {
@@ -47,7 +46,9 @@ interface Moving {
 }
 
 function sheet(page: Page): Locator {
-  return page.getByRole("dialog", { name: "Reading settings" });
+  return page
+    .getByRole("dialog", { name: "Reading settings" })
+    .or(page.getByRole("complementary", { name: "Reading settings" }));
 }
 
 function panel(page: Page): Locator {
@@ -100,7 +101,7 @@ function lineUnder(tab: Locator): Promise<{ left: number; right: number }> {
 }
 
 test.describe(
-  "the tabs of an Android phone's Reading settings",
+  "the tabs of Reading settings in the phone's form",
   {
     tag: "@native",
   },
