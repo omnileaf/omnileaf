@@ -98,22 +98,25 @@ export async function finishHeldMotions(page: Page, id: string): Promise<void> {
   }, id);
 }
 
-/** Reads one of the phone's easings the way the browser writes it back. */
+/** Reads one of the phone's easings the way the browser writes it back for a motion a script plays, which WebKit rounds more than in a style. */
 export function easingOf(
   page: Page,
   name: "effects" | "fast-spatial" | "out",
 ): Promise<string> {
   return page.evaluate(
-    ({ token, places }) => {
+    ({ named, places }) => {
       const probe = document.createElement("div");
-      probe.style.transitionTimingFunction = `var(--native-ease-${token})`;
+      probe.style.transitionTimingFunction = `var(--native-ease-${named})`;
       document.body.append(probe);
-      const easing = getComputedStyle(probe).transitionTimingFunction;
+      const token = getComputedStyle(probe).transitionTimingFunction;
       probe.remove();
-      return easing.replace(/\d+\.\d+/g, (number) =>
+      const { easing } = new KeyframeEffect(null, null, {
+        easing: token,
+      }).getTiming();
+      return String(easing).replace(/\d+\.\d+/g, (number) =>
         String(Number(Number(number).toFixed(places))),
       );
     },
-    { token: name, places: EASING_PLACES },
+    { named: name, places: EASING_PLACES },
   );
 }
