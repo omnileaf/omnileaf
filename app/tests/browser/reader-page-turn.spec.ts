@@ -2145,8 +2145,12 @@ test.describe("turning between books", () => {
     return place;
   }
 
-  async function onTheLastPage(page: Page, look: object): Promise<void> {
-    await openBookWith(page, look);
+  async function onTheLastPage(
+    page: Page,
+    look: object,
+    opening?: Opening,
+  ): Promise<void> {
+    await openBookWith(page, look, opening);
     await page.keyboard.press("End");
     await expect(shownPage(page, PAGE_COUNT)).toBeVisible();
     await finishSlides(page);
@@ -2493,6 +2497,24 @@ test.describe("turning between books", () => {
     await expect(page.locator(UP_NEXT)).toHaveCount(0);
   });
 
+  test("opens the next book though its turn is never drawn, as while the app is hidden", async ({
+    page,
+  }) => {
+    const opening = Promise.withResolvers<undefined>();
+    nextBookOpened = opening.promise;
+    await page.addInitScript(() => {
+      const never = Promise.withResolvers<Animation>().promise;
+      Object.defineProperty(Animation.prototype, "ready", { get: () => never });
+    });
+    await onUpNext(page, { pageTurn: "slide" });
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
+    await expect(page.locator(BOOK_LOADING)).toBeVisible();
+
+    opening.resolve(undefined);
+
+    await expect(shownPage(page, 1)).toBeVisible();
+  });
+
   test("leaves nothing of Up next behind in a next book whose borders are cropped", async ({
     page,
   }) => {
@@ -2505,6 +2527,33 @@ test.describe("turning between books", () => {
 
     expect(await pagesDrawn(page)).toEqual(["Page 1"]);
     await expect(page.locator(UP_NEXT)).toHaveCount(0);
+  });
+
+  test("keeps the last page's own picture on screen as it slides away, never asking for it again", async ({
+    page,
+  }) => {
+    await onTheLastPage(
+      page,
+      { pageTurn: "slide" },
+      { stored: { [SKIP_UP_NEXT_KEY]: "on" } },
+    );
+    const asked: string[] = [];
+    page.on("request", (request) => {
+      asked.push(request.url());
+    });
+
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+    await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+    await framesPassed(page);
+
+    expect(await pagesDrawn(page)).toEqual([
+      "Page 1",
+      `Page ${String(PAGE_COUNT)}`,
+    ]);
+    expect(
+      asked.filter((url) => url.endsWith(`/${String(PAGE_COUNT - 1)}`)),
+    ).toEqual([]);
   });
 
   test("never brings Up next back when a damaged next book is read after all", async ({

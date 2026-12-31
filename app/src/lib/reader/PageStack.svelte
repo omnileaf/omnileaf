@@ -102,6 +102,7 @@
   /** How long a page may take before a spinner says it's on its way, so a quick one never flashes one. */
   const RESTING_ZOOM = 1;
   const LONGEST_DECODE_WAIT_MS = 250;
+  const LONGEST_START_WAIT_MS = 100;
   const SLOW_PAGE_ON_GROUND_MS = 250;
   const LONGEST_SLIDE_SPREADS = 2;
   /** Asks again for a page that failed once, as the core may have dropped its request for newer ones. */
@@ -1262,12 +1263,15 @@
     );
   }
 
-  /** Starts a turn still holding for its page, and waits until it is on the move. */
+  /** Starts a turn still holding for its page, and waits until it is on the move, though not for long, since a hidden app draws nothing. */
   export async function startHeldTurn(): Promise<void> {
     if (flight?.isFlying === false) {
       launch();
     }
-    await flying[0]?.ready.catch(() => undefined);
+    await Promise.race([
+      flying[0]?.ready.catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, LONGEST_START_WAIT_MS)),
+    ]);
   }
 
   export function slideUnderWay(): SlideUnderWay | undefined {

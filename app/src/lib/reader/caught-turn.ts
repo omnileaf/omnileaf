@@ -20,11 +20,27 @@ export interface TurningReader {
   readonly catchTurn: () => CaughtTurn | undefined;
 }
 
+const PICTURE_PLACE = "picture-place";
+
+/** A copied picture is fetched again and stays blank until it comes, so the copy takes the ones already drawn from the screen about to go. */
+function copyTakingPictures(turned: HTMLElement): ScreenCopy {
+  const pictures = [...turned.querySelectorAll("img")];
+  for (const picture of pictures) {
+    picture.replaceWith(document.createElement(PICTURE_PLACE));
+  }
+  const copy = copyWithItsScroll(turned);
+  const places = copy.content.querySelectorAll(PICTURE_PLACE);
+  for (const [index, place] of places.entries()) {
+    place.replaceWith(...pictures.slice(index, index + 1));
+  }
+  return copy;
+}
+
 export function caughtTurn(
   turned: HTMLElement,
   { slide, shift, isReversed }: Omit<CaughtTurn, "screenLeft">,
 ): CaughtTurn {
-  const screenLeft = copyWithItsScroll(turned);
+  const screenLeft = copyTakingPictures(turned);
   screenLeft.content.style.cssText = turned.style.cssText;
   screenLeft.content.style.translate = "none";
   return { screenLeft, slide, shift, isReversed };
