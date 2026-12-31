@@ -249,6 +249,15 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
+test("offers a cover to be lifted into the reader only while it isn't blurred", async () => {
+  const { container, covers, show } = await showReplaceable();
+  expect(container.querySelectorAll("img[data-cover-art]")).toHaveLength(1);
+
+  await show(covers.first, true);
+
+  expect(container.querySelectorAll("img[data-cover-art]")).toHaveLength(0);
+});
+
 test("fades an Android phone's cover in over its placeholder on the fast effects time", async () => {
   const image = await showCover(newPicture());
 

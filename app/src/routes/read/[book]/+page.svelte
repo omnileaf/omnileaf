@@ -2,7 +2,7 @@
   import { getAbortSignal, onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
-  import { refreshAll } from "$app/navigation";
+  import { beforeNavigate, refreshAll } from "$app/navigation";
   import { page } from "$app/state";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
@@ -48,6 +48,7 @@
   import { mouseBack } from "#lib/reader/mouse-back.ts";
   import { backShortcut } from "#lib/reader/reader-keys.ts";
   import { readerTapWindow } from "#lib/reader/double-tap-window.ts";
+  import { bookLiftFor } from "#lib/navigation/book-lift.ts";
   import { readingReportsFor } from "#lib/reader/reading-report.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { shortcut } from "#lib/shortcut.ts";
@@ -134,6 +135,17 @@
     void openWhenReady(data.open, getAbortSignal());
   });
   const screenshotMode = getScreenshotMode();
+  const bookLift = bookLiftFor(document);
+  beforeNavigate((navigation) => {
+    if (navigation.type !== "goto" || !navigation.shallow) {
+      bookLift.stop();
+    }
+  });
+  onMount(() =>
+    screenshotMode.onMaskChanged(() => {
+      bookLift.stop();
+    }),
+  );
   const notices = getNotices();
   notices.snackbarRoom.release();
   setSnackbarRoom(notices.snackbarRoom);

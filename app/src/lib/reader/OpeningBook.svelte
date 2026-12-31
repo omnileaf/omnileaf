@@ -2,6 +2,7 @@
   import { afterNavigate } from "$app/navigation";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { bookLiftFor } from "#lib/navigation/book-lift.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { getBookPresence } from "./book-presence.svelte.ts";
@@ -29,6 +30,7 @@
   } = $props();
 
   const bookPresence = getBookPresence();
+  const bookLift = bookLiftFor(document);
   const phone = new AndroidPhone();
   const isAndroid = $derived(platform === "android");
   let ground: ReaderBackground = $state(readerDefaults().look.background);
@@ -71,6 +73,13 @@
     isAndroid && ["fixed inset-none text-foreground", READER_GROUNDS[ground]],
   ]}
 >
+  {#if isAndroid}
+    <div
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-none z-behind"
+      {@attach bookLift.holds}
+    ></div>
+  {/if}
   <BookBackNav place={null} {platform} {wayBack} {onBack} />
   <h1
     tabindex="-1"

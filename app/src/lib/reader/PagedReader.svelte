@@ -78,6 +78,7 @@
   import OpenedFolderAdding from "#lib/reader/OpenedFolderAdding.svelte";
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
+  import { bookLiftFor } from "#lib/navigation/book-lift.ts";
   import {
     type ScreenCopy,
     showCopy,
@@ -722,10 +723,12 @@
   /** Grows the page back by itself once the drawer closes, as the drawer leaves faster and faster and would hand it the last tenth of its size in one frame. */
   const growsBack = $derived(chrome.usesSettingsDrawer && !isSettingsOpen);
   const showsBars = $derived(controls.isShown && !previewingSettings);
+  const bookLift = bookLiftFor(document);
   const motion = new AndroidMotion("reader");
   const entrance = new ReaderEntrance({
     allowed: () => (screenLeft === undefined ? motion.allowed : "still"),
     showsBars: () => showsBars,
+    isUnderCover: () => bookLift.isLifting,
   });
 
   $effect(() => {
@@ -785,7 +788,9 @@
     hasOpened = true;
     controls.bookOpened();
     forgetPagedInto();
-    entrance.firstPageShown();
+    if (!bookLift.pageShown()) {
+      entrance.firstPageShown();
+    }
   }
 
   function openPanelExport(): void {
@@ -3177,9 +3182,18 @@
   }
 
   const readerReturns = getReaderReturns();
+  let readerScreen: HTMLElement | null = $state(null);
+
+  /** Whether the reader shows one page as it is, which is all that can go back into a cover. */
+  function canShrinkAway(): boolean {
+    return !isStripShown && !isOffPages && !blanksPages && zoom === 1;
+  }
 
   onNavigate(({ to, complete, shallow }) => {
     if (!shallow) {
+      if (platform === "android" && canShrinkAway() && readerScreen !== null) {
+        bookLift.leave(readerScreen);
+      }
       readerReturns.bookLeft(
         book.id,
         readingLeft({
@@ -3688,6 +3702,7 @@
   takenEdge={nextPageDragEdge}
 >
   <main
+    bind:this={readerScreen}
     {@attach zoomsOnWheel}
     bind:clientHeight={readerHeight}
     data-theme={look.controls === "dark" ? "dark" : undefined}
@@ -3843,6 +3858,13 @@
         {@render light()}
       {/if}
     </div>
+    {#if platform === "android"}
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-none"
+        {@attach bookLift.holds}
+      ></div>
+    {/if}
     {#if statusBarOverPage || statusBarOverOverlay || statusBarOverControls}
       <div
         aria-hidden="true"

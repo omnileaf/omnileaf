@@ -22,18 +22,22 @@ interface Pages {
 export class ReaderEntrance {
   readonly #allowed: () => AndroidMotionAllowed;
   readonly #showsBars: () => boolean;
+  readonly #isUnderCover: () => boolean;
   readonly #bars = new Set<Animation>();
   #pages: Pages | undefined;
 
   constructor({
     allowed,
     showsBars,
+    isUnderCover,
   }: {
     readonly allowed: () => AndroidMotionAllowed;
     readonly showsBars: () => boolean;
+    readonly isUnderCover: () => boolean;
   }) {
     this.#allowed = allowed;
     this.#showsBars = showsBars;
+    this.#isUnderCover = isUnderCover;
   }
 
   readonly bar: Attachment<HTMLElement> = (bar) => {
@@ -52,7 +56,9 @@ export class ReaderEntrance {
 
   readonly pages: Attachment<HTMLElement> = (pages) => {
     const arriving = untrack(() =>
-      fadeIn(pages, PAGES_ARRIVE, this.#allowed()),
+      this.#isUnderCover()
+        ? undefined
+        : fadeIn(pages, PAGES_ARRIVE, this.#allowed()),
     );
     this.#pages = { element: pages, arriving };
     return () => {
