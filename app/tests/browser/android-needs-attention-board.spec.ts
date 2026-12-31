@@ -255,7 +255,7 @@ test.describe(
 );
 
 test.describe(
-  "the Needs attention list on an Android tablet, which keeps its own look",
+  "the Needs attention list on an Android tablet",
   { tag: "@native" },
   () => {
     test.use({ viewport: { width: MEDIUM_MIN_WIDTH + 100, height: 1000 } });
@@ -264,7 +264,7 @@ test.describe(
       test.skip(platform !== "android", "Android's tablet look");
     });
 
-    test("keeps its 16px problem icons", async ({ page }) => {
+    test("draws its problem icons at 24px, as on a phone", async ({ page }) => {
       await page.goto("/");
       await page.getByRole("button", { name: /need.*attention/i }).click();
       const row = page
@@ -274,7 +274,7 @@ test.describe(
 
       expect(
         (await boxOf(row.locator("svg, [data-icon]").first())).width,
-      ).toBeCloseTo(16, 0);
+      ).toBeCloseTo(ICON_SIZE, 0);
     });
   },
 );

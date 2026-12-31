@@ -271,7 +271,7 @@ export const ANDROID_DIALOGS: readonly AndroidDialog[] = [
     actions: [],
     open: async (page) => {
       await page.goto("/");
-      await button(page, /needs? attention/iu).click();
+      await button(page, /needs? attention/iu).press("Enter");
     },
   },
   {

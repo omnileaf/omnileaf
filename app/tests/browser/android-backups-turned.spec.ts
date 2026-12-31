@@ -416,9 +416,11 @@ test.describe(
         await askForThePassword(page, held);
         await page.setViewportSize(SIDEWAYS);
 
-        await expect(button(passwordDialog(page), "Open")).toHaveCSS(
-          "background-color",
-          await tokenColour(page, "--color-accent"),
+        const open = button(passwordDialog(page), "Open");
+        await expect(open).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        await expect(open).toHaveCSS(
+          "color",
+          await tokenColour(page, "--native-color-on-button-plain"),
         );
       });
 
@@ -432,7 +434,7 @@ test.describe(
 
         await expect(
           previewDialog(page).getByText(/^This replaces/u),
-        ).toHaveCSS("font-size", "32px");
+        ).toHaveCSS("font-size", "28px");
       });
 
       test("Back closes a dialog a turn kept, then leaves the page", async ({
