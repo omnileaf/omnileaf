@@ -132,7 +132,7 @@
               {named.title}
             </span>
             <span
-              class="flex flex-col items-start gap-xs expanded:flex-row expanded:items-center expanded:gap-sm"
+              class="flex flex-col items-start gap-xs expanded:flex-row expanded:items-center expanded:gap-sm android:flex-wrap"
             >
               <Badge
                 look="secondary"

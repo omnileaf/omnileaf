@@ -230,7 +230,10 @@
           isWaiting && "invisible",
         ]}
       />
-      <p id={countId} class="text-small text-nowrap text-muted tabular-nums">
+      <p
+        id={countId}
+        class="text-small text-nowrap text-muted tabular-nums android:text-wrap"
+      >
         {@render shownWords(
           words.readCount({
             read: progress.readCount,
