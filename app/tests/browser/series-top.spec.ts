@@ -320,7 +320,7 @@ test.describe(
       expect(tag.y - (card.y + card.height)).toBeCloseTo(24, 0);
     });
 
-    test("keeps an Android tablet's series top as it was: Continue outside the name block and the linked folder alone", async ({
+    test("keeps Continue outside an Android tablet's name block and says the whole folder path", async ({
       page,
       platform,
     }) => {
@@ -339,7 +339,7 @@ test.describe(
       );
       await expect(
         about.getByRole("img", { name: "Folder" }).locator(".."),
-      ).toHaveText(SERIES_FOLDER);
+      ).toHaveText(`${SERIES_FOLDER} › Sample Series 04`);
     });
 
     test("puts Continue above the details on an iPhone", async ({

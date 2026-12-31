@@ -47,6 +47,26 @@ function shadeOf(card: Locator): Promise<string> {
   });
 }
 
+/** The words of a card that reach past its sides or are cut off. */
+function wordsOutside(card: Locator): Promise<readonly string[]> {
+  return card.evaluate((element) => {
+    const { left, right } = element.getBoundingClientRect();
+    return [...element.querySelectorAll<HTMLElement>("*")]
+      .filter((part) => {
+        const box = part.getBoundingClientRect();
+        const isCut =
+          getComputedStyle(part).overflowX !== "visible" &&
+          part.scrollWidth > part.clientWidth + 1;
+        return (
+          part.textContent.trim() !== "" &&
+          part.checkVisibility() &&
+          (box.left < left - 1 || box.right > right + 1 || isCut)
+        );
+      })
+      .map((part) => part.textContent.trim());
+  });
+}
+
 testOnlyInItsWebview("android");
 
 for (const { held, viewport } of FORMS) {
@@ -127,6 +147,36 @@ for (const { held, viewport } of FORMS) {
           expect(target.height).toBeGreaterThanOrEqual(LEAST_TARGET);
         }
       });
+
+      test("stand beside the phone's words", async ({ page }) => {
+        await visit(page, screen, "android");
+        const main = page.getByRole("main");
+
+        await expect(main.getByText("Manga · 8 volumes")).toBeVisible();
+        await expect(
+          main.getByText("2 of 8 volumes read", { exact: true }),
+        ).toBeVisible();
+        await expect(main.getByText("› Sample Series 04")).toBeVisible();
+      });
+
+      for (const scale of [1, LARGEST_TEXT_SCALE]) {
+        test(`keep every word on their card in longer words, at ${String(scale)} times the text`, async ({
+          page,
+        }) => {
+          await page.addInitScript(() => {
+            localStorage.setItem("omnileaf.language", "en-XA");
+          });
+          await visit(page, screen, "android");
+          await growTextTo(page, scale);
+          const card = page.locator("[data-slot=card]", {
+            has: page.getByRole("progressbar"),
+          });
+          await expect(card.first()).toBeVisible();
+
+          expect(await wordsOutside(card.first())).toEqual([]);
+          expect(await widthSpilled(page)).toBeLessThanOrEqual(0);
+        });
+      }
 
       test("stand on a card shaded as the phone's", async ({ page }) => {
         await visit(page, screen, "android");

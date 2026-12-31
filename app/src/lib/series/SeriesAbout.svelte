@@ -182,10 +182,13 @@
   const folderLine: readonly [string, ...string[]] | undefined = $derived(
     overview.folder === null
       ? undefined
-      : [overview.folder, ...(isAndroidPhone ? overview.folderPath : [])],
+      : [
+          overview.folder,
+          ...(platform === "android" ? overview.folderPath : []),
+        ],
   );
   const books = $derived(
-    isAndroidPhone
+    platform === "android"
       ? booksByKind(overview)
       : m.library_series_books({ count: overview.bookCount }),
   );
