@@ -10,7 +10,7 @@
 @custom-variant linux (&:where([data-platform="linux"], [data-platform="linux"] *));
 @custom-variant touch (&:where([data-platform="android"], [data-platform="ios"], [data-platform="android"] *, [data-platform="ios"] *));
 @custom-variant desktop (&:where([data-platform="linux"], [data-platform="macos"], [data-platform="windows"], [data-platform="linux"] *, [data-platform="macos"] *, [data-platform="windows"] *));
-/* An iPhone held on its side, where the reader keeps the phone's form. */
+/* An iPhone held on its side, which keeps the phone's form. */
 @custom-variant iphone-side {
   @variant ios {
     @variant max-medium {
@@ -1099,6 +1099,11 @@
   --spacing-gutter: 1rem;
   --spacing-page-start: calc(var(--spacing-safe-start) + var(--spacing-gutter));
   --spacing-page-end: calc(var(--spacing-safe-end) + var(--spacing-gutter));
+  --spacing-bar-button-row: calc(
+    var(--native-spacing-target) + var(--spacing-xs)
+  );
+  --spacing-bar-button: calc(var(--native-spacing-target) + var(--spacing-md));
+  --spacing-bar-buttons: calc(2 * var(--spacing-bar-button));
   --spacing-notice-end: calc(var(--spacing-safe-end) + var(--spacing-xl));
   --spacing-rail: calc(5.5rem + var(--spacing-safe-start));
   --spacing-rail-top: 1.25rem;
@@ -3522,6 +3527,12 @@
       --text-page-title--line-height: calc(41 / 34);
     }
   }
+}
+
+/* An iPhone held on its side keeps its bars clear of the home bar, and its covers small enough for a whole one to fit. */
+:root[data-platform="ios"][data-phone-form] {
+  --spacing-floating-gap: max(var(--spacing-md), var(--spacing-safe-bottom));
+  --spacing-cover-fit: 5.75rem;
 }
 
 :root {

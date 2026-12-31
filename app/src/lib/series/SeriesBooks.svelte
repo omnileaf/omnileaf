@@ -8,7 +8,6 @@
     X,
   } from "@lucide/svelte";
   import { tick, untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
 
   import { beforeNavigate } from "$app/navigation";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -27,7 +26,7 @@
   import { isPersonsBack } from "#lib/navigation/back-goes-up.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { getNotices } from "#lib/notices/notices.ts";
-  import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { marksPicking, marksPickingBar } from "#lib/page/page-marks.ts";
   import { type PhonePlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -147,8 +146,8 @@
     | { readonly kind: "pickedAll"; readonly count: number };
 
   const selection = new Selection<BookId>();
-  const isWide = new MediaQuery(EXPANDED_QUERY);
   const width = new WindowWidth();
+  const isWide = $derived(width.current === "expanded");
   const phonePlatform = $derived(phoneOf(platform, width.current));
   const emptyLook = $derived(
     controls.kind === "above" ? "android" : phonePlatform,
@@ -262,7 +261,7 @@
   let endings = 0;
 
   function focusAfterPicking(): HTMLElement | null {
-    if (isWide.current) {
+    if (isWide) {
       return selectAllBox;
     }
     return controls.kind === "above"
@@ -501,7 +500,7 @@
 <svelte:window
   {@attach shortcut(
     ...(isPicking ? [{ key: "Escape", run: endUnlessFromDialog }] : []),
-    ...(isWide.current
+    ...(isWide
       ? [
           {
             key: "a",
@@ -587,7 +586,7 @@
             "wrap-break-word max-inline-full",
             phone?.title,
           ],
-          isWide.current && "sr-only",
+          isWide && "sr-only",
         ]}
       >
         {isPickingInFlow
@@ -596,7 +595,7 @@
       </h2>
       {#if isPhonePickingInFlow}
         {@render barControls(phone?.trailing ?? [])}
-      {:else if !isPickingInFlow && !isWide.current}
+      {:else if !isPickingInFlow && !isWide}
         <p class="flex-1 {READ_SUMMARY}">
           {shownHeading.line}
         </p>
@@ -678,7 +677,7 @@
       }}
     />
   {/if}
-  {#if isWide.current}
+  {#if isWide}
     <BookTable
       bind:selectAllBox
       hasContextMenu={platform === "linux"}

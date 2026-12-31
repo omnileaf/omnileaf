@@ -76,7 +76,9 @@ test.describe("the reading order on a phone", { tag: "@native" }, () => {
   for (const { path, tab } of TURNS) {
     test(`keeps the focused ${tab} tab on ${path} when the phone turns sideways and back`, async ({
       page,
+      platform,
     }) => {
+      const staysAtTheBottom = platform === "ios";
       await page.setViewportSize(TURNED_SIDEWAYS);
       await page.goto(path);
       const focusedTab = tabBar(page).getByRole("link", { name: tab });
@@ -89,7 +91,9 @@ test.describe("the reading order on a phone", { tag: "@native" }, () => {
 
       await page.setViewportSize(TURNED_SIDEWAYS);
 
-      await expect.poll(() => isTabBarAfterContent(page)).toBe(false);
+      await expect
+        .poll(() => isTabBarAfterContent(page))
+        .toBe(staysAtTheBottom);
       await expect(focusedTab).toBeFocused();
     });
   }

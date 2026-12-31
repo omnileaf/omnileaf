@@ -142,8 +142,8 @@ const IOS_PHONE_LOOK: CategoryTabsLook = {
   usesMaterialIcons: false,
   followsChosen: "centre",
   strip: "gap-sm",
-  row: "-ms-page-start -me-page-end flex items-center gap-sm ps-page-start pe-sm pbs-sm pbe-sm",
-  tab: `relative shrink-0 rounded-full px-md whitespace-nowrap transition-control block-native-segment touch:touch-target-around ${IOS_CAPSULE} ${ROW_FOCUS_RING}`,
+  row: "-ms-page-start -me-page-end flex items-center gap-sm ps-page-start pe-series-bar-end pbs-sm pbe-sm",
+  tab: `relative shrink-0 rounded-full px-md whitespace-nowrap transition-control min-block-native-segment touch:touch-target-around ${IOS_CAPSULE} ${ROW_FOCUS_RING}`,
   chosenTab: "bg-native-accent-soft font-semibold text-foreground",
   otherTab: "bg-native-button-outline text-foreground",
   arrow:

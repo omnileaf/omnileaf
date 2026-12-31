@@ -1,6 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { crossTo } from "./cross-width.ts";
 import { expectTheFailureSaidIn } from "./failed-actions.ts";
 import { CommandFailure } from "./fake-backend.ts";
 import {
@@ -225,10 +224,12 @@ test.describe("labelling series on an iPhone", { tag: "@native" }, () => {
       await typed.click();
       await page.keyboard.type("Night");
 
-      await crossTo(page, HELD_SIDEWAYS, sheet(page));
+      await page.setViewportSize(HELD_SIDEWAYS);
+      await expect(sheet(page)).toBeInViewport();
       await expect(typed).toBeFocused();
       await page.keyboard.type(" at");
-      await crossTo(page, HELD_UPRIGHT, sheet(page));
+      await page.setViewportSize(HELD_UPRIGHT);
+      await expect(sheet(page)).toBeInViewport();
       await expect(typed).toBeFocused();
       await page.keyboard.type(" sea");
       await expect(typed).toHaveValue("Night at sea");

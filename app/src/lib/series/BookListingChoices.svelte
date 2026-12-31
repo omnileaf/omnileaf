@@ -2,7 +2,6 @@
   import { ArrowDownUp, Search } from "@lucide/svelte";
 
   import { type Snippet, tick } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import type { ButtonVariant } from "#lib/components/ui/button/looks.ts";
@@ -22,7 +21,7 @@
   } from "#lib/components/ui/toggle-group/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { SeriesBookListing } from "#lib/ipc/bindings.ts";
-  import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { currentPlatform, type PhonePlatform } from "#lib/page/platform.ts";
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
@@ -65,7 +64,8 @@
 
   const platform = currentPlatform();
   const isNativeDesktop = platform === "macos" || platform === "windows";
-  const isWide = new MediaQuery(EXPANDED_QUERY);
+  const width = new WindowWidth();
+  const isWide = $derived(width.current === "expanded");
   const showLabelId = $props.id();
   const searchFieldId = `${showLabelId}-search`;
   let searchField = $state<HTMLInputElement | null>(null);
@@ -125,7 +125,7 @@
     () =>
       platform === "android" &&
       phonePlatform === undefined &&
-      !isWide.current &&
+      !isWide &&
       isSearching,
     () => {
       void closeSearch();
@@ -251,7 +251,7 @@
     {:else if isNativeDesktop}
       <DropdownMenuTrigger>
         {#snippet child({ props })}
-          {#if isWide.current && platform === "macos"}
+          {#if isWide && platform === "macos"}
             <Button
               {...props}
               variant="secondary"
@@ -287,7 +287,7 @@
         {/snippet}
       </DropdownMenuTrigger>
     {:else}
-      <Tooltip label={isWide.current ? undefined : m.series_sort({ order })}>
+      <Tooltip label={isWide ? undefined : m.series_sort({ order })}>
         {#snippet child({ props: tip })}
           <DropdownMenuTrigger {...tip}>
             {#snippet child({ props })}
@@ -396,7 +396,7 @@
           />
         </div>
       {/if}
-      {#if !isWide.current}
+      {#if !isWide}
         <Button
           type="button"
           variant="secondary"
@@ -430,7 +430,7 @@
           {/each}
         </ToggleGroup>
       {/if}
-      {#if !isWide.current}
+      {#if !isWide}
         <Tooltip
           bind:ref={findButton}
           label={m.series_find_book()}

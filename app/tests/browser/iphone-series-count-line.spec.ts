@@ -304,10 +304,26 @@ test.describe("the count line on an iPhone", { tag: "@native" }, () => {
       }) => {
         await page.setViewportSize(IPHONE_ON_ITS_SIDE);
         await openSeries(page);
+        await find(page).tap();
         await field(page).fill("3");
         await expect(covers(page)).toHaveCount(1);
 
         await page.setViewportSize(IPHONE);
+
+        await expect(count(page, "5 volumes")).toBeVisible();
+        await expect(field(page)).toHaveValue("3");
+        await expect(covers(page)).toHaveCount(1);
+      });
+
+      test("keeps what was typed upright once it is on its side", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        await find(page).tap();
+        await field(page).fill("3");
+        await expect(covers(page)).toHaveCount(1);
+
+        await page.setViewportSize(IPHONE_ON_ITS_SIDE);
 
         await expect(count(page, "5 volumes")).toBeVisible();
         await expect(field(page)).toHaveValue("3");

@@ -18,6 +18,7 @@
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { GROUPED_FOOTNOTE_TYPE } from "#lib/library/group-look.ts";
   import { keepOwnForm } from "#lib/page/breakpoints.ts";
+  import { watchIphoneTurn } from "#lib/page/phone-turn.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -59,6 +60,13 @@
           count: entry.readTo.pageCount,
         })
       : m.history_finished(),
+  );
+  $effect(() =>
+    isOpen
+      ? watchIphoneTurn(() => {
+          isOpen = false;
+        })
+      : undefined,
   );
 </script>
 

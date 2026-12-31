@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 
@@ -15,7 +15,11 @@ export const PAGES_IN_PHONE_FORM: Record<FormPlatform, readonly string[]> = {
     "/src/routes/(app)/+page.svelte",
     "/src/routes/(app)/history/+page.svelte",
   ],
-  ios: ["/src/routes/+layout.svelte", "/src/routes/read/[book]/+page.svelte"],
+  ios: [
+    "/src/routes/+layout.svelte",
+    "/src/routes/read/[book]/+page.svelte",
+    ...globSync("src/routes/(app)/**/+*.svelte").map((file) => `/${file}`),
+  ],
 };
 
 /** The text of the parts used in the phone's form, by the platform that uses them. */

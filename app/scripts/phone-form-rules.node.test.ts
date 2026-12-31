@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 
 import {
@@ -162,5 +162,25 @@ test("knows every page that holds the phone's form", () => {
         ([name]) => name === platform,
       )?.[1],
     ).toContain(page);
+  }
+});
+
+test("knows every page inside a layout that holds the phone's form, which no import leads to", () => {
+  const holding = globSync("src/routes/**/+layout.svelte").flatMap((file) => {
+    const [, platform] =
+      /holdPhoneForm\("(android|ios)"\)/u.exec(readFileSync(file, "utf8")) ??
+      [];
+    return platform === "android" || platform === "ios"
+      ? [{ platform, folder: dirname(file) } as const]
+      : [];
+  });
+
+  expect(holding.length).toBeGreaterThan(0);
+  for (const { platform, folder } of holding) {
+    expect(PAGES_IN_PHONE_FORM[platform]).toEqual(
+      expect.arrayContaining(
+        globSync(`${folder}/**/+page.svelte`).map((page) => `/${page}`),
+      ),
+    );
   }
 });

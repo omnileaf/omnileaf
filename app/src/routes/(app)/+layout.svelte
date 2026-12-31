@@ -85,6 +85,7 @@
   import { shownBackLink } from "#lib/navigation/back-link.ts";
   import { paneFoldQuery, WindowWidth } from "#lib/page/breakpoints.ts";
   import OwnForm from "#lib/page/OwnForm.svelte";
+  import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
   import { ThisDevice } from "#lib/page/this-device.svelte.ts";
   import {
     hasTopTabBar,
@@ -111,6 +112,8 @@
   const EDIT_DETAILS_ROUTE = "/(app)/series/[id]/edit";
 
   let { children, data }: LayoutProps = $props();
+
+  holdPhoneForm("ios");
 
   const language = getLanguageSetting();
   const LIBRARY_ROUTE = "/(app)";
@@ -365,7 +368,7 @@
 {/snippet}
 
 <div
-  class="flex flex-col-reverse overflow-x-clip block-dvh min-medium:flex-row desktop-shell:flex-row windows:desktop-shell:bg-shell-ground"
+  class="flex flex-col-reverse overflow-x-clip block-dvh medium:flex-row android:min-medium:flex-row desktop-shell:flex-row windows:desktop-shell:bg-shell-ground"
 >
   {#if !isTabBarAfterPage}
     {@render navigation()}

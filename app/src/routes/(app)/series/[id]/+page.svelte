@@ -40,11 +40,7 @@
     standInLook,
   } from "#lib/library/series-look.ts";
   import { shownCovers } from "#lib/library/shown-covers.ts";
-  import {
-    ANDROID_TABLET_QUERY,
-    EXPANDED_QUERY,
-    WindowWidth,
-  } from "#lib/page/breakpoints.ts";
+  import { ANDROID_TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
   import { phoneOf } from "#lib/page/platform.ts";
@@ -179,8 +175,8 @@
   const hasFailed = $derived(shown?.kind === "failed");
 
   const screenshotMode = getScreenshotMode();
-  const isWide = new MediaQuery(EXPANDED_QUERY);
   const width = new WindowWidth();
+  const isWide = $derived(width.current === "expanded");
   const isTablet = new MediaQuery(ANDROID_TABLET_QUERY);
   const phone = $derived(phoneOf(data.appInfo.platform, width.current));
   const isAndroidPhone = $derived(phone === "android");
@@ -188,9 +184,9 @@
   const marksNotConnected = $derived(
     marksBooksNotConnected(data.appInfo.platform),
   );
-  const editsInSheet = $derived(isWide.current || phone === "ios");
+  const editsInSheet = $derived(isWide || phone === "ios");
   const hasToolbar = $derived(
-    DESKTOPS.includes(data.appInfo.platform) && isWide.current,
+    DESKTOPS.includes(data.appInfo.platform) && isWide,
   );
   const notices = getNotices();
   const everyFolderRescan = getEveryFolderRescan();
@@ -698,7 +694,7 @@
     words={counted.words}
     {cover}
     {coverUrl}
-    isWide={isWide.current}
+    {isWide}
     onFind={findBookFolder}
     place={continuePlace}
     isWaiting={isUpNextStale}
@@ -798,7 +794,7 @@
         sources={detailSources}
         {cover}
         {coverUrl}
-        isWide={isWide.current}
+        {isWide}
         onMarkAll={markAll}
         onLabel={labelAction("tags")}
         creators={found.overview.creators}

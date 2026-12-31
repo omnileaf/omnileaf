@@ -49,11 +49,7 @@
   import { readingReportsFor } from "#lib/reader/reading-report.ts";
   import type { ChapterCursor, KeptSearch } from "#lib/search/kept-search.ts";
   import { SECTION_ROUTE_IDS } from "#lib/navigation/sections.ts";
-  import {
-    EXPANDED_QUERY,
-    NARROW_POINTER_QUERY,
-    WindowWidth,
-  } from "#lib/page/breakpoints.ts";
+  import { NARROW_POINTER_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { followKeyboard } from "#lib/page/keyboard-inset.ts";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
@@ -192,11 +188,12 @@
   ]);
   const BACK_ICON_SIZE = 22;
   const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
-  const isWide = new MediaQuery(EXPANDED_QUERY);
+  const width = new WindowWidth();
+  const isWide = $derived(width.current === "expanded");
   const isNarrowPointer = new MediaQuery(NARROW_POINTER_QUERY);
   const hasToolbar = $derived(
     DESKTOPS.includes(data.appInfo.platform) &&
-      (isWide.current || isNarrowPointer.current),
+      (isWide || isNarrowPointer.current),
   );
 
   const query = new SearchQuery(filterWords(), getLocale(), returnedTo?.asked);
@@ -262,7 +259,6 @@
   );
 
   const isLookingFor = $derived(hasSomethingToFind(query.search));
-  const width = new WindowWidth();
   const field: Snippet = searchField;
   const isMacToolbar = $derived(
     hasToolbar && data.appInfo.platform === "macos",
