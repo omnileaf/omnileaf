@@ -1,5 +1,6 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
+import type { LibraryCategory } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
@@ -20,11 +21,35 @@ import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 
 const IPAD: FakeBackend = { ...DEFAULT_BACKEND, ...onPlatform("ios").backend };
 const LARGE_BUTTON = 50;
+const NARROWEST_ROW = 44;
+const CATEGORIES = [
+  { id: "reading", name: "Reading" },
+  { id: "manga", name: "Manga" },
+] as LibraryCategory[];
 
 testOnlyInItsWebview("ios");
 test.beforeEach(({ page }) => {
   test.skip(viewportOf(page).width < MEDIUM_MIN_WIDTH, "iPads only");
 });
+
+async function expectPlate(page: Page, plate: Locator): Promise<void> {
+  await expect(plate).toHaveCSS(
+    "background-color",
+    await tokenColour(page, "--native-color-group"),
+  );
+  await expect(plate).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  await expect(plate).toHaveCSS(
+    "border-top-left-radius",
+    await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.borderRadius = "var(--native-radius-group)";
+      document.body.append(probe);
+      const { borderTopLeftRadius } = getComputedStyle(probe);
+      probe.remove();
+      return borderTopLeftRadius;
+    }),
+  );
+}
 
 test.describe("covers with a progress bar on an iPad", () => {
   const SERIES = sampleSeries(3).map((one, index) => ({
@@ -133,5 +158,70 @@ test.describe("History with nothing in it on an iPad", () => {
       await tokenColour(page, "--native-color-button-primary"),
     );
     expect((await boxOf(link)).height).toBe(LARGE_BUTTON);
+  });
+});
+
+test.describe("the library's own pages in an iPad's Settings", () => {
+  test.use({
+    backend: {
+      ...IPAD,
+      libraryTags: () => [
+        { name: "Slice of life", seriesCount: 12 },
+        { name: "Seinen", seriesCount: 7 },
+      ],
+      libraryCategories: () => [...CATEGORIES],
+      categorySeriesCount: () => 6,
+      seriesLabels: () => ({
+        keepsLabels: true,
+        categories: [],
+        tags: [],
+        suggestedTags: [],
+      }),
+    },
+  });
+
+  test("sets the tags on one plate under a round search field", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library/tags");
+    const tags = page.getByRole("list", { name: "Tags" });
+    await expect(tags).toBeVisible();
+
+    await expectPlate(page, tags);
+    await expect(
+      page.getByRole("main").getByRole("searchbox").locator("xpath=.."),
+    ).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-button-secondary"),
+    );
+  });
+
+  test("sets the tabs on one plate", async ({ page }) => {
+    await page.goto("/settings/library/tabs");
+    const list = page.getByRole("list", { name: "Library tabs" });
+    await expect(list).toBeVisible();
+
+    await expectPlate(page, list.locator("xpath=.."));
+  });
+
+  test("adds a folder from a row in the accent, with no box of its own", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library");
+    const add = page
+      .getByRole("main")
+      .getByRole("button", { name: "Add a folder" });
+
+    await expect(add).toHaveCSS("border-top-width", "0px");
+    await expect(add).toHaveCSS(
+      "color",
+      await tokenColour(page, "--color-accent"),
+    );
+    const [row, plate] = await Promise.all([
+      boxOf(add),
+      boxOf(add.locator("xpath=ancestor::*[@data-settings-group][1]")),
+    ]);
+    expect(row.width).toBeCloseTo(plate.width, 0);
+    expect(row.height).toBeGreaterThanOrEqual(NARROWEST_ROW);
   });
 });

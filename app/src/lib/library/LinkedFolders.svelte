@@ -113,6 +113,7 @@
   /** First launch sets an iPhone's folders and Add a folder on one plate of the page's ground. */
   const isInPlate = $derived(isNative && !isInCard);
   const isSwipeable = $derived(isNative);
+  const addsFromARow = $derived(isNative || isHeadedAbove || android.isOn);
 
   const rows: Record<LibraryFolder["id"], HTMLLIElement> = {};
   const swipe = new RowSwipe((side) => side === "towardStart");
@@ -507,14 +508,18 @@
   {/if}
   {#if isInCard || (isInPlate && addPlacement === "below-list")}
     {@render aboveAdd?.()}
-    {#if isNative || android.isOn}
+    {#if addsFromARow}
       <div
         class={[
           "relative",
           (shownFolders.length > 0 || hasPending) &&
             !isLastRowOpen &&
-            !android.isOn &&
-            "before:absolute before:inset-s-ios-folder-separator-native before:inset-e-none before:inset-bs-none before:border-bs before:border-ios-separator",
+            !android.isOn && [
+              isNative
+                ? "before:inset-s-ios-folder-separator-native"
+                : "before:inset-s-ios-folder-separator",
+              "before:absolute before:inset-e-none before:inset-bs-none before:border-bs before:border-ios-separator",
+            ],
         ]}
       >
         <AddFolderButton

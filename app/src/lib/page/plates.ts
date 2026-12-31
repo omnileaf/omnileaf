@@ -3,6 +3,10 @@ export const GROUP_PLATE =
 
 export const PLATED_LIST = `divide-y divide-border overflow-hidden border border-border bg-card ${GROUP_PLATE} ios-grouped:row-rules ios-grouped:divide-y-0 ios-grouped:border-0`;
 
+/** Turns a list or a card a desktop draws in a thin line into an iPad's plate. */
+export const IPAD_PLATE =
+  "ios-grouped:divide-ios-separator ios-grouped:rounded-native-group ios-grouped:border-transparent ios-grouped:bg-native-group";
+
 export const CARD_PLATE =
   "grouped:rounded-native-card grouped:border-transparent grouped:bg-native-card ios-grouped:shadow-none";
 
