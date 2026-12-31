@@ -150,8 +150,6 @@ test.describe(
   "The library grid at Android's font size",
   { tag: "@native" },
   () => {
-    const TABLET_COLUMNS = 6;
-
     test.beforeEach(({ platform }) => {
       test.skip(platform !== "android", "Android's font size");
       systemFontScales = undefined;
@@ -177,17 +175,18 @@ test.describe(
       });
     }
 
-    for (const textZoom of [LARGE_TEXT_ZOOM, DEFAULT_TEXT_ZOOM]) {
-      test(`keeps ${String(TABLET_COLUMNS)} covers a row and a range of 3 to 8 on a tablet on its side when Android's font size is ${String(textZoom)}%`, async ({
+    for (const [textZoom, columns] of [
+      [LARGE_TEXT_ZOOM, 5],
+      [DEFAULT_TEXT_ZOOM, 6],
+    ] as const) {
+      test(`fits ${String(columns)} covers a row and offers 3 to 8 on a tablet on its side when Android's font size is ${String(textZoom)}%`, async ({
         page,
       }) => {
         await page.setViewportSize(TABLET_ON_ITS_SIDE);
         await page.goto("/");
         await zoomTextLikeTheWebView(page, textZoom);
 
-        await expect
-          .poll(() => columnsOf(libraryGrid(page)))
-          .toBe(TABLET_COLUMNS);
+        await expect.poll(() => columnsOf(libraryGrid(page))).toBe(columns);
         const sheet = await openViewOptions(page);
         await sheet.getByRole("radio", { name: "Choose" }).click();
         await expect(

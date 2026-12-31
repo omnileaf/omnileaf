@@ -59,7 +59,7 @@ const EXPANDED_TABLET = 840;
 const TEXT_SCALES = [1, 1.15, 1.3, 1.5, 1.75, 2];
 const LARGE_TEXT_SCALES = [1.5, 2];
 const READABLE_TITLE_WIDTHS = [840, 1280];
-const READABLE_PHONE_TITLE_WIDTHS = [320, 412];
+const READABLE_ANDROID_TITLE_WIDTHS = [320, 412, 800, 840, 1280];
 const READABLE_TITLE_EMS = 5;
 const COMPACT_WIDTHS = [600, 640, 700, 744, 840, 900, 1024, 1200, 1280, 1440];
 const DRAWN_DISPLAYS = ["grid", "compact", "covers"] as const;
@@ -279,7 +279,7 @@ test("spaces the grid and sizes its titles for each number of covers per row", a
   }
 });
 
-test.describe("at an Android phone's font size", () => {
+test.describe("at Android's font size", () => {
   testOnlyInItsWebview("android");
   test.skip(
     ({ isMobile }) => !isMobile,
@@ -301,7 +301,7 @@ test.describe("at an Android phone's font size", () => {
       });
       await setAndroidFontSize(page, scale);
 
-      await expectReadableTitles(page, READABLE_PHONE_TITLE_WIDTHS);
+      await expectReadableTitles(page, READABLE_ANDROID_TITLE_WIDTHS);
     });
   }
 });

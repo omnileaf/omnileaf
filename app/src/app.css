@@ -491,7 +491,9 @@
   --spacing-cover-sheet-near-top-phone: 0.25rem;
   --spacing-cover-fit: 6.5rem;
   --spacing-compact-cover-min: calc(2.125em + 0.875rem);
-  --spacing-compact-cover-readable: calc(5.25em + 1.375rem);
+  --spacing-compact-cover-readable: calc(
+    5.25em * var(--cover-title-zoom, 1) + 1.375rem
+  );
   --spacing-band: 0.375rem;
   --spacing-band-wide: 0.625rem;
   --spacing-band-fade: 1.25rem;
@@ -2991,32 +2993,26 @@
 }
 
 @utility grid-cols-covers-fit {
-  --covers-text-scale: var(--shown-text-scale);
   grid-template-columns: repeat(
     auto-fill,
     minmax(
       max(
-        calc(var(--spacing-cover-fit) * var(--covers-text-scale)),
+        calc(var(--spacing-cover-fit) * var(--shown-text-scale)),
         var(--covers-title-min, 0px)
       ),
       1fr
     )
   );
-
-  @variant medium {
-    --covers-text-scale: var(--text-scale);
-  }
 }
 
 @utility grid-cols-covers-per-row {
   --covers-per-row: var(--phone-covers-per-row);
-  --covers-text-scale: var(--shown-text-scale);
   --covers-track-slack: 1px;
   grid-template-columns: repeat(
     auto-fill,
     minmax(
       max(
-        calc(var(--spacing-cover-min) * var(--covers-text-scale)),
+        calc(var(--spacing-cover-min) * var(--shown-text-scale)),
         var(--covers-title-min, 0px),
         calc(
           (100% - (var(--covers-per-row) - 1) * var(--covers-gap, 0px)) /
@@ -3029,7 +3025,6 @@
 
   @variant medium {
     --covers-per-row: var(--tablet-covers-per-row);
-    --covers-text-scale: var(--text-scale);
   }
 
   @variant large {
@@ -3449,6 +3444,10 @@
         --spacing-cover-fit: 6.8rem;
       }
     }
+  }
+
+  @variant min-medium {
+    --cover-title-zoom: var(--system-font-scale, 1);
   }
 
   @variant large {
