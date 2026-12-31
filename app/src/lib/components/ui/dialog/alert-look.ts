@@ -34,6 +34,8 @@ export interface AlertLook {
   readonly confirm: string;
   /** What the button that confirms adds while it says what runs beside a spinner. */
   readonly busyConfirm: string;
+  /** What the button that confirms adds while its answer deletes something for good. */
+  readonly warningConfirm: string;
   readonly buttons: Readonly<Record<AlertAction, AlertButton>>;
   readonly actionOrder: readonly AlertAction[];
   readonly defaultAction: Readonly<Record<AlertTone, AlertAction>>;
@@ -78,6 +80,7 @@ export const TODAYS_ALERT_LOOK: AlertLook = {
   cancel: "",
   confirm: "",
   busyConfirm: "",
+  warningConfirm: "",
   buttons: {
     cancel: { look: "confirm-cancel" },
     confirm: { look: "confirm-danger" },
@@ -172,6 +175,7 @@ const ANDROID_LOOK: AlertLook = {
   cancel: ANDROID_TEXT_BUTTON,
   confirm: ANDROID_TEXT_BUTTON,
   busyConfirm: "flex-wrap wrap-normal",
+  warningConfirm: "text-native-on-button-destructive",
   buttons: {
     cancel: { variant: "plain" },
     confirm: { variant: "plain" },
@@ -186,6 +190,13 @@ const ANDROID_ICON_DIALOG_LOOK: AlertLook = {
   badge:
     "bg-transparent text-native-secondary block-native-icon inline-native-icon [&>:is(svg,[data-icon])]:block-native-icon [&>:is(svg,[data-icon])]:inline-native-icon",
   title: `${ANDROID_LOOK.title} text-center`,
+};
+
+/** For a question with a choice in it, whose words scroll while its buttons stay in sight. */
+const ANDROID_CHOICE_DIALOG_LOOK: AlertLook = {
+  ...ANDROID_ICON_DIALOG_LOOK,
+  description: `${ANDROID_LOOK.description} -m-xs overflow-y-auto p-xs min-block-touch-target`,
+  actions: `${ANDROID_LOOK.actions} shrink-0`,
 };
 
 const MAC_ACTION = "min-block-native-button-large rounded-full px-sm";
@@ -238,7 +249,7 @@ export type IosPhoneConfirmLook = "actionSheet";
 
 export type MacConfirmLook = "alert" | "destructiveAlert";
 
-export type AndroidPhoneConfirmLook = "iconDialog";
+export type AndroidPhoneConfirmLook = "iconDialog" | "choiceDialog";
 
 export interface ConfirmLooks {
   readonly iosPhone?: IosPhoneConfirmLook | undefined;
@@ -254,8 +265,8 @@ function isMacAlert(platform: Platform, looks: ConfirmLooks): boolean {
   return platform === "macos" && looks.mac !== undefined;
 }
 
-function isAndroidIconDialog(platform: Platform, looks: ConfirmLooks): boolean {
-  return platform === "android" && looks.androidPhone === "iconDialog";
+function isAndroidDialog(platform: Platform, looks: ConfirmLooks): boolean {
+  return platform === "android" && looks.androidPhone !== undefined;
 }
 
 /** WinUI has no bottom sheets, so a Windows confirmation is always a ContentDialog. */
@@ -277,7 +288,7 @@ export function opensAsAlert(
     !HAS_BOTTOM_SHEETS[platform] ||
     isIosActionSheet(platform, looks) ||
     isMacAlert(platform, looks) ||
-    isAndroidIconDialog(platform, looks)
+    isAndroidDialog(platform, looks)
   );
 }
 
@@ -288,8 +299,10 @@ export function alertLook(
   if (isMacAlert(platform, looks)) {
     return looks.mac === "destructiveAlert" ? MAC_DESTRUCTIVE_LOOK : MAC_LOOK;
   }
-  if (isAndroidIconDialog(platform, looks)) {
-    return ANDROID_ICON_DIALOG_LOOK;
+  if (isAndroidDialog(platform, looks)) {
+    return looks.androidPhone === "choiceDialog"
+      ? ANDROID_CHOICE_DIALOG_LOOK
+      : ANDROID_ICON_DIALOG_LOOK;
   }
   return isIosActionSheet(platform, looks)
     ? IOS_ACTION_SHEET_LOOK

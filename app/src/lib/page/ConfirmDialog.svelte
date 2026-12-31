@@ -52,6 +52,7 @@
     macLook,
     androidPhoneLook,
     tone = "danger",
+    isForGood = false,
     isBusy = false,
     busyLabel,
     holdsBackHistory,
@@ -70,6 +71,8 @@
     macLook?: MacConfirmLook | undefined;
     androidPhoneLook?: AndroidPhoneConfirmLook | undefined;
     tone?: AlertTone;
+    /** Whether confirming deletes something for good, which Android's plain button says in its colour. */
+    isForGood?: boolean;
     isBusy?: boolean;
     busyLabel?: string | undefined;
     holdsBackHistory?: boolean | undefined;
@@ -200,6 +203,7 @@
               class={cn(
                 CONFIRM_FILLS[tone],
                 alert.confirm,
+                isForGood && alert.warningConfirm,
                 showsBusyWords && alert.busyConfirm,
               )}
               aria-disabled={isBusy || undefined}
