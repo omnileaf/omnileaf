@@ -17,11 +17,23 @@ const RISES_PX = 16;
 /** Brings the first screenful of a page's covers in one after another, once for each time the page is opened and never on the way back to it. */
 export class CoversArrive {
   readonly #motion: AndroidMotion;
+  readonly #mayFade: boolean;
   #isDue: boolean;
 
-  constructor(motion: AndroidMotion, { isDue }: { isDue: boolean }) {
+  constructor(
+    motion: AndroidMotion,
+    {
+      isDue,
+      mayFade = true,
+    }: {
+      readonly isDue: boolean;
+      /** Whether they fade in as one where nothing may move. */
+      readonly mayFade?: boolean;
+    },
+  ) {
     this.#motion = motion;
     this.#isDue = isDue;
+    this.#mayFade = mayFade;
   }
 
   /** Has what the page shows as its list is first read arrive, which nothing it lists later does. */
@@ -37,7 +49,10 @@ export class CoversArrive {
     for (const cover of inView) {
       cover.setAttribute(FIRST_SCREEN, "");
     }
-    arrive(page, inView, this.#motion.allowed);
+    const { allowed } = this.#motion;
+    if (allowed === "moves" || this.#mayFade) {
+      arrive(page, inView, allowed);
+    }
   }
 }
 

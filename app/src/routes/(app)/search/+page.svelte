@@ -501,6 +501,7 @@
   });
   const coversArrive = new CoversArrive(new AndroidMotion("navigation"), {
     isDue: returnedTo === undefined,
+    mayFade: false,
   });
   $effect(() => {
     const pane = answerPane;
