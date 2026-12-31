@@ -21,6 +21,8 @@ test.use({
   },
 });
 
+const IPHONE_HAS_NO_CAPS = "an iPhone's picking bars have no key caps";
+
 function selectionBar(page: Page): Locator {
   return page.getByRole("group", { name: "Selected books" });
 }
@@ -75,10 +77,7 @@ test.describe("the Escape key cap in a series' selection bar", () => {
     test.use({ hasTouch: false });
 
     test("shows the Esc key cap", async ({ page, isMobile }) => {
-      test.skip(
-        isIphone(page, isMobile),
-        "an iPhone's picking bars have no key caps",
-      );
+      test.skip(isIphone(page, isMobile), IPHONE_HAS_NO_CAPS);
       await pickFirstCover(page);
 
       await expect(escapeKeyCap(page)).toHaveText("Esc");
@@ -87,8 +86,10 @@ test.describe("the Escape key cap in a series' selection bar", () => {
     test("drops the key cap once only touch is left", async ({
       page,
       browserName,
+      isMobile,
     }) => {
       test.skip(browserName !== "chromium", "touch through DevTools");
+      test.skip(isIphone(page, isMobile), IPHONE_HAS_NO_CAPS);
       await pickFirstCover(page);
       await expect(escapeKeyCap(page)).toHaveText("Esc");
       const session = await page.context().newCDPSession(page);
