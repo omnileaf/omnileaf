@@ -16,6 +16,12 @@ const LIBRARY = sampleSeries(6).map((series) => ({
 }));
 const HOLDS = ["pen", "finger"] as const satisfies readonly HeldWith[];
 const TABLE_WIDTHS = [1280, 900] as const;
+/** Where a long press outlasts Bits UI's own wait, a menu it opens by itself is there before the cover is picked. */
+const COVERS_HELD_ON = [
+  { platform: "linux", longPress: "long" },
+  { platform: "windows", longPress: "long" },
+  { platform: "macos", longPress: "medium" },
+] as const;
 /** Tall enough for the rows below a series' details in the narrower window. */
 const TALL = 1_300;
 
@@ -126,7 +132,7 @@ test.describe("a book's row held on Linux", () => {
   });
 });
 
-for (const platform of ["linux", "windows", "macos"] as const) {
+for (const { platform, longPress } of COVERS_HELD_ON) {
   test.describe(`a series' cover held on ${platform}`, () => {
     test.use({ platform });
 
@@ -134,6 +140,9 @@ for (const platform of ["linux", "windows", "macos"] as const) {
       test(`picks the series held with a ${heldWith} and opens no menu`, async ({
         page,
       }) => {
+        await page.addInitScript((length) => {
+          localStorage.setItem("omnileaf.longPress", length);
+        }, longPress);
         await page.goto("/");
         const covers = page.locator("[data-pickable-link]");
         await expect(covers).toHaveCount(LIBRARY.length);
