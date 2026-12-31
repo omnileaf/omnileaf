@@ -1,0 +1,101 @@
+import type { Locator, Page } from "@playwright/test";
+
+import type { FakeBackend } from "./fake-backend.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  fakeAppInfo,
+  MEDIUM_MIN_WIDTH,
+  test,
+  testOnlyInItsWebview,
+  tokenColour,
+  viewportOf,
+} from "./fixtures.ts";
+import { sampleSeries } from "./series-catalog.ts";
+import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
+
+const PAGE_INSET = 16;
+const TITLE_UNDER_BUTTONS = 10;
+const COUNT_UNDER_TITLE = 8;
+const READ = { state: "read" } as const;
+const STARTED = { state: "started", page: 14 } as const;
+const NOT_STARTED = { state: "notStarted" } as const;
+const OTHER_TITLE = "Sample Series 07";
+const LIBRARY = sampleSeries(3).map((series, at) =>
+  at === 1 ? { ...series, bookCount: 4, unreadCount: 2 } : series,
+);
+const SHELF = new FakeShelf(
+  [READ, STARTED, NOT_STARTED],
+  {
+    summary: "A harbour town keeps its lighthouse lit. ".repeat(8),
+    tags: ["Sea", "Letters"],
+    related: [
+      {
+        id: "0190a3e4-0000-8000-8000-0000000000a7",
+        localNumber: 7,
+        title: OTHER_TITLE,
+        cover: null,
+        bookCount: 5,
+        readCount: 3,
+        reason: { kind: "sameWriter" },
+        isAdult: false,
+      },
+    ],
+  },
+  192,
+);
+const BACKEND: FakeBackend = {
+  ...DEFAULT_BACKEND,
+  ...SHELF.backend(),
+  appInfo: () => fakeAppInfo("ios"),
+  librarySeries: () => ({ series: LIBRARY, next: null }),
+  librarySeriesCount: () => LIBRARY.length,
+  libraryCategories: () => [{ id: "reading", name: "Reading" }],
+  categorySeriesCount: () => 2,
+  creatorSeries: () => [],
+  seriesLabels: () => ({
+    keepsLabels: true,
+    categories: [],
+    tags: [],
+    suggestedTags: [],
+  }),
+};
+
+testOnlyInItsWebview("ios");
+test.use({ backend: BACKEND });
+
+test.beforeEach(({ page }) => {
+  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "the iPhone's look");
+});
+
+function heading(page: Page): Locator {
+  return page.getByRole("heading", { level: 1 });
+}
+
+function linesOf(words: Locator): Promise<number> {
+  return words.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return new Set([...range.getClientRects()].map(({ top }) => top)).size;
+  });
+}
+
+test("folds the title of Settings into its bar as the page scrolls", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 440 });
+  await page.goto("/settings");
+  const folded = page
+    .locator("[data-title-bar]")
+    .getByText("Settings", { exact: true });
+  await expect(folded).toHaveCSS("opacity", "0");
+  expect((await boxOf(heading(page))).x).toBeCloseTo(PAGE_INSET, 0);
+
+  await expect(async () => {
+    await page.getByRole("main").evaluate((main) => {
+      main.scrollTo({ top: main.scrollHeight, behavior: "instant" });
+    });
+    await expect(folded).toHaveCSS("opacity", "1", { timeout: 500 });
+  }).toPass();
+});

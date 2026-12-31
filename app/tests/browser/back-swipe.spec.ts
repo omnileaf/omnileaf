@@ -320,6 +320,7 @@ test("keeps the screen it went back to scrolled past the heading it focuses", as
   });
   await page.goto(PARENT_URL);
   await expect(heading(page, PARENT_TITLE)).toBeVisible();
+  const title = await boxOf(heading(page, PARENT_TITLE));
   await page.getByRole("main").evaluate((main) => {
     main.scrollTop = main.scrollHeight;
   });
@@ -336,7 +337,7 @@ test("keeps the screen it went back to scrolled past the heading it focuses", as
   await backSwipes.send({ kind: "released", progress: 0.7, velocity: 0 });
 
   await expect(heading(page, PARENT_TITLE)).toBeFocused();
-  await expect(heading(page, PARENT_TITLE)).not.toBeInViewport();
+  expect(shownWhileSwiping).toBeGreaterThan(title.y + title.height);
   await expect
     .poll(() => page.getByRole("main").evaluate((main) => main.scrollTop))
     .toBe(shownWhileSwiping);

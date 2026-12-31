@@ -153,6 +153,27 @@ for (const colorScheme of ["light", "dark"] as const) {
       );
     });
 
+    test("keeps Back and the title in view on a Settings page that scrolls", async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 500 });
+      await page.goto("/settings/reading");
+      const back = page.getByRole("link", { name: "Back to Settings" });
+      const atRest = await boxOf(back);
+      await expect(async () => {
+        await scrollPage(page, 200);
+        expect(
+          await page.getByRole("main").evaluate((main) => main.scrollTop),
+        ).toBeGreaterThan(50);
+      }).toPass();
+
+      expect((await boxOf(back)).y).toBeCloseTo(atRest.y, 0);
+      await expect
+        .poll(() => fadeOf(page.locator("header").filter({ has: back })))
+        .toEqual(
+          softEdge(await tokenColour(page, "--native-color-grouped-ground")),
+        );
+    });
   });
 }
 

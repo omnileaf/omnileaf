@@ -15,9 +15,11 @@
   } from "#lib/library/library-folders.svelte.ts";
   import { librarySummaryOf } from "#lib/settings/library-summary.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
+  import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import {
     READING_MODE_NAMES,
     TAP_ZONE_NAMES,
@@ -78,6 +80,7 @@
   const storage = getStorageCheck();
   const android = androidListLook();
   const phone = new AndroidPhone();
+  const iosPhone = new IosPhone();
   const offersBackups = new OffersBackups();
   const readerLook = readerDefaults();
   const newSeriesMode = newSeriesReadingMode();
@@ -207,6 +210,8 @@
   });
 </script>
 
+{#snippet noActions()}{/snippet}
+
 <GroupedGround class="two-pane:hidden">
   <div
     aria-hidden="true"
@@ -214,11 +219,14 @@
   >
     {m.settings_title()}
   </div>
-  <div
-    aria-hidden="true"
-    class="hidden block-native-target ios:max-medium:block"
-  ></div>
-  {#if android.isOn}
+  {#if iosPhone.isOn}
+    <CollectionHeading
+      title={m.settings_title()}
+      showsLabel={false}
+      platform="ios"
+      actions={noActions}
+    />
+  {:else if android.isOn}
     <div
       data-title-bar
       class={cn(
