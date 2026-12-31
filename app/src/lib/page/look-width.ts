@@ -4,6 +4,7 @@ import { type WidthClass, WindowWidth } from "./breakpoints.ts";
 
 export interface LookWidth {
   readonly current: WidthClass;
+  readonly isWidePhoneForm?: boolean;
 }
 
 const LOOK_WIDTH = Symbol("look width");

@@ -9,7 +9,7 @@
   import { keepsOpenOnNotices } from "#lib/notices/notice-taps.ts";
   import { countsAsOpenModal } from "#lib/notices/open-overlays.svelte.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
-  import { ownFormMark } from "#lib/page/breakpoints.ts";
+  import { heldFormMark } from "#lib/page/breakpoints.ts";
 
   let {
     ref = $bindable(null),
@@ -25,17 +25,17 @@
     holdsBackHistory?: boolean | undefined;
   } = $props();
 
-  const ownForm = ownFormMark();
+  const heldForm = heldFormMark();
 </script>
 
 <DialogPrimitive.Portal>
   <DialogPrimitive.Overlay
-    {...ownForm}
+    {...heldForm}
     class={cn("fixed inset-none z-dialog bg-scrim fade-motion", overlayClass)}
   />
   <DialogPrimitive.Content
     bind:ref
-    {...ownForm}
+    {...heldForm}
     {@attach countsAsOpenModal}
     {@attach holdsBackHistory ? closesOnBack : undefined}
     class={cn("fixed z-dialog", className)}

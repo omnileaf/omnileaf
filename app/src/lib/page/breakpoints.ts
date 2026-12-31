@@ -1,4 +1,4 @@
-import { hasContext, setContext } from "svelte";
+import { getContext, setContext } from "svelte";
 import { MediaQuery, SvelteSet } from "svelte/reactivity";
 
 import type { Platform } from "#lib/ipc/bindings.ts";
@@ -90,42 +90,69 @@ export function keepsPhoneForm(): boolean {
   }
 }
 
-const OWN_FORM = Symbol("own form");
+const HELD_FORM = Symbol("held form");
 
-/** Keeps the calling component and all it holds in the form the window's own width gives on Android, where a page alone takes the phone's; its root element needs the mark handed back for the stylesheet to do the same. */
-export function keepOwnForm(): { readonly "data-own-form"?: true } {
+type HeldForm = "own" | "phone";
+type FormMark =
+  { readonly "data-own-form"?: true } | { readonly "data-phone-form"?: true };
+
+const FORM_MARKS = {
+  own: { "data-own-form": true },
+  phone: { "data-phone-form": true },
+} satisfies Record<HeldForm, FormMark>;
+
+function holdForm(form: HeldForm): FormMark {
   if (currentPlatform() !== "android") {
     return {};
   }
-  setContext(OWN_FORM, true);
-  return { "data-own-form": true };
+  setContext(HELD_FORM, form);
+  return FORM_MARKS[form];
 }
 
-/** Svelte refuses to look a context up outside a component, where nothing can have kept its own form. */
-function hasOwnForm(): boolean {
+/** Keeps the calling component and all it holds in the form the window's own width gives on Android, where a page alone takes the phone's; its root element needs the mark handed back for the stylesheet to do the same. */
+export function keepOwnForm(): FormMark {
+  return holdForm("own");
+}
+
+/** Draws the calling component and all it holds in the phone's form on Android, however wide the window is; its root element needs the mark handed back for the stylesheet to do the same. */
+export function takePhoneForm(): FormMark {
+  return holdForm("phone");
+}
+
+/** Svelte refuses to look a context up outside a component, where nothing can have held a form. */
+function heldForm(): HeldForm | undefined {
   try {
-    return hasContext(OWN_FORM);
+    return getContext<HeldForm | undefined>(HELD_FORM);
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-/** What marks the root element of something drawn elsewhere in the document, as a dialog is, when the component calling this is inside one that keeps its own form. */
-export function ownFormMark(): { readonly "data-own-form"?: true } {
-  return hasOwnForm() ? { "data-own-form": true } : {};
+/** What marks the root element of something drawn elsewhere in the document, as a dialog is, when the component calling this is inside one that holds a form. */
+export function heldFormMark(): FormMark {
+  const form = heldForm();
+  return form === undefined ? {} : FORM_MARKS[form];
 }
 
 export class WindowWidth {
   readonly #isMedium = new MediaQuery(MEDIUM_QUERY);
   readonly #isExpanded = new MediaQuery(EXPANDED_QUERY);
-  readonly #hasOwnForm: boolean;
+  readonly #form: HeldForm | undefined;
 
-  constructor({ isOwn = hasOwnForm() }: { isOwn?: boolean } = {}) {
-    this.#hasOwnForm = isOwn;
+  constructor({ isOwn = heldForm() === "own" }: { isOwn?: boolean } = {}) {
+    this.#form = isOwn ? "own" : heldForm();
+  }
+
+  /** Whether the phone's form is drawn here in a window wider than a phone's. */
+  get isWidePhoneForm(): boolean {
+    return (
+      this.#isMedium.current &&
+      (this.#form === "phone" || (this.#form !== "own" && keepsPhoneForm()))
+    );
   }
 
   get current(): WidthClass {
-    if (!this.#hasOwnForm && keepsPhoneForm()) {
+    if (this.isWidePhoneForm) {
       return "compact";
     }
     if (this.#isExpanded.current) {

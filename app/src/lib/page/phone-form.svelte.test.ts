@@ -13,6 +13,7 @@ import {
   WindowWidth,
 } from "./breakpoints";
 import OwnForm from "./OwnForm.svelte";
+import PhoneFormHarness from "./PhoneFormHarness.svelte";
 import { followCorePlatform } from "./platform";
 
 const READER = Symbol("reader");
@@ -240,3 +241,29 @@ test("keeps a platform's own style ahead of the narrow one, as Tailwind orders t
 
   expect(shownIn("ios:flex max-medium:hidden")).toBe("flex");
 });
+
+test.each([
+  { platform: "android", width: 390, held: ["compact", "false", "center"] },
+  { platform: "android", width: 1024, held: ["compact", "true", "center"] },
+  { platform: "android", width: 1280, held: ["compact", "true", "center"] },
+  { platform: "ios", width: 1280, held: ["expanded", "false", "end"] },
+  { platform: "linux", width: 1280, held: ["expanded", "false", "end"] },
+] as const)(
+  "gives a part that takes the phone's form $held on $platform at $width",
+  async ({ platform, width, held }) => {
+    pagesInPhoneForm.clear();
+    followCorePlatform(platform);
+    await resizeTo(width, 800);
+
+    const { container } = await render(PhoneFormHarness);
+    const part = container.querySelector<HTMLElement>("[data-width]");
+
+    expect(
+      part && [
+        part.dataset.width,
+        part.dataset.onTablet,
+        getComputedStyle(part).textAlign,
+      ],
+    ).toEqual(held);
+  },
+);
