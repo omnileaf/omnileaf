@@ -1488,6 +1488,37 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     );
   });
 
+  test("shows that a review and a save are being worked on, and starts neither twice", async ({
+    context,
+    platform,
+  }) => {
+    const prepared = Promise.withResolvers<Preview>();
+    const saved = Promise.withResolvers<Outcome>();
+    const { page, asked } = await reading({
+      previewPanelExport: () => prepared.promise,
+      savePanelExport: () => saved.promise,
+    })({ context, platform });
+    const reviewCrop = (await openCrop(page)).getByRole("button", {
+      name: "Review crop",
+    });
+    await reviewCrop.click();
+
+    await expect(reviewCrop).toHaveAttribute("aria-busy", "true");
+    await expect(reviewCrop.locator("[data-slot=spinner]")).toBeVisible();
+    await reviewCrop.click({ force: true });
+    prepared.resolve(READY);
+    const save = deliveryButton(reviewDialog(page), "Save");
+    await save.click();
+
+    await expect(save).toHaveAttribute("aria-busy", "true");
+    await expect(save.locator("[data-slot=spinner]")).toBeVisible();
+    await save.click({ force: true });
+    saved.resolve("saved");
+    await expect(savedNotice(page)).toBeVisible();
+    expect(askedOf(asked, "previewPanelExport")).toHaveLength(1);
+    expect(askedOf(asked, "savePanelExport")).toHaveLength(1);
+  });
+
   test("a cancelled save is taken back in the app's core as well", async ({
     context,
     platform,

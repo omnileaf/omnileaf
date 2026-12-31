@@ -550,7 +550,8 @@
   <Button
     type="button"
     {...style}
-    disabled={selection === undefined || size === undefined || isBusy}
+    disabled={selection === undefined || size === undefined}
+    {isBusy}
     onclick={() => {
       void review();
     }}
@@ -560,16 +561,22 @@
 {/snippet}
 
 {#snippet deliverButton(delivery: Delivery, style: ButtonStyle)}
+  {const isDelivering = $derived(
+    stage.kind === "review" && stage.delivering === delivery,
+  )}
   <Button
     type="button"
     {...style}
-    disabled={isBusy}
+    disabled={isBusy && !isDelivering}
+    isBusy={isDelivering}
     onclick={() => {
       void deliver(delivery);
     }}
   >
     {#if look.isPage}
-      <Icon name={DELIVERIES[delivery].icon} />
+      {#if !isDelivering}
+        <Icon name={DELIVERIES[delivery].icon} />
+      {/if}
       {DELIVERIES[delivery].pageLabel()}
     {:else}
       {DELIVERIES[delivery].label()}
