@@ -171,6 +171,16 @@ function layerAt(
   return layer;
 }
 
+/** Fixes when a layer's motion began once its first frame is laid out, as Chromium starts it over if the layer moves or gains another motion before a busy page has heard. */
+function beginAtFirstFrame(layer: HTMLElement, motion: Animation): void {
+  new ResizeObserver((_, firstFrame) => {
+    firstFrame.disconnect();
+    if (motion.pending && motion.playState === "running") {
+      motion.startTime = performance.now();
+    }
+  }).observe(layer);
+}
+
 /** Grows a book's cover into the reader as it is opened on an Android phone, and shrinks its page back into the cover as it is left. */
 export class BookLift {
   #lifted: Lifted | undefined;
@@ -220,11 +230,14 @@ export class BookLift {
     place.append(layer);
     if (!lifted.isMoving) {
       lifted.isMoving = true;
-      layer.animate(moved(from, to), {
-        id: COVER_LIFTS,
-        fill: "backwards",
-        ...settleTiming(layer),
-      });
+      beginAtFirstFrame(
+        layer,
+        layer.animate(moved(from, to), {
+          id: COVER_LIFTS,
+          fill: "backwards",
+          ...settleTiming(layer),
+        }),
+      );
       this.#waiting = setTimeout(() => {
         this.pageShown();
       }, LONGEST_WAIT_MS);
