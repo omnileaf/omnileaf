@@ -283,6 +283,29 @@ test("tightens segments that may give up padding before it wraps them, and loose
   expect(paddings()).toEqual(NAMES.map(() => `${String(ROOMY_PADDING)}px`));
 });
 
+test("rounds Android's unchosen segments alike all round once wrapped, and keeps the chosen one a pill", async () => {
+  const row = await renderAtRowEnd();
+  const corners = (name: string) => {
+    const style = getComputedStyle(segment(name));
+    return [
+      style.borderStartStartRadius,
+      style.borderStartEndRadius,
+      style.borderEndEndRadius,
+      style.borderEndStartRadius,
+    ];
+  };
+  const small = corners("Unread");
+  expect(corners("Bookmarked")).not.toEqual(small);
+
+  row.style.inlineSize = `${String(Math.max(...NAMES.map(ownWidth)))}px`;
+  await expect.poll(() => rows().length).toBe(NAMES.length);
+
+  await expect.poll(() => corners("Bookmarked")).toEqual(small);
+  expect(corners("Unread")).toEqual(small);
+  const pill = `${String(segment("All").getBoundingClientRect().height / 2)}px`;
+  await expect.poll(() => corners("All")).toEqual([pill, pill, pill, pill]);
+});
+
 test("moves Android's label-hugging segments off one row once their drawn labels no longer fit it", async () => {
   followCorePlatform("android");
   await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);

@@ -69,8 +69,8 @@
   const NATIVE_LOOK = {
     track:
       "gap-native-segmented-gap rounded-native-segmented bg-native-segmented-track p-native-segmented-inset",
-    segment:
-      "rounded-native-segment min-block-native-segment first-of-type:rounded-s-native-segment-end last-of-type:rounded-e-native-segment-end",
+    segment: "rounded-native-segment min-block-native-segment",
+    ends: "first-of-type:rounded-s-native-segment-end last-of-type:rounded-e-native-segment-end",
     face: "gap-sm px-native-segment-inline text-native-segment leading-native-segment tracking-native-segment",
     chosenCorner: "rounded-native-segment-selected",
     chosen:
@@ -357,7 +357,7 @@
         segmentLook.motion,
         segmentLook.disabled,
         isAndroid && [
-          isPillRows ? ANDROID_SEGMENT.pillPressed : ANDROID_SEGMENT.pressed,
+          isOneRow ? ANDROID_SEGMENT.pressed : ANDROID_SEGMENT.pillPressed,
           ANDROID_SEGMENT.focus,
         ],
         isNative
@@ -369,7 +369,10 @@
           ? [
               isPillRows || (isAndroid && !isOneRow && chosen === option)
                 ? "min-block-native-segment"
-                : NATIVE_LOOK.segment,
+                : [
+                    NATIVE_LOOK.segment,
+                    (isOneRow || !isAndroid) && NATIVE_LOOK.ends,
+                  ],
               isMacosSmall && MACOS_SMALL.segment,
             ]
           : isWindows
