@@ -147,10 +147,13 @@ async function expectArtwork(
   await expect
     .poll(() =>
       image.evaluate((element) =>
-        element instanceof HTMLImageElement ? element.naturalWidth : undefined,
+        element instanceof HTMLImageElement && element.complete
+          ? element.naturalWidth
+          : undefined,
       ),
     )
     .toBe(width);
+  await expect(image).toHaveCSS("opacity", "1");
 }
 
 async function expectNeutral(page: Page, tile: Locator): Promise<void> {
@@ -241,6 +244,7 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
         }
 
         const oneShot = tiles(page).last();
+        await expectArtwork(oneShot);
         await expect(sheets(oneShot)).toHaveCount(0);
         expect((await boxOf(oneShot.locator("img"))).y).toBeCloseTo(
           (await boxOf(tiles(page).first().locator("img"))).y,
