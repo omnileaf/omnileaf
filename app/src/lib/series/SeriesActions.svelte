@@ -59,9 +59,10 @@
     phoneLayout === undefined || phoneActionLook === undefined
       ? undefined
       : { ...phoneLayout, other: phoneActionLook.variant };
-  const isNativeButton = platform === "macos" || platform === "windows";
+  const isNativeButton = !["ios", "linux"].includes(platform);
+  const nativeVariant = platform === "android" ? "outline" : "secondary";
   const secondaryAction = isNativeButton
-    ? { variant: "secondary" as const, class: "@series-split:flex-1" }
+    ? ({ variant: nativeVariant, class: "@series-split:flex-1" } as const)
     : {
         look: "outline" as const,
         class: cn(
@@ -72,7 +73,12 @@
   const tagsLabel = $derived(
     isWide ? m.series_tags() : m.series_tags_for({ title: overview.title }),
   );
-  const nativeControl = variantClasses("secondary", "regular", false, platform);
+  const nativeControl = variantClasses(
+    nativeVariant,
+    "regular",
+    false,
+    platform,
+  );
   const nativeComingSoon = cn(
     nativeControl,
     "text-native-on-button-disabled aria-disabled:pointer-events-auto",

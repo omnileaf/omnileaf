@@ -31,6 +31,10 @@
     withSeriesTimeLeft,
   } from "./continue-card.ts";
   import ContinueLink from "./ContinueLink.svelte";
+  import {
+    ANDROID_SECTION_TITLE,
+    ANDROID_WIDE_CARD,
+  } from "./series-about-layout.ts";
 
   let {
     progress,
@@ -116,7 +120,7 @@
   {#if isWaiting}
     <span
       aria-hidden="true"
-      class="rounded-shadcn-control bg-chip box-decoration-clone android:max-medium:bg-background motion-loading:animate-pulse"
+      class="rounded-shadcn-control bg-chip box-decoration-clone android:bg-background motion-loading:animate-pulse"
     >
       <span class="invisible">{text}</span>
     </span>
@@ -136,7 +140,7 @@
       data-continue-cover
       class={[
         "relative row-span-4 flex aspect-cover items-center justify-center self-start overflow-hidden rounded-native-cover bg-chip text-muted inline-native-continue-cover",
-        cover.kind === "standIn" && "android:max-medium:bg-background",
+        cover.kind === "standIn" && "android:bg-background",
       ]}
     >
       {#if cover.kind === "none"}
@@ -153,7 +157,7 @@
       {/if}
       {@render shownWords(heading(next))}
     </CardTitle>
-    <CardDescription class="android:max-medium:tracking-native-row-subtitle">
+    <CardDescription class="android:tracking-native-row-subtitle">
       {@render shownWords(
         next === null ? where(next) : withTimeLeft(where(next)),
       )}
@@ -169,7 +173,7 @@
     />
     <p
       id={countId}
-      class="text-small text-muted tabular-nums android:max-medium:tracking-native-row-subtitle"
+      class="text-small text-muted tabular-nums android:tracking-native-row-subtitle"
     >
       {@render shownWords(
         words.readCount({
@@ -195,10 +199,14 @@
     class={[
       "flex flex-col gap-lg py-series-card shadow-card-rest expanded:py-xl",
       WINDOWS_CARD_PLATE,
+      ANDROID_WIDE_CARD,
     ]}
   >
     <CardHeader class="px-series-card expanded:px-xl">
-      <CardTitle id={titleId} class="text-body expanded:text-title">
+      <CardTitle
+        id={titleId}
+        class={["text-body expanded:text-title", ANDROID_SECTION_TITLE]}
+      >
         {#if isWaiting}
           <span class="sr-only">{m.series_loading()}</span>
         {/if}

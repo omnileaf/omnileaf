@@ -43,18 +43,22 @@
       : undefined,
   );
   const look = $derived.by(() => {
-    if (platform === "macos" || platform === "windows") {
+    if (
+      platform === "macos" ||
+      platform === "windows" ||
+      (platform === "android" && phone === undefined)
+    ) {
       return cn(
         variantClasses("primary", "regular", false, platform),
         "max-inline-full",
       );
     }
-    const phone = phoneAction(platform, width.current, "main");
-    return phone === undefined
+    const action = phoneAction(platform, width.current, "main");
+    return action === undefined
       ? TODAYS_LOOK
       : cn(
-          variantClasses(phone.variant, phone.size, false, platform),
-          phone.fit,
+          variantClasses(action.variant, action.size, false, platform),
+          action.fit,
         );
   });
 
@@ -104,7 +108,7 @@
     aria-label={goOn(book)}
     class={cn(look, className)}
   >
-    {#if phone !== undefined}
+    {#if platform === "android" || phone !== undefined}
       <Icon name="play" class="shrink-0" />
     {:else}
       <Play size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
