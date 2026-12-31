@@ -41,7 +41,7 @@
   const width = new WindowWidth();
   const phone = $derived(phoneOf(platform, width.current));
   const isNative = $derived(phone === "ios");
-  const isMaterial = $derived(phone === "android");
+  const isMaterial = platform === "android";
   const isMac = platform === "macos";
 
   let row: HTMLElement | undefined = $state();
@@ -72,7 +72,7 @@
     "flex shrink-0",
     isMac
       ? MAC_BAR
-      : isNative || isMaterial
+      : phone !== undefined
         ? NATIVE_GROUP
         : "flex-wrap gap-x-icon-gap gap-y-lg",
     className,

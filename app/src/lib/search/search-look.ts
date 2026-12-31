@@ -91,7 +91,7 @@ const ANDROID_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   opens: ANDROID_TABLET_OPENS,
   cover: "opacity-45",
   title: "text-muted",
-  mark: "",
+  mark: "text-foreground",
   line: "flex flex-wrap items-center gap-sm",
   tag: "ms-auto",
   findButton: "text-muted",
@@ -111,7 +111,6 @@ const ANDROID_PHONE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   ...ANDROID_NOT_CONNECTED_RESULT,
   opens:
     "flex flex-1 items-start gap-lg self-stretch -ms-lg -my-md ps-lg py-md pe-xl min-inline-none",
-  mark: "text-foreground",
   findButton: `self-start -mbs-md before:inset-bs-none ${ANDROID_PHONE_FIND} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
   chapterItem: "gap-lg",
   chapterFind: `${ANDROID_PHONE_FIND_BUTTON} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
@@ -135,6 +134,10 @@ export const ANDROID_SEARCH_LOOK: SearchLook = {
 
 export const ANDROID_TABLET_SEARCH_LOOK: SearchLook = {
   ...TODAYS_SEARCH_LOOK,
+  heading: ANDROID_SUBHEADING,
+  title: ANDROID_SEARCH_LOOK.title,
+  line: ANDROID_SEARCH_LOOK.line,
+  mark: ANDROID_MARK,
   isListbox: false,
   opens: ANDROID_TABLET_OPENS,
   notConnected: ANDROID_NOT_CONNECTED_RESULT,
@@ -265,9 +268,22 @@ export const ANDROID_START_LOOK: StartLook = {
   soonWord: `${ANDROID_WORD_BOX} text-muted`,
 };
 
-export function startLook(isNative: boolean, isMaterial = false): StartLook {
-  if (isMaterial) {
-    return ANDROID_START_LOOK;
+/** The phone's start of a search inside a wide window's margins, its rows' words in line with the headings. */
+const ANDROID_WIDE_START_LOOK: StartLook = {
+  ...ANDROID_START_LOOK,
+  head: "flex items-center justify-between gap-sm",
+  rows: "-mx-lg flex flex-col",
+  filters: "flex flex-wrap gap-sm",
+  example: `${ROW_SUBTITLE_MUTED_TYPE} pbs-sm`,
+  soonWord: undefined,
+};
+
+export function startLook(
+  isNative: boolean,
+  android?: "phone" | "wide",
+): StartLook {
+  if (android !== undefined) {
+    return android === "phone" ? ANDROID_START_LOOK : ANDROID_WIDE_START_LOOK;
   }
   return isNative ? NATIVE_START_LOOK : TODAYS_START_LOOK;
 }

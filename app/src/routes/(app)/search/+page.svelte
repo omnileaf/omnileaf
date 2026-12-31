@@ -1210,7 +1210,7 @@
                     ],
               ]}
             >
-              {#if isAndroidPhone}
+              {#if data.appInfo.platform === "android"}
                 <Icon name={backIcon("android")} class="rtl:-scale-x-100" />
               {:else}
                 <ArrowLeft

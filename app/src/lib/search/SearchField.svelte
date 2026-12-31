@@ -216,7 +216,7 @@
       {conditions}
       {onRemove}
       {input}
-      look={android.isOn ? "material" : "field"}
+      look={platform === "android" ? "material" : "field"}
       class={android.isOn
         ? "-me-sm max-inline-2/3 min-inline-none"
         : isMac
@@ -242,7 +242,8 @@
     spellcheck="false"
     value={text}
     class={[
-      "no-search-cancel text-body large:text-search-wide ios:max-medium:self-stretch ios:max-medium:text-native-search-field/native-search-field ios:max-medium:font-native-search-field ios:max-medium:tracking-native-search-field",
+      "no-search-cancel text-body ios:max-medium:self-stretch ios:max-medium:text-native-search-field/native-search-field ios:max-medium:font-native-search-field ios:max-medium:tracking-native-search-field",
+      platform !== "android" && "large:text-search-wide",
       hasTokens && "shrink-0 basis-1/2",
     ]}
     oncompositionstart={() => {

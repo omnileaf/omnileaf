@@ -8,7 +8,9 @@
   import { FILTER_CONDITIONS } from "#lib/library/library-listing.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { ROW_SUBTITLE_MUTED_TYPE } from "#lib/components/ui/item/looks.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
   import {
     filterWords,
@@ -55,9 +57,21 @@
   const byId = `${id}-by`;
   const filterId = `${id}-filter`;
   const words = filterWords();
-  const android = new AndroidPhone();
-  const look = $derived(startLook(isGrouped, android.isOn));
-  const drawsKitRows = $derived(isGrouped || android.isOn);
+  const platform = currentPlatform();
+  const width = new WindowWidth();
+  const isAndroid = platform === "android";
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
+  const look = $derived(
+    isAndroid
+      ? startLook(false, isAndroidPhone ? "phone" : "wide")
+      : startLook(isGrouped),
+  );
+  const listsEveryWay = $derived(isGrouped || isAndroidPhone);
+  const asideType = isAndroid
+    ? ROW_SUBTITLE_MUTED_TYPE
+    : "text-detail text-muted";
   const datesIn = dateLocale();
 </script>
 
@@ -83,7 +97,7 @@
               }}
             >
               <span data-slot="item-media" class={look.lead}>
-                {#if drawsKitRows}
+                {#if isGrouped || isAndroid}
                   <Icon name="history" size={look.iconSize} />
                 {:else}
                   <RotateCcwClock size={look.iconSize} aria-hidden="true" />
@@ -92,7 +106,7 @@
               <span data-slot="item-title" class="flex-1 truncate">
                 {entry.text}
               </span>
-              <span class="text-detail text-muted max-medium:hidden">
+              <span class={[asideType, "max-medium:hidden"]}>
                 {searchedWhen(entry.atMs, nowMs, datesIn)}
               </span>
             </button>
@@ -104,7 +118,7 @@
   <section aria-labelledby={byId} class={look.section}>
     <h2 id={byId} class={look.heading}>{m.search_by()}</h2>
     <ul class={look.rows}>
-      {#if drawsKitRows}
+      {#if listsEveryWay}
         {#each SEARCHABLES as searchable (searchable.icon)}
           <li class={look.staticRow}>
             <span data-slot="item-media" class={look.lead}>
@@ -127,12 +141,16 @@
       {:else}
         <li class={look.staticRow}>
           <span data-slot="item-media" class={look.lead}>
-            <BookOpen size={look.iconSize} aria-hidden="true" />
+            {#if isAndroid}
+              <Icon name="book-open" size={look.iconSize} />
+            {:else}
+              <BookOpen size={look.iconSize} aria-hidden="true" />
+            {/if}
           </span>
           <span data-slot="item-title" class="flex-1">
             {m.search_by_title()}
           </span>
-          <span class="text-detail text-muted max-medium:hidden">
+          <span class={[asideType, "max-medium:hidden"]}>
             {m.search_by_title_example()}
           </span>
         </li>

@@ -95,7 +95,7 @@
           },
   );
   const lookOf = $derived(usesStandIns ? standInLook : realLook);
-  const showsPlace = $derived(platform === "ios" || phone === "android");
+  const showsPlace = platform === "ios" || platform === "android";
   const textScale = new TextScale();
   const whyFits = $derived(textScale.isLarge ? "line-clamp-2" : "truncate");
 
