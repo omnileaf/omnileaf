@@ -252,7 +252,7 @@ export function presetLookOf(look: ReaderLook): PresetLook {
   );
 }
 
-/** Every look shared by all series was stored whole until page turns moved to Normal, so its Instant only says what was chosen once this is stored with it. */
+/** The look shared by all series is stored whole, so its Instant only says what was chosen once this is stored with it. */
 const MOVED_TO_NORMAL_TURNS = { movedToNormalTurns: true } as const;
 
 function hasMovedToNormalTurns(text: string | null): boolean {
