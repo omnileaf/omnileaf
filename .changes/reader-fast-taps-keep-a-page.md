@@ -4,4 +4,4 @@ area: reader
 credit: [kaiserbh]
 ---
 
-With pages turning instantly, a quick run of taps no longer flashes an empty page: the last page stays up for a moment, then "Loading page" shows until the page you land on arrives.
+A quick run of taps no longer flashes an empty page. Until the page you land on arrives, you see the last page or "Loading page".

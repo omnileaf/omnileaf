@@ -763,6 +763,14 @@
     return isBlank || decodedInView.has(index);
   }
 
+  function isStillLoading(from: Spread | undefined): boolean {
+    return from?.every(isReady) === false;
+  }
+
+  /** A turn between two pages still on their way carries on with the wait already said. */
+  const saysWaitOnceSlow: Attachment<HTMLElement> = (words) =>
+    untrack(() => isSlow) ? undefined : showWhenSlow(words);
+
   function isLeftOnGround(index: number): boolean {
     return (
       saysProblemsOnGround && (failed.has(index) || groundedPages.has(index))
@@ -822,6 +830,9 @@
     followHeading(turned);
     const isLetGo = lastSlide !== 0 && across === 0;
     if (settles && (turned !== 0 || isLetGo)) {
+      if (turned !== 0 && isStillLoading(spreads[lastPosition])) {
+        isSlow = true;
+      }
       const carried =
         flight === undefined && turned === 0 ? carriesOn : undefined;
       const shift = flight === undefined ? lastSlide : shiftInFlight();
@@ -1905,7 +1916,7 @@
                   >
                     {#if !isLoadingSaidAtRest(index)}
                       <div
-                        {@attach showWhenSlow}
+                        {@attach saysWaitOnceSlow}
                         class="absolute inset-none flex flex-col items-center justify-center text-center"
                       >
                         <PageLoading
