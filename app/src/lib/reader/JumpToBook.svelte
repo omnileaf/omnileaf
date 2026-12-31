@@ -236,7 +236,10 @@
       onDismiss={onClose}
       height={isOnPhone ? "large" : "fit"}
       ground={isOnPhone ? "grouped" : "plain"}
-      class={isOnPhone ? undefined : "max-block-reader-sheet"}
+      class={[
+        !isOnPhone && "max-block-reader-sheet",
+        chrome.isOnIpad && "mx-auto max-inline-reader-dock",
+      ]}
     >
       {#if isOnPhone}
         <SheetHeader

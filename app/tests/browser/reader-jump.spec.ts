@@ -33,6 +33,8 @@ import type { WireBook } from "./series-shelf.ts";
 
 const PAGES = 30;
 const PHONE_TITLE_TRIGGER_PX = 48;
+const IPAD_UPRIGHT = { width: 834, height: 1194 };
+const IPAD_SHEET_WIDTH = 640;
 const DESKTOP_CRUMB_TRIGGER_PX = 32;
 const IOS_TOUCH_TARGET_PX = 44;
 const IOS_ROW_BAR_PX = 56;
@@ -1203,5 +1205,18 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
     await expect(
       sheet.getByRole("heading", { name: "Jump to a book" }),
     ).toHaveCSS("text-align", "center");
+  });
+
+  test("keeps an iPad's sheet as wide as its settings, in the middle of an upright screen", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "the iPad's sheet");
+    await page.setViewportSize(IPAD_UPRIGHT);
+    await openBook(page);
+    const sheet = await boxOf(await openJumpList(page));
+
+    expect(sheet.width).toBe(IPAD_SHEET_WIDTH);
+    expect(sheet.x + sheet.width / 2).toBeCloseTo(IPAD_UPRIGHT.width / 2, 0);
   });
 });
