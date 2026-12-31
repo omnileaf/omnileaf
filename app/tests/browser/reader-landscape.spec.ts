@@ -43,6 +43,7 @@ import { turnToUpNext } from "./reader-up-next-turn.ts";
 
 const LANDSCAPE = { width: 952, height: 426 };
 const SHORT_LANDSCAPE = { width: 780, height: 360 };
+const WIDEST_ANDROID_SHEET = 640;
 const SPLIT_SCREEN = { width: 470, height: 426 };
 const IPHONE_LANDSCAPE = { width: 844, height: 390 };
 const SMALL_IPHONE_LANDSCAPE = { width: 812, height: 375 };
@@ -185,10 +186,11 @@ async function openMore(page: Page): Promise<Locator> {
   return menu;
 }
 
-/** Opens each of the reader's bottom sheets in turn and checks it on both sides, its ground still reaching the screen's edges. */
+/** Opens each of the reader's bottom sheets in turn and checks it on both sides, its ground reaching the screen's edges or standing in the middle at its widest. */
 async function expectSheetsClear(
   page: Page,
   openers: readonly RegExp[] = [SETTINGS_BUTTON, READER_MORE, JUMP_BUTTON],
+  widest = Number.POSITIVE_INFINITY,
 ): Promise<void> {
   const { width } = viewportOf(page);
   for (const opener of openers) {
@@ -200,8 +202,9 @@ async function expectSheetsClear(
 
     await expectClearOnBothSides(page);
     const box = await boxOf(sheet);
-    expect(box.x).toBe(0);
-    expect(box.width).toBe(width);
+    const shown = Math.min(width, widest);
+    expect(box.x).toBe((width - shown) / 2);
+    expect(box.width).toBe(shown);
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
   }
@@ -537,7 +540,7 @@ test.describe("a reader turned on its side on Android", () => {
     async ({ page }) => {
       await page.setViewportSize(SHORT_LANDSCAPE);
       await openReader(page);
-      await expectSheetsClear(page);
+      await expectSheetsClear(page, undefined, WIDEST_ANDROID_SHEET);
     },
   );
 
