@@ -21,7 +21,7 @@
   import SeriesFolderLine from "./SeriesFolderLine.svelte";
 
   const SERIES_LINK =
-    "rounded-link underline underline-offset-3 text-native-on-button-plain android:max-medium:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent touch:touch-target-around";
+    "rounded-link underline underline-offset-3 text-native-on-button-plain android:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent touch:touch-target-around";
 
   let {
     title,

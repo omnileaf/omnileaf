@@ -16,17 +16,15 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
 
   import { shownRelated } from "./related-shown.ts";
+  import { ANDROID_SECTION_TITLE } from "./series-about-layout.ts";
 
-  const PHONE_HEADING =
-    "android:max-medium:text-native-books-heading/native-books-heading android:max-medium:font-native-books-heading android:max-medium:tracking-native-books-heading";
-  const PHONE_COVER =
-    "android:max-medium:rounded-native-cover android:max-medium:border-none";
-  const PHONE_TITLE =
-    "android:max-medium:text-native-tile-title/native-tile-title android:max-medium:font-native-tile-title android:max-medium:tracking-native-tile-title";
-  const PHONE_BADGE =
-    "android:max-medium:bg-native-button-secondary android:max-medium:py-none android:max-medium:tracking-native-count-badge android:max-medium:text-native-on-button-secondary android:max-medium:block-xl";
-  const PHONE_PROGRESS =
-    "android:max-medium:text-native-tile-meta/native-tile-meta android:max-medium:font-native-tile-meta android:max-medium:tracking-native-tile-meta";
+  const ANDROID_COVER = "android:rounded-native-cover android:border-none";
+  const ANDROID_TITLE =
+    "android:text-native-tile-title/native-tile-title android:font-native-tile-title android:tracking-native-tile-title";
+  const ANDROID_BADGE =
+    "android:bg-native-button-secondary android:py-none android:tracking-native-count-badge android:text-native-on-button-secondary android:block-xl";
+  const ANDROID_PROGRESS =
+    "android:text-native-tile-meta/native-tile-meta android:font-native-tile-meta android:tracking-native-tile-meta";
 
   let {
     related,
@@ -102,7 +100,7 @@
   >
     <h2
       id={headingId}
-      class={["text-group-title font-semibold", PHONE_HEADING]}
+      class={["text-group-title font-semibold", ANDROID_SECTION_TITLE]}
     >
       {m.series_related()}
     </h2>
@@ -122,7 +120,7 @@
               class={[
                 "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
                 VEIL_HOST,
-                PHONE_COVER,
+                ANDROID_COVER,
               ]}
             >
               <CoverImage cover={named.cover} {coverUrl} isBlurred={veiled} />
@@ -130,16 +128,19 @@
                 <AdultVeil onPointer={canHover.current} />
               {/if}
             </span>
-            <span class={["truncate text-small font-medium", PHONE_TITLE]}>
+            <span class={["truncate text-small font-medium", ANDROID_TITLE]}>
               {named.title}
             </span>
             <span
               class="flex flex-col items-start gap-xs expanded:flex-row expanded:items-center expanded:gap-sm"
             >
-              <Badge look="secondary" class={["max-inline-full", PHONE_BADGE]}>
+              <Badge
+                look="secondary"
+                class={["max-inline-full", ANDROID_BADGE]}
+              >
                 <span class="truncate">{why(series.reason)}</span>
               </Badge>
-              <span class={["text-caption text-muted", PHONE_PROGRESS]}>
+              <span class={["text-caption text-muted", ANDROID_PROGRESS]}>
                 {howFar(series)}
               </span>
             </span>
