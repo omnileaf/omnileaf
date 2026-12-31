@@ -219,7 +219,7 @@ impl OpenPanelPage<'_> {
         };
         let _permit = self.shared.decodes.hold();
         if let Some(bytes) = &stored
-            && page_size(&shown.bytes).is_ok_and(|size| size == crop.page_size)
+            && page_size(&shown.bytes).is_ok_and(|size| crop.was_chosen_on(size))
         {
             match crop_full_size_panel_png(bytes, crop) {
                 Err(error) if error.is_too_large() => {}
@@ -2023,6 +2023,33 @@ mod tests {
             page_size(&open.original).unwrap()
         );
         assert!(cropped.smaller.is_some());
+    }
+
+    #[tokio::test]
+    async fn crops_a_shrunk_page_the_webview_drew_smaller_still_at_its_own_size() {
+        let page = strip_jpeg(6000, 9000).unwrap();
+        let book = cbz_of("001.jpg", &page);
+        let place = "library/Sample Series/Book.cbz";
+        let mut open =
+            Cropping::opened_from("panel-crop-drawn-smaller", (place, &book), page).await;
+        open.crop_everything_shown().await;
+        let half = |length: u32| length.div_ceil(2);
+        let crop = &mut open.request.crop;
+        for side in [
+            &mut crop.page_size.width,
+            &mut crop.page_size.height,
+            &mut crop.rect.width,
+            &mut crop.rect.height,
+        ] {
+            *side = half(*side);
+        }
+
+        let cropped = open.crop(open.request).await.unwrap();
+
+        assert_eq!(
+            page_size(&cropped.whole).unwrap(),
+            page_size(&open.original).unwrap()
+        );
     }
 
     #[tokio::test]

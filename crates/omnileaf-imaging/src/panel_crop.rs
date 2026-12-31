@@ -52,9 +52,11 @@ pub fn crop_panel_png(bytes: &[u8], crop: PanelCrop) -> Result<PanelPng, PanelCr
         ensure_within_budget(size, size.pixels())?;
     }
     let orientation = source.shown_as()?.ok_or(PanelCropError::Unsupported)?;
-    if orientation.shown_size(source.size) != crop.page_size {
+    let page_size = orientation.shown_size(source.size);
+    if !crop.was_chosen_on(page_size) {
         return Err(PanelCropError::SourceMismatch);
     }
+    let crop = crop.on_page_of(page_size)?;
     let pixels = match source.crop_pixels() {
         Err(ImagingError::Unsupported) => return Err(PanelCropError::Unsupported),
         result => result?,
@@ -95,7 +97,22 @@ impl CropTurn {
     }
 }
 
+/// The parts of its size a webview short of memory can draw a large JPEG at.
+const JPEG_SCALE_STEPS: u32 = 8;
+
 impl PanelCrop {
+    /// Whether the crop was chosen on a picture of this size, or on the smaller one a webview short of memory draws of it.
+    #[must_use]
+    pub fn was_chosen_on(self, picture: Size) -> bool {
+        (1..=JPEG_SCALE_STEPS).any(|step| {
+            let drawn = |length: u32| {
+                (u64::from(length) * u64::from(step)).div_ceil(u64::from(JPEG_SCALE_STEPS))
+            };
+            u64::from(self.page_size.width) == drawn(picture.width)
+                && u64::from(self.page_size.height) == drawn(picture.height)
+        })
+    }
+
     fn output_size(self) -> Result<Size, PanelCropError> {
         let PanelRect {
             x,

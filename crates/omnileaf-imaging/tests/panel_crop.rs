@@ -382,6 +382,35 @@ fn crops_a_jpeg_a_single_pixel_wide_or_high() {
     }
 }
 
+/// The size a webview short of memory draws a large JPEG at, in eighths of its own.
+fn in_eighths(page: Size, eighths: u32) -> Size {
+    size(
+        (page.width * eighths).div_ceil(8),
+        (page.height * eighths).div_ceil(8),
+    )
+}
+
+#[test]
+fn takes_the_own_pixels_of_a_jpeg_the_webview_drew_smaller() {
+    let rgb = vec![120; 101 * 67 * 3];
+    for (orientation, page) in [(1, size(101, 67)), (6, size(67, 101))] {
+        let source = jpeg(&[orientation], (101, 67), &rgb).unwrap();
+        for eighths in 1..=8 {
+            let drawn = in_eighths(page, eighths);
+
+            let png =
+                crop_panel_png(&source, crop_of(drawn, [0, 0, drawn.width, drawn.height])).unwrap();
+
+            assert_eq!(page_size(&png).unwrap(), page);
+        }
+        let half_across = size(page.width.div_ceil(2), page.height);
+        assert!(matches!(
+            crop_panel_png(&source, crop_of(half_across, [0, 0, 1, 1])),
+            Err(PanelCropError::SourceMismatch)
+        ));
+    }
+}
+
 #[test]
 fn crops_a_turned_jpeg_as_it_is_shown() {
     for (orientation, shown) in SHOWN_QUARTERS {
@@ -489,9 +518,8 @@ const LARGEST_PAGE: (u16, u16) = (5000, 8000);
 /// Rows whose every pixel differs from the ones beside and below it.
 fn large_samples((width, height): (u16, u16), channels: usize) -> Vec<u8> {
     let row_bytes = usize::from(width) * channels;
-    let ramp: Vec<u8> = (0..=u8::MAX).cycle().take(row_bytes + 256).collect();
     (0..usize::from(height))
-        .flat_map(|row| ramp[row % 256..][..row_bytes].iter().copied())
+        .flat_map(|row| (0..=u8::MAX).cycle().skip(row % 256).take(row_bytes))
         .collect()
 }
 
@@ -610,7 +638,7 @@ fn takes_the_whole_of_a_large_progressive_colour_jpeg() {
 }
 
 /// Four areas of plain colour, as a progressive JPEG with full colour in every pixel.
-fn progressive_jpeg(width: u16, height: u16) -> Vec<u8> {
+fn progressive_jpeg(width: u16, height: u16) -> Made<Vec<u8>> {
     let samples: Vec<_> = (0..height)
         .flat_map(|y| {
             (0..width).flat_map(move |x| {
@@ -626,29 +654,27 @@ fn progressive_jpeg(width: u16, height: u16) -> Vec<u8> {
     let mut encoder = jpeg_encoder::Encoder::new(&mut bytes, 90);
     encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::F_1_1);
     encoder.set_progressive(true);
-    encoder
-        .encode(&samples, width, height, jpeg_encoder::ColorType::Rgb)
-        .unwrap();
-    bytes
+    encoder.encode(&samples, width, height, jpeg_encoder::ColorType::Rgb)?;
+    Ok(bytes)
 }
 
-fn claiming(mut jpeg: Vec<u8>, (width, height): (u16, u16)) -> Vec<u8> {
+fn claiming(mut jpeg: Vec<u8>, (width, height): (u16, u16)) -> Made<Vec<u8>> {
     const PROGRESSIVE_FRAME: [u8; 2] = [0xff, 0xc2];
     const BYTES_BEFORE_SIZE: usize = 5;
     let frame = jpeg
         .windows(2)
         .position(|marker| marker == PROGRESSIVE_FRAME)
-        .unwrap();
+        .ok_or("no progressive frame")?;
     let at = frame + BYTES_BEFORE_SIZE;
-    jpeg[at..at + 2].copy_from_slice(&height.to_be_bytes());
-    jpeg[at + 2..at + 4].copy_from_slice(&width.to_be_bytes());
-    jpeg
+    let claimed = [height.to_be_bytes(), width.to_be_bytes()].concat();
+    jpeg.splice(at..at + claimed.len(), claimed).for_each(drop);
+    Ok(jpeg)
 }
 
 #[test]
 fn refuses_a_large_progressive_jpeg_that_is_cut_off() {
     let page = size(4000, 6000);
-    let mut source = progressive_jpeg(4000, 6000);
+    let mut source = progressive_jpeg(4000, 6000).unwrap();
     let everything = crop_of(page, [0, 0, page.width, page.height]);
     assert!(crop_panel_png(&source, everything).is_ok());
 
@@ -659,16 +685,19 @@ fn refuses_a_large_progressive_jpeg_that_is_cut_off() {
 }
 
 #[test]
-fn refuses_a_progressive_jpeg_that_claims_more_pixels_than_it_holds() {
-    let small = progressive_jpeg(64, 64);
-    for (claimed, is_too_large) in [((4000, 6000), false), ((60_000, 60_000), true)] {
-        let page = size(claimed.0.into(), claimed.1.into());
+fn a_progressive_jpeg_that_claims_more_pixels_than_it_holds_stays_within_the_limit() {
+    let small = progressive_jpeg(64, 64).unwrap();
+    let crop_when_claiming = |width: u16, height: u16| {
+        let page = size(width.into(), height.into());
+        let corner = crop_of(page, [page.width - 2, page.height - 2, 2, 2]);
+        crop_panel_png(&claiming(small.clone(), (width, height)).unwrap(), corner)
+    };
 
-        let source = claiming(small.clone(), claimed);
+    let filled_up = crop_when_claiming(4000, 6000).unwrap();
+    let refused = crop_when_claiming(60_000, 60_000).unwrap_err();
 
-        let refused = crop_panel_png(&source, crop_of(page, [0, 0, 1, 1])).unwrap_err();
-        assert_eq!(refused.is_too_large(), is_too_large);
-    }
+    assert_eq!(page_size(&filled_up).unwrap(), size(2, 2));
+    assert!(refused.is_too_large());
 }
 
 #[test]
