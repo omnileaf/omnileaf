@@ -134,3 +134,45 @@ test("folds the title of Settings into its bar as the page scrolls", async ({
     await expect(folded).toHaveCSS("opacity", "1", { timeout: 500 });
   }).toPass();
 });
+
+test("keeps a setting's name and value on one line, or sets the value under the name", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/settings/library/tabs");
+  const opensOn = page.getByRole("link", { name: /^The library opens on/ });
+  await expect(opensOn).toBeVisible();
+
+  const [name, value] = await opensOn.evaluate((row) =>
+    [...row.querySelectorAll("span > span")].map((part) => {
+      const { left, right, top, bottom } = part.getBoundingClientRect();
+      return { left, right, top, bottom };
+    }),
+  );
+  if (name === undefined || value === undefined) {
+    throw new Error("the row says no value");
+  }
+
+  expect(
+    await linesOf(opensOn.getByText("The library opens on", { exact: true })),
+  ).toBe(1);
+  const isUnder = value.top >= name.bottom;
+  expect(isUnder ? value.left : value.right).toBeGreaterThan(
+    isUnder ? name.left - 1 : name.right,
+  );
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect
+    .poll(async () => linesOf(opensOn.getByText("The tab used last")))
+    .toBe(1);
+  await expect
+    .poll(() =>
+      opensOn.evaluate((row) => {
+        const lefts = [...row.querySelectorAll("span > span")].map(
+          (part) => part.getBoundingClientRect().left,
+        );
+        return new Set(lefts).size;
+      }),
+    )
+    .toBe(1);
+});
