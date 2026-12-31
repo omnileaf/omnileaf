@@ -69,9 +69,15 @@
 
   const LINUX_LOOK = {
     track: LINUX_SEGMENTS.track,
-    segment: "rounded-full min-block-segment-pill",
+    segment: "rounded-full",
+    oneRow: "min-block-segment-pill before:-inset-y-segment-reach",
+    wrapped: {
+      track: "gap-y-xs rounded-field",
+      segment: "min-block-segment-item",
+    },
     onRow: "flex-auto",
     face: "gap-icon-gap px-segment-inline text-small",
+    tightestFace: "px-xs",
     icon: "",
   };
 
@@ -237,10 +243,14 @@
       !hugsLabels,
   );
   const givesUpPadding = $derived(
-    isRoomyOnPhone || tightSegmentClass !== undefined,
+    isLinux || isRoomyOnPhone || tightSegmentClass !== undefined,
   );
   const rulerFace = $derived(
-    isRoomyOnPhone ? cn(face, ANDROID_PHONE_REGULAR.tightestFace) : face,
+    isLinux
+      ? cn(face, LINUX_LOOK.tightestFace)
+      : isRoomyOnPhone
+        ? cn(face, ANDROID_PHONE_REGULAR.tightestFace)
+        : face,
   );
 
   function onRowOf(): string {
@@ -366,7 +376,11 @@
         ]
       : isWindows
         ? WINDOWS_LOOK.track
-        : ["bg-chip", look.track, isLinux && !isOneRow && "rounded-field"],
+        : [
+            "bg-chip",
+            look.track,
+            isLinux && !isOneRow && LINUX_LOOK.wrapped.track,
+          ],
     !isFullWidth && look.capped,
     hugsLabels && HUGGING.track,
     isAtRowEnd && [
@@ -408,7 +422,11 @@
             ]
           : isWindows
             ? WINDOWS_LOOK.segment
-            : look.segment,
+            : [
+                look.segment,
+                isLinux &&
+                  (isOneRow ? LINUX_LOOK.oneRow : LINUX_LOOK.wrapped.segment),
+              ],
         segmentFace,
         isOneRow
           ? [onRowOf(), "text-nowrap"]

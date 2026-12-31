@@ -4,6 +4,8 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import type { Platform } from "#lib/ipc/bindings.ts";
+
 import { followCorePlatform } from "./platform";
 import SegmentedControl from "./SegmentedControl.svelte";
 
@@ -16,6 +18,7 @@ const LARGEST_TEXT_SCALE = "2";
 const SPARE = 1;
 const SUBPIXEL_SHORTFALL = 0.25;
 const ROOM_BESIDE_NAME = 20;
+const ROOM_GIVEN_UP = 40;
 
 const OPTIONS = ["all", "unread", "bookmarked"] as const;
 type Option = (typeof OPTIONS)[number];
@@ -51,8 +54,14 @@ async function renderShowChoice(
   return screen.container;
 }
 
-async function renderAtRowEnd(chosen: Option = "all"): Promise<HTMLElement> {
-  followCorePlatform("android");
+async function renderAtRowEnd({
+  platform = "android",
+  chosen = "all",
+}: {
+  readonly platform?: Platform;
+  readonly chosen?: Option;
+} = {}): Promise<HTMLElement> {
+  followCorePlatform(platform);
   await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
   const row = document.createElement("div");
   row.style.display = "flex";
@@ -148,6 +157,22 @@ test("keeps Android's segments on one row at their own widths while three of the
   expect(segment("All").getBoundingClientRect().width).toBeLessThan(
     segment("Bookmarked").getBoundingClientRect().width,
   );
+});
+
+test("tightens Linux's segments before wrapping them", async () => {
+  const row = await renderAtRowEnd({ platform: "linux" });
+  row.style.flexDirection = "column";
+  const roomy = NAMES.map(ownWidth);
+  row.style.inlineSize = `${String(roomFor(roomy))}px`;
+  await expect.poll(rows).toEqual([NAMES]);
+  expect(getComputedStyle(segment("All")).paddingInlineStart).toBe("14px");
+
+  row.style.inlineSize = `${String(roomFor(roomy) - ROOM_GIVEN_UP)}px`;
+
+  await expect
+    .poll(() => getComputedStyle(segment("All")).paddingInlineStart)
+    .toBe("4px");
+  expect(rows()).toEqual([NAMES]);
 });
 
 test("rounds Android's wrapped segments to half their height, so a press can tighten them smoothly", async () => {
@@ -307,7 +332,7 @@ test("keeps the outer corners of Android's first and last segments round once wr
 });
 
 test("rounds only the top start corner of Android's first segment once wrapped and not chosen", async () => {
-  const row = await renderAtRowEnd("unread");
+  const row = await renderAtRowEnd({ chosen: "unread" });
   row.style.inlineSize = `${String(Math.max(...NAMES.map(ownWidth)))}px`;
   await expect.poll(() => rows().length).toBe(NAMES.length);
 

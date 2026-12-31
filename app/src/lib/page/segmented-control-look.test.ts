@@ -292,9 +292,12 @@ function measuringRows(): number {
   return track().querySelectorAll(':scope > [aria-hidden="true"]').length;
 }
 
-test("measures a second, roomier row only on an Android phone", async () => {
-  followCorePlatform("android");
-  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+test.each<[Platform, { width: number; height: number }]>([
+  ["android", ANDROID_PHONE],
+  ["linux", DESKTOP],
+])("measures a second, roomier row on %s at %o", async (platform, viewport) => {
+  followCorePlatform(platform);
+  await page.viewport(viewport.width, viewport.height);
   await renderThemeChoice();
 
   expect(measuringRows()).toBe(2);
@@ -303,7 +306,7 @@ test("measures a second, roomier row only on an Android phone", async () => {
 test.each<[Platform, { width: number; height: number }]>([
   ["android", ANDROID_TABLET],
   ["ios", ANDROID_PHONE],
-  ["linux", DESKTOP],
+  ["windows", DESKTOP],
 ])("measures only the one row on %s at %o", async (platform, viewport) => {
   followCorePlatform(platform);
   await page.viewport(viewport.width, viewport.height);

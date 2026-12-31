@@ -935,6 +935,7 @@ export const TOKEN_THEME = {
     "segment-inline",
     "segment-item",
     "segment-pill",
+    "segment-reach",
     "segment-track",
     "select-end",
     "selected-edge",
