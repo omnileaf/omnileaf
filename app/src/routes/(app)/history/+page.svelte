@@ -693,10 +693,7 @@
           class={[EMPTY_ACTION_GAP, goToLibraryLook]}
         >
           {#if platform === "android"}
-            <Icon
-              name="library"
-              size={android.isOn ? ANDROID_ACTION_ICON_SIZE : FIELD_ICON_SIZE}
-            />
+            <Icon name="library" size={ANDROID_ACTION_ICON_SIZE} />
           {:else if ios.isOn}
             <Icon name="library" size={IOS_ACTION_ICON_SIZE} />
           {:else}

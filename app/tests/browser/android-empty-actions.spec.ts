@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import english from "../../messages/en.json" with { type: "json" };
 import { filtersOn } from "../../src/lib/library/library-listing.ts";
+import { ANDROID_WINDOWS } from "./android-dialogs.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
@@ -13,6 +14,8 @@ import {
 import { sampleSeries } from "./series-catalog.ts";
 
 const NOTE_TO_ACTION = 16;
+const NOTE_WIDTH = 320;
+const ACTION_ICON = 20;
 const LIBRARY = sampleSeries(3);
 
 interface EmptyScreen {
@@ -128,12 +131,25 @@ function noteOf(page: Page): Locator {
     .first();
 }
 
-for (const screen of SCREENS) {
-  test.describe(
-    `${screen.name} on an Android phone`,
-    { tag: "@native" },
-    () => {
-      test.use({ backend: screen.backend });
+const DEVICES = [
+  { device: "an Android phone", viewport: undefined },
+  {
+    device: `an Android ${ANDROID_WINDOWS.sideways.held.replace("a ", "")}`,
+    viewport: ANDROID_WINDOWS.sideways.viewport,
+  },
+  {
+    device: `an Android ${ANDROID_WINDOWS.upright.held.replace("a ", "")}`,
+    viewport: ANDROID_WINDOWS.upright.viewport,
+  },
+] as const;
+
+for (const { device, viewport } of DEVICES) {
+  for (const screen of SCREENS) {
+    test.describe(`${screen.name} on ${device}`, { tag: "@native" }, () => {
+      test.use({
+        backend: screen.backend,
+        ...(viewport === undefined ? {} : { viewport }),
+      });
 
       test.beforeEach(({ platform }) => {
         test.skip(platform !== "android", "Android's empty screens");
@@ -153,8 +169,45 @@ for (const screen of SCREENS) {
 
         expect(button.y - (note.y + note.height)).toBe(NOTE_TO_ACTION);
       });
-    },
-  );
+    });
+  }
+}
+
+for (const { device, viewport } of DEVICES) {
+  if (viewport === undefined) {
+    continue;
+  }
+  test.describe(`the empty screens on ${device}`, { tag: "@native" }, () => {
+    test.use({ viewport });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's empty screens");
+    });
+
+    test("wraps the empty library's note at 320px and gives Add a folder the phone's folder", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const action = page
+        .getByRole("region", { name: "Your library is empty" })
+        .getByRole("button", { name: "Add a folder" });
+      const icon = action.locator("[data-icon=folder-plus]");
+
+      await expect(icon).toBeVisible();
+      expect((await boxOf(icon)).width).toBe(ACTION_ICON);
+      expect((await boxOf(noteOf(page))).width).toBeLessThanOrEqual(NOTE_WIDTH);
+    });
+
+    test("draws Go to the library's icon 20px", async ({ page }) => {
+      await page.goto("/history");
+      const icon = page
+        .getByRole("main")
+        .getByRole("link", { name: "Go to the library" })
+        .locator("[data-icon=library]");
+
+      expect((await boxOf(icon)).width).toBe(ACTION_ICON);
+    });
+  });
 }
 
 test.describe(
