@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ContextMenu } from "bits-ui";
+  import type { Attachment } from "svelte/attachments";
 
   import { resolve } from "$app/paths";
   import { Card } from "#lib/components/ui/card/index.ts";
@@ -21,6 +22,7 @@
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
   import { openMenuFromKeys } from "#lib/page/menu-keys.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
     bookListWords,
@@ -31,6 +33,7 @@
 
   import BookContextMenu from "./BookContextMenu.svelte";
   import BookMenu from "./BookMenu.svelte";
+  import { foldedColumns } from "./table-columns.ts";
   import { foundBookReturn } from "./found-book.ts";
   import { progressWords } from "./book-reading";
   import BookMarks from "./BookMarks.svelte";
@@ -79,7 +82,35 @@
     orderedBy?: SortDirection | undefined;
   } = $props();
 
-  const marksNotConnected = marksBooksNotConnected(currentPlatform());
+  const platform = currentPlatform();
+  const marksNotConnected = marksBooksNotConnected(platform);
+  const isAndroid = platform === "android";
+  const textScale = new TextScale();
+  let tableWidth: number | undefined = $state();
+  const folded = $derived(
+    isAndroid && tableWidth !== undefined
+      ? foldedColumns(tableWidth, textScale.shown)
+      : { dates: false, pages: false },
+  );
+  const shownColumns = $derived(
+    COLUMNS - Number(folded.dates) - Number(folded.pages),
+  );
+
+  const followsWidth: Attachment<HTMLElement> = (table) => {
+    const resizes = new ResizeObserver(() => {
+      tableWidth = table.clientWidth;
+    });
+    tableWidth = table.clientWidth;
+    resizes.observe(table);
+    return () => {
+      resizes.disconnect();
+    };
+  };
+
+  /** Android zooms the words alone, so its columns widen with them. */
+  function columnLook(fixed: string, withTheText: string): string {
+    return isAndroid ? withTheText : fixed;
+  }
 
   const foundBook = foundBookReturn();
 
@@ -118,6 +149,11 @@
   }
 </script>
 
+{#snippet addedOn(added: string)}
+  <span class="sr-only">{m.series_book_added({ date: added })}</span>
+  <span aria-hidden="true">{added}</span>
+{/snippet}
+
 <ContextMenu.Root>
   <ContextMenuTrigger
     disabled={!hasContextMenu}
@@ -127,6 +163,7 @@
     onkeydown={openMenuFromRowKeys}
   >
     <Card
+      {@attach isAndroid ? followsWidth : undefined}
       class={[
         "relative overflow-hidden px-sm shadow-card-rest macos:rounded-none macos:border-0 macos:bg-transparent macos:px-none macos:shadow-none",
         WINDOWS_CARD_PLATE,
@@ -136,7 +173,7 @@
         items={books}
         key={(book: SeriesBook) => book.id}
         label={m.series_books_list()}
-        columns={COLUMNS}
+        columns={shownColumns}
         {isComplete}
         {onNearEnd}
         {orderedBy}
@@ -167,16 +204,31 @@
                 />
               </TableHead>
               <TableHead>{m.series_column_book()}</TableHead>
+              {#if !folded.dates}
+                <TableHead
+                  class={columnLook(
+                    "inline-series-column-added macos:inline-series-column-added-macos",
+                    "inline-[calc(var(--spacing-series-column-added)*var(--shown-text-scale))]",
+                  )}
+                >
+                  {m.series_column_added()}
+                </TableHead>
+              {/if}
+              {#if !folded.pages}
+                <TableHead
+                  class={columnLook(
+                    "inline-series-column-pages",
+                    "inline-[max(var(--spacing-series-column-pages),3.25rem*var(--shown-text-scale))]",
+                  )}
+                >
+                  {m.series_column_pages()}
+                </TableHead>
+              {/if}
               <TableHead
-                class="inline-series-column-added macos:inline-series-column-added-macos"
-              >
-                {m.series_column_added()}
-              </TableHead>
-              <TableHead class="inline-series-column-pages">
-                {m.series_column_pages()}
-              </TableHead>
-              <TableHead
-                class="inline-series-column-progress macos:inline-series-column-progress-macos"
+                class={columnLook(
+                  "inline-series-column-progress macos:inline-series-column-progress-macos",
+                  "inline-[max(var(--spacing-series-column-progress),6.5rem*var(--shown-text-scale))]",
+                )}
               >
                 {m.series_column_progress()}
               </TableHead>
@@ -190,6 +242,9 @@
         {/snippet}
         {#snippet row(book: SeriesBook, rowIndex: number)}
           {const isPicked = $derived(selection.has(book.id))}
+          {const detailTone = $derived(
+            isPicked ? "text-foreground" : "text-muted",
+          )}
           {const added = $derived(dates.format(book.addedAtMs))}
           {const whyAway = $derived(
             marksNotConnected && book.file.kind === "notConnected"
@@ -226,7 +281,7 @@
                 }}
               />
             </TableCell>
-            <TableCell>
+            <TableCell class={folded.dates ? "py-xs" : undefined}>
               <span class="flex items-center gap-icon-gap min-inline-none">
                 {#if whyAway === undefined}
                   <a
@@ -256,26 +311,27 @@
                 {/if}
                 <BookMarks {book} />
               </span>
+              {#if folded.dates}
+                <span class={["block", detailTone]}>
+                  {@render addedOn(added)}
+                </span>
+              {/if}
+              {#if folded.pages && book.pageCount !== null}
+                <span class={["block", detailTone]}>
+                  {m.series_page_count({ count: book.pageCount })}
+                </span>
+              {/if}
             </TableCell>
-            <TableCell
-              class={[
-                "whitespace-nowrap",
-                isPicked ? "text-foreground" : "text-muted",
-              ]}
-            >
-              <span class="sr-only">
-                {m.series_book_added({ date: added })}
-              </span>
-              <span aria-hidden="true">{added}</span>
-            </TableCell>
-            <TableCell
-              class={[
-                "tabular-nums",
-                isPicked ? "text-foreground" : "text-muted",
-              ]}
-            >
-              {book.pageCount ?? ""}
-            </TableCell>
+            {#if !folded.dates}
+              <TableCell class={["whitespace-nowrap", detailTone]}>
+                {@render addedOn(added)}
+              </TableCell>
+            {/if}
+            {#if !folded.pages}
+              <TableCell class={["tabular-nums", detailTone]}>
+                {book.pageCount ?? ""}
+              </TableCell>
+            {/if}
             <TableCell
               class={isPicked || book.reading.state === "started"
                 ? "text-foreground"
