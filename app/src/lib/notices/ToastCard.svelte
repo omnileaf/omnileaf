@@ -161,7 +161,7 @@
           ? "flex-wrap items-start"
           : "items-center data-action-under-words:flex-wrap data-action-under-words:items-start ios:medium:data-action-under-words:rounded-warning-toast",
       ],
-      "max-block-(--notice-room) data-scrolls:touch-pan-y data-scrolls:overflow-y-auto data-scrolls:overscroll-contain",
+      "max-block-(--notice-room) data-scrolls:touch-pan-y data-scrolls:items-start data-scrolls:overflow-y-auto data-scrolls:overscroll-contain",
       TONES[tone],
       isSnackbar && snackbar.card,
       look.card,
