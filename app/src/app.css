@@ -2839,6 +2839,38 @@
   );
 }
 
+@utility reader-bottom-shade {
+  --reader-shade-fade: 0s;
+  block-size: calc(var(--spacing-safe-bottom) + 8.5rem);
+  background-image: linear-gradient(
+    to top,
+    var(--native-color-reader-bar-fill),
+    transparent
+  );
+  mask-image: linear-gradient(to top, black 40%, transparent);
+  backdrop-filter: blur(var(--blur-ios));
+  transition: opacity var(--reader-shade-fade) var(--ease-out);
+
+  @variant motion-reader {
+    --reader-shade-fade: var(--transition-duration-fade);
+  }
+
+  [data-transparency="reduced"] & {
+    backdrop-filter: none;
+  }
+
+  &[data-reader-bar-shade="hidden"] {
+    visibility: hidden;
+    opacity: 0;
+    backdrop-filter: none;
+    transition:
+      opacity var(--reader-shade-fade) var(--ease-out),
+      visibility 0s var(--reader-shade-fade),
+      backdrop-filter 0s var(--reader-shade-fade),
+      -webkit-backdrop-filter 0s var(--reader-shade-fade);
+  }
+}
+
 @utility reader-bar-main-ink {
   --secondary-text: var(--foreground);
   --native-color-focus-ring: var(--foreground);
