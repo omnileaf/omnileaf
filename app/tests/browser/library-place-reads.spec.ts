@@ -16,6 +16,7 @@ import {
   bottomOfBars,
   closeFilterPanel,
   expectKept,
+  expectKeptInSight,
   expectListed,
   filterPanel,
   idOf,
@@ -150,11 +151,23 @@ async function recordRowAt(
 ): Promise<() => Promise<string[]>> {
   const record = await page.evaluateHandle((height) => {
     const seen: string[] = [];
+    const bars = [
+      ...document.querySelectorAll(
+        "main > *, main [data-page-wrapper] [data-page-wrapper] > *",
+      ),
+    ].filter((bar) => getComputedStyle(bar).position === "sticky");
     const frame = (): void => {
+      const inSight = Math.max(
+        height,
+        ...bars
+          .map((bar) => bar.getBoundingClientRect())
+          .filter((bar) => bar.top < innerHeight / 2)
+          .map((bar) => bar.bottom),
+      );
       const row = [
         ...document.querySelectorAll<HTMLElement>("main li[aria-posinset]"),
       ].find(
-        (item) => Math.abs(item.getBoundingClientRect().top - height) <= 2,
+        (item) => Math.abs(item.getBoundingClientRect().top - inSight) <= 2,
       );
       const id =
         row?.querySelector<HTMLElement>("[data-series-id]")?.dataset.seriesId;
@@ -210,7 +223,7 @@ test(
 
     await pickReadState(page, "Unread");
     await expectListed(page, listedNow());
-    await expectKept(page, anchor);
+    await expectKeptInSight(page, anchor);
     await framesOrAMomentPassed(page);
 
     expect(asked).toMatchObject({ places: 1, pages: 0 });
@@ -219,7 +232,7 @@ test(
 
     await pickReadState(page, "Any");
     await expectListed(page, LIBRARY.length);
-    await expectKept(page, anchor);
+    await expectKeptInSight(page, anchor);
     await framesOrAMomentPassed(page);
 
     expect(asked).toMatchObject({ places: 1, pages: 0 });
@@ -243,7 +256,7 @@ test(
 
     await pickReadState(page, "Unread");
     await expectListed(page, listedNow());
-    await expectKept(page, { ...anchor, number: next });
+    await expectKeptInSight(page, { ...anchor, number: next });
     await framesOrAMomentPassed(page);
 
     expect(asked).toMatchObject({ places: 1, pages: 0 });
@@ -433,7 +446,7 @@ test("keeps the place found for the filter last chosen when an answer for the on
   heldReply = undefined;
   await pickReadState(page, "Unread");
   await expectListed(page, listedNow());
-  await expectKept(page, next);
+  await expectKeptInSight(page, next);
   asked = noneAsked();
 
   reply.resolve(undefined);
@@ -444,7 +457,7 @@ test("keeps the place found for the filter last chosen when an answer for the on
   await expectAllAnswered(page);
   await framesOrAMomentPassed(page);
 
-  await expectKept(page, next);
+  await expectKeptInSight(page, next);
 });
 
 test("reads one page of a list nobody filtered, however deep the last change was", async ({
@@ -481,7 +494,7 @@ test("asks for no place, not even the last one, while no row in view is drawn ye
   isUnread = (number) => number !== anchor.number + 1;
   await pickReadState(page, "Unread");
   await expectListed(page, LIBRARY.length - 1);
-  await expectKept(page, anchor);
+  await expectKeptInSight(page, anchor);
   const reply = Promise.withResolvers<undefined>();
   heldReply = reply.promise;
   await page.getByRole("main").evaluate((main) => {
@@ -542,7 +555,7 @@ test(
     isUnread = (number) => number <= wholeRows || number >= next.number;
     await pickReadState(page, "Unread");
     await expectListed(page, listedNow());
-    await expectKept(page, next);
+    await expectKeptInSight(page, next);
     await framesOrAMomentPassed(page);
     const rows = await recordRowAt(page, next.top);
 
@@ -568,7 +581,7 @@ test(
     isUnread = (number) => number < anchor.number || number >= next.number;
     await pickReadState(page, "Unread");
     await expectListed(page, listedNow());
-    await expectKept(page, next);
+    await expectKeptInSight(page, next);
     const rows = await recordRowAt(page, next.top);
     const reply = Promise.withResolvers<undefined>();
     heldReply = reply.promise;
@@ -603,14 +616,14 @@ test(
     reply.resolve(undefined);
 
     await expectListed(page, listedNow());
-    await expectKept(page, anchor);
+    await expectKeptInSight(page, anchor);
     await framesOrAMomentPassed(page);
     expect(asked.pages).toBe(0);
     expect(asked.throughs).toHaveLength(1);
   },
 );
 
-test("shows the row kept below the filters chosen, which take room as the panel beside the list closes", async ({
+test("keeps the row under the filters chosen where it is as the panel beside the page closes", async ({
   page,
   isMobile,
 }) => {
@@ -624,6 +637,6 @@ test("shows the row kept below the filters chosen, which take room as the panel 
 
   await closeFilterPanel(page);
 
-  await expect.poll(() => bottomOfBars(page)).toBeGreaterThan(before);
-  await expectKept(page, { ...anchor, top: await bottomOfBars(page) });
+  expect(await bottomOfBars(page)).toBe(before);
+  await expectKept(page, anchor);
 });

@@ -13,6 +13,7 @@ import {
   DEEP,
   densityStep,
   expectKept,
+  expectKeptInSight,
   expectListed,
   filterPanel,
   idOf,
@@ -115,11 +116,11 @@ test(
 
     await pickReadState(page, "Unread");
     await expectListed(page, unreadCount());
-    await expectKept(page, anchor);
+    await expectKeptInSight(page, anchor);
 
     await pickReadState(page, "Any");
     await expectListed(page, LIBRARY.length);
-    await expectKept(page, anchor);
+    await expectKeptInSight(page, anchor);
   },
 );
 
@@ -136,11 +137,11 @@ test(
 
     await pickReadState(page, "Unread");
     await expectListed(page, unreadCount());
-    await expectKept(page, next);
+    await expectKeptInSight(page, next);
 
     await pickReadState(page, "Any");
     await expectListed(page, LIBRARY.length);
-    await expectKept(page, anchor);
+    await expectKeptInSight(page, anchor);
   },
 );
 
@@ -456,12 +457,12 @@ test("keeps the series picked, and the place, as a filter goes on and off", asyn
 
   await pickReadState(page, "Unread");
   await expectListed(page, unreadCount());
-  await expectKept(page, kept);
+  await expectKeptInSight(page, kept);
   await expect(tile(page, anchor.number).getByRole("checkbox")).toBeChecked();
 
   await pickReadState(page, "Any");
   await expectListed(page, LIBRARY.length);
-  await expectKept(page, kept);
+  await expectKeptInSight(page, kept);
   await expect(checks).toHaveCount(picked.length);
 });
 
@@ -577,14 +578,14 @@ test.describe("grouped by writer", () => {
       isUnread = (number) => number < READ_WRITER_FROM || number >= NEWER_FROM;
       await pickReadState(page, "Unread");
       const next = { number: NEXT_WRITER_FROM, top: row.top };
-      await expectKept(page, next);
+      await expectKeptInSight(page, next);
 
       newer = 4 * row.numbers.length;
       await emitFakeEvent(page, "library-changed");
       await expect(tile(page, NEWER_FROM + newer - 1)).toBeAttached();
 
       await framesOrAMomentPassed(page);
-      await expectKept(page, next);
+      await expectKeptInSight(page, next);
     },
   );
 });

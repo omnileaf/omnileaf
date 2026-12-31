@@ -587,13 +587,13 @@ for (const platform of ["windows", "linux"] as const) {
 test.describe("on Linux", () => {
   test.use({ platform: "linux" });
 
-  test("keeps the wider panel under the toolbar, with its close button", async ({
+  test("stands in a wider panel under the toolbar, with its close button", async ({
     page,
   }) => {
     const panel = await openInspector(page);
 
     const box = await boxOf(panel);
-    expect(box.width).toBe(340);
+    expect(box.width).toBe(368);
     expect(box.y).toBeGreaterThan(0);
     await expect(
       panel.getByRole("button", { name: "Close sort and filter" }),

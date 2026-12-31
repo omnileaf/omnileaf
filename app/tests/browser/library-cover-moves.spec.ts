@@ -10,6 +10,7 @@ import {
 import { COVER_MOVE } from "../../src/lib/library/cover-moves.ts";
 import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
 import {
+  type Anchor,
   densityStep,
   expectKept,
   expectListed,
@@ -46,6 +47,7 @@ const COVER_OF = /thumb\/v1\/[^/]+\/(\d+)\//;
 const FARTHEST_COVER_DRAWN = 100;
 const JUST_IN_VIEW_PX = 20;
 const CLEAR_OF_THE_BARS_PX = 120;
+const ROOM_FOR_FILTERS_PX = 60;
 const LIBRARY = sampleSeries(3000).map((series) => ({
   ...series,
   title: `${REAL_TITLE} ${String(series.localNumber)}`,
@@ -258,6 +260,16 @@ async function recordTile(
   return () => record.evaluate((seen) => seen);
 }
 
+/** Reads from deep in the list with room over the row for the filters chosen, whose own row then leaves it where it is. */
+async function readDeepBelowFilters(page: Page): Promise<Anchor> {
+  const { number } = await readDeep(page);
+  await page.getByRole("main").evaluate((main, room) => {
+    main.scrollBy(0, -room);
+  }, ROOM_FOR_FILTERS_PX);
+  await framesOrAMomentPassed(page);
+  return { number, top: (await rowOf(page, number)).top };
+}
+
 test(
   "crossfades a cover that changes with the filter once, its row held still or moving",
   { tag: "@native" },
@@ -265,7 +277,7 @@ test(
     await holdScriptedAnimations(page);
     await openLibrary(page);
     await openSortAndFilter(page);
-    const { number: held } = await readDeep(page);
+    const { number: held } = await readDeepBelowFilters(page);
     const [gone, moved] = [held + 1, held + 2];
     for (const number of [held, moved]) {
       await expect(tile(page, number).locator("img")).toHaveJSProperty(
@@ -316,7 +328,7 @@ for (const still of ["reduced motion", "Navigation off"] as const) {
       await holdScriptedAnimations(page);
       await openLibrary(page);
       await openSortAndFilter(page);
-      const anchor = await readDeep(page);
+      const anchor = await readDeepBelowFilters(page);
       isUnread = (number) => number !== anchor.number + 1;
       await untilUnhurried(page);
 
@@ -404,7 +416,7 @@ test("settles at once when the covers left would cross most of the view", async 
 test("asks for no cover far from the one being read", async ({ page }) => {
   await openLibrary(page);
   await openSortAndFilter(page);
-  const anchor = await readDeep(page);
+  const anchor = await readDeepBelowFilters(page);
   coversAsked = [];
   isUnread = (number) => number % 2 === 0 || number === anchor.number;
 

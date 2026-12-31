@@ -56,6 +56,27 @@ function sortAndFilter(page: Page): Locator {
     .or(page.getByRole("dialog", { name }));
 }
 
+/** The first place along a notice's top edge, just above it, that shows a cover. */
+async function coverPointOver(
+  page: Page,
+  notice: { x: number; y: number; width: number },
+): Promise<{ x: number; y: number }> {
+  const found = await page.evaluate(({ x, y, width }) => {
+    const above = y - 4;
+    for (let at = x - 4; at < x + width; at += 4) {
+      const shown = document.elementFromPoint(at, above);
+      if (shown?.closest("[aria-label=Series] a")) {
+        return { x: at, y: above };
+      }
+    }
+    return undefined;
+  }, notice);
+  if (found === undefined) {
+    throw new Error("no cover shows just above the notice");
+  }
+  return found;
+}
+
 async function raiseChoiceNotKept(page: Page): Promise<Locator> {
   await page.goto("/");
   await expect(
@@ -123,16 +144,12 @@ test("leaves a notice at its corner beside a centred dialog, both uncovered", as
 test("draws a menu opened over a notice above it", async ({ page }) => {
   test.skip(!isDocked(page), "a right-click menu beside a corner notice");
   const notice = await raiseChoiceNotKept(page);
+  await sortAndFilter(page)
+    .getByRole("button", { name: "Close sort and filter" })
+    .click();
+  await expect(sortAndFilter(page)).toHaveCount(0);
   const box = await boxOf(notice);
-  const point = { x: box.x - 4, y: box.y - 4 };
-  expect(
-    await page.evaluate(
-      ({ x, y }) =>
-        document.elementFromPoint(x, y)?.closest("[aria-label=Series] a") !==
-        null,
-      point,
-    ),
-  ).toBe(true);
+  const point = await coverPointOver(page, box);
   await page.mouse.click(point.x, point.y, { button: "right" });
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();

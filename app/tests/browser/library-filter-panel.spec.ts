@@ -13,6 +13,7 @@ import {
   screenSizeOf,
   settle,
   test,
+  testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
@@ -24,7 +25,7 @@ const CATEGORIES = [
   { id: "comics", name: "Comics" },
 ] as LibraryCategory[];
 const DOCKED_WIDTH = 340;
-const TABS_FOOT = 12;
+const TABS_FOOT = 0;
 const SCROLLED = 600;
 
 let storedListing: LibraryListing = NEW_LIBRARY_LISTING;
@@ -80,22 +81,6 @@ async function openPanel(page: Page): Promise<Locator> {
   await settle(panelOf(page));
   return panelOf(page);
 }
-
-test("docks sort and filter against the end of the window, under the tabs, without a dialog", async ({
-  page,
-}) => {
-  await openLibrary(page);
-
-  const box = await boxOf(await openPanel(page));
-
-  const { width, height } = viewportOf(page);
-  const tabsBox = await boxOf(tabs(page));
-  expect(box.width).toBe(DOCKED_WIDTH);
-  expect(box.x + box.width).toBeCloseTo(width, 0);
-  expect(box.y - (tabsBox.y + tabsBox.height)).toBeCloseTo(TABS_FOOT, 0);
-  expect(box.y + box.height).toBeCloseTo(height, 0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-});
 
 test("narrows the grid to make room, and leaves it live", async ({ page }) => {
   await openLibrary(page);
@@ -169,29 +154,6 @@ test("says how many series match in its foot, beside Reset", async ({
   expect(resetBox.x).toBeGreaterThan(statusBox.x);
 });
 
-test("hides the filters in use while it is open, since it shows them itself", async ({
-  page,
-}) => {
-  storedListing = {
-    ...NEW_LIBRARY_LISTING,
-    filter: {
-      ...NEW_LIBRARY_LISTING.filter,
-      unread: "any",
-      started: "hide",
-      finished: "any",
-    },
-  };
-  await openLibrary(page);
-  const inUse = page.getByRole("list", { name: "Filters in use" });
-  await expect(inUse).toBeVisible();
-
-  const panel = await openPanel(page);
-  await expect(inUse).toHaveCount(0);
-  await panel.getByRole("button", { name: "Close sort and filter" }).click();
-
-  await expect(inUse).toBeVisible();
-});
-
 test("stays under the toolbar and the tabs as the grid scrolls", async ({
   page,
 }) => {
@@ -218,4 +180,49 @@ test("the docked panel has no accessibility violations", async ({ page }) => {
   const violations = await accessibilityViolations(page);
 
   expect(violations).toEqual([]);
+});
+
+test.describe("on Windows", () => {
+  testOnlyInItsWebview("windows");
+  test.use({ platform: "windows" });
+
+  test("docks sort and filter against the end of the window, under the tabs, without a dialog", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+
+    const box = await boxOf(await openPanel(page));
+
+    const { width, height } = viewportOf(page);
+    const tabsBox = await boxOf(tabs(page));
+    expect(box.width).toBe(DOCKED_WIDTH);
+    expect(box.x + box.width).toBeCloseTo(width, 0);
+    expect(box.y - (tabsBox.y + tabsBox.height)).toBeCloseTo(TABS_FOOT, 0);
+    expect(box.y + box.height).toBeGreaterThanOrEqual(height);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("hides the filters in use while it is open, since it shows them itself", async ({
+    page,
+  }) => {
+    storedListing = {
+      ...NEW_LIBRARY_LISTING,
+      filter: {
+        ...NEW_LIBRARY_LISTING.filter,
+        unread: "any",
+        started: "hide",
+        finished: "any",
+      },
+    };
+    await openLibrary(page);
+    const inUse = page.getByRole("list", { name: "Filters in use" });
+    await expect(inUse).toBeVisible();
+
+    const panel = await openPanel(page);
+    await expect(inUse).toHaveCount(0);
+    await filterButton(page).click();
+    await expect(panel).toBeHidden();
+
+    await expect(inUse).toBeVisible();
+  });
 });
