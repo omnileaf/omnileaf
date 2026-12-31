@@ -1249,7 +1249,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
   );
 
   for (const [kind, message] of [
-    ["tooLarge", "The crop is too large. Choose a smaller area."],
+    ["tooLarge", "This page is too large to save."],
     ["unsupported", "This page can't be cropped."],
     ["expired", "The crop couldn't be prepared. Try again."],
   ] as const) {

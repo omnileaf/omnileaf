@@ -1,12 +1,17 @@
 use std::{
     error::Error,
     io::Cursor,
+    iter,
     panic::{self, AssertUnwindSafe},
 };
 
 use image_webp::WebPDecoder;
 use jpeg_decoder::{CodingProcess, PixelFormat};
 use png::{ColorType, Transformations};
+use zune_jpeg::{
+    JpegDecoder,
+    zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions},
+};
 
 use crate::{
     ImageFormat, ImagingError, Size,
@@ -20,6 +25,9 @@ const RGB_BYTES_PER_PIXEL: u64 = 3;
 const COEFFICIENT_BYTES: u64 = 2;
 /// The widest block a JPEG pads its samples to, which its coefficients take room for.
 const MAX_JPEG_MCU_EDGE: u64 = 32;
+const JPEG_BLOCK_EDGE: u64 = 8;
+/// The rows a JPEG is turned into pixels from, at the widest a JPEG can be.
+const JPEG_ROW_BYTES: u64 = 8 * 1024 * 1024;
 /// The WebP decoder's working buffers per pixel, at most a 32-bit ARGB plane for a lossless image.
 pub(crate) const WEBP_WORKING_BYTES_PER_PIXEL: u64 = 4;
 const OPAQUE: u8 = u8::MAX;
@@ -32,6 +40,13 @@ const START_OF_SCAN: u8 = 0xda;
 const END_OF_IMAGE: u8 = 0xd9;
 const PNG_MAX_CHANNELS: u64 = 4;
 const PNG_METADATA_BUDGET: u64 = 1024 * 1024;
+
+/// What becomes of the samples a decoder hands back, since turning them into RGB holds both at once.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum KeptAs {
+    Stored,
+    Rgb,
+}
 
 pub(crate) struct Source<'bytes> {
     bytes: &'bytes [u8],
@@ -75,7 +90,7 @@ impl<'bytes> Source<'bytes> {
                 if reader.info().animation_control().is_some() {
                     return Ok(false);
                 }
-                png_buffer_length(&reader, self.size)?;
+                png_buffer_length(&reader, self.size, KeptAs::Stored)?;
                 reader.finish().map_err(failed)?;
                 Ok(reader
                     .info()
@@ -106,16 +121,9 @@ impl<'bytes> Source<'bytes> {
 
     pub(crate) fn crop_pixels(&self) -> Result<Pixels, ImagingError> {
         guarded(self.format, || match self.format {
-            ImageFormat::Jpeg => {
-                let decoded = self.decode(self.size)?;
-                Ok(Pixels {
-                    size: decoded.size,
-                    layout: Layout::Rgb,
-                    samples: decoded.rgb,
-                })
-            }
+            ImageFormat::Jpeg => jpeg_pixels(self.bytes, self.size),
             ImageFormat::Png => {
-                let (frame, samples) = read_png_pixels(self.bytes, self.size)?;
+                let (frame, samples) = read_png_pixels(self.bytes, self.size, KeptAs::Stored)?;
                 let layout = match frame.color_type {
                     ColorType::Rgb => Layout::Rgb,
                     ColorType::Rgba => Layout::Rgba,
@@ -236,6 +244,82 @@ fn decode_jpeg(bytes: &[u8], source: Size, at_least: Size) -> Result<Decoded, Im
     })
 }
 
+/// The pixels at full size in as many channels as the file holds, except that ink becomes RGB.
+fn jpeg_pixels(bytes: &[u8], size: Size) -> Result<Pixels, ImagingError> {
+    let failed = |error: jpeg_decoder::Error| undecodable(ImageFormat::Jpeg)(error.into());
+    let damaged = || ImagingError::Damaged {
+        format: ImageFormat::Jpeg,
+    };
+    let mut decoder = jpeg_decoder::Decoder::new(bytes);
+    decoder.read_info().map_err(failed)?;
+    let info = decoder.info().ok_or_else(damaged)?;
+    let planes = jpeg_plane_samples(bytes).ok_or_else(damaged)?;
+    let interleaved = match info.pixel_format {
+        PixelFormat::L8 => 0,
+        PixelFormat::RGB24 | PixelFormat::CMYK32 => as_u64(info.pixel_format.pixel_bytes()),
+        PixelFormat::L16 => return Err(ImagingError::Unsupported),
+    };
+    let coefficients = if info.coding_process == CodingProcess::DctProgressive {
+        planes.saturating_mul(COEFFICIENT_BYTES)
+    } else {
+        0
+    };
+    let needed = size
+        .pixels()
+        .saturating_mul(interleaved)
+        .saturating_add(planes)
+        .saturating_add(coefficients);
+    if needed > MAX_DECODED_BYTES && info.pixel_format == PixelFormat::RGB24 {
+        return jpeg_pixels_without_planes(bytes, size, coefficients);
+    }
+    ensure_within_budget(size, needed)?;
+    let samples = decoder.decode().map_err(failed)?;
+    drop(decoder);
+    let (layout, samples) = match info.pixel_format {
+        PixelFormat::L8 => (Layout::Grey, samples),
+        PixelFormat::CMYK32 => (Layout::Rgb, cmyk_to_rgb(&samples)),
+        PixelFormat::RGB24 | PixelFormat::L16 => (Layout::Rgb, samples),
+    };
+    Ok(Pixels {
+        size,
+        layout,
+        samples,
+    })
+}
+
+/// Decodes a colour JPEG straight into its pixels, for one too large to hold in separate planes as well.
+fn jpeg_pixels_without_planes(
+    bytes: &[u8],
+    size: Size,
+    coefficients: u64,
+) -> Result<Pixels, ImagingError> {
+    let needed = rgb_bytes(size)
+        .saturating_add(coefficients)
+        .saturating_add(JPEG_ROW_BYTES);
+    ensure_within_budget(size, needed)?;
+    let options = DecoderOptions::default()
+        .set_strict_mode(true)
+        .set_max_width(usize::from(u16::MAX))
+        .set_max_height(usize::from(u16::MAX))
+        .jpeg_set_out_colorspace(ColorSpace::RGB);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
+    let samples = decoder
+        .decode()
+        .map_err(|error| undecodable(ImageFormat::Jpeg)(error.to_string().into()))?;
+    let is_whole = decoder.output_colorspace() == Some(ColorSpace::RGB)
+        && as_u64(samples.len()) == rgb_bytes(size);
+    if !is_whole {
+        return Err(ImagingError::Damaged {
+            format: ImageFormat::Jpeg,
+        });
+    }
+    Ok(Pixels {
+        size,
+        layout: Layout::Rgb,
+        samples,
+    })
+}
+
 fn jpeg_decode_bytes(source: Size, scaled: Size, info: jpeg_decoder::ImageInfo) -> u64 {
     let samples_per_pixel = as_u64(info.pixel_format.pixel_bytes());
     let scaled_bytes = scaled
@@ -278,7 +362,7 @@ fn png_size(bytes: &[u8]) -> Result<Size, ImagingError> {
 }
 
 fn decode_png(bytes: &[u8], size: Size) -> Result<Decoded, ImagingError> {
-    let (frame, pixels) = read_png_pixels(bytes, size)?;
+    let (frame, pixels) = read_png_pixels(bytes, size, KeptAs::Rgb)?;
     let rgb = match frame.color_type {
         ColorType::Rgb => pixels,
         ColorType::Rgba => rgba_on_white(&pixels),
@@ -296,14 +380,18 @@ fn decode_png(bytes: &[u8], size: Size) -> Result<Decoded, ImagingError> {
     })
 }
 
-fn read_png_pixels(bytes: &[u8], size: Size) -> Result<(png::OutputInfo, Vec<u8>), ImagingError> {
+fn read_png_pixels(
+    bytes: &[u8],
+    size: Size,
+    kept_as: KeptAs,
+) -> Result<(png::OutputInfo, Vec<u8>), ImagingError> {
     let failed = |error: png::DecodingError| undecodable(ImageFormat::Png)(error.into());
     let caller_bytes = size.pixels().saturating_mul(PNG_MAX_CHANNELS);
     ensure_within_budget(size, caller_bytes.saturating_add(PNG_METADATA_BUDGET))?;
     let mut reader = png_decoder(bytes, MAX_DECODED_BYTES - caller_bytes)
         .read_info()
         .map_err(failed)?;
-    let length = png_buffer_length(&reader, size)?;
+    let length = png_buffer_length(&reader, size, kept_as)?;
     let mut pixels = vec![0; length];
     let frame = reader.next_frame(&mut pixels).map_err(failed)?;
     pixels.truncate(frame.buffer_size());
@@ -313,16 +401,13 @@ fn read_png_pixels(bytes: &[u8], size: Size) -> Result<(png::OutputInfo, Vec<u8>
 fn png_buffer_length(
     reader: &png::Reader<Cursor<&[u8]>>,
     size: Size,
+    kept_as: KeptAs,
 ) -> Result<usize, ImagingError> {
     let length = reader.output_buffer_size().ok_or(ImagingError::Damaged {
         format: ImageFormat::Png,
     })?;
-    let conversion_bytes = match reader.output_color_type().0 {
-        ColorType::Rgb => 0,
-        ColorType::Rgba | ColorType::Grayscale | ColorType::GrayscaleAlpha | ColorType::Indexed => {
-            rgb_bytes(size)
-        }
-    };
+    let is_converted = kept_as == KeptAs::Rgb && reader.output_color_type().0 != ColorType::Rgb;
+    let conversion_bytes = if is_converted { rgb_bytes(size) } else { 0 };
     ensure_within_budget(size, as_u64(length).saturating_add(conversion_bytes))?;
     Ok(length)
 }
@@ -373,34 +458,74 @@ fn decode_webp(bytes: &[u8], size: Size) -> Result<Decoded, ImagingError> {
     })
 }
 
-/// Reads every EXIF segment ahead of the pixels, because the decoder reports only the last, and answers None when they disagree.
-fn jpeg_orientation(bytes: &[u8]) -> Option<Orientation> {
+/// The segments ahead of the pixels with their markers, the last of which has no payload here and starts the scan or ends the image unless the file is damaged before that.
+fn jpeg_segments(bytes: &[u8]) -> impl Iterator<Item = (u8, &[u8])> {
     const SOI: &[u8] = b"\xff\xd8";
-    let mut rest = bytes.strip_prefix(SOI)?;
-    let mut found = None;
-    loop {
-        let marker_start = rest.iter().position(|byte| *byte == 0xff)?;
-        let prefixed = rest.get(marker_start..)?;
-        let marker_offset = prefixed.iter().position(|byte| *byte != 0xff)?;
-        let (&marker, following) = prefixed.get(marker_offset..)?.split_first()?;
-        match marker {
-            START_OF_SCAN | END_OF_IMAGE => return Some(found.unwrap_or(Orientation::Upright)),
-            0x00 | 0x01 | 0xd0..=0xd7 => rest = following,
-            _ => {
-                let (length, payload) = following.split_first_chunk::<2>()?;
-                let length = usize::from(u16::from_be_bytes(*length)).checked_sub(length.len())?;
-                let (segment, remaining) = payload.split_at_checked(length)?;
-                if marker == APP1 && segment.starts_with(EXIF_HEADER) {
-                    let orientation = exif_orientation(segment)?;
-                    if found.is_some_and(|earlier| earlier != orientation) {
-                        return None;
-                    }
-                    found = Some(orientation);
+    let mut rest = bytes.strip_prefix(SOI);
+    iter::from_fn(move || {
+        loop {
+            let ahead = rest.take()?;
+            let marker_start = ahead.iter().position(|byte| *byte == 0xff)?;
+            let prefixed = ahead.get(marker_start..)?;
+            let marker_offset = prefixed.iter().position(|byte| *byte != 0xff)?;
+            let (&marker, following) = prefixed.get(marker_offset..)?.split_first()?;
+            match marker {
+                START_OF_SCAN | END_OF_IMAGE => return Some((marker, &[][..])),
+                0x00 | 0x01 | 0xd0..=0xd7 => rest = Some(following),
+                _ => {
+                    let (length, payload) = following.split_first_chunk::<2>()?;
+                    let length =
+                        usize::from(u16::from_be_bytes(*length)).checked_sub(length.len())?;
+                    let (segment, remaining) = payload.split_at_checked(length)?;
+                    rest = Some(remaining);
+                    return Some((marker, segment));
                 }
-                rest = remaining;
             }
         }
+    })
+}
+
+/// Reads every EXIF segment ahead of the pixels, because the decoder reports only the last, and answers None when they disagree.
+fn jpeg_orientation(bytes: &[u8]) -> Option<Orientation> {
+    let mut found = None;
+    for (marker, segment) in jpeg_segments(bytes) {
+        if matches!(marker, START_OF_SCAN | END_OF_IMAGE) {
+            return Some(found.unwrap_or(Orientation::Upright));
+        }
+        if marker == APP1 && segment.starts_with(EXIF_HEADER) {
+            let orientation = exif_orientation(segment)?;
+            if found.is_some_and(|earlier| earlier != orientation) {
+                return None;
+            }
+            found = Some(orientation);
+        }
     }
+    None
+}
+
+/// How many samples the decoder keeps for all colours together, each padded to whole blocks and most often fewer for the two of chroma.
+fn jpeg_plane_samples(bytes: &[u8]) -> Option<u64> {
+    let (_, frame) = jpeg_segments(bytes).find(|(marker, _)| is_start_of_frame(*marker))?;
+    let (&[_, high, low, wide, narrow, count], components) = frame.split_first_chunk::<6>()?;
+    let height = u64::from(u16::from_be_bytes([high, low]));
+    let width = u64::from(u16::from_be_bytes([wide, narrow]));
+    let (components, _) = components.get(..usize::from(count) * 3)?.as_chunks::<3>();
+    let factors = || {
+        components
+            .iter()
+            .map(|[_, factors, _]| (u64::from(factors >> 4), u64::from(factors & 0x0f)))
+    };
+    let across = factors().map(|(across, _)| across).max()?;
+    let down = factors().map(|(_, down)| down).max()?;
+    let units = width.div_ceil((across * JPEG_BLOCK_EDGE).max(1))
+        * height.div_ceil((down * JPEG_BLOCK_EDGE).max(1));
+    let blocks_in_unit: u64 = factors().map(|(across, down)| across * down).sum();
+    Some(units * blocks_in_unit * JPEG_BLOCK_EDGE * JPEG_BLOCK_EDGE)
+}
+
+/// Every frame marker lies in one range with three markers of other meanings.
+const fn is_start_of_frame(marker: u8) -> bool {
+    matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc)
 }
 
 /// EXIF's eight ways to turn or mirror stored pixels before they are shown.

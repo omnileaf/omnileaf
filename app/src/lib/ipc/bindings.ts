@@ -1394,8 +1394,10 @@ export type PanelExportOutcome = "cancelled" | "expired" | "failed" |
 /**  Too many shared crops can still be read by the apps they went to. */
 "tooManyShares" | "saved" | "shared" | "unavailable";
 
-export type PanelPreview = { kind: "ready"; token: string; pngBase64: string } | 
-/**  The crop makes a larger image than the app hands over. */
+export type PanelPreview = 
+/**  The picture to look at, which is smaller than the one that is handed over when that is large. */
+{ kind: "ready"; token: string; pngBase64: string } | 
+/**  The page takes more memory than the app gives one picture, whichever part of it is chosen. */
 { kind: "tooLarge" } | 
 /**  The page is stored in a way whose shown pixels cannot be cropped. */
 { kind: "unsupported" } | 

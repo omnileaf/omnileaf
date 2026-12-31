@@ -1,11 +1,16 @@
 use std::{error::Error, io::Cursor, iter};
 
 use omnileaf_imaging::{
-    CropTurn, PanelCrop, PanelCropError, PanelRect, Size, crop_panel_png, page_size,
+    CropTurn, PanelCrop, PanelCropError, PanelRect, Size, crop_full_size_panel_png,
+    crop_panel_png as crop_panel, page_size,
 };
 use proptest::prelude::*;
 
 type Made<T> = Result<T, Box<dyn Error>>;
+
+fn crop_panel_png(bytes: &[u8], crop: PanelCrop) -> Result<Vec<u8>, PanelCropError> {
+    crop_panel(bytes, crop).map(|png| png.whole)
+}
 
 const PRIVATE: &[u8] = b"private text";
 const PNG_SIGNATURE_BYTES: usize = 8;
@@ -476,4 +481,275 @@ fn large_metadata_it_does_not_need_does_not_stop_a_crop() {
     .unwrap();
 
     assert!(crop_panel_png(&page, right_two_columns()).is_ok());
+}
+
+/// As many pixels as the reader shows of one page.
+const LARGEST_PAGE: (u16, u16) = (5000, 8000);
+
+/// Rows whose every pixel differs from the ones beside and below it.
+fn large_samples((width, height): (u16, u16), channels: usize) -> Vec<u8> {
+    let row_bytes = usize::from(width) * channels;
+    let ramp: Vec<u8> = (0..=u8::MAX).cycle().take(row_bytes + 256).collect();
+    (0..usize::from(height))
+        .flat_map(|row| ramp[row % 256..][..row_bytes].iter().copied())
+        .collect()
+}
+
+fn large_png(page: (u16, u16), colour: png::ColorType) -> Made<(Vec<u8>, Vec<u8>)> {
+    let samples = large_samples(page, colour.samples());
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, page.0.into(), page.1.into());
+    encoder.set_color(colour);
+    encoder.set_compression(png::Compression::Fast);
+    let mut writer = encoder.write_header()?;
+    writer.write_image_data(&samples)?;
+    writer.finish()?;
+    Ok((bytes, samples))
+}
+
+#[test]
+fn takes_the_whole_of_the_largest_page_the_reader_shows() {
+    let (width, height) = LARGEST_PAGE;
+    let page = size(width.into(), height.into());
+    let everything = crop_of(page, [0, 0, page.width, page.height]);
+
+    for colour in [
+        png::ColorType::Grayscale,
+        png::ColorType::Rgb,
+        png::ColorType::Rgba,
+    ] {
+        let (source, samples) = large_png(LARGEST_PAGE, colour).unwrap();
+
+        let png = crop_panel_png(&source, everything).unwrap();
+
+        let (shown, saved) = decoded(&png).unwrap();
+        assert_eq!(shown, page, "{colour:?}");
+        assert!(saved == samples, "{colour:?} lost pixels");
+    }
+}
+
+#[test]
+fn takes_the_whole_of_a_large_jpeg_in_the_channels_it_holds() {
+    let page = size(4000, 6000);
+    let everything = crop_of(page, [0, 0, page.width, page.height]);
+    let stored = (4000, 6000);
+
+    for (kind, channels, sampling) in [
+        (
+            jpeg_encoder::ColorType::Luma,
+            1,
+            jpeg_encoder::SamplingFactor::F_1_1,
+        ),
+        (
+            jpeg_encoder::ColorType::Rgb,
+            3,
+            jpeg_encoder::SamplingFactor::F_1_1,
+        ),
+        (
+            jpeg_encoder::ColorType::Rgb,
+            3,
+            jpeg_encoder::SamplingFactor::F_2_2,
+        ),
+    ] {
+        let mut source = Vec::new();
+        let mut encoder = jpeg_encoder::Encoder::new(&mut source, 90);
+        encoder.set_sampling_factor(sampling);
+        encoder.set_progressive(channels == 1 || sampling == jpeg_encoder::SamplingFactor::F_2_2);
+        encoder
+            .encode(&vec![90; 4000 * 6000 * channels], stored.0, stored.1, kind)
+            .unwrap();
+
+        let (shown, samples) = decoded(&crop_panel_png(&source, everything).unwrap()).unwrap();
+
+        assert_eq!(shown, page);
+        assert_eq!(samples.len(), 4000 * 6000 * channels);
+        assert!(samples.iter().all(|sample| sample.abs_diff(90) < 3));
+    }
+}
+
+#[test]
+fn takes_the_whole_of_a_large_progressive_colour_jpeg() {
+    const COLOURS: [[u8; 3]; 4] = [[200, 40, 40], [40, 160, 60], [50, 60, 190], [230, 220, 90]];
+
+    for (width, height, sampling) in [
+        (4000, 6000, jpeg_encoder::SamplingFactor::F_1_1),
+        (5160, 7740, jpeg_encoder::SamplingFactor::F_2_2),
+    ] {
+        let colour_at =
+            |x: u16, y: u16| COLOURS[usize::from(x / 1000 % 2) + 2 * usize::from(y / 1000 % 2)];
+        let samples: Vec<_> = (0..height)
+            .flat_map(|y| (0..width).flat_map(move |x| colour_at(x, y)))
+            .collect();
+        let mut source = Vec::new();
+        let mut encoder = jpeg_encoder::Encoder::new(&mut source, 95);
+        encoder.set_sampling_factor(sampling);
+        encoder.set_progressive(true);
+        encoder
+            .encode(&samples, width, height, jpeg_encoder::ColorType::Rgb)
+            .unwrap();
+        let page = size(width.into(), height.into());
+        let everything = crop_of(page, [0, 0, page.width, page.height]);
+
+        let (shown, taken) = decoded(&crop_panel_png(&source, everything).unwrap()).unwrap();
+
+        assert_eq!(shown, page);
+        let row = usize::from(width) * 3;
+        for (x, y) in [
+            (500, 500),
+            (1500, 500),
+            (500, 1500),
+            (1500, 3500),
+            (3500, 5500),
+        ] {
+            let at = usize::from(y) * row + usize::from(x) * 3;
+            for (sample, wanted) in taken[at..at + 3].iter().zip(colour_at(x, y)) {
+                assert!(sample.abs_diff(wanted) < 4, "{x} by {y}");
+            }
+        }
+    }
+}
+
+/// Four areas of plain colour, as a progressive JPEG with full colour in every pixel.
+fn progressive_jpeg(width: u16, height: u16) -> Vec<u8> {
+    let samples: Vec<_> = (0..height)
+        .flat_map(|y| {
+            (0..width).flat_map(move |x| {
+                [
+                    if x < width / 2 { 40 } else { 200 },
+                    90,
+                    if y < height / 2 { 60 } else { 180 },
+                ]
+            })
+        })
+        .collect();
+    let mut bytes = Vec::new();
+    let mut encoder = jpeg_encoder::Encoder::new(&mut bytes, 90);
+    encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::F_1_1);
+    encoder.set_progressive(true);
+    encoder
+        .encode(&samples, width, height, jpeg_encoder::ColorType::Rgb)
+        .unwrap();
+    bytes
+}
+
+fn claiming(mut jpeg: Vec<u8>, (width, height): (u16, u16)) -> Vec<u8> {
+    const PROGRESSIVE_FRAME: [u8; 2] = [0xff, 0xc2];
+    const BYTES_BEFORE_SIZE: usize = 5;
+    let frame = jpeg
+        .windows(2)
+        .position(|marker| marker == PROGRESSIVE_FRAME)
+        .unwrap();
+    let at = frame + BYTES_BEFORE_SIZE;
+    jpeg[at..at + 2].copy_from_slice(&height.to_be_bytes());
+    jpeg[at + 2..at + 4].copy_from_slice(&width.to_be_bytes());
+    jpeg
+}
+
+#[test]
+fn refuses_a_large_progressive_jpeg_that_is_cut_off() {
+    let page = size(4000, 6000);
+    let mut source = progressive_jpeg(4000, 6000);
+    let everything = crop_of(page, [0, 0, page.width, page.height]);
+    assert!(crop_panel_png(&source, everything).is_ok());
+
+    source.truncate(source.len() / 2);
+
+    let refused = crop_panel_png(&source, everything).unwrap_err();
+    assert!(!refused.is_too_large());
+}
+
+#[test]
+fn refuses_a_progressive_jpeg_that_claims_more_pixels_than_it_holds() {
+    let small = progressive_jpeg(64, 64);
+    for (claimed, is_too_large) in [((4000, 6000), false), ((60_000, 60_000), true)] {
+        let page = size(claimed.0.into(), claimed.1.into());
+
+        let source = claiming(small.clone(), claimed);
+
+        let refused = crop_panel_png(&source, crop_of(page, [0, 0, 1, 1])).unwrap_err();
+        assert_eq!(refused.is_too_large(), is_too_large);
+    }
+}
+
+#[test]
+fn a_large_crop_comes_with_a_smaller_picture_of_the_same_pixels() {
+    let page = size(4001, 6001);
+    let quarters = |x: usize, y: usize| match (x < 2000, y < 3000) {
+        (true, true) => 10,
+        (false, true) => 90,
+        (true, false) => 170,
+        (false, false) => 250,
+    };
+    let samples: Vec<u8> = (0..6001)
+        .flat_map(|y| (0..4001).map(move |x| quarters(x, y)))
+        .collect();
+    let mut source = Vec::new();
+    let mut writer = png::Encoder::new(&mut source, page.width, page.height)
+        .write_header()
+        .unwrap();
+    writer.write_image_data(&samples).unwrap();
+    writer.finish().unwrap();
+    let everything = crop_of(page, [0, 0, page.width, page.height]);
+    let turned = PanelCrop {
+        turn: CropTurn::Quarter,
+        ..everything
+    };
+
+    for (crop, shown, corners) in [
+        (everything, size(2001, 3001), [10, 90, 170, 250]),
+        (turned, size(3001, 2001), [170, 10, 250, 90]),
+    ] {
+        let png = crop_panel(&source, crop).unwrap();
+
+        let (smaller, samples) = decoded(&png.smaller.unwrap()).unwrap();
+        assert_eq!(smaller, shown);
+        let [width, height] =
+            [shown.width, shown.height].map(|edge| usize::try_from(edge).unwrap());
+        let places = [0, width - 1, (height - 1) * width, height * width - 1];
+        assert_eq!(places.map(|place| samples[place]), corners);
+        let middle = samples[width / 4];
+        assert!(
+            corners.contains(&middle),
+            "{middle} is no shade of the page"
+        );
+    }
+}
+
+#[test]
+fn an_ordinary_crop_is_looked_at_as_it_is() {
+    let png = crop_panel(&numbered_png(|_| {}).unwrap(), right_two_columns()).unwrap();
+
+    assert_eq!(png.smaller, None);
+}
+
+#[test]
+fn a_crop_chosen_on_a_smaller_copy_is_taken_from_the_page_at_its_own_size() {
+    let page = size(12, 8);
+    let rows = placed_rows(page).unwrap();
+    let bytes = png_of(page, &rows).unwrap();
+    let copy = size(9, 6);
+
+    for (chosen, taken) in [
+        ([0, 0, 9, 6], [0, 0, 12, 8]),
+        ([3, 3, 3, 3], [4, 4, 4, 4]),
+        ([1, 1, 1, 1], [1, 1, 2, 2]),
+        ([8, 5, 1, 1], [10, 6, 2, 2]),
+    ] {
+        let png = crop_full_size_panel_png(&bytes, crop_of(copy, chosen)).unwrap();
+
+        assert_eq!(
+            rows_of(&png.whole).unwrap(),
+            cut(&rows, taken),
+            "{chosen:?}"
+        );
+    }
+    assert!(matches!(
+        crop_full_size_panel_png(&bytes, crop_of(size(0, 0), [0, 0, 1, 1])),
+        Err(PanelCropError::InvalidBounds)
+    ));
+    let (turned, page) = quartered_jpeg(6).unwrap();
+    assert!(matches!(
+        crop_full_size_panel_png(&turned, crop_of(page, [0, 0, 1, 1])),
+        Err(PanelCropError::Unsupported)
+    ));
 }

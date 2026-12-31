@@ -14,12 +14,14 @@ use std::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use omnileaf_engine::{
     AdultContent, AdultTreatment, BookId, CropTurn, DetailEdits, FileFate, FolderKind, Library,
-    LibraryListing, NoDisposal, PLAIN_PANEL_FILE_NAME, PagePanelCropRequest, ReadingArrival,
-    RemovalTarget, RescanOutcome, ResourceRouter, SeriesBookListing, SeriesId, SystemClock,
-    UtcOffset, Veil,
+    LibraryListing, NoDisposal, PLAIN_PANEL_FILE_NAME, PagePanelCropRequest, PanelPng,
+    ReadingArrival, RemovalTarget, RescanOutcome, ResourceRouter, SeriesBookListing, SeriesId,
+    SystemClock, UtcOffset, Veil,
 };
 use omnileaf_panel_export::{PanelPreviews, Preview};
-use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_png};
+use omnileaf_testkit::{
+    ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_png, strip_jpeg,
+};
 use serde_json::{Value, json};
 use tauri::{
     App, AppHandle, Manager, Runtime, State, WebviewWindow,
@@ -244,8 +246,12 @@ struct Reader {
 
 impl Reader {
     fn open(name: &str) -> Self {
+        Self::open_page(name, &page_png(9, 0, PageShape::Portrait).unwrap())
+    }
+
+    fn open_page(name: &str, page: &[u8]) -> Self {
         let folder = ScratchFolder::new(name);
-        folder.write(BOOK_PAGE, &page_png(9, 0, PageShape::Portrait).unwrap());
+        folder.write(BOOK_PAGE, page);
         let fixture = tauri::async_runtime::block_on(open_fixture(&folder)).unwrap();
         let (entered, asked) = mpsc::channel();
         let (answer, targets) = tokio::sync::mpsc::channel(1);
@@ -454,8 +460,19 @@ impl Reader {
         scanned.into_iter().map(|scan| scan.outcome).collect()
     }
 
+    fn whole_page(&self, turn: &str) -> Value {
+        let mut request = self.request.clone();
+        for key in ["x", "y"] {
+            request[key] = json!(0);
+        }
+        request["width"] = request["pageWidth"].clone();
+        request["height"] = request["pageHeight"].clone();
+        request["turn"] = json!(turn);
+        request
+    }
+
     /// The crop as the engine makes it for this turn, without the command in between.
-    fn crop_by_the_engine(&self, request: &Value, turn: CropTurn) -> Vec<u8> {
+    fn crop_by_the_engine(&self, request: &Value, turn: CropTurn) -> PanelPng {
         let mut source: PagePanelCropRequest =
             serde_json::from_value::<PanelPreviewRequest>(request.clone())
                 .unwrap()
@@ -1159,20 +1176,10 @@ const TURNS: [(&str, CropTurn); 4] = [
 #[test]
 fn saves_the_reviewed_bytes_of_a_turned_page_under_the_same_name() {
     let reader = Reader::open("panel-turned-bytes");
-    let whole_page = |turn: &str| {
-        let mut request = reader.request.clone();
-        for (key, value) in [("x", 0), ("y", 0)] {
-            request[key] = json!(value);
-        }
-        request["width"] = request["pageWidth"].clone();
-        request["height"] = request["pageHeight"].clone();
-        request["turn"] = json!(turn);
-        request
-    };
     let mut pictures = HashSet::new();
 
     for (turn, core_turn) in TURNS {
-        let request = whole_page(turn);
+        let request = reader.whole_page(turn);
         let preview = reader.preview(&request);
         let shown = STANDARD
             .decode(preview["pngBase64"].as_str().unwrap())
@@ -1186,11 +1193,31 @@ fn saves_the_reviewed_bytes_of_a_turned_page_under_the_same_name() {
         let proposed = reader.asked.recv_timeout(WAIT).unwrap();
         assert_eq!(proposed, "Series Volume p1.png");
         assert_eq!(std::fs::read(&target).unwrap(), shown);
-        assert_eq!(shown, reader.crop_by_the_engine(&request, core_turn));
+        assert_eq!(shown, reader.crop_by_the_engine(&request, core_turn).whole);
         pictures.insert(shown);
     }
 
     assert_eq!(pictures.len(), TURNS.len());
+}
+
+#[test]
+fn saves_a_whole_large_page_at_its_own_size_after_showing_a_smaller_picture_of_it() {
+    let page = strip_jpeg(4000, 6000).unwrap();
+    let reader = Reader::open_page("panel-large-page", &page);
+    let request = reader.whole_page("upright");
+    let target = reader.folder.path().join("whole.png");
+
+    let preview = reader.preview(&request);
+    let saved = reader.save_as(preview["token"].as_str().unwrap(), &target);
+
+    assert_eq!(saved, "saved");
+    let shown = STANDARD
+        .decode(preview["pngBase64"].as_str().unwrap())
+        .unwrap();
+    let whole = reader.crop_by_the_engine(&request, CropTurn::Upright);
+    assert_eq!(Some(shown), whole.smaller);
+    let is_whole = std::fs::read(&target).unwrap() == whole.whole;
+    assert!(is_whole, "the saved file is not the whole page");
 }
 
 #[test]

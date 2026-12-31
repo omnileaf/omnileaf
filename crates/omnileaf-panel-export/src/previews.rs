@@ -9,7 +9,7 @@ use std::{
 use omnileaf_engine::{BookId, PagePanelCropRequest, Veil};
 use serde::{Deserialize, Serialize};
 
-/// One crop the reader was shown, with the exact bytes that may leave the app.
+/// One crop the reader was shown, perhaps as a smaller picture, with the exact bytes that may leave the app.
 pub struct Preview {
     pub token: String,
     pub source: PagePanelCropRequest,

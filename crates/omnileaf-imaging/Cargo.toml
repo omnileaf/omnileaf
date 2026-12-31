@@ -16,6 +16,7 @@ jxl-oxide.workspace = true
 png.workspace = true
 rayon.workspace = true
 thiserror.workspace = true
+zune-jpeg.workspace = true
 
 [dev-dependencies]
 omnileaf-testkit.workspace = true

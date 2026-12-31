@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::HashSet,
     io,
     num::NonZeroUsize,
@@ -11,8 +12,9 @@ use omnileaf_cache::{CacheError, DiskCache, MemoryCache};
 use omnileaf_db::catalog::{BookFileId, BookReading as StoredReading, BookToRead, RootLocator};
 use omnileaf_formats::{Book, Details, FileVersion, FormatError, SERVED_READ_LIMIT, Storage};
 use omnileaf_imaging::{
-    BookSideBorders, ImagingError, PageFormat, Transcoded, crop_side_borders, crop_white_borders,
-    page_size, shrink_page, transcode,
+    BookSideBorders, ImagingError, PageFormat, PanelCrop, PanelCropError, PanelPng, Transcoded,
+    crop_full_size_panel_png, crop_panel_png, crop_side_borders, crop_white_borders, page_size,
+    shrink_page, transcode,
 };
 use tokio::{
     sync::oneshot,
@@ -158,6 +160,80 @@ pub(crate) enum PageError {
     Asked(#[from] AskedPageError),
     #[error("crop a page by its book's side borders")]
     Left(#[from] BookLeft),
+}
+
+/// A page of the open book on the page lane, for work on the pixels the reader is shown.
+struct OpenPanelPage<'page> {
+    shared: &'page Shared,
+    opened: &'page OpenBook,
+    at: PageAt,
+    served: Option<&'page ServedPage>,
+    still_open: &'page dyn Fn() -> bool,
+}
+
+impl OpenPanelPage<'_> {
+    /// The page as the book holds it, or None once the reader left it and for a page of a folder, whose file may have changed since it was shown.
+    fn stored(&self) -> Result<Option<Cow<'_, [u8]>>, PagePanelsError> {
+        if !(self.still_open)() {
+            return Ok(None);
+        }
+        if let Some(served) = self.served
+            && served.original
+        {
+            return Ok(Some(Cow::Borrowed(&served.bytes)));
+        }
+        if self.opened.is_folder() {
+            return Ok(None);
+        }
+        let bytes = {
+            let mut book = self.opened.lock();
+            if !(self.still_open)() {
+                return Ok(None);
+            }
+            book.read_page(self.at.index)?
+        };
+        Ok((self.still_open)().then_some(Cow::Owned(bytes)))
+    }
+
+    /// Crops a page shown shrunk or in another format from its own pixels where they can be had, and otherwise from the ones shown.
+    fn crop(self, crop: PanelCrop) -> Result<Option<PanelPng>, PagePanelCropError> {
+        let stored = self.stored()?;
+        if let Some(bytes) = &stored
+            && self.shared.is_shown_as_stored(bytes)
+        {
+            let _permit = self.shared.decodes.hold();
+            return Ok(Some(crop_panel_png(bytes, crop)?));
+        }
+        let prepared;
+        let shown = match (self.served, &stored) {
+            (Some(served), _) => served,
+            (None, None) => return Ok(None),
+            (None, Some(bytes)) => {
+                let whole = self.at.path.cropped(PageCrop::Whole);
+                prepared = self
+                    .shared
+                    .prepared(self.opened, whole, bytes.to_vec())
+                    .map_err(|error| PagePanelCropError::Show(error.into()))?;
+                &prepared
+            }
+        };
+        let _permit = self.shared.decodes.hold();
+        if let Some(bytes) = &stored
+            && page_size(&shown.bytes).is_ok_and(|size| size == crop.page_size)
+        {
+            match crop_full_size_panel_png(bytes, crop) {
+                Err(error) if error.is_too_large() => {}
+                Err(PanelCropError::Unsupported) => {}
+                cropped => return Ok(Some(cropped?)),
+            }
+        }
+        Ok(Some(crop_panel_png(&shown.bytes, crop)?))
+    }
+}
+
+/// Whether the reader is shown a smaller copy of the page.
+fn is_oversized(page: &[u8]) -> bool {
+    page_size(page).is_ok_and(|size| size.pixels() > PAGE_PIXEL_BUDGET)
 }
 
 impl OpenBookError {
@@ -808,16 +884,9 @@ impl Pages {
             generation,
             crop,
         }: PagePanelCropRequest,
-    ) -> Result<Option<Vec<u8>>, PagePanelCropError> {
-        self.with_open_panel_page(library, (path, Some(generation)), move |bytes, shared| {
-            let size = page_size(bytes).map_err(omnileaf_imaging::PanelCropError::from)?;
-            if size.pixels() > PAGE_PIXEL_BUDGET
-                || PageFormat::sniff(bytes).is_some_and(|format| shared.needs_transcoding(format))
-            {
-                return Err(omnileaf_imaging::PanelCropError::Unsupported.into());
-            }
-            let _permit = shared.decodes.hold();
-            Ok(omnileaf_imaging::crop_panel_png(bytes, crop)?)
+    ) -> Result<Option<PanelPng>, PagePanelCropError> {
+        self.with_open_panel_page(library, (path, Some(generation)), move |page| {
+            page.crop(crop)
         })
         .await
     }
@@ -827,8 +896,14 @@ impl Pages {
         library: &Library,
         PagePanelsRequest { path, direction }: PagePanelsRequest,
     ) -> Result<Option<PagePanels>, PagePanelsError> {
-        self.with_open_panel_page(library, (path, None), move |bytes, shared| {
-            PagePanels::analyze(bytes, direction, &shared.decodes)
+        self.with_open_panel_page(library, (path, None), move |page| {
+            if page.served.is_some_and(|served| !served.original) {
+                return Ok(None);
+            }
+            let Some(bytes) = page.stored()? else {
+                return Ok(None);
+            };
+            PagePanels::analyze(&bytes, direction, &page.shared.decodes).map(Some)
         })
         .await
     }
@@ -837,7 +912,7 @@ impl Pages {
         &self,
         library: &Library,
         (path, generation): (PagePath, Option<u32>),
-        use_page: impl FnOnce(&[u8], &Shared) -> Result<T, E> + Send + 'static,
+        use_page: impl FnOnce(OpenPanelPage<'_>) -> Result<Option<T>, E> + Send + 'static,
     ) -> Result<Option<T>, E>
     where
         T: Send + 'static,
@@ -892,26 +967,13 @@ impl Pages {
                 } else {
                     shared.memory().get(&path)
                 };
-                let outcome = if let Some(served) = &served {
-                    if !served.original || !still_open() {
-                        return Ok(None);
-                    }
-                    use_page(&served.bytes, &shared)
-                } else if archive.is_folder() {
-                    return Ok(None);
-                } else {
-                    let bytes = {
-                        let mut book = archive.lock();
-                        if !still_open() {
-                            return Ok(None);
-                        }
-                        book.read_page(index)?
-                    };
-                    if !still_open() {
-                        return Ok(None);
-                    }
-                    use_page(&bytes, &shared)
-                };
+                let outcome = use_page(OpenPanelPage {
+                    shared: &shared,
+                    opened: &archive,
+                    at: PageAt { path, index },
+                    served: served.as_deref(),
+                    still_open: &still_open,
+                });
                 Ok(Some((outcome, served)))
             })
             .await;
@@ -931,9 +993,11 @@ impl Pages {
             || served
                 .zip(opened.served_folder_page(index))
                 .is_some_and(|(before, now)| Arc::ptr_eq(&before, &now));
-        (permitted && same_folder_page)
-            .then_some(outcome)
-            .transpose()
+        if permitted && same_folder_page {
+            outcome
+        } else {
+            Ok(None)
+        }
     }
 
     fn read_ahead(&self, opened: &OpenBook, first: usize, crop: PageCrop) {
@@ -1084,9 +1148,7 @@ impl Shared {
         }).ok()??;
         bytes.shrink_to_fit();
         let format = PageFormat::sniff(&bytes)?;
-        if self.needs_transcoding(format)
-            || page_size(&bytes).is_ok_and(|size| size.pixels() > PAGE_PIXEL_BUDGET)
-        {
+        if self.needs_transcoding(format) || is_oversized(&bytes) {
             return None;
         }
         Some(ServedPage {
@@ -1159,7 +1221,7 @@ impl Shared {
         bytes: Vec<u8>,
     ) -> Result<ServedPage, PageError> {
         let format = PageFormat::sniff(&bytes).ok_or(PageError::NotAnImage)?;
-        let is_oversized = page_size(&bytes).is_ok_and(|size| size.pixels() > PAGE_PIXEL_BUDGET);
+        let is_oversized = is_oversized(&bytes);
         if !is_oversized && !self.needs_transcoding(format) {
             return Ok(ServedPage {
                 content_type: format.content_type(),
@@ -1246,6 +1308,11 @@ impl Shared {
                 whole
             }
         }
+    }
+
+    fn is_shown_as_stored(&self, page: &[u8]) -> bool {
+        !is_oversized(page)
+            && PageFormat::sniff(page).is_none_or(|format| !self.needs_transcoding(format))
     }
 
     fn needs_transcoding(&self, format: PageFormat) -> bool {
@@ -1659,7 +1726,8 @@ mod tests {
     use omnileaf_formats::{Entry, LocalStorage, StoredFile};
     use omnileaf_sync_proto::{Fingerprint, ImageEntry};
     use omnileaf_testkit::{
-        ArchiveEntry, Compression, Packing, PageShape, ScratchFolder, cb7, cbz, page_png, page_webp,
+        ArchiveEntry, Compression, Packing, PageShape, ScratchFolder, cb7, cbz, page_png,
+        page_webp, strip_jpeg,
     };
 
     use super::*;
@@ -1815,9 +1883,14 @@ mod tests {
 
     impl Cropping {
         async fn opened(name: &str) -> Self {
-            let folder = ScratchFolder::new(name);
             let original = page_png(3, 0, PageShape::Portrait).unwrap();
-            folder.write(CROPPED_PAGE, &original);
+            Self::opened_from(name, (CROPPED_PAGE, &original.clone()), original).await
+        }
+
+        /// Opens a book of one page, which a file of the library is or holds, on a webview that reads no WebP.
+        async fn opened_from(name: &str, (place, file): (&str, &[u8]), original: Vec<u8>) -> Self {
+            let folder = ScratchFolder::new(name);
+            folder.write(place, file);
             let library = Library::open(folder.path().join("home"), ScanClock)
                 .await
                 .unwrap();
@@ -1831,7 +1904,8 @@ mod tests {
             let listed = library.series_books(series, listing, None).await.unwrap();
             let book = listed.books[0].id;
             let router = crate::ResourceRouter::open(&folder.path().join("cache")).unwrap();
-            let opened = router.open_book(&library, book, Vec::new()).await.unwrap();
+            let undecodable = vec![ProbedFormat::Webp];
+            let opened = router.open_book(&library, book, undecodable).await.unwrap();
             let request = crate::PagePanelCropRequest {
                 path: opened.pages[0].path,
                 generation: opened.generation.unwrap(),
@@ -1864,7 +1938,30 @@ mod tests {
             assert!(matches!(served, crate::Resource::Volatile { .. }));
         }
 
-        async fn crop(&self, request: crate::PagePanelCropRequest) -> Option<Vec<u8>> {
+        /// Asks for the whole page at the size of the picture the reader was given.
+        async fn crop_everything_shown(&mut self) -> PanelPng {
+            let path = format!("/{}", self.request.path);
+            let served = self.router.respond(&self.library, &path).await;
+            let (crate::Resource::Immutable { body, .. } | crate::Resource::Volatile { body, .. }) =
+                served
+            else {
+                panic!("the page was not served");
+            };
+            let shown = page_size(&body).unwrap();
+            self.request.crop = PanelCrop {
+                rect: omnileaf_imaging::PanelRect {
+                    x: 0,
+                    y: 0,
+                    width: shown.width,
+                    height: shown.height,
+                },
+                page_size: shown,
+                turn: omnileaf_imaging::CropTurn::Upright,
+            };
+            self.crop(self.request).await.unwrap()
+        }
+
+        async fn crop(&self, request: crate::PagePanelCropRequest) -> Option<PanelPng> {
             let cropped = self
                 .router
                 .crop_panel(&self.library, request)
@@ -1893,13 +1990,67 @@ mod tests {
 
         assert_eq!(
             cropped,
-            omnileaf_imaging::crop_panel_png(&open.original, open.request.crop).unwrap()
+            crop_panel_png(&open.original, open.request.crop).unwrap()
         );
         let after = open.library.book_to_read(open.book).await.unwrap().unwrap();
         assert_eq!(before.reading, after.reading);
         assert_eq!(
             std::fs::read(open.folder.path().join(CROPPED_PAGE)).unwrap(),
             changed
+        );
+    }
+
+    fn cbz_of(name: &str, page: &[u8]) -> Vec<u8> {
+        let entry = ArchiveEntry {
+            name: name.to_owned(),
+            bytes: page.to_vec(),
+        };
+        cbz(&[entry], Compression::Stored).unwrap()
+    }
+
+    #[tokio::test]
+    async fn crops_a_page_shown_shrunk_at_its_own_size() {
+        let page = strip_jpeg(6000, 9000).unwrap();
+        let book = cbz_of("001.jpg", &page);
+        let place = "library/Sample Series/Book.cbz";
+        let mut open = Cropping::opened_from("panel-crop-shrunk", (place, &book), page).await;
+
+        let cropped = open.crop_everything_shown().await;
+
+        assert!(open.request.crop.page_size.pixels() <= PAGE_PIXEL_BUDGET);
+        assert_eq!(
+            page_size(&cropped.whole).unwrap(),
+            page_size(&open.original).unwrap()
+        );
+        assert!(cropped.smaller.is_some());
+    }
+
+    #[tokio::test]
+    async fn crops_a_shrunk_page_of_a_folder_as_it_was_shown() {
+        let page = strip_jpeg(6000, 9000).unwrap();
+        let place = "library/Sample Series/Book/001.jpg";
+        let mut open =
+            Cropping::opened_from("panel-crop-shrunk-folder", (place, &page.clone()), page).await;
+
+        let cropped = open.crop_everything_shown().await;
+
+        let shown = open.request.crop.page_size;
+        assert!(shown.pixels() <= PAGE_PIXEL_BUDGET);
+        assert_eq!(page_size(&cropped.whole).unwrap(), shown);
+    }
+
+    #[tokio::test]
+    async fn crops_the_own_pixels_of_a_page_the_webview_is_given_in_another_format() {
+        let page = page_webp(4, 0, PageShape::Portrait).unwrap();
+        let book = cbz_of("001.webp", &page);
+        let place = "library/Sample Series/Book.cbz";
+        let mut open = Cropping::opened_from("panel-crop-webp", (place, &book), page).await;
+
+        let cropped = open.crop_everything_shown().await;
+
+        assert_eq!(
+            cropped,
+            crop_panel_png(&open.original, open.request.crop).unwrap()
         );
     }
 
