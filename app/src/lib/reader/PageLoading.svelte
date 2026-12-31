@@ -12,19 +12,16 @@
   const SPINNER_SIZE = 20;
   const INDICATOR_SIZE = 48;
   const TODAYS_LOOK = {
-    isOnSurface: false,
     indicator: "spinner",
     gap: "gap-sm",
     label: "text-small text-muted",
   };
   const ANDROID_PHONE_LOOK = {
-    isOnSurface: true,
     indicator: "loading",
     gap: "gap-lg",
     label: "text-small text-foreground",
   };
   const IPHONE_LOOK = {
-    isOnSurface: true,
     indicator: "activity",
     gap: "gap-md",
     label: `${ROW_SUBTITLE_TYPE} text-muted`,
@@ -39,7 +36,7 @@
 </script>
 
 <div
-  data-theme={look.isOnSurface ? SURFACE_THEMES[surface] : undefined}
+  data-theme={SURFACE_THEMES[surface]}
   class={["flex flex-col items-center text-center", look.gap]}
 >
   {#if look.indicator === "loading"}
