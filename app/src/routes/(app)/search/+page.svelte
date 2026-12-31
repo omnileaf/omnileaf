@@ -657,7 +657,11 @@
       await lookAgain(searchKey);
       return;
     }
-    await Promise.all([readSeries(), countSeries(), readChapters(searchKey)]);
+    await Promise.all([
+      readSeries(),
+      countSeries(),
+      listsChapterTitles ? readChapters(searchKey) : undefined,
+    ]);
   }
 
   function returnFocusFromFolderSheet(event: Event): void {
