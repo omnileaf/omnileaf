@@ -3,12 +3,16 @@
 
   import NavigationIcon from "./NavigationIcon.svelte";
 
-  let { size, ...attributes }: { size: number; class?: ClassValue } = $props();
+  let {
+    size,
+    fill = "none",
+    ...attributes
+  }: { size: number; fill?: string; class?: ClassValue } = $props();
 </script>
 
 <NavigationIcon
   section="library"
-  isSelected={false}
+  isSelected={fill !== "none"}
   isArriving={false}
   standsAlone
   {size}
