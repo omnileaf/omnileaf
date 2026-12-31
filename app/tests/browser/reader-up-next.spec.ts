@@ -10,6 +10,7 @@ import {
   LARGEST_TEXT_SCALE,
   onPlatform,
   setTextScale,
+  settle,
   sidewaysOverflow,
   test,
   viewportOf,
@@ -602,6 +603,7 @@ test.describe("up next as the phone draws it", { tag: "@native" }, () => {
 
       await page.keyboard.press("End");
       await page.keyboard.press("ArrowRight");
+      await settle(page.getByRole("main"));
       const read = page.getByRole("link", { name: `Read ${NO_SPACES}` });
 
       await expect(read).toBeVisible();
@@ -749,6 +751,7 @@ test.describe("up next as the phone draws it", { tag: "@native" }, () => {
     await openBook(page);
     await page.keyboard.press("End");
     await page.keyboard.press("ArrowRight");
+    await settle(page.getByRole("main"));
     const main = page.getByRole("main");
 
     const read = await boxOf(main.getByRole("link", { name: /^⟦Ŕéáð / }));
@@ -900,6 +903,7 @@ test.describe("up next as the phone draws it", { tag: "@native" }, () => {
 
       await page.keyboard.press("End");
       await page.keyboard.press("ArrowRight");
+      await settle(page.getByRole("main"));
 
       await expect(
         page
