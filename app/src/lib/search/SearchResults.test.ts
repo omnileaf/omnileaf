@@ -497,6 +497,41 @@ test("dims and tags a series that isn't connected on an Android tablet", async (
   }).toEqual({ opacity: "0.45", found: ["The Harbour Letters"] });
 });
 
+function typeOf(element: Element | null | undefined) {
+  if (element === null || element === undefined) {
+    throw new Error("the result drew no words");
+  }
+  const { fontSize, lineHeight, fontWeight, letterSpacing } =
+    getComputedStyle(element);
+  return [fontSize, lineHeight, fontWeight, letterSpacing];
+}
+
+test.each([
+  ["under a cover", 1280, "tile"],
+  ["beside a cover", 900, "row"],
+] as const)(
+  "draws a series' words %s on an Android tablet at %s px in the type of a %s",
+  async (_, width, part) => {
+    const screen = await renderAway("android", {}, width);
+    const found = screen.getByRole("link", { name: new RegExp(REAL_TITLE) });
+
+    expect({
+      title: typeOf(found.getByText(REAL_TITLE).element()),
+      line: typeOf(found.element().querySelector("[data-count-line]")),
+    }).toEqual(
+      part === "tile"
+        ? {
+            title: ["14px", "20px", "400", "0.25px"],
+            line: ["12px", "16px", "400", "0.4px"],
+          }
+        : {
+            title: ["16px", "24px", "400", "0.5px"],
+            line: ["14px", "20px", "400", "0.25px"],
+          },
+    );
+  },
+);
+
 const LONG_TITLE =
   "The Lighthouse Keeper and the Long Winter of the Northern Harbour";
 

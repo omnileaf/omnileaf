@@ -26,6 +26,7 @@ const FORMS = [
   { held: "an upright tablet", viewport: { width: 800, height: 1280 } },
 ] as const;
 const SECTIONS = ["empty library", "empty history", "browse"] as const;
+const COVERS_MIN_WIDTH = 1200;
 const NAMES = [
   ...SECTIONS,
   "search results",
@@ -40,6 +41,7 @@ const NAMES = [
   "library that couldn't be opened",
 ] as const;
 const SECTION_TITLE = "h1";
+const WORDS_UNDER_COVERS = '[data-slot="list-cover"] + *';
 const SCHEMES = ["light", "dark"] as const;
 const LEAST_TARGET = 48;
 const LARGEST_ANDROID_FONT = 200;
@@ -82,7 +84,9 @@ for (const { held, viewport } of FORMS) {
       const screen = screenNamed(name);
       const apart = SECTIONS.some((section) => section === name)
         ? SECTION_TITLE
-        : undefined;
+        : viewport.width >= COVERS_MIN_WIDTH
+          ? WORDS_UNDER_COVERS
+          : undefined;
 
       test.describe(`the screen of ${name}`, () => {
         test.use({ backend: screen.backend("android") });

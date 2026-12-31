@@ -132,11 +132,16 @@ export const ANDROID_SEARCH_LOOK: SearchLook = {
   notConnected: ANDROID_PHONE_NOT_CONNECTED_RESULT,
 };
 
+/** A result's words: a row's type beside its cover, every other grid's under it. */
+const ANDROID_TABLET_WORDS = {
+  title: `${ANDROID_SEARCH_LOOK.title} large:text-native-tile-title/native-tile-title large:font-native-tile-title large:tracking-native-tile-title`,
+  line: `${ANDROID_SEARCH_LOOK.line} large:text-native-tile-meta/native-tile-meta large:font-native-tile-meta large:tracking-native-tile-meta`,
+};
+
 export const ANDROID_TABLET_SEARCH_LOOK: SearchLook = {
   ...TODAYS_SEARCH_LOOK,
+  ...ANDROID_TABLET_WORDS,
   heading: ANDROID_SUBHEADING,
-  title: ANDROID_SEARCH_LOOK.title,
-  line: ANDROID_SEARCH_LOOK.line,
   mark: ANDROID_MARK,
   isListbox: false,
   opens: ANDROID_TABLET_OPENS,
