@@ -924,6 +924,11 @@
   --input-group-radius: var(--radius-3xl);
   --menu-radius: var(--radius-2xl);
   --toast-radius: var(--radius-2xl);
+
+  --font-desktop:
+    "Geist", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --platform-font: var(--font-desktop);
 }
 
 [data-platform="linux"][data-theme="dark"],

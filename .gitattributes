@@ -21,5 +21,6 @@
 *.epub binary
 *.pdf binary
 *.wasm binary
+*.woff2 binary
 
 vendor/** -text

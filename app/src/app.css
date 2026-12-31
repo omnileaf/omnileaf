@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./theme.css";
+@import "./lib/fonts/geist/geist.css";
 @plugin "./phone-form-variants.ts";
 
 @custom-variant ios (&:where([data-platform="ios"], [data-platform="ios"] *));

@@ -57,6 +57,12 @@ export const PORTED_CODE: readonly PortedCode[] = [
     licence: "ISC",
     folder: "src/lib/icons/lucide",
   },
+  {
+    name: "@fontsource-variable/geist",
+    version: "5.3.0",
+    licence: "OFL-1.1",
+    folder: "src/lib/fonts/geist",
+  },
 ];
 
 const NODE_MODULES = "/node_modules/";
