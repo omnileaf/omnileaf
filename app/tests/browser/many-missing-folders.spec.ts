@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import type { MissingFolder, Platform } from "../../src/lib/ipc/bindings.ts";
-import { expect, onPlatform, test } from "./fixtures.ts";
+import { expect, onPlatform, test, testOnlyInItsWebview } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const MANY = 456;
@@ -38,6 +38,7 @@ for (const [platform, size] of [
   ["windows", "wide"],
 ] satisfies [Platform, keyof typeof WINDOWS][]) {
   test.describe(`with ${String(MANY)} folders missing on ${platform}, ${size}`, () => {
+    testOnlyInItsWebview(platform);
     let missing: MissingFolder[] = [];
     test.use({
       viewport: WINDOWS[size],
@@ -74,10 +75,12 @@ for (const [platform, size] of [
       await expect(rows.first()).toContainText("Folder 1");
       expect(await rows.count()).toBeLessThan(MANY / 2);
 
-      await expect(async () => {
+      for (let drawn = await rows.count(); drawn < MANY;) {
         await rows.last().scrollIntoViewIfNeeded();
-        await expect(rows).toHaveCount(MANY, { timeout: 100 });
-      }).toPass();
+        await expect(rows).not.toHaveCount(drawn);
+        drawn = await rows.count();
+      }
+      await expect(rows).toHaveCount(MANY);
     });
   });
 }

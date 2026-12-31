@@ -37,7 +37,9 @@ test.describe(
         .first();
 
       await expect(row.locator("bdi")).toHaveCSS("font-weight", "400");
-      await expect(row.locator("svg:visible")).toHaveCount(0);
+      await expect(row.locator("svg:visible, [data-icon]:visible")).toHaveCount(
+        0,
+      );
     });
 
     test("spaces a package's name like every row's title", async ({ page }) => {

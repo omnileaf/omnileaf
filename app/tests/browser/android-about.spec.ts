@@ -26,7 +26,10 @@ test.describe("About on an Android phone", { tag: "@native" }, () => {
     await expect(name).toHaveCSS("font-size", "16px");
     await expect(name).toHaveCSS("font-weight", "400");
     await expect(row).toHaveText("Open-source licences");
-    await expect(row.locator("svg:visible")).toHaveCount(0);
+    await expect(row.locator("[data-icon=file-text]")).toBeVisible();
+    await expect(row.locator("svg:visible, [data-icon]:visible")).toHaveCount(
+      1,
+    );
     await expect(name).toHaveCSS("letter-spacing", "0.5px");
   });
 

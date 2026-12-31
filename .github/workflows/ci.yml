@@ -843,6 +843,11 @@ jobs:
           key: ${{ steps.browser-packages.outputs.key }}
           restore-keys: ${{ steps.browser-packages.outputs.prefix }}
 
+      - name: Give up on a package mirror that hangs
+        run: |
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' |
+            sudo tee /etc/apt/apt.conf.d/99-omnileaf-fetch > /dev/null
+
       - name: Download the test browsers' system packages once for every shard
         env:
           BROWSERS: chromium webkit
@@ -851,6 +856,8 @@ jobs:
           if compgen -G "$RUNNER_TEMP/browser-packages/*.deb" > /dev/null; then
             sudo cp "$RUNNER_TEMP"/browser-packages/*.deb /var/cache/apt/archives/
           fi
+          refresh="sudo timeout --kill-after=10 120 apt-get update"
+          $refresh || $refresh || $refresh || true
           pnpm --dir app exec playwright install-deps $BROWSERS
           sudo apt-get autoclean
           rm -rf "$RUNNER_TEMP/browser-packages"
