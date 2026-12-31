@@ -23,13 +23,12 @@ const DESKTOP_WINDOW = { width: 1280, height: 800 } as const;
 const PHONE_WINDOW = { width: 390, height: 844 } as const;
 const PILL_CORNER = "9999px";
 const CLEAR = "rgba(0, 0, 0, 0)";
-const FULL_CORNER = "3.35544e+07px";
 
 const LOOKS: readonly SegmentLook[] = [
   {
     platform: "linux",
     height: 28,
-    innerCorner: FULL_CORNER,
+    innerCorner: PILL_CORNER,
     outerCorner: PILL_CORNER,
     chosenFill: "--color-raised",
     otherFill: undefined,
