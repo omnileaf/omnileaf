@@ -92,7 +92,7 @@
 <svelte:element
   this={actionsPage === undefined ? "div" : "section"}
   aria-labelledby={isFailed ? `${id}-problem` : undefined}
-  data-theme={look.isOnSurface ? SURFACE_THEMES[surface] : undefined}
+  data-theme={SURFACE_THEMES[surface]}
   class={[
     "pointer-events-none absolute inset-none flex flex-col items-center justify-center gap-lg",
     look.section,

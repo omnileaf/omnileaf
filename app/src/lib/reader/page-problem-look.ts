@@ -14,7 +14,6 @@ import {
 import { TODAYS_PROBLEM_ACTIONS } from "./problem-actions.ts";
 
 export interface PageProblemLook {
-  readonly isOnSurface: boolean;
   readonly body: string;
   readonly actions: string;
   readonly section: string;
@@ -38,7 +37,6 @@ const TODAYS_ACTIONS = "flex flex-wrap justify-center gap-sm";
 const TODAYS_ROOM = { section: "px-xl", room: "", scrollsWords: false };
 
 const TODAYS_LOOK: PageProblemLook = {
-  isOnSurface: false,
   body: "text-small",
   actions: TODAYS_ACTIONS,
   ...TODAYS_ROOM,
@@ -46,15 +44,14 @@ const TODAYS_LOOK: PageProblemLook = {
     "flex flex-col items-center gap-sm text-center max-inline-page-problem",
   media: "",
   iconSize: 20,
-  title: "text-group-title font-semibold expanded:text-body",
-  tryAgain: `${TODAYS_BUTTON} border border-border bg-card not-aria-disabled:hover:bg-hover not-aria-disabled:active:bg-pressed aria-disabled:text-native-on-button-disabled`,
+  title: "text-group-title font-semibold text-foreground expanded:text-body",
+  tryAgain: `${TODAYS_BUTTON} border border-border bg-card text-foreground not-aria-disabled:hover:bg-hover not-aria-disabled:active:bg-pressed aria-disabled:text-native-on-button-disabled`,
   nextPage: `${TODAYS_BUTTON} bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-pressed`,
   buttonIconSize: 16,
   hasKitIcons: false,
 };
 
 const ANDROID_PHONE_LOOK: PageProblemLook = {
-  isOnSurface: true,
   body: "text-small",
   actions: TODAYS_ACTIONS,
   ...TODAYS_ROOM,
@@ -77,7 +74,6 @@ function iPhoneLook(width: WidthClass): PageProblemLook {
   const actions = problemActionGroup("ios", width, TODAYS_PROBLEM_ACTIONS);
   const book = bookProblemLook("ios", width);
   return {
-    isOnSurface: true,
     section: "px-lg py-page-problem-block",
     room: "overflow-y-auto min-block-none",
     scrollsWords: true,
