@@ -14,7 +14,7 @@
     ...restProps
   }: Omit<
     Extract<SliderPrimitive.RootProps, { type: "single" }>,
-    "type" | "value"
+    "type" | "value" | "onValueChange"
   > & { value?: number } = $props();
 
   const slide = new TouchSlide((asked) => {

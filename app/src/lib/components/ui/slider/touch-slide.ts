@@ -17,6 +17,7 @@ interface Touch {
 export class TouchSlide {
   readonly #change: (value: number) => void;
   #touch: Touch | undefined;
+  #stopsHearing: (() => void) | undefined;
 
   constructor(change: (value: number) => void) {
     this.#change = change;
@@ -39,11 +40,10 @@ export class TouchSlide {
     const stops = [
       on(slider, "pointerdown", this.#land),
       on(slider, "pointermove", this.#move),
-      on(slider, "pointerup", this.#lift),
-      on(slider, "pointercancel", this.#lose),
+      on(slider, "lostpointercapture", this.#lose),
     ];
     return () => {
-      this.#touch = undefined;
+      this.#leave();
       for (const stop of stops) {
         stop();
       }
@@ -51,7 +51,7 @@ export class TouchSlide {
   };
 
   readonly #land = (event: PointerEvent): void => {
-    if (event.pointerType === "mouse" || this.#touch !== undefined) {
+    if (event.pointerType !== "touch" || this.#touch !== undefined) {
       return;
     }
     this.#touch = {
@@ -61,7 +61,27 @@ export class TouchSlide {
       going: "undecided",
       asked: undefined,
     };
+    this.#stopsHearing = this.#hearEndings();
   };
+
+  /** A sheet that takes the pointer capture for its own drag also takes the end of the touch, so the window hears it wherever it lands. */
+  #hearEndings(): () => void {
+    const stops = [
+      on(window, "pointerup", this.#lift, { capture: true }),
+      on(window, "pointercancel", this.#lose, { capture: true }),
+    ];
+    return () => {
+      for (const stop of stops) {
+        stop();
+      }
+    };
+  }
+
+  #leave(): void {
+    this.#touch = undefined;
+    this.#stopsHearing?.();
+    this.#stopsHearing = undefined;
+  }
 
   readonly #move = (event: PointerEvent): void => {
     const touch = this.#touch;
@@ -80,7 +100,7 @@ export class TouchSlide {
     if (touch?.pointerId !== event.pointerId) {
       return;
     }
-    this.#touch = undefined;
+    this.#leave();
     if (touch.going === "undecided" && touch.asked !== undefined) {
       this.#change(touch.asked);
     }
@@ -91,7 +111,7 @@ export class TouchSlide {
     if (this.#touch?.pointerId !== event.pointerId) {
       return;
     }
-    this.#touch = undefined;
+    this.#leave();
     document.dispatchEvent(
       new PointerEvent("pointerup", {
         pointerId: event.pointerId,

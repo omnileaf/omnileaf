@@ -30,7 +30,12 @@ const PAST_SLOP_PX = 20;
 const onChange = vi.fn<(light: ReaderLight) => void>();
 
 interface Touch {
-  readonly type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel";
+  readonly type:
+    | "pointerdown"
+    | "pointermove"
+    | "pointerup"
+    | "pointercancel"
+    | "lostpointercapture";
   readonly across?: number;
   readonly down?: number;
   readonly pointerId?: number;
@@ -63,6 +68,12 @@ function touch(...events: readonly Touch[]): void {
       }),
     );
   }
+}
+
+function liftElsewhere(pointerType: string): void {
+  document.body.dispatchEvent(
+    new PointerEvent("pointerup", { bubbles: true, pointerId: 7, pointerType }),
+  );
 }
 
 function lastBrightness(): number | undefined {
@@ -142,6 +153,38 @@ for (const { name, platform, width, height } of SCREENS) {
 
     expect(lastBrightness()).toBeCloseTo(FAR_VALUE, -1);
     touch({ type: "pointerup", pointerType: "mouse" });
+  });
+
+  test(`works as a mouse does for a pen that lifts off the slider on ${name}`, async () => {
+    await open();
+
+    touch({ type: "pointerdown", pointerType: "pen" });
+    expect(lastBrightness()).toBeCloseTo(FAR_VALUE, -1);
+    liftElsewhere("pen");
+    onChange.mockClear();
+    touch({ type: "pointerdown", pointerType: "mouse", across: -PAST_SLOP_PX });
+
+    expect(lastBrightness()).toBeLessThan(FAR_VALUE);
+    touch({ type: "pointerup", pointerType: "mouse" });
+  });
+
+  test(`takes the next tap once a sheet has taken a finger from it on ${name}`, async () => {
+    await open();
+
+    touch(
+      { type: "pointerdown" },
+      { type: "pointermove", down: PAST_SLOP_PX },
+      { type: "lostpointercapture", down: PAST_SLOP_PX },
+    );
+    liftElsewhere("touch");
+    expect(onChange).not.toHaveBeenCalled();
+    touch(
+      { type: "pointerdown", pointerId: 8 },
+      { type: "pointerup", pointerId: 8 },
+    );
+
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(lastBrightness()).toBeCloseTo(FAR_VALUE, -1);
   });
 
   async function open(): Promise<void> {

@@ -1,9 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { bar, startAutoScroll } from "./auto-scroll.ts";
 import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
 import {
+  BOOK_ID,
   openLongStrip,
   pressControl,
+  readerBackend,
+  servePages,
   tallStripBackend,
 } from "./reader-book.ts";
 import {
@@ -27,6 +31,87 @@ const LIGHTS = [
   { name: "Brightness", value: "80", at: 0.3 },
   { name: "Warmth", value: "20", at: 0.8 },
 ] as const;
+
+/** Each sheet follows a finger down from anywhere in it, sliders included. */
+const PULLED_SHEETS = [
+  {
+    name: "Auto scroll speed on an Android phone",
+    platform: "android",
+    viewport: { width: 412, height: 915 },
+    backend: tallStripBackend(DEFAULT_BACKEND),
+    slider: "Screens a minute",
+    open: openSpeedSheet,
+  },
+  {
+    name: "Light on an iPhone",
+    platform: "ios",
+    viewport: { width: 390, height: 844 },
+    backend: readerBackend(DEFAULT_BACKEND),
+    slider: "Brightness",
+    open: openLightSheet,
+  },
+] as const;
+const PULL_PX = 50;
+const PULLED_AT = 0.5;
+const NEXT_TOUCHES = [
+  {
+    does: "a tap",
+    act: async (page: Page, slider: Locator) => {
+      const { x, y } = await spotOn(slider, 0.8);
+      await page.touchscreen.tap(x, y);
+    },
+  },
+  {
+    does: "a sideways drag",
+    act: async (page: Page, slider: Locator) => {
+      const finger = await devToolsFinger(
+        page,
+        await spotOn(slider, PULLED_AT),
+        MOVES,
+      );
+      await finger.to(2 * SLIDE_PX);
+      await finger.release();
+    },
+  },
+  {
+    does: "an arrow key",
+    act: async (_page: Page, slider: Locator) => {
+      await slider.press("ArrowRight");
+    },
+  },
+] as const;
+
+async function openSpeedSheet(page: Page): Promise<Locator> {
+  await page.clock.install();
+  await openLongStrip(page, {
+    [SHARED_KEY]: JSON.stringify({ autoScrollSpeed: "set" }),
+  });
+  await startAutoScroll(page);
+  await bar(page)
+    .getByRole("button", { name: /^Auto scroll speed, 3 / })
+    .click();
+  await page.clock.resume();
+  return page.getByRole("dialog", { name: "Auto scroll speed" });
+}
+
+async function openLightSheet(page: Page): Promise<Locator> {
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  await expect(page.locator("main > header")).toBeAttached();
+  await pressControl(
+    page
+      .getByRole("group", { name: "Quick settings" })
+      .getByRole("button", { name: "Light" }),
+  );
+  return page.getByRole("dialog", { name: "Light, for this reader only" });
+}
+
+async function spotOn(slider: Locator, along: number): Promise<Point> {
+  const { x, y, width, height } = await boxOf(
+    slider.locator("xpath=ancestor-or-self::*[@data-slider-root][1]"),
+  );
+  return { x: x + width * along, y: y + height / 2 };
+}
 
 function settings(page: Page): Locator {
   return page
@@ -53,10 +138,7 @@ async function placeOn(slider: Locator, along: number): Promise<Point> {
     element.scrollIntoView({ block: "center" });
   });
   await settle(settings(slider.page()));
-  const { x, y, width, height } = await boxOf(
-    slider.locator("xpath=ancestor-or-self::*[@data-slider-root][1]"),
-  );
-  return { x: x + width * along, y: y + height / 2 };
+  return spotOn(slider, along);
 }
 
 test.describe(
@@ -143,3 +225,44 @@ test.describe(
     }
   },
 );
+
+for (const { name, platform, viewport, backend, ...sheet } of PULLED_SHEETS) {
+  test.describe(
+    `a finger that pulls ${name} down from its slider`,
+    { tag: "@native" },
+    () => {
+      test.skip(
+        ({ browserName, isMobile }) => browserName !== "chromium" || !isMobile,
+        "touches from DevTools",
+      );
+      test.use({ platform, viewport, backend });
+
+      for (const { does, act } of NEXT_TOUCHES) {
+        test(`leaves the value alone and the slider ready for ${does}`, async ({
+          page,
+        }) => {
+          const opened = await sheet.open(page);
+          await settle(opened);
+          const slider = opened.getByRole("slider", { name: sheet.slider });
+          const value = await sliderValue(slider);
+
+          const finger = await devToolsFinger(
+            page,
+            await spotOn(slider, PULLED_AT),
+            MOVES,
+          );
+          await finger.to(0, PULL_PX);
+          await finger.release();
+          await settle(opened);
+          expect(await sliderValue(slider)).toBe(value);
+
+          await act(page, slider);
+
+          await expect
+            .poll(async () => Number(await sliderValue(slider)))
+            .not.toBe(Number(value));
+        });
+      }
+    },
+  );
+}
