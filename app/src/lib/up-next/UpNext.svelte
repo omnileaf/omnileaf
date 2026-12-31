@@ -71,6 +71,7 @@
   import FinishedTick from "./FinishedTick.svelte";
   import ReadingStats from "./ReadingStats.svelte";
   import UpNextLink from "./UpNextLink.svelte";
+  import { stacksCutActions } from "./stacks-cut-actions.ts";
   import { getSkipUpNextSetting } from "./skip-up-next.svelte.ts";
   import { ANDROID_FILLED_CARD } from "./up-next-look.ts";
 
@@ -130,6 +131,7 @@
     "focus-visible:focus-ring focus-visible:ring-1 focus-visible:ring-native-focus-ring-inner";
   const PHONE_CARD_ACTION_GROUP =
     "flex flex-col px-lg ios:gap-md android:gap-lg";
+  const STACK = "data-stacked:flex-col data-stacked:items-stretch";
   const ACROSS_THE_CARD = "inline-full text-center";
 
   let {
@@ -190,6 +192,9 @@
   );
   const actionLabel = $derived(
     isOnPhone ? "min-inline-none wrap-anywhere" : "truncate",
+  );
+  const stacksOnTablet = $derived(
+    platform === "android" && !isOnPhone ? stacksCutActions : undefined,
   );
   const cardLook = $derived(isOnAndroidPhone ? ANDROID_CARD : TODAYS_CARD);
   const smartFeatures = getSmartFeatures();
@@ -520,7 +525,10 @@
                 </span>
               </span>
             </CardContent>
-            <CardFooter class={cn(actions.group, cardLook.inset)}>
+            <CardFooter
+              {@attach stacksOnTablet}
+              class={cn(actions.group, cardLook.inset, stacksOnTablet && STACK)}
+            >
               <UpNextLink
                 href={nextHref}
                 replaceState
@@ -534,7 +542,7 @@
                 }}
               >
                 {@render buttonIcon("play", Play)}
-                <span class={actionLabel}>
+                <span data-action-label class={actionLabel}>
                   {m.reader_read_next({ title: nextWords })}
                 </span>
                 {#if !isWindows}
@@ -557,7 +565,9 @@
                 }}
               >
                 {@render buttonIcon("arrow-left", ArrowLeft)}
-                <span class={actionLabel}>{m.reader_back_to_the_series()}</span>
+                <span data-action-label class={actionLabel}>
+                  {m.reader_back_to_the_series()}
+                </span>
                 {#if !isWindows}
                   <Kbd
                     aria-hidden="true"
@@ -587,14 +597,21 @@
                 </CardDescription>
               </CardHeader>
             {/if}
-            <CardFooter class={cn(actions.group, cardLook.inset)}>
+            <CardFooter
+              {@attach stacksOnTablet}
+              class={cn(actions.group, cardLook.inset, stacksOnTablet && STACK)}
+            >
               <a href={seriesHref} onclick={goToSeries} class={actions.main}>
                 {@render buttonIcon("arrow-left", ArrowLeft)}
-                <span class={actionLabel}>{m.reader_back_to_the_series()}</span>
+                <span data-action-label class={actionLabel}>
+                  {m.reader_back_to_the_series()}
+                </span>
               </a>
               <a href={resolve("/(app)")} class={actions.other}>
                 {@render buttonIcon("library", Library)}
-                <span class={actionLabel}>{m.reader_back_label()}</span>
+                <span data-action-label class={actionLabel}>
+                  {m.reader_back_label()}
+                </span>
               </a>
             </CardFooter>
           {/if}
