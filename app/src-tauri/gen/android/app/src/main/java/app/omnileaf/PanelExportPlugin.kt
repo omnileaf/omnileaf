@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
@@ -23,6 +24,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 
 internal const val PNG_TYPE = "image/png"
+
+/** Where the Save picker starts, since it would otherwise open wherever it was last, which is often a library folder. */
+private val PICTURES: Uri =
+    DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE, "primary:${Environment.DIRECTORY_PICTURES}")
 
 internal val PANEL_WORK: ExecutorService =
     Executors.newCachedThreadPool { run -> Thread(run, "panel-export").apply { isDaemon = true } }
@@ -71,6 +76,7 @@ class PanelExportPlugin(
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(PNG_TYPE)
                 .putExtra(Intent.EXTRA_TITLE, name)
+                .putExtra(DocumentsContract.EXTRA_INITIAL_URI, PICTURES)
         try {
             startActivityForResult(invoke, picker, "panelDocumentPicked")
             SystemPickers.opened(invoke) { answer(invoke, PanelEnding.Cancelled) }
