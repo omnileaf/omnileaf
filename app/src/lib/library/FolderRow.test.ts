@@ -90,12 +90,12 @@ test("sets the title in 17 point regular type and the place in 15 point on an iP
   }).toEqual({ titleSize: "17px", titleWeight: "400", placeSize: "15px" });
 });
 
-test("keeps the icon tile and the shorter row on an iPad", async () => {
+test("draws a bare icon in the accent and keeps the shorter row on an iPad", async () => {
   await rowOn("ios", TABLET);
 
-  expect(getComputedStyle(media()).backgroundColor).not.toBe(
-    "rgba(0, 0, 0, 0)",
-  );
+  const { backgroundColor, color } = getComputedStyle(media());
+  expect(backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(color).toBe(resolvedColour("--color-accent", "color"));
   expect(item().getBoundingClientRect().height).toBeLessThan(70);
 });
 

@@ -107,7 +107,7 @@
   const wrapsNames = $derived(isOnPlate && textScale.isLarge);
   const detailLook = $derived(isOnPlate ? PLATE_DETAIL : look.detail);
 
-  const glyphSize = $derived(isNative ? IOS_ICON_SIZE : ICON_SIZE);
+  const glyphSize = platform === "ios" ? IOS_ICON_SIZE : ICON_SIZE;
 
   const status = $derived.by((): string | undefined => {
     if (isFoundEmpty) {
@@ -214,11 +214,13 @@
   <ItemMedia
     class={isNative
       ? "text-accent"
-      : [
-          "rounded-control block-icon-tile inline-icon-tile",
-          folder.kind === "home" ? "bg-accent-soft" : "bg-chip",
-          isOwnCard && "windows:bg-transparent",
-        ]}
+      : platform === "ios"
+        ? "text-accent block-icon-tile inline-icon-tile"
+        : [
+            "rounded-control block-icon-tile inline-icon-tile",
+            folder.kind === "home" ? "bg-accent-soft" : "bg-chip",
+            isOwnCard && "windows:bg-transparent",
+          ]}
   >
     {#if folder.kind === "home"}
       <House size={glyphSize} aria-hidden="true" />
