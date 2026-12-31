@@ -69,9 +69,9 @@
   interface Opened {
     readonly open: Open;
     readonly book: BookShown;
-    readonly caught?: CaughtTurn | undefined;
   }
   let opened: Opened | undefined = $state.raw();
+  let caughtTurn: CaughtTurn | undefined;
   let reader: TurningReader | undefined = $state();
   const hasArrived = $derived(opened?.open === data.open);
   const keepsLoadingPage = $derived(
@@ -95,6 +95,17 @@
     }
   }
 
+  function isReadAtOnce(book: BookShown): boolean {
+    return book.kind === "found" && book.book.damage === null;
+  }
+
+  /** Only the first reader to ask carries the turn on, so nothing of the book left is kept past its own slide. */
+  function takeCaughtTurn(): CaughtTurn | undefined {
+    const turn = caughtTurn;
+    caughtTurn = undefined;
+    return turn;
+  }
+
   /** Lets the outgoing reader queue its close as the route changes before opening another book. */
   async function openWhenReady(open: Open, signal: AbortSignal): Promise<void> {
     await tick();
@@ -109,7 +120,8 @@
           }
           return;
         }
-        opened = { open, book, caught: reader?.catchTurn() };
+        caughtTurn = isReadAtOnce(book) ? reader?.catchTurn() : undefined;
+        opened = { open, book };
       } catch (error) {
         if (!signal.aborted) {
           reportFailure(error);
@@ -299,7 +311,7 @@
         {leaveReader}
         {swiped}
         isHandingOff={keepsLoadingPage}
-        caught={opened?.caught}
+        {takeCaughtTurn}
       />
     {/key}
   {/if}

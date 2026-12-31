@@ -1984,11 +1984,14 @@ test.describe("turning between books", () => {
   const SERIES_PAGE = new RegExp(`/series/${BOOK_SERIES_ID}$`);
   const NEXT_BOOK_PAGE = new RegExp(`/read/${NEXT_BOOK.id}$`);
   const PREVIOUS_BOOK_PAGE = new RegExp(`/read/${PREVIOUS_BOOK.id}$`);
+  const REOPENED_ON = 12;
   let nextBookOpened: Promise<void> = Promise.resolve();
+  let nextBookIs: Partial<ReturnType<typeof readerBook>> = {};
   let previousBookOpened: Promise<void> = Promise.resolve();
 
   test.afterEach(() => {
     nextBookOpened = Promise.resolve();
+    nextBookIs = {};
     previousBookOpened = Promise.resolve();
   });
 
@@ -2006,6 +2009,7 @@ test.describe("turning between books", () => {
           ...readerBook(id === NEXT_BOOK.id ? NOT_STARTED : OPENING),
           id,
           next: { ...NEXT_BOOK, pageCount: NEXT_PAGE_COUNT },
+          ...(id === NEXT_BOOK.id ? nextBookIs : {}),
         };
       },
     },
@@ -2391,6 +2395,138 @@ test.describe("turning between books", () => {
 
     await expect(page.locator(BOOK_LOADING)).toBeVisible();
     await expect(page.locator(BOOK_LOADING)).toHaveText("");
+  });
+
+  function pagesDrawn(page: Page): Promise<string[]> {
+    return page.locator("[data-shown-page] [data-turns]").evaluateAll((cells) =>
+      cells
+        .filter((cell) => {
+          const { left, right } = cell.getBoundingClientRect();
+          return cell.checkVisibility() && left < innerWidth && right > 0;
+        })
+        .map((cell) =>
+          cell.querySelector("[data-up-next]") === null
+            ? (cell.querySelector("img")?.alt ?? "")
+            : "Up next",
+        )
+        .toSorted(),
+    );
+  }
+
+  for (const { book, as, opensOn } of [
+    {
+      book: "reopened part way through",
+      as: {
+        reading: { state: "started", page: REOPENED_ON },
+        startPage: REOPENED_ON - 1,
+      },
+      opensOn: REOPENED_ON,
+    },
+    {
+      book: "that reads the other way",
+      as: { readingDirection: "rightToLeft" },
+      opensOn: 1,
+    },
+  ] as const) {
+    test(`lands at once on a next book ${book}, drawing no page of it but the one it opens on`, async ({
+      page,
+    }) => {
+      nextBookIs = as;
+      await onUpNext(page, { pageTurn: "slide" });
+      await slowSlides(page);
+
+      await page.keyboard.press("ArrowRight");
+      await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+      await expect(shownPage(page, opensOn)).toBeVisible();
+
+      expect(await pagesDrawn(page)).toEqual([`Page ${String(opensOn)}`]);
+      expect(await slidesUnderWay(page)).toBe(0);
+      await expect(page.locator(UP_NEXT)).toHaveCount(0);
+      expectNear((await placeOf(page, NEXT_CELL)).x, (await pageArea(page)).x);
+    });
+  }
+
+  test("lets go of a held next book's page from where it was held", async ({
+    page,
+  }) => {
+    await onUpNext(page, { pageTurn: "slide" });
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+    await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+    await moveSlidesOnTo(page, CAUGHT_AT);
+    await dragBy(page, -SHORT_DRAG_PX);
+    expect(await slidesUnderWay(page)).toBe(0);
+    const [held] = await placesNow(page, [NEXT_CELL]);
+    await page.mouse.up();
+    await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+
+    const [letGo] = await placesNow(page, [NEXT_CELL]);
+    const { x } = await pageArea(page);
+    const heldAcross = (held?.x ?? Number.NaN) - x;
+    const letGoAcross = (letGo?.x ?? Number.NaN) - x;
+    expect(heldAcross).toBeGreaterThan(CLOSE_PX);
+    expect(letGoAcross).toBeLessThanOrEqual(heldAcross);
+    expect(letGoAcross).toBeGreaterThan(heldAcross / 2);
+  });
+
+  test("leaves nothing of Up next behind when the next book opens just as the turn ends", async ({
+    page,
+  }) => {
+    const opening = Promise.withResolvers<undefined>();
+    nextBookOpened = opening.promise;
+    await onUpNext(page, { pageTurn: "slide" });
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
+    await expect(page.locator(BOOK_LOADING)).toBeVisible();
+    await page.evaluate(() => {
+      for (const animation of document.getAnimations()) {
+        if (animation.effect?.getComputedTiming().endTime !== Infinity) {
+          animation.onfinish = null;
+          animation.finish();
+        }
+      }
+    });
+
+    opening.resolve(undefined);
+    await expect(shownPage(page, 1)).toBeVisible();
+    await framesPassed(page);
+
+    await expect(page.locator(UP_NEXT)).toHaveCount(0);
+  });
+
+  test("leaves nothing of Up next behind in a next book whose borders are cropped", async ({
+    page,
+  }) => {
+    await onUpNext(page, { pageTurn: "slide", cropsBorders: true });
+    await slowSlides(page);
+
+    await page.keyboard.press("ArrowRight");
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+    await expect(shownPage(page, 1)).toBeVisible();
+
+    expect(await pagesDrawn(page)).toEqual(["Page 1"]);
+    await expect(page.locator(UP_NEXT)).toHaveCount(0);
+  });
+
+  test("never brings Up next back when a damaged next book is read after all", async ({
+    page,
+  }) => {
+    nextBookIs = {
+      damage: { promisedPages: PAGE_COUNT + 1, cause: "archiveEndsEarly" },
+    };
+    await onUpNext(page, { pageTurn: "slide" });
+    await slowSlides(page);
+    await page.keyboard.press("ArrowRight");
+    const readOn = page.getByRole("button", { name: /pages that work$/ });
+    await expect(readOn).toBeVisible();
+    await page.keyboard.press("Control+Shift+H");
+
+    await readOn.click();
+
+    await expect(shownPage(page, 1)).toBeVisible();
+    await expect(page.locator(UP_NEXT)).toHaveCount(0);
+    await expect(
+      page.locator("[data-shown-page]").getByText(NEXT_BOOK.title),
+    ).toHaveCount(0);
   });
 
   test("drops Up next at once when Screenshot mode comes on while the next book slides in", async ({

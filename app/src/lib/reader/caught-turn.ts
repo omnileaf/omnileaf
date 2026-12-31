@@ -11,6 +11,8 @@ export interface CaughtTurn {
   readonly slide: SlideUnderWay | undefined;
   /** How far across the next page still is, in pixels. */
   readonly shift: number;
+  /** Whether the book left turns its pages from right to left. */
+  readonly isReversed: boolean;
 }
 
 export interface TurningReader {
@@ -20,11 +22,10 @@ export interface TurningReader {
 
 export function caughtTurn(
   turned: HTMLElement,
-  slide: SlideUnderWay | undefined,
-  shift: number,
+  { slide, shift, isReversed }: Omit<CaughtTurn, "screenLeft">,
 ): CaughtTurn {
   const screenLeft = copyWithItsScroll(turned);
   screenLeft.content.style.cssText = turned.style.cssText;
   screenLeft.content.style.translate = "none";
-  return { screenLeft, slide, shift };
+  return { screenLeft, slide, shift, isReversed };
 }

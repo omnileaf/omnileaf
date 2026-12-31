@@ -73,7 +73,10 @@
   import OpenedFolderAdding from "#lib/reader/OpenedFolderAdding.svelte";
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
-  import { showCopy } from "#lib/navigation/previous-screens.ts";
+  import {
+    type ScreenCopy,
+    showCopy,
+  } from "#lib/navigation/previous-screens.ts";
   import { type CaughtTurn, caughtTurn } from "#lib/reader/caught-turn.ts";
   import { READER_GROUNDS, SURFACE_THEMES } from "#lib/reader/page-surface.ts";
   import {
@@ -292,7 +295,7 @@
     leaveReader,
     swiped,
     isHandingOff,
-    caught,
+    takeCaughtTurn,
     orientation,
   }: {
     book: OpenedBook;
@@ -306,8 +309,8 @@
     leaveReader: () => Promise<void>;
     swiped: SwipedScreen;
     isHandingOff: boolean;
-    /** The turn that brought this book in, when it is still on its way. */
-    caught?: CaughtTurn | undefined;
+    /** Hands over, once, the turn that brought this book in, when it is still on its way. */
+    takeCaughtTurn: () => CaughtTurn | undefined;
     orientation?: ReaderOrientation | undefined;
   } = $props();
 
@@ -359,8 +362,9 @@
   }>();
   const swipe = new Swipe(SWIPE_MIN_PX);
   const stripEndSwipe = new StripEndSwipe();
-  let slide = $state(untrack(() => caught?.shift ?? 0));
-  let screenLeft = $state.raw(untrack(() => caught?.screenLeft));
+  let slide = $state(0);
+  let screenLeft = $state.raw<ScreenCopy>();
+  let slideCarriedOn: SlideUnderWay | undefined = $state.raw();
   let dragFrom = 0;
   let controlPress: ControlPress | undefined;
   let isSettling = $state(false);
@@ -1013,6 +1017,27 @@
     }
   });
   const isOffPages = $derived(turner.isPastEnd || leaving !== undefined);
+  const isReversed = $derived(reading.direction === "rightToLeft");
+
+  untrack(() => {
+    const turn = takeCaughtTurn();
+    if (turn !== undefined && goesOnWith(turn)) {
+      slide = turn.shift;
+      screenLeft = turn.screenLeft;
+      slideCarriedOn = turn.slide;
+    }
+  });
+
+  /** The screen left can lie only before the first page, on the side it was leaving by, and only pages already here can be drawn beside it. */
+  function goesOnWith(turn: CaughtTurn): boolean {
+    return (
+      slidesPages() &&
+      !isStrip &&
+      crop === "whole" &&
+      stripAt === 0 &&
+      turn.isReversed === isReversed
+    );
+  }
   type PageMode = "full" | "guided" | "split";
   let guided = $state(false);
   const pageMode: PageMode = $derived(
@@ -1935,7 +1960,14 @@
     ) {
       return undefined;
     }
-    return caughtTurn(turned, paged.slideUnderWay(), paged.shiftInFlight());
+    const shift = paged.shiftInFlight();
+    return shift === 0
+      ? undefined
+      : caughtTurn(turned, {
+          slide: paged.slideUnderWay(),
+          shift,
+          isReversed,
+        });
   }
 
   /** The screen left is drawn beside the first page for a frame before both move on. */
@@ -1947,8 +1979,13 @@
     isSettling = !isStrip && slidesPages();
     slide = 0;
     if (!isSettling) {
-      screenLeft = undefined;
+      endCarriedTurn();
     }
+  }
+
+  function endCarriedTurn(): void {
+    screenLeft = undefined;
+    slideCarriedOn = undefined;
   }
 
   onMount(() => {
@@ -3524,7 +3561,7 @@
               fit={look.fit}
               guidedPanel={splitPanel ?? guidedPanel}
               {zoom}
-              isReversed={reading.direction === "rightToLeft"}
+              {isReversed}
               overlay={turnZones}
               background={look.background}
               pageLight={look.light.isOn && !isWaiting ? light : undefined}
@@ -3532,7 +3569,7 @@
               isBlank={blanksPages}
               {slide}
               {isSettling}
-              carriesOn={screenLeft === undefined ? undefined : caught?.slide}
+              carriesOn={slideCarriedOn}
               settle={chrome.movesLike === "android" ? "spring" : "curve"}
               pageTurn={look.pageTurn}
               startAt={startAt?.kind === "spread" ? startAt : undefined}
@@ -3548,7 +3585,7 @@
                   return;
                 }
                 isSettling = false;
-                screenLeft = undefined;
+                endCarriedTurn();
                 if (slide === 0) {
                   openBookLeftFor();
                 }

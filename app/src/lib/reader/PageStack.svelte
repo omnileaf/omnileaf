@@ -170,7 +170,7 @@
     artworkFilter?: string | undefined;
     slide: number;
     isSettling: boolean;
-    /** The slide another stack began, which the first slide here goes on with. */
+    /** The slide another stack began, which the first slide here goes on with unless the page is taken hold of first. */
     carriesOn?: SlideUnderWay | undefined;
     settle: SlideSettle;
     pageTurn?: PageTurnStyle;
@@ -262,6 +262,7 @@
   let flying: Animation[] = [];
   let lastPosition = untrack(() => position);
   let lastSlide = untrack(() => slide);
+  let toCarryOn = untrack(() => carriesOn);
   let lastSpreads = untrack(() => spreads);
   let lastWidth = untrack(() => spaceWidth);
   let heldPoint: HeldPoint | undefined;
@@ -829,12 +830,16 @@
     const turned = at - lastPosition;
     followHeading(turned);
     const isLetGo = lastSlide !== 0 && across === 0;
+    const underWay = toCarryOn;
+    if (turned !== 0 || across !== lastSlide) {
+      toCarryOn = undefined;
+    }
     if (settles && (turned !== 0 || isLetGo)) {
       if (turned !== 0 && isStillLoading(spreads[lastPosition])) {
         isSlow = true;
       }
       const carried =
-        flight === undefined && turned === 0 ? carriesOn : undefined;
+        flight === undefined && turned === 0 ? underWay : undefined;
       const shift = flight === undefined ? lastSlide : shiftInFlight();
       const start =
         carried !== undefined || flight?.isFlying === true
