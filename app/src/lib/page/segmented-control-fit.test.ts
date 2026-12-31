@@ -51,7 +51,7 @@ async function renderShowChoice(
   return screen.container;
 }
 
-async function renderAtRowEnd(): Promise<HTMLElement> {
+async function renderAtRowEnd(chosen: Option = "all"): Promise<HTMLElement> {
   followCorePlatform("android");
   await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
   const row = document.createElement("div");
@@ -67,7 +67,7 @@ async function renderAtRowEnd(): Promise<HTMLElement> {
     props: {
       options: OPTIONS,
       labels: LABELS,
-      chosen: "all",
+      chosen,
       labelledBy: "show-heading",
       size: "small",
       isAtRowEnd: true,
@@ -283,27 +283,37 @@ test("tightens segments that may give up padding before it wraps them, and loose
   expect(paddings()).toEqual(NAMES.map(() => `${String(ROOMY_PADDING)}px`));
 });
 
-test("rounds Android's unchosen segments alike all round once wrapped, and keeps the chosen one a pill", async () => {
-  const row = await renderAtRowEnd();
-  const corners = (name: string) => {
-    const style = getComputedStyle(segment(name));
-    return [
-      style.borderStartStartRadius,
-      style.borderStartEndRadius,
-      style.borderEndEndRadius,
-      style.borderEndStartRadius,
-    ];
-  };
-  const small = corners("Unread");
-  expect(corners("Bookmarked")).not.toEqual(small);
+function cornersOf(name: string): readonly string[] {
+  const style = getComputedStyle(segment(name));
+  return [
+    style.borderStartStartRadius,
+    style.borderStartEndRadius,
+    style.borderEndEndRadius,
+    style.borderEndStartRadius,
+  ];
+}
 
+test("keeps the outer corners of Android's first and last segments round once wrapped, and the chosen one a pill", async () => {
+  const row = await renderAtRowEnd();
   row.style.inlineSize = `${String(Math.max(...NAMES.map(ownWidth)))}px`;
   await expect.poll(() => rows().length).toBe(NAMES.length);
 
-  await expect.poll(() => corners("Bookmarked")).toEqual(small);
-  expect(corners("Unread")).toEqual(small);
+  await expect
+    .poll(() => cornersOf("Bookmarked"))
+    .toEqual(["8px", "20px", "20px", "8px"]);
+  expect(cornersOf("Unread")).toEqual(["8px", "8px", "8px", "8px"]);
   const pill = `${String(segment("All").getBoundingClientRect().height / 2)}px`;
-  await expect.poll(() => corners("All")).toEqual([pill, pill, pill, pill]);
+  await expect.poll(() => cornersOf("All")).toEqual([pill, pill, pill, pill]);
+});
+
+test("rounds only the top start corner of Android's first segment once wrapped and not chosen", async () => {
+  const row = await renderAtRowEnd("unread");
+  row.style.inlineSize = `${String(Math.max(...NAMES.map(ownWidth)))}px`;
+  await expect.poll(() => rows().length).toBe(NAMES.length);
+
+  await expect
+    .poll(() => cornersOf("All"))
+    .toEqual(["20px", "8px", "8px", "8px"]);
 });
 
 test("moves Android's label-hugging segments off one row once their drawn labels no longer fit it", async () => {
