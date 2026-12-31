@@ -1709,6 +1709,20 @@
       }
     }
   ],
+  "stand_in_series_missing_volumes": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{formattedCount} book isn’t in the folder.",
+        "countPlural=other": "{formattedCount} books aren’t in the folder."
+      }
+    }
+  ],
   "stand_in_unnumbered_book": "{series} · Book",
   "stand_in_writer": "Writer {number}",
   "stand_in_artist": "Artist {number}",
@@ -2406,6 +2420,20 @@
       }
     }
   ],
+  "series_missing_volumes": [
+    {
+      "declarations": [
+        "input count",
+        "input volumes",
+        "local countPlural = count: plural"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Volume {volumes} isn’t in the folder.",
+        "countPlural=other": "Volumes {volumes} aren’t in the folder."
+      }
+    }
+  ],
   "series_chapters_unnumbered": "Other chapters",
   "series_chapters_note": "The chapters after the last volume. A chapter that’s already inside a volume is read there.",
   "series_chapters_note_after": [
@@ -2508,6 +2536,21 @@
       "match": {
         "pagesPlural=one": "Read just now · {formattedPages} page",
         "pagesPlural=other": "Read just now · {formattedPages} pages"
+      }
+    }
+  ],
+  "series_book_date_and_pages": [
+    {
+      "declarations": [
+        "input date",
+        "input pages",
+        "local pagesPlural = pages: plural",
+        "local formattedPages = pages: number"
+      ],
+      "selectors": ["pagesPlural"],
+      "match": {
+        "pagesPlural=one": "{date} · {formattedPages} page",
+        "pagesPlural=other": "{date} · {formattedPages} pages"
       }
     }
   ],
