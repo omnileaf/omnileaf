@@ -6,6 +6,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   literalColour,
+  settle,
   test,
   testOnlyInItsWebview,
   tokenColour,
@@ -50,6 +51,13 @@ const MACOS = {
   buttonWeight: "510",
   control: { height: 24, fontSize: "13px" },
   labelInset: { oneLine: "4px", multiline: "6px" },
+};
+
+const ANDROID = {
+  corner: "8px",
+  chip: 32,
+  edited: { height: 24, aboveField: 8 },
+  undo: { size: 40, icon: 24 },
 };
 
 const NARROW_WINDOW = { width: 500, height: 800 };
@@ -352,7 +360,7 @@ test.describe("Edit details rows on macOS", () => {
   }
 });
 
-for (const platform of ["linux", "windows", "android", "ios"] as const) {
+for (const platform of ["linux", "windows", "ios"] as const) {
   test.describe(`Edit details rows on ${platform}`, () => {
     test.use({ platform });
 
@@ -393,3 +401,83 @@ for (const platform of ["linux", "windows", "android", "ios"] as const) {
     });
   });
 }
+
+test.describe("Edit details rows on android", () => {
+  testOnlyInItsWebview("android");
+  test.use({ platform: "android" });
+
+  test("sets Edited above the title's outline, at its end, as a tag in muted words", async ({
+    page,
+  }) => {
+    const sheet = await openEditor(page);
+    await settle(sheet);
+    const badge = sheet.getByText("Edited", { exact: true }).first();
+    const field = await boxOf(
+      sheet.locator("[data-slot='outlined-field']").first(),
+    );
+    const box = await boxOf(badge);
+
+    expect(box.height).toBe(ANDROID.edited.height);
+    expect(field.x + field.width - (box.x + box.width)).toBeCloseTo(0, 0);
+    expect(field.y - (box.y + box.height)).toBeCloseTo(
+      ANDROID.edited.aboveField,
+      0,
+    );
+    await expect(badge).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--color-chip"),
+    );
+    await expect(badge).toHaveCSS(
+      "color",
+      await tokenColour(page, "--color-muted"),
+    );
+  });
+
+  test("draws Undo as a plain muted button inside the title's outline", async ({
+    page,
+  }) => {
+    const sheet = await openEditor(page);
+    await settle(sheet);
+    const undo = sheet.getByRole("button", { name: "Use the file’s title" });
+    const field = await boxOf(
+      sheet.locator("[data-slot='outlined-field']").first(),
+    );
+    const box = await boxOf(undo);
+
+    expect(box).toMatchObject({
+      width: ANDROID.undo.size,
+      height: ANDROID.undo.size,
+    });
+    expect(box.x + box.width).toBeLessThanOrEqual(field.x + field.width);
+    expect((await boxOf(undo.locator("[data-icon]"))).width).toBeCloseTo(
+      ANDROID.undo.icon,
+      0,
+    );
+    await expect(undo).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(undo).toHaveCSS(
+      "color",
+      await tokenColour(page, "--color-muted"),
+    );
+  });
+
+  test("outlines the Add chip and a tag's chip from within, 32px tall", async ({
+    page,
+  }) => {
+    const sheet = await openEditor(page);
+    await settle(sheet);
+    const outline = `${await tokenColour(page, "--native-color-button-outline-edge")} 0px 0px 0px 1px inset`;
+    const tag = rowOf(sheet.getByRole("button", { name: "Remove Seinen" }));
+
+    for (const chip of [
+      sheet.getByRole("button", { name: "Add a person" }),
+      tag,
+    ]) {
+      expect((await boxOf(chip)).height).toBe(ANDROID.chip);
+      await expect(chip).toHaveCSS("border-top-width", "0px");
+      await expect(chip).toHaveCSS("border-top-left-radius", ANDROID.corner);
+      expect(
+        await chip.evaluate((element) => getComputedStyle(element).boxShadow),
+      ).toContain(outline);
+    }
+  });
+});

@@ -390,7 +390,7 @@ test.describe("Edit details fields on macOS", () => {
   });
 });
 
-for (const platform of ["linux", "windows", "android", "ios"] as const) {
+for (const platform of ["linux", "windows", "ios"] as const) {
   test.describe(`Edit details fields on ${platform}`, () => {
     test.use({ platform });
 
@@ -418,6 +418,31 @@ for (const platform of ["linux", "windows", "android", "ios"] as const) {
     });
   });
 }
+
+test.describe("Edit details fields on android", () => {
+  testOnlyInItsWebview("android");
+  test.use({ platform: "android" });
+
+  test("outlines the field around its label and keeps the switch for Mark as 18+", async ({
+    page,
+  }) => {
+    const sheet = await openEditor(page);
+    const title = sheet.getByRole("textbox", { name: "Title" });
+    const outline = title.locator(
+      "xpath=ancestor::*[@data-slot='outlined-field'][1]",
+    );
+
+    await expect(title).toHaveCSS("border-top-width", "0px");
+    await expect(outline).toHaveCSS("border-top-width", "1px");
+    await expect(outline).toHaveCSS("border-top-left-radius", "4px");
+    await expect(
+      sheet.getByRole("switch", { name: "Mark as 18+" }),
+    ).toBeVisible();
+    await expect(
+      sheet.getByRole("checkbox", { name: "Mark as 18+" }),
+    ).toHaveCount(0);
+  });
+});
 
 const PLACEHOLDER = {
   light: "rgba(0, 0, 0, 0.498)",
