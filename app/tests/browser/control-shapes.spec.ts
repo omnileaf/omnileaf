@@ -40,7 +40,6 @@ const CHOSEN_SEGMENT_WEIGHT = "600";
 const SEGMENT_WEIGHT = "500";
 const DESKTOP_SEGMENT_HEIGHT = 28;
 const DESKTOP_SEGMENT_TRACK_HEIGHT = 36;
-const DESKTOP_SEGMENT_CORNER = "3.35544e+07px";
 const DESKTOP_SEGMENT_TEXT = "14px";
 const PHONE_SEGMENT_HEIGHT = 40;
 const PHONE_SEGMENT_TEXT = "14px";
@@ -429,8 +428,12 @@ test.describe("on a desktop", () => {
 
     expect((await boxOf(grid)).height).toBe(DESKTOP_SEGMENT_HEIGHT);
     expect((await boxOf(track)).height).toBe(DESKTOP_SEGMENT_TRACK_HEIGHT);
-    expect(await cornerOf(track)).toBe(DESKTOP_SEGMENT_CORNER);
-    expect(await cornerOf(grid)).toBe(DESKTOP_SEGMENT_CORNER);
+    expect(Number.parseFloat(await cornerOf(track))).toBeGreaterThanOrEqual(
+      DESKTOP_SEGMENT_TRACK_HEIGHT / 2,
+    );
+    expect(Number.parseFloat(await cornerOf(grid))).toBeGreaterThanOrEqual(
+      DESKTOP_SEGMENT_HEIGHT / 2,
+    );
     await expect(grid).toHaveCSS("font-size", DESKTOP_SEGMENT_TEXT);
   });
 
