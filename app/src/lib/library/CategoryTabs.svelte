@@ -221,6 +221,7 @@
         type="button"
         role="tab"
         data-tab={tab.id}
+        data-label={tab.name}
         aria-selected={isChosen}
         tabindex={isChosen ? 0 : -1}
         onclick={() => {
