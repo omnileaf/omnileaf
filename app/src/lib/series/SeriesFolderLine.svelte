@@ -27,13 +27,13 @@
   />
   {#if above === ""}
     <span
-      class="truncate font-mono text-native-series-path/native-series-path android:max-medium:text-caption"
+      class="truncate font-mono text-native-series-path/native-series-path android:text-caption"
     >
       {own}
     </span>
   {:else}
     <span
-      class="grid grid-cols-folder-path justify-start font-mono text-native-series-path/native-series-path min-inline-none android:max-medium:text-caption"
+      class="grid grid-cols-folder-path justify-start font-mono text-native-series-path/native-series-path min-inline-none android:text-caption"
     >
       <span class="truncate">{above}</span>
       <span class="truncate">{ownAfterAbove}</span>

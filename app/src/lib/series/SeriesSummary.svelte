@@ -3,8 +3,8 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { SeriesView } from "./series-view.svelte.ts";
@@ -16,7 +16,7 @@
     view = new SeriesView(),
   }: { summary: string; view?: SeriesView } = $props();
 
-  const androidPhone = new AndroidPhone();
+  const isAndroid = currentPlatform() === "android";
   const iosPhone = new IosPhone();
   const summaryId = $props.id();
   let text: HTMLElement | undefined = $state();
@@ -42,7 +42,7 @@
     bind:this={text}
     id={summaryId}
     class={[
-      "text-body expanded:text-small android:max-medium:tracking-native-row-title",
+      "text-body expanded:text-small android:text-body android:tracking-native-row-title",
       !isOpen && "line-clamp-2",
     ]}
   >
@@ -53,13 +53,13 @@
       look="bar-icon"
       aria-expanded={isOpen}
       aria-controls={summaryId}
-      class="-ms-md px-md font-medium min-block-touch-target expanded:-ms-sm expanded:px-sm expanded:text-small expanded:min-block-pointer-target ios:max-medium:text-native-button/native-button ios:max-medium:font-native-button ios:max-medium:tracking-native-button ios:max-medium:text-native-on-button-plain android:max-medium:gap-sm android:max-medium:rounded-full android:max-medium:text-native-button/native-button android:max-medium:font-native-button android:max-medium:tracking-native-button android:max-medium:text-native-on-button-plain android:max-medium:block-native-button android:max-medium:min-block-native-button"
+      class="-ms-md px-md font-medium min-block-touch-target expanded:-ms-sm expanded:px-sm expanded:text-small expanded:min-block-pointer-target ios:max-medium:text-native-button/native-button ios:max-medium:font-native-button ios:max-medium:tracking-native-button ios:max-medium:text-native-on-button-plain android:gap-sm android:rounded-full android:text-native-button/native-button android:font-native-button android:tracking-native-button android:text-native-on-button-plain android:block-native-button android:min-block-native-button"
       onclick={() => {
         view.isSummaryOpen = !isOpen;
       }}
     >
       {isOpen ? m.series_summary_less() : m.series_summary_more()}
-      {#if androidPhone.isOn}
+      {#if isAndroid}
         <Icon
           name={isOpen ? "chevron-up" : "chevron-down"}
           class="block-native-button-icon inline-native-button-icon"

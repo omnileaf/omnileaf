@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { SeriesCreator } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, isPhone, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { roleName } from "./creator-role.ts";
@@ -29,6 +29,7 @@
   } = $props();
 
   const platform = currentPlatform();
+  const isAndroid = platform === "android";
   const width = new WindowWidth();
   const credits = $derived(creditsOf(creators));
   const lines = $derived.by(() => {
@@ -57,7 +58,7 @@
 
 {#if credits !== undefined}
   <p
-    class="text-native-series-meta/native-series-meta text-muted android:max-medium:self-stretch android:max-medium:text-native-row-subtitle android:max-medium:min-inline-none"
+    class="text-native-series-meta/native-series-meta text-muted android:text-native-row-subtitle android:max-medium:self-stretch android:max-medium:min-inline-none"
   >
     {#each lines as { before, people, after }, index (index)}
       {#if index > 0}{BETWEEN_ROLES}{/if}<span data-credit class={PHONE_CREDIT}>
@@ -85,10 +86,8 @@
     })}
     class={[
       "touch-target-around shrink-0 underline-offset-4 hover:underline focus-visible:underline",
-      phoneOf(platform, width.current) === "android"
-        ? "font-regular"
-        : "font-medium",
-      isPhone(platform, width.current)
+      isAndroid ? "font-regular" : "font-medium",
+      isAndroid || isPhone(platform, width.current)
         ? "text-native-on-button-plain"
         : "text-foreground",
     ]}
