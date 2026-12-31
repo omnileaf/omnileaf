@@ -7,6 +7,7 @@
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
   import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
+  import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import {
     getHistoryEntries,
@@ -59,6 +60,8 @@
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
+
+  holdPhoneForm("ios");
 
   const OPENING = { kind: "opening", place: null } as const;
   type Open = typeof data.open;

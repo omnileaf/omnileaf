@@ -34,7 +34,12 @@ import {
 import { devToolsFinger } from "./touch-finger.ts";
 
 const TABS = ["Page", "Controls", "Session", "Notes"] as const;
-const HEIGHTS = { low: 0.3, medium: 0.54, high: 0.74 } as const;
+const HEIGHTS = {
+  low: 0.3,
+  medium: 0.54,
+  high: 0.74,
+  highOnIphonesSide: 0.86,
+} as const;
 const PHONE = { width: 390, height: 844 };
 const PHONE_ON_ITS_SIDE = { width: 844, height: 390 };
 const NARROW = { width: 320, height: 568 };
@@ -394,6 +399,7 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
 
     test("keeps the tab through the three heights, a turned phone, the keyboard, a page turn and the app leaving", async ({
       page,
+      platform,
     }) => {
       await open(page);
       await choose(page, "Controls");
@@ -406,10 +412,15 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
       await expectChosen(page, "Controls");
 
       await page.setViewportSize(PHONE_ON_ITS_SIDE);
-      await expect(
-        page.getByRole("complementary", { name: "Reading settings" }),
-      ).toBeVisible();
-      await expect(tabs(page)).toHaveCount(0);
+      if (platform === "ios") {
+        await expect(sheet(page)).toBeVisible();
+        await expectChosen(page, "Controls");
+      } else {
+        await expect(
+          page.getByRole("complementary", { name: "Reading settings" }),
+        ).toBeVisible();
+        await expect(tabs(page)).toHaveCount(0);
+      }
       await page.setViewportSize(PHONE);
       await expectChosen(page, "Controls");
 
@@ -562,13 +573,17 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
 
     test("scrolls the last row of Controls whole into view on a phone on its side", async ({
       page,
+      platform,
     }) => {
       await page.setViewportSize(NARROW_ON_ITS_SIDE);
       await open(page);
       await choose(page, "Controls");
       await sheet(page).locator("[data-sheet-handle]").focus();
       await page.keyboard.press("ArrowUp");
-      await expectHeight(page, "high");
+      await expectHeight(
+        page,
+        platform === "ios" ? "highOnIphonesSide" : "high",
+      );
       const last = panel(page, "Controls").getByRole("switch").last();
       await expect(last).toHaveAccessibleName("Keep the screen on");
       await last.scrollIntoViewIfNeeded();

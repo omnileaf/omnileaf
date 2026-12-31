@@ -108,6 +108,7 @@
     panelExportLook({
       isOn: phone.isOn || (isAndroid && isTablet.current),
       isOnItsSide: phone.isOnItsSide,
+      isApple: currentPlatform() === "ios",
     }),
   );
   const snackbarRoom = getSnackbarRoom();
@@ -444,13 +445,15 @@
       <DialogTitle
         bind:ref={heading}
         tabindex={-1}
-        class="text-dialog-title font-bold"
+        class={["text-dialog-title font-bold", look.bar]}
       >
         {title}
       </DialogTitle>
       {@render pageChoices()}
       {@render picture()}
-      <div class={look.words}>{@render words()}</div>
+      <div class={[look.words, message === "" && look.instructions]}>
+        {@render words()}
+      </div>
       <div {@attach marksActionRow} class={["flex", look.actions]}>
         {#if stage.kind === "editing"}
           <Button type="button" look="confirm-cancel" onclick={close}>

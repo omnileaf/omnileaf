@@ -17,7 +17,7 @@ function markRoot(): void {
 }
 
 /** Keeps an iPhone, or an upright Android tablet, in the phone's form, in the script and through a mark on the root in the stylesheet, while the page calling this is open. */
-export function holdPhoneForm(platform: PhonePlatform = "ios"): void {
+export function holdPhoneForm(platform: PhonePlatform): void {
   const page = Symbol("page");
   const pages = PAGES[platform];
   pages.add(page);

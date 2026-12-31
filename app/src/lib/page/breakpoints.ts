@@ -39,10 +39,15 @@ export function paneFoldQuery(platform: Platform): string {
 
 const isMedium = new MediaQuery(MEDIUM_QUERY);
 const isTablet = new MediaQuery(TABLET_QUERY);
+const isLowAndWide = new MediaQuery(
+  "(orientation: landscape) and (max-height: 599.98px)",
+);
 
-/** Whether a touch screen is wider than an upright phone while its shorter side is still a phone's. */
+/** Whether a phone is held sideways, which on Android takes a window wider than an upright phone's since the keyboard leaves that one lower than wide too. */
 export function isPhoneOnItsSide(platform: Platform): boolean {
-  return !isPointer(platform) && isMedium.current && !isTablet.current;
+  return platform === "ios"
+    ? isLowAndWide.current
+    : !isPointer(platform) && isMedium.current && !isTablet.current;
 }
 
 /** The pages open now that keep an iPhone in the phone's form whichever way it is held. */
@@ -67,7 +72,9 @@ export function isAndroidTabletUpright(): boolean {
 export function keepsPhoneForm(): boolean {
   switch (currentPlatform()) {
     case "ios":
-      return pagesInPhoneForm.size > 0 && isPhoneOnItsSide("ios");
+      return (
+        pagesInPhoneForm.size > 0 && isMedium.current && isPhoneOnItsSide("ios")
+      );
     case "android":
       return pagesInUprightForm.size > 0 && isAndroidTabletUpright();
     case "linux":

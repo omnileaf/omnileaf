@@ -75,11 +75,11 @@
   const BUTTON_ICON_SIZE = 16;
   const ANDROID_BUTTON_ICON_SIZE = 20;
   const TODAYS_NAV =
-    "flex items-center gap-xs self-start ps-reader-bar-start pe-reader-bar-end pbs-reader-bar-top min-inline-none expanded:ps-reader-side-start expanded:pe-reader-side-end expanded:pbs-md android:expanded:pbs-reader-bar-top-wide";
+    "flex items-center gap-xs self-start ps-reader-bar-start pe-reader-bar-end pbs-reader-bar-top min-inline-none expanded:ps-reader-side-start expanded:pe-reader-side-end expanded:pbs-md android:expanded:pbs-reader-bar-top-wide iphone-side:pe-none";
   const ANDROID_TOP_BAR =
     "box-content flex items-center self-start ps-reader-span-start pe-reader-span-end pbs-safe-top min-block-native-top-bar";
   const TODAYS_ROOM =
-    "ps-reader-side-start pe-reader-side-end py-xl windows:px-xl";
+    "ps-reader-side-start pe-reader-side-end py-xl windows:px-xl iphone-side:min-inline-none iphone-side:ps-md iphone-side:pbs-md iphone-side:pbe-up-next-foot-on-its-side";
   const ANDROID_ROOM = "ps-page-start pe-page-end pbs-sm pbe-safe-bottom";
   const ANDROID_CARD = {
     card: cn("flex flex-col gap-lg py-series-card", ANDROID_FILLED_CARD),
@@ -274,7 +274,7 @@
 <div
   data-up-next
   data-ground="grouped"
-  class="pointer-events-none absolute inset-none flex touch-pan-y flex-col bg-background text-foreground touch:bg-native-grouped-ground"
+  class="pointer-events-none absolute inset-none flex touch-pan-y flex-col bg-background text-foreground touch:bg-native-grouped-ground iphone-side:flex-row"
 >
   <nav
     aria-label={m.reader_breadcrumb()}
@@ -334,80 +334,92 @@
       <section
         aria-labelledby="{id}-heading"
         class={[
-          "pointer-events-auto m-auto flex flex-col inline-full max-inline-up-next",
+          "pointer-events-auto m-auto flex flex-col inline-full max-inline-up-next iphone-side:grid iphone-side:grid-cols-up-next-on-its-side iphone-side:max-inline-full",
           isOnAndroidPhone ? "gap-xl" : "gap-lg",
         ]}
       >
         <div
-          class={isOnPhone
-            ? [
-                "flex flex-col gap-sm",
-                centresHead && "items-center text-center",
-              ]
-            : "flex items-start gap-md"}
+          class="contents iphone-side:col-start-1 iphone-side:row-start-1 iphone-side:flex iphone-side:flex-col iphone-side:gap-lg"
         >
-          {#if isProgressLocked}
-            <Icon name="lock" />
-          {:else if centresHead}
-            <Icon
-              name="circle-check"
-              class="text-native-on-button-plain block-up-next-check inline-up-next-check"
-            />
-          {:else if !isOnPhone}
-            <span
-              aria-hidden="true"
-              class="flex shrink-0 items-center justify-center rounded-full bg-chip block-up-next-check inline-up-next-check"
-            >
-              <CircleCheck size={CHECK_SIZE} />
-            </span>
-          {/if}
           <div
-            class={[
-              "flex flex-col min-inline-none",
-              isOnAndroidPhone ? "gap-xs" : "gap-2xs",
-              isOnPhone && "self-stretch",
-            ]}
+            class={isOnPhone
+              ? [
+                  "flex flex-col gap-sm",
+                  centresHead && "items-center text-center",
+                ]
+              : "flex items-start gap-md"}
           >
-            <h2
-              id="{id}-heading"
-              bind:this={heading}
-              tabindex="-1"
-              class={isOnPhone
-                ? "text-native-end-title/native-end-title font-native-end-title tracking-native-end-title text-balance"
-                : "text-title font-semibold text-pretty"}
-            >
-              {isProgressLocked
-                ? m.reader_locked_end({ title })
-                : m.reader_finished({ title })}
-            </h2>
             {#if isProgressLocked}
-              <p class="text-small text-muted">{m.reader_progress_locked()}</p>
-            {:else}
-              <p
-                class={[
-                  isOnPhone ? ROW_SUBTITLE_TYPE : "text-small",
-                  "text-muted expanded:hidden",
-                ]}
+              <Icon name="lock" />
+            {:else if centresHead}
+              <Icon
+                name="circle-check"
+                class="text-native-on-button-plain block-up-next-check inline-up-next-check"
+              />
+            {:else if !isOnPhone}
+              <span
+                aria-hidden="true"
+                class="flex shrink-0 items-center justify-center rounded-full bg-chip block-up-next-check inline-up-next-check"
               >
-                {time === undefined
-                  ? m.reader_marked_read_in({ series: seriesTitle })
-                  : m.reader_marked_read_in_after({
-                      series: seriesTitle,
-                      time,
-                    })}
-              </p>
-              <p class="hidden text-small text-muted expanded:block">
-                {time === undefined
-                  ? m.reader_marked_read()
-                  : m.reader_marked_read_after({ time })}
-              </p>
+                <CircleCheck size={CHECK_SIZE} />
+              </span>
             {/if}
+            <div
+              class={[
+                "flex flex-col min-inline-none",
+                isOnAndroidPhone ? "gap-xs" : "gap-2xs",
+                isOnPhone && "self-stretch",
+              ]}
+            >
+              <h2
+                id="{id}-heading"
+                bind:this={heading}
+                tabindex="-1"
+                class={isOnPhone
+                  ? "text-native-end-title/native-end-title font-native-end-title tracking-native-end-title text-balance"
+                  : "text-title font-semibold text-pretty"}
+              >
+                {isProgressLocked
+                  ? m.reader_locked_end({ title })
+                  : m.reader_finished({ title })}
+              </h2>
+              {#if isProgressLocked}
+                <p class="text-small text-muted">
+                  {m.reader_progress_locked()}
+                </p>
+              {:else}
+                <p
+                  class={[
+                    isOnPhone ? ROW_SUBTITLE_TYPE : "text-small",
+                    "text-muted expanded:hidden",
+                  ]}
+                >
+                  {time === undefined
+                    ? m.reader_marked_read_in({ series: seriesTitle })
+                    : m.reader_marked_read_in_after({
+                        series: seriesTitle,
+                        time,
+                      })}
+                </p>
+                <p class="hidden text-small text-muted expanded:block">
+                  {time === undefined
+                    ? m.reader_marked_read()
+                    : m.reader_marked_read_after({ time })}
+                </p>
+              {/if}
+            </div>
           </div>
+          {#if !isProgressLocked && stats !== undefined}
+            <ReadingStats {title} {...stats} {isOnPhone} />
+          {/if}
         </div>
-        {#if !isProgressLocked && stats !== undefined}
-          <ReadingStats {title} {...stats} {isOnPhone} />
-        {/if}
-        <Card class={cn(cardLook.card, WINDOWS_CARD_PLATE)}>
+        <Card
+          class={cn(
+            cardLook.card,
+            WINDOWS_CARD_PLATE,
+            "iphone-side:col-start-2 iphone-side:row-span-2 iphone-side:row-start-1 iphone-side:self-start",
+          )}
+        >
           {#if next !== null && nextHref !== undefined}
             <CardHeader class={cardLook.inset}>
               <CardTitle
@@ -550,27 +562,13 @@
             </CardFooter>
           {/if}
         </Card>
-        {#if isShown}
-          {@render returnToPage?.()}
-        {/if}
-        {#if next !== null && isOnAndroidPhone}
-          <SettingSwitch
-            label={m.reader_skip_this_screen()}
-            description={m.reader_skip_this_screen_help()}
-            isOn={skipUpNext.isOn}
-            onToggle={() => {
-              skipUpNext.turn(!skipUpNext.isOn);
-            }}
-            bleeds
-            class="items-start py-md"
-          />
-        {:else if next !== null && isOnPhone}
-          <div
-            class={[
-              "overflow-hidden rounded-card border border-border bg-card",
-              GROUP_PLATE,
-            ]}
-          >
+        <div
+          class="contents iphone-side:col-start-1 iphone-side:row-start-2 iphone-side:flex iphone-side:flex-col iphone-side:gap-lg"
+        >
+          {#if isShown}
+            {@render returnToPage?.()}
+          {/if}
+          {#if next !== null && isOnAndroidPhone}
             <SettingSwitch
               label={m.reader_skip_this_screen()}
               description={m.reader_skip_this_screen_help()}
@@ -578,50 +576,68 @@
               onToggle={() => {
                 skipUpNext.turn(!skipUpNext.isOn);
               }}
+              bleeds
+              class="items-start py-md"
             />
-          </div>
-        {:else if next !== null}
-          <Switch
-            bind:checked={
-              () => skipUpNext.isOn,
-              (isOn: boolean) => {
-                skipUpNext.turn(isOn);
+          {:else if next !== null && isOnPhone}
+            <div
+              class={[
+                "overflow-hidden rounded-card border border-border bg-card",
+                GROUP_PLATE,
+              ]}
+            >
+              <SettingSwitch
+                label={m.reader_skip_this_screen()}
+                description={m.reader_skip_this_screen_help()}
+                isOn={skipUpNext.isOn}
+                onToggle={() => {
+                  skipUpNext.turn(!skipUpNext.isOn);
+                }}
+              />
+            </div>
+          {:else if next !== null}
+            <Switch
+              bind:checked={
+                () => skipUpNext.isOn,
+                (isOn: boolean) => {
+                  skipUpNext.turn(isOn);
+                }
               }
-            }
-            aria-label={m.reader_skip_this_screen()}
-            aria-describedby="{id}-skip-help"
+              aria-label={m.reader_skip_this_screen()}
+              aria-describedby="{id}-skip-help"
+              class={[
+                "flex items-start gap-md text-start",
+                isWindows ? WINDOWS_SWITCH_FOCUS : TODAYS_SWITCH_FOCUS,
+              ]}
+            >
+              <span class="flex flex-1 flex-col gap-2xs">
+                <span class="text-body font-medium expanded:text-small">
+                  {m.reader_skip_this_screen()}
+                </span>
+                <span id="{id}-skip-help" class="text-small text-muted">
+                  {m.reader_skip_this_screen_help()}
+                </span>
+              </span>
+            </Switch>
+          {/if}
+          <p
             class={[
-              "flex items-start gap-md text-start",
-              isWindows ? WINDOWS_SWITCH_FOCUS : TODAYS_SWITCH_FOCUS,
+              "text-center text-muted",
+              isOnAndroidPhone ? ROW_SUBTITLE_TYPE : "text-small",
             ]}
           >
-            <span class="flex flex-1 flex-col gap-2xs">
-              <span class="text-body font-medium expanded:text-small">
-                {m.reader_skip_this_screen()}
-              </span>
-              <span id="{id}-skip-help" class="text-small text-muted">
-                {m.reader_skip_this_screen_help()}
-              </span>
+            <span class="block desktop:hidden">
+              {next === null
+                ? m.reader_turn_again_to_series()
+                : m.reader_turn_again({ title: nextWords })}
             </span>
-          </Switch>
-        {/if}
-        <p
-          class={[
-            "text-center text-muted",
-            isOnAndroidPhone ? ROW_SUBTITLE_TYPE : "text-small",
-          ]}
-        >
-          <span class="block desktop:hidden">
-            {next === null
-              ? m.reader_turn_again_to_series()
-              : m.reader_turn_again({ title: nextWords })}
-          </span>
-          <span class="hidden desktop:block">
-            {next === null
-              ? m.reader_press_again_to_series({ key: nextKey })
-              : m.reader_press_again({ key: nextKey, title: nextWords })}
-          </span>
-        </p>
+            <span class="hidden desktop:block">
+              {next === null
+                ? m.reader_press_again_to_series({ key: nextKey })
+                : m.reader_press_again({ key: nextKey, title: nextWords })}
+            </span>
+          </p>
+        </div>
       </section>
     </div>
   </div>

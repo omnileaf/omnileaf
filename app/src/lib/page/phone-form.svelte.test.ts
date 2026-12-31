@@ -1,14 +1,18 @@
+import { createRawSnippet } from "svelte";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 
 import "../../app.css";
 
 import {
+  isPhoneOnItsSide,
   keepsPhoneForm,
   pagesInPhoneForm,
   pagesInUprightForm,
   WindowWidth,
 } from "./breakpoints";
+import OwnForm from "./OwnForm.svelte";
 import { followCorePlatform } from "./platform";
 
 const READER = Symbol("reader");
@@ -94,6 +98,40 @@ test.each([
   },
 );
 
+test.each([
+  { platform: "ios", width: 844, height: 390, isTurned: true },
+  { platform: "ios", width: 667, height: 375, isTurned: true },
+  { platform: "ios", width: 568, height: 320, isTurned: true },
+  { platform: "ios", width: 390, height: 844, isTurned: false },
+  { platform: "ios", width: 320, height: 568, isTurned: false },
+  { platform: "ios", width: 507, height: 1024, isTurned: false },
+  { platform: "ios", width: 820, height: 1180, isTurned: false },
+  { platform: "ios", width: 1180, height: 820, isTurned: false },
+  { platform: "android", width: 844, height: 390, isTurned: true },
+  { platform: "android", width: 568, height: 320, isTurned: false },
+  { platform: "android", width: 390, height: 844, isTurned: false },
+  { platform: "android", width: 1280, height: 800, isTurned: false },
+  { platform: "linux", width: 844, height: 390, isTurned: false },
+] as const)(
+  "answers $isTurned for a phone on its side, on $platform at $width by $height",
+  async ({ platform, width, height, isTurned }) => {
+    followCorePlatform(platform);
+    await resizeTo(width, height);
+
+    expect(isPhoneOnItsSide(platform)).toBe(isTurned);
+  },
+);
+
+test("marks no narrow window as holding the phone's form, as its rules are the narrow ones already", async () => {
+  followCorePlatform("ios");
+  await resizeTo(568, 320);
+
+  expect([keepsPhoneForm(), new WindowWidth().current]).toEqual([
+    false,
+    "compact",
+  ]);
+});
+
 test("leaves an upright tablet wide where only the reader holds the phone's form", async () => {
   followCorePlatform("android");
   await resizeTo(800, 1280);
@@ -156,6 +194,27 @@ test("leaves a part that keeps its own form to the window's width", async () => 
     getComputedStyle(link).display,
   ]).toEqual(["none", "block"]);
 });
+
+const narrowPart = createRawSnippet(() => ({
+  render: () => '<a class="block max-medium:hidden">part</a>',
+}));
+
+test.each([
+  { platform: "android", width: 800, height: 1280, display: "block" },
+  { platform: "ios", width: 844, height: 390, display: "none" },
+] as const)(
+  "draws a part of the app over a held page on $platform at $width by $height as $display",
+  async ({ platform, width, height, display }) => {
+    pagesInUprightForm.add(LIBRARY);
+    followCorePlatform(platform);
+    await resizeTo(width, height);
+    document.documentElement.dataset.phoneForm = "";
+    const { container } = await render(OwnForm, { children: narrowPart });
+    const part = container.querySelector("a");
+
+    expect(part && getComputedStyle(part).display).toBe(display);
+  },
+);
 
 test("keeps a platform's own style ahead of the narrow one, as Tailwind orders them", async () => {
   await resizeTo(390, 844);

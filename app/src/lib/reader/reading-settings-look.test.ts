@@ -116,7 +116,10 @@ const MIDDLE_HEIGHT_SHARE = 0.54;
 const EXPANDED_HEIGHT_SHARE = 0.74;
 const LOW_HEIGHT_SHARE = 0.3;
 const SHORT_WINDOW = 280;
-const WITH_SYSTEM_BAR = { width: 390, height: 340, inset: 48 };
+const WITH_SYSTEM_BAR = {
+  android: { width: 390, height: 340, inset: 48 },
+  ios: { width: 320, height: 568, inset: 48 },
+} as const;
 const MINIMUM_BODY = { android: 60, ios: 68 } as const;
 
 function dialog(): HTMLElement {
@@ -200,7 +203,7 @@ test.each([
 test.each(["android", "ios"] as const)(
   "leaves a touch target of the first row above %s's system bar at the low stop",
   async (platform) => {
-    const { width, height, inset } = WITH_SYSTEM_BAR;
+    const { width, height, inset } = WITH_SYSTEM_BAR[platform];
     document.documentElement.style.setProperty(
       "--system-inset-bottom",
       `${String(inset)}px`,

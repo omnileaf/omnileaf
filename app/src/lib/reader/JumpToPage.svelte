@@ -19,7 +19,11 @@
   } from "#lib/components/ui/outlined-field/index.ts";
   import { marksAndroidPhoneActionRow } from "#lib/notices/toast-room.ts";
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
-  import { showsFieldOverKeyboard } from "#lib/page/keyboard-inset.ts";
+  import { keepsFieldWhole } from "#lib/page/field-room.ts";
+  import {
+    followKeyboard,
+    showsFieldOverKeyboard,
+  } from "#lib/page/keyboard-inset.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -51,6 +55,7 @@
   const id = $props.id();
   const platform = currentPlatform();
   const isAndroid = platform === "android";
+  const isApple = platform === "ios";
   const androidAlert = alertLook("android");
   const phone = new AndroidPhoneEitherWay();
   const look = $derived(jumpToPageLook(platform, phone));
@@ -108,6 +113,14 @@
   function keepFieldFocused(event: MouseEvent): void {
     event.preventDefault();
   }
+
+  function followsKeyboard(): (() => void) | undefined {
+    const viewport = window.visualViewport;
+    return isOpen && viewport !== null && isApple
+      ? followKeyboard(viewport, document.documentElement)
+      : undefined;
+  }
+  $effect(followsKeyboard);
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
@@ -170,7 +183,10 @@
         {m.reader_jump_to_page()}
       </DialogTitle>
       <form class={look.form} onsubmit={submit}>
-        <div class={look.field}>
+        <div
+          {@attach look.scrollsUnderTheTitle && keepsFieldWhole}
+          class={look.field}
+        >
           {#if look.isOutlined}
             <OutlinedField
               label={m.reader_jump_page_number()}
@@ -189,7 +205,9 @@
             >
               {m.reader_jump_page_number()}
             </label>
-            {@render pageInput([FIELD, look.input])}
+            <div class={look.holder}>
+              {@render pageInput([FIELD, look.input])}
+            </div>
           {/if}
           <p
             id="{id}-range"

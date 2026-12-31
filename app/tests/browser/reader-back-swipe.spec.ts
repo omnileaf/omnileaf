@@ -2,7 +2,13 @@ import type { Page } from "@playwright/test";
 
 import type { BackSwipe, SwipeEdge } from "../../src/lib/ipc/bindings.ts";
 import { BackSwipes } from "./back-swipe.ts";
-import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  test,
+} from "./fixtures.ts";
 import {
   BOOK_ID,
   NOT_STARTED,
@@ -570,7 +576,7 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
       .toBe(start.x);
   });
 
-  test("lets the book move once More turns from a menu into a sheet", async ({
+  test("keeps More open as the phone turns, and lets the book move once it is closed", async ({
     page,
     platform,
   }) => {
@@ -579,6 +585,9 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     await pressControl(page.getByRole("button", { name: READER_MORE }));
     await expect(page.getByRole("menu")).toBeVisible();
     await page.setViewportSize(SMALL_PHONE_SIDEWAYS);
+    await framesPassed(page);
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
     const start = await boxOf(readerScreen(page));
 

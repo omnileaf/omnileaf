@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
   import type { ToasterProps } from "svelte-sonner";
 
   import type { Theme } from "#lib/appearance/theme.ts";
@@ -10,7 +9,7 @@
   import {
     keepOwnForm,
     keepsPhoneForm,
-    MEDIUM_QUERY,
+    WindowWidth,
   } from "#lib/page/breakpoints.ts";
   import { isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -98,15 +97,14 @@
   setUndoShortcut(untrack(() => undoShortcutOn(platform)));
 
   const endSide: Side = document.dir === "rtl" ? "left" : "right";
-  const isWide = new MediaQuery(MEDIUM_QUERY);
-  const isBannerFromTop = $derived(
-    !isWide.current && PHONE_EDGE[platform] === "top",
-  );
+  const width = new WindowWidth();
+  const isNarrow = $derived(width.current === "compact");
+  const isBannerFromTop = $derived(isNarrow && PHONE_EDGE[platform] === "top");
   const position: ToasterProps["position"] = $derived(
     isBannerFromTop ? "top-center" : (`bottom-${endSide}` as const),
   );
   const swipeDirections: ToasterProps["swipeDirections"] = $derived.by(() => {
-    if (isWide.current) {
+    if (!isNarrow) {
       return [endSide];
     }
     return platform === "android"
@@ -122,7 +120,7 @@
   const waitsUnderMenu = $derived(
     areBarsOverNotices() ||
       (platform === "android" &&
-        !isWide.current &&
+        isNarrow &&
         (isMenuOpen() || isModalOverNotices())),
   );
 
@@ -130,7 +128,7 @@
 
   $effect(() =>
     notices.waitForExits(() =>
-      platform === "android" && !isWide.current
+      platform === "android" && isNarrow
         ? untilToastsGone(region.element)
         : undefined,
     ),
@@ -170,15 +168,15 @@
       {position}
       {swipeDirections}
       expand={region.isSpread}
-      offset={cornerOffset}
+      offset={isBannerFromTop ? phoneOffset : cornerOffset}
       mobileOffset={phoneOffset}
       containerAriaLabel={m.notice_region()}
       class={isBannerFromTop
-        ? "medium:toast-list-width!"
+        ? "medium:toast-list-width! iphone-side:toast-list-width-on-its-side!"
         : "toast-list-clip-below max-medium:absolute! medium:toast-list-width!"}
       toastOptions={{
         class: cn(
-          "max-medium:px-native-notice-inline",
+          "max-medium:px-native-notice-inline iphone-side:inline-full",
           TAKES_TAPS_ABOVE_MODALS,
           isBannerFromTop && "toast-lets-taps-past-while-sliding",
         ),

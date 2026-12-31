@@ -15,7 +15,7 @@ export const PAGES_IN_PHONE_FORM: Record<FormPlatform, readonly string[]> = {
     "/src/routes/(app)/+page.svelte",
     "/src/routes/(app)/history/+page.svelte",
   ],
-  ios: [],
+  ios: ["/src/routes/+layout.svelte", "/src/routes/read/[book]/+page.svelte"],
 };
 
 /** The text of the parts used in the phone's form, by the platform that uses them. */
@@ -192,8 +192,9 @@ export function thriftyStyles(styles: string, sources: FormSources): string {
     .join("");
 }
 
-/** Reads every file of the app that `pages` import, however far down, but no part that keeps its own form. */
+/** Reads every file of the app that `pages` import, however far down, but on Android no part that keeps its own form. */
 export async function sourcesOf(
+  platform: FormPlatform,
   pages: readonly string[],
   resolve: (source: string, importer: string) => Promise<string | undefined>,
 ): Promise<string> {
@@ -204,7 +205,11 @@ export async function sourcesOf(
       continue;
     }
     const source = readFileSync(file, "utf8");
-    if (file.endsWith(".svelte") && KEEPS_OWN_FORM.test(source)) {
+    if (
+      platform === "android" &&
+      file.endsWith(".svelte") &&
+      KEEPS_OWN_FORM.test(source)
+    ) {
       continue;
     }
     read.set(file, source);
@@ -239,10 +244,11 @@ export function thriftyPhoneForm(): Plugin {
         }
       }
       const entries = await Promise.all(
-        Object.entries(PAGES_IN_PHONE_FORM).map(async ([platform, pages]) => [
+        (["android", "ios"] as const).map(async (platform) => [
           platform,
           await sourcesOf(
-            pages.map((page) => join(root, page)),
+            platform,
+            PAGES_IN_PHONE_FORM[platform].map((page) => join(root, page)),
             async (name, importer) => {
               const found = await this.resolve(name, importer);
               return found?.id.split("?", 1)[0];

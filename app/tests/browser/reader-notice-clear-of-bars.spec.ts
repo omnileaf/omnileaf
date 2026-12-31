@@ -107,14 +107,28 @@ async function openOnTheSavedPage(page: Page): Promise<void> {
   await settle(page.getByRole("region", { name: /^Notifications/u }));
 }
 
-/** Makes the window lower until the notice, which rests above the lower bar, would reach a little way over the top one, whatever font measures them. */
+function topOfTheLowerBar(page: Page): Promise<number> {
+  return page.getByRole("main").evaluate((main) => {
+    const middle = main.clientHeight / 2;
+    return Math.min(
+      ...[...main.querySelectorAll("button, [role='slider']")]
+        .map((control) => control.getBoundingClientRect().top)
+        .filter((top) => top > middle),
+    );
+  });
+}
+
+/** Makes the window lower until the notice, which rests against one bar, would reach a little way over the other, whatever font measures them. */
 async function leaveTooLittleRoom(
   page: Page,
   window: ViewportSize,
 ): Promise<void> {
   const top = await boxOf(page.getByRole("main").locator("header").first());
   const shown = await boxOf(notice(page));
-  const room = shown.y - (top.y + top.height);
+  const room = Math.max(
+    shown.y - (top.y + top.height),
+    (await topOfTheLowerBar(page)) - (shown.y + shown.height),
+  );
   expect(room).toBeGreaterThan(0);
   await page.setViewportSize({
     width: window.width,

@@ -63,20 +63,32 @@ async function openTheBookOn(page: Page, screen: ViewportSize): Promise<void> {
   await waitForTheBook(page);
 }
 
-function shownPanel(page: Page, { name }: Panel): Locator {
-  const role =
-    viewportOf(page).width >= EXPANDED_MIN_WIDTH ? "complementary" : "dialog";
+function panelRole(page: Page): "complementary" | "dialog" {
+  return viewportOf(page).width >= EXPANDED_MIN_WIDTH
+    ? "complementary"
+    : "dialog";
+}
+
+function shownPanel(
+  page: Page,
+  { name }: Panel,
+  role = panelRole(page),
+): Locator {
   return page.getByRole(role, { name, exact: true });
 }
 
 /** Focuses the button first: the controls go a few seconds after the book opens, and focus brings and keeps them. */
-async function openPanel(page: Page, panel: Panel): Promise<Locator> {
+async function openPanel(
+  page: Page,
+  panel: Panel,
+  role = panelRole(page),
+): Promise<Locator> {
   const opener = page
     .locator("main > header")
     .getByRole("button", { name: panel.opener });
   await opener.focus();
   await opener.click();
-  const shown = shownPanel(page, panel);
+  const shown = shownPanel(page, panel, role);
   await expect(shown).toBeVisible();
   await settle(shown);
   return shown;
@@ -292,7 +304,7 @@ test.describe(
 );
 
 test.describe(
-  "swiping back with a panel open beside the page on an iPhone",
+  "swiping back with a sheet open on an iPhone",
   { tag: "@native" },
   () => {
     test.use({
@@ -304,12 +316,15 @@ test.describe(
     });
 
     for (const panel of PANELS) {
-      for (const { name, screen } of SIDEWAYS_PHONES) {
+      for (const { name, screen } of [
+        { name: "an upright phone", screen: PORTRAIT },
+        ...SIDEWAYS_PHONES,
+      ]) {
         test(`closes only ${panel.name} on ${name}, then leaves the book`, async ({
           page,
         }) => {
           await openTheBookOn(page, screen);
-          const shown = await openPanel(page, panel);
+          const shown = await openPanel(page, panel, "dialog");
           const swipeAway = () =>
             backSwipes.send(
               { kind: "moved", progress: PAST_HALFWAY },

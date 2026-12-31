@@ -1,7 +1,6 @@
 <script lang="ts">
   import { List, X } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
-  import { MediaQuery } from "svelte/reactivity";
 
   import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -13,7 +12,6 @@
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import type { OpenedBook, SeriesBook } from "#lib/ipc/bindings.ts";
-  import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -53,10 +51,11 @@
     onClose: () => void;
   } = $props();
 
-  const isWide = new MediaQuery(EXPANDED_QUERY);
   const chrome = getReaderChrome();
   const isAside = $derived(
-    isWide.current || chrome.isCommandBar || chrome.isOnAndroidTablet,
+    chrome.windowWidth === "expanded" ||
+      chrome.isCommandBar ||
+      chrome.isOnAndroidTablet,
   );
   const isOnPhone = $derived(chrome.isOnPhone);
   const phoneLook = $derived(jumpListPhoneLook(chrome.platform, chrome.width));

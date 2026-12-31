@@ -37,6 +37,7 @@ const LOW = 0.3;
 const MEDIUM = 0.54;
 const HIGH = 0.74;
 const GENERIC = 0.6;
+const ON_ITS_SIDE = 0.86;
 const FIRST_ROW = 60;
 const LEAST_PAGE = 60;
 const SYSTEM_BAR = 24;
@@ -456,6 +457,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
 
     test("recovers from rotating mid-drag and follows the grip and title on the next drag", async ({
       page,
+      platform,
     }) => {
       const sheet = await openSettings(page);
       const handle = sheet.locator("[data-sheet-handle]");
@@ -472,7 +474,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       await drag(handle, -60);
       await expectHeight(sheet, MEDIUM + 60 / viewport.height);
       await page.setViewportSize({ width: 700, height: 390 });
-      await expectHeight(sheet, GENERIC);
+      await expectHeight(sheet, platform === "ios" ? ON_ITS_SIDE : GENERIC);
       await expect
         .poll(async () => {
           const frame = await boxOf(preview);
@@ -559,8 +561,8 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       });
 
       for (const size of [
-        { width: 320, height: 568 },
-        { width: 568, height: 320 },
+        { width: 320, height: 568, high: HIGH, toHigh: ["Expand"] },
+        { width: 568, height: 320, high: ON_ITS_SIDE, toHigh: [] },
       ]) {
         for (const scale of [1, LARGEST_TEXT_SCALE]) {
           test(`shows and opens its first setting under the page at ${String(size.width)} by ${String(size.height)} and ${String(scale * 100)}% text`, async ({
@@ -572,10 +574,10 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
             await page.reload();
             const sheet = await openSettings(page);
             const handle = sheet.locator("[data-sheet-handle]");
-            await sheet
-              .getByRole("button", { name: "Expand", exact: true })
-              .tap();
-            await expectHeight(sheet, HIGH);
+            for (const name of size.toHigh) {
+              await sheet.getByRole("button", { name, exact: true }).tap();
+            }
+            await expectHeight(sheet, size.high);
             await sheet
               .getByRole("button", { name: "Collapse", exact: true })
               .tap();
@@ -601,7 +603,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
 
             const up = await iPhoneDrag(browserName, handle, low - size.height);
             await up.release();
-            await expectHeight(sheet, HIGH);
+            await expectHeight(sheet, size.high);
           });
         }
       }

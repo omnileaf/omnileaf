@@ -138,19 +138,23 @@ test(
 );
 
 test(
-  "shows how to scroll with the controls away once settings beside the page are closed, and a tap at the top closes it",
+  "shows how to scroll with the controls away once settings opened on a turned phone are closed, and a tap at the top closes it",
   { tag: "@native" },
-  async ({ page, isMobile }) => {
+  async ({ page, isMobile, platform }) => {
     test.skip(!isMobile, "a phone or tablet on its side");
     await page.setViewportSize(ON_ITS_SIDE);
     await openStrip(page);
     await stripFound(page).getByRole("button", { name: "Change" }).tap();
-    const settings = page.getByRole("complementary", {
-      name: "Reading settings",
-    });
+    const settings = page.getByRole(
+      platform === "ios" ? "dialog" : "complementary",
+      { name: "Reading settings" },
+    );
     await expect(settings).toBeVisible();
 
-    await settings.getByRole("button", { name: /^Close/u }).tap();
+    await settings
+      .getByRole("button", { name: platform === "ios" ? "Done" : /^Close/u })
+      .tap();
+    await expect(settings).toHaveCount(0);
 
     await expect(guide(page)).toBeVisible();
     await framesPassed(page);
