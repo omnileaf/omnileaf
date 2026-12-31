@@ -23,6 +23,7 @@ const IPAD: FakeBackend = { ...DEFAULT_BACKEND, ...onPlatform("ios").backend };
 const LARGE_BUTTON = 50;
 const NARROWEST_ROW = 44;
 const ON_ITS_SIDE = { width: 1180, height: 820 };
+const UPRIGHT = { width: 834, height: 1194 };
 const HEADING_GAP = 48;
 const CATEGORIES = [
   { id: "reading", name: "Reading" },
@@ -247,5 +248,21 @@ test.describe("a volume's page on an iPad on its side", () => {
       boxOf(page.getByRole("searchbox", { name: "Find a book" })),
     ]);
     expect(find.y - (name.y + name.height)).toBeLessThan(HEADING_GAP);
+  });
+
+  test("lists the chapters in the rows an upright iPad has, with no table", async ({
+    page,
+  }) => {
+    await page.goto(`/series/${sampleSeriesId(21)}/volume/1`);
+    const books = page.locator("[data-place-rows]");
+    const rows = books.getByRole("listitem");
+    await expect(rows.first()).toBeVisible();
+    await expect(books.getByRole("columnheader")).toHaveCount(0);
+    await expect(books.getByRole("checkbox")).toHaveCount(0);
+    const onItsSide = await rows.first().innerText();
+
+    await page.setViewportSize(UPRIGHT);
+
+    await expect.poll(async () => rows.first().innerText()).toBe(onItsSide);
   });
 });
