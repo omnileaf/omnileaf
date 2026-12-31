@@ -8,6 +8,7 @@ import {
   screenshotPixels,
   test,
 } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -26,6 +27,9 @@ declare global {
 
 const CROPS_BORDERS = {
   "omnileaf.readerSettings.all": JSON.stringify({ cropsBorders: true }),
+};
+const TURNS_AT_ONCE = {
+  "omnileaf.readerSettings.all": JSON.stringify(INSTANT_TURNS),
 };
 const READS_IN_A_STRIP = {
   [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "longStrip",
@@ -254,7 +258,7 @@ test.describe(
       page,
     }) => {
       const pictures = new HeldPictures();
-      await openBook(page, pictures);
+      await openBook(page, pictures, TURNS_AT_ONCE);
       await expect
         .poll(() => isLoaded(page.locator('img[alt="Page 2"]')))
         .toBe(true);
