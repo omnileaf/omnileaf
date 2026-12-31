@@ -12,7 +12,7 @@ use std::{fs, path::Path};
 
 use books::write_page;
 use numbered_shelf::{NumberedShelf, Reading};
-use omnileaf_engine::{FileChanges, SavedPanel};
+use omnileaf_engine::{FileChanges, RescanOutcome, SavedPanel};
 use omnileaf_formats::fingerprint_book;
 use omnileaf_sync_proto::BookId;
 use omnileaf_testkit::{PageShape, page_png};
@@ -147,6 +147,61 @@ async fn a_book_the_panels_had_made_goes_at_the_next_scan_and_its_reading_is_kep
     assert_eq!(shelf.readings().get(&false_book), Some(&kept));
     fs::remove_file(shelf.path(PANEL)).unwrap();
     assert_eq!(shelf.rescan().await.removed, Some(0));
+}
+
+/// Leaves one image in its series folder as the only book, which is what a panel saved into an empty library folder made.
+async fn shelf_of_one_image(name: &str) -> NumberedShelf {
+    let shelf = NumberedShelf::new(name, 1).await;
+    put_image(&shelf, PANEL, 1);
+    shelf.rescan().await;
+    let image = shelf.path(PANEL);
+    for entry in fs::read_dir(image.parent().unwrap()).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            fs::remove_dir_all(path).unwrap();
+        } else if path != image {
+            fs::remove_file(path).unwrap();
+        }
+    }
+    assert_eq!(shelf.rescan().await.removed, Some(1));
+    shelf
+}
+
+#[tokio::test]
+async fn the_only_book_goes_when_it_was_a_saved_panel_and_its_folder_does_not_look_empty() {
+    let shelf = shelf_of_one_image("saved-panels-only-book").await;
+
+    save_panel(&shelf, PANEL, 1).await;
+
+    let rescans = shelf.library.rescan_folders().await.unwrap();
+    let removed: Vec<_> = rescans
+        .iter()
+        .filter_map(|folder| match &folder.outcome {
+            RescanOutcome::Rescanned(changes) => changes.removed,
+            _ => None,
+        })
+        .filter(|removed| *removed > 0)
+        .collect();
+    assert_eq!(removed, [1]);
+    assert!(
+        !rescans
+            .iter()
+            .any(|folder| matches!(folder.outcome, RescanOutcome::FoundEmpty))
+    );
+}
+
+#[tokio::test]
+async fn a_folder_emptied_of_its_only_book_still_looks_empty() {
+    let shelf = shelf_of_one_image("saved-panels-emptied").await;
+
+    fs::remove_file(shelf.path(PANEL)).unwrap();
+
+    let rescans = shelf.library.rescan_folders().await.unwrap();
+    assert!(
+        rescans
+            .iter()
+            .any(|folder| matches!(folder.outcome, RescanOutcome::FoundEmpty))
+    );
 }
 
 #[tokio::test]

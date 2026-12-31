@@ -53,6 +53,7 @@ pub(crate) struct Layout {
     pub(crate) folders: BTreeSet<PathBuf>,
     pub(crate) loose_books: Vec<PathBuf>,
     pub(crate) unreadable_folders: Vec<PathBuf>,
+    holds_saved_panels: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,8 +113,9 @@ pub(crate) fn find_books(
 }
 
 impl Layout {
+    /// Whether nothing was found that shows the folder is there, such as a panel saved into it.
     pub(crate) fn is_empty(&self) -> bool {
-        self.books.is_empty() && self.unreadable_folders.is_empty()
+        self.books.is_empty() && self.unreadable_folders.is_empty() && !self.holds_saved_panels
     }
 
     fn take_in(
@@ -138,7 +140,11 @@ impl Layout {
                     });
                 }
                 EntryKind::Page { size } => {
-                    holds_pages |= !saved.hold(&entry.name.to_string_lossy(), size);
+                    if saved.hold(&entry.name.to_string_lossy(), size) {
+                        self.holds_saved_panels = true;
+                    } else {
+                        holds_pages = true;
+                    }
                 }
                 EntryKind::Unreadable => self.note_unreadable(folder),
                 EntryKind::Other => {}
