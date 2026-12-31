@@ -10,6 +10,7 @@
   } from "#lib/components/ui/radio-group/index.ts";
 
   import { WindowWidth } from "./breakpoints";
+  import { LINUX_SEGMENTS } from "./linux-segments";
   import { currentPlatform, hasNativeLook, phoneOf } from "./platform";
   import { followFittingColumns, followLineOfItsOwn } from "./segment-columns";
   import SegmentFace from "./SegmentFace.svelte";
@@ -65,6 +66,19 @@
     Size,
     Record<"track" | "capped" | "segment" | "onRow" | "face" | "icon", string>
   >;
+
+  const LINUX_LOOK = {
+    track: LINUX_SEGMENTS.track,
+    segment: "rounded-full min-block-segment-pill",
+    onRow: "flex-auto",
+    face: "gap-icon-gap px-segment-inline text-small",
+    icon: "",
+  };
+
+  const RAISED_SEGMENT = {
+    chosen: "bg-raised font-semibold text-foreground shadow-raised",
+    idle: "font-medium text-foreground hover:bg-hover",
+  };
 
   const NATIVE_LOOK = {
     track:
@@ -178,11 +192,15 @@
     crowded,
   }: Props = $props();
 
-  const look = $derived(LOOKS[size]);
   const platform = currentPlatform();
+  const isLinux = platform === "linux";
+  const look = $derived(
+    isLinux ? { ...LINUX_LOOK, capped: LOOKS[size].capped } : LOOKS[size],
+  );
   const isNative = hasNativeLook(platform);
   const isAndroid = platform === "android";
   const segmentLook = isAndroid ? ANDROID_SEGMENT : SHARED_SEGMENT;
+  const sharedSegment = isLinux ? LINUX_SEGMENTS : RAISED_SEGMENT;
   const isMacos = platform === "macos";
   const isMacosSmall = $derived(isMacos && size === "small");
   const usesNativeTokens = isNative || isMacos;
@@ -348,7 +366,7 @@
         ]
       : isWindows
         ? WINDOWS_LOOK.track
-        : ["bg-chip", look.track],
+        : ["bg-chip", look.track, isLinux && !isOneRow && "rounded-field"],
     !isFullWidth && look.capped,
     hugsLabels && HUGGING.track,
     isAtRowEnd && [
@@ -409,8 +427,8 @@
               ? WINDOWS_LOOK.chosen
               : WINDOWS_LOOK.unchosen
             : chosen === option
-              ? "bg-raised font-semibold text-foreground shadow-raised"
-              : "font-medium text-foreground hover:bg-hover",
+              ? sharedSegment.chosen
+              : sharedSegment.idle,
         isMacosSmall && MACOS_SMALL.corners,
         isAndroid &&
           (chosen === option

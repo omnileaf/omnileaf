@@ -2,6 +2,7 @@ import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { isPhone } from "#lib/page/platform.ts";
+import { LINUX_SEGMENTS } from "#lib/page/linux-segments.ts";
 
 export interface TabsLook {
   readonly list: string;
@@ -15,9 +16,8 @@ const TODAYS_LOOK: TabsLook = {
 };
 
 const SHADCN_LOOK: TabsLook = {
-  list: "inline-flex w-fit items-center justify-center rounded-field bg-chip p-segment-track text-muted min-block-shadcn-control",
-  trigger:
-    "room-for-semibold-label inline-flex flex-1 items-center justify-center rounded-small-control border border-transparent px-sm py-xs text-small font-medium whitespace-nowrap transition-control not-aria-selected:text-tab-idle aria-selected:border-tab-chosen-edge aria-selected:text-foreground aria-selected:bg-raised aria-selected:font-semibold aria-selected:shadow-raised focus-visible:focus-ring",
+  list: `inline-flex w-fit items-stretch justify-center ${LINUX_SEGMENTS.track}`,
+  trigger: `room-for-semibold-label inline-flex flex-1 items-center justify-center ${LINUX_SEGMENTS.segment} whitespace-nowrap transition-control not-aria-selected:text-tab-idle not-aria-selected:hover:text-foreground aria-selected:bg-raised aria-selected:font-semibold aria-selected:text-foreground aria-selected:shadow-segment focus-visible:focus-ring`,
 };
 
 /** Matches SegmentedControl.svelte's own iOS native look, so a series' section tabs read as the same segmented control as the rest of the kit. */

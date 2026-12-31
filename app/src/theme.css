@@ -911,6 +911,7 @@
   --input-group-edge: var(--input-border);
   --raised: var(--tab-on);
   --tab-chosen-edge: var(--segment-ring);
+  --tab-idle-ink: color-mix(in oklch, var(--foreground) 62%, transparent);
   --destructive-fill: var(--destructive-soft);
   --destructive-fill-hover: var(--destructive-soft-hover);
   --destructive-fill-pressed: var(--destructive-soft-hover);

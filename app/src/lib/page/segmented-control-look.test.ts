@@ -6,6 +6,8 @@ import "../../app.css";
 
 import type { Platform } from "#lib/ipc/bindings.ts";
 
+import { resolvedColour } from "../../../tests/components/resolved-colour";
+
 import { followDisplayModes } from "./display-modes";
 import { followCorePlatform } from "./platform";
 import SegmentedControl from "./SegmentedControl.svelte";
@@ -352,17 +354,17 @@ function faceOf(name: string): readonly string[] {
   return [face.fontSize, face.lineHeight, face.paddingInlineStart];
 }
 
-test("keeps an Android tablet's small segments as a Linux tablet draws them", async () => {
+test("keeps an Android tablet's small segments on the shared small face", async () => {
   await page.viewport(ANDROID_TABLET.width, ANDROID_TABLET.height);
-  followCorePlatform("linux");
+  followCorePlatform("windows");
   await renderThemeChoice("dark", false, "small");
-  const linux = faceOf("Light");
+  const shared = faceOf("Light");
   document.body.replaceChildren();
 
   followCorePlatform("android");
   await renderThemeChoice("dark", false, "small");
 
-  expect(faceOf("Light")).toEqual(linux);
+  expect(faceOf("Light")).toEqual(shared);
 });
 
 test("draws Windows's segmented control as an outlined track of 32px segments with an accent mark under the chosen segment", async () => {
@@ -386,7 +388,7 @@ test("draws Windows's segmented control as an outlined track of 32px segments wi
   );
 });
 
-test("keeps the same segmented control as Linux's outside the first launch on Windows", async () => {
+test("keeps the shared raised segment outside the first launch on Windows", async () => {
   followCorePlatform("windows");
   await renderThemeChoice();
 
@@ -411,13 +413,62 @@ test("centres Windows's accent mark under the chosen segment in right-to-left to
   document.documentElement.removeAttribute("dir");
 });
 
-test("keeps today's raised segment on Linux", async () => {
+const FULLY_ROUND = "3.35544e+07px";
+const SEGMENT_RING = / 0px 0px 0px 1px/;
+
+test.each(["small", "regular"] as const)(
+  "draws Linux's %s segments as 28px pills in a 36px pill track",
+  async (size) => {
+    followCorePlatform("linux");
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    await renderThemeChoice("dark", false, size);
+
+    const trackStyle = getComputedStyle(track());
+    const chosen = getComputedStyle(segment("Dark"));
+    const idle = getComputedStyle(segment("Light"));
+
+    expect(track().getBoundingClientRect().height).toBe(36);
+    expect(segment("Dark").getBoundingClientRect().height).toBe(28);
+    expect([
+      trackStyle.borderTopLeftRadius,
+      chosen.borderTopLeftRadius,
+      trackStyle.columnGap,
+    ]).toEqual([FULLY_ROUND, FULLY_ROUND, "2px"]);
+    expect([chosen.fontSize, chosen.fontWeight, idle.fontWeight]).toEqual([
+      "14px",
+      "600",
+      "500",
+    ]);
+    expect(chosen.backgroundColor).toBe(
+      resolvedColour("--tab-on", "backgroundColor"),
+    );
+    expect(chosen.boxShadow).toMatch(SEGMENT_RING);
+    expect(idle.boxShadow).toBe("none");
+    expect(idle.color).toBe(resolvedColour("--tab-idle-ink", "color"));
+  },
+);
+
+test("pads every Linux segment alike and keeps its width when it is chosen", async () => {
   followCorePlatform("linux");
-  await renderThemeChoice();
+  await page.viewport(DESKTOP.width, DESKTOP.height);
+  await document.fonts.load('600 14px "Geist"');
+  await renderThemeChoice("dark");
+  const widthsWithDark = OPTIONS.map(
+    (option) => segment(LABELS[option]()).getBoundingClientRect().width,
+  );
+  const paddings = OPTIONS.map(
+    (option) => getComputedStyle(segment(LABELS[option]())).paddingInlineStart,
+  );
+  document.body.replaceChildren();
 
-  const classes = segment("Dark").className;
+  await renderThemeChoice("light");
 
-  expect(classes).toContain("bg-raised");
+  expect(paddings).toEqual(["14px", "14px", "14px"]);
+  expect(
+    OPTIONS.map(
+      (option) => segment(LABELS[option]()).getBoundingClientRect().width,
+    ),
+  ).toEqual(widthsWithDark);
 });
 
 test("keeps the chosen first button round at its outer end on Android", async () => {

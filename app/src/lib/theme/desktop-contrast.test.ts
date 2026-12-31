@@ -22,6 +22,8 @@ const TEXT_ON_GROUNDS = [
   ["--muted-foreground", ["--muted"]],
   ["--muted-foreground", ["--sidebar"]],
   ["--muted-foreground", ["--card", "--input-fill"]],
+  ["--tab-idle-ink", ["--muted"]],
+  ["--foreground", ["--muted", "--tab-on"]],
   ["--primary-foreground", ["--primary"]],
   ["--primary", ["--background"]],
   ["--color-on-danger", ["--background", "--color-danger-fill"]],

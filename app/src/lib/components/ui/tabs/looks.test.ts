@@ -27,6 +27,9 @@ interface TabsDrawn {
   readonly labelSize: string;
 }
 
+const FULLY_ROUND = "3.35544e+07px";
+const SEGMENT_RING = / 0px 0px 0px 1px/;
+
 async function tabsOn(
   platform: "linux" | "macos" | "ios",
   theme: string,
@@ -77,16 +80,30 @@ test("draws linux's tabs as shadcn's, a muted track hugging raised triggers", as
 
   expect(drawn).toEqual({
     listHeight: 36,
-    listCorner: "22px",
+    listCorner: FULLY_ROUND,
     listFill: resolvedColour("--muted", "backgroundColor"),
     listIsHugged: true,
-    triggerCorner: "9999px",
+    triggerCorner: FULLY_ROUND,
     chosenFill: resolvedColour("--raised", "backgroundColor"),
     chosenWeight: "600",
     otherFill: "rgba(0, 0, 0, 0)",
     otherWeight: "500",
     labelSize: "14px",
   });
+});
+
+test("draws linux's tabs as 28px pills padded alike, the chosen one ringed", async () => {
+  await tabsOn("linux", "light");
+  const chosen = page.getByRole("tab").nth(0).element();
+  const other = page.getByRole("tab").nth(1).element();
+
+  expect(chosen.getBoundingClientRect().height).toBe(28);
+  expect([
+    getComputedStyle(chosen).paddingInlineStart,
+    getComputedStyle(other).paddingInlineStart,
+  ]).toEqual(["14px", "14px"]);
+  expect(getComputedStyle(chosen).boxShadow).toMatch(SEGMENT_RING);
+  expect(getComputedStyle(other).boxShadow).toBe("none");
 });
 
 test("keeps a linux tab's width when it is chosen", async () => {
@@ -114,7 +131,6 @@ test("raises linux's chosen tab off the muted track in the dark theme", async ()
 async function triggerInksOn(theme: string): Promise<{
   readonly chosenInk: string;
   readonly otherInk: string;
-  readonly chosenEdge: string;
 }> {
   document.documentElement.dataset.theme = theme;
   followCorePlatform("linux");
@@ -123,29 +139,21 @@ async function triggerInksOn(theme: string): Promise<{
   return {
     chosenInk: chosen.color,
     otherInk: getComputedStyle(page.getByRole("tab").nth(1).element()).color,
-    chosenEdge: chosen.borderTopColor,
   };
 }
 
-test("mutes linux's other tabs and edges the chosen one in the dark theme", async () => {
-  const inks = await triggerInksOn("dark");
+test.each(["light", "dark"])(
+  "softens linux's other tabs in the %s theme",
+  async (theme) => {
+    const inks = await triggerInksOn(theme);
 
-  expect(inks).toEqual({
-    chosenInk: resolvedColour("--foreground", "color"),
-    otherInk: resolvedColour("--secondary-text", "color"),
-    chosenEdge: resolvedColour("--segment-ring", "color"),
-  });
-});
-
-test("keeps linux's other tabs in the foreground ink and edges the chosen one in the light theme", async () => {
-  const inks = await triggerInksOn("light");
-
-  expect(inks).toEqual({
-    chosenInk: resolvedColour("--foreground", "color"),
-    otherInk: resolvedColour("--foreground", "color"),
-    chosenEdge: resolvedColour("--segment-ring", "color"),
-  });
-});
+    expect(inks).toEqual({
+      chosenInk: resolvedColour("--foreground", "color"),
+      otherInk: resolvedColour("--tab-idle-ink", "color"),
+    });
+    expect(inks.otherInk).not.toBe(inks.chosenInk);
+  },
+);
 
 test("draws macOS's tabs as a segmented control, a recessed track with the accent under the chosen one", async () => {
   const drawn = await tabsOn("macos", "light");

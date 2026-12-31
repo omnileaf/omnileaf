@@ -116,7 +116,7 @@ const DRAWN_FROM = {
   "--native-color-switch-off": "--switch-off-track",
   "--native-color-segment-selected": "--tab-on",
   "--color-raised": "--tab-on",
-  "--color-tab-chosen-edge": "--segment-ring",
+  "--tab-chosen-edge": "--segment-ring",
   "--checkbox-off": "--control-off",
   "--select-fill": "--input-fill",
   "--input-group-fill": "--input-fill",
