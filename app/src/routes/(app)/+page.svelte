@@ -26,7 +26,6 @@
     type LibraryView,
     type LibraryWriter,
     type MissingFolder,
-    type RemovalTarget,
   } from "#lib/ipc/bindings.ts";
   import { Presses } from "#lib/page/presses.svelte.ts";
   import { askMissingFolders } from "#lib/library/missing-folders.ts";
@@ -100,7 +99,12 @@
   } from "#lib/library/missing-folder-notices.ts";
   import RemoveFolderDialog from "#lib/library/RemoveFolderDialog.svelte";
   import RemoveFromLibraryDialog from "#lib/library/RemoveFromLibraryDialog.svelte";
-  import { noteRemoval, seriesTargets } from "#lib/library/removal-notice.ts";
+  import {
+    noteRemoval,
+    seriesAmong,
+    seriesTargets,
+  } from "#lib/library/removal-notice.ts";
+  import { RemovalQuestion } from "#lib/library/removal-question.svelte.ts";
   import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
   import {
     type AdultSeen,
@@ -958,7 +962,7 @@
       onRemove:
         data.appInfo.platform === "windows" || isMac
           ? (one: LibrarySeries) => {
-              removing = seriesTargets([one.id]);
+              removal.ask(seriesTargets([one.id]));
             }
           : undefined,
       picked: isMac
@@ -969,7 +973,7 @@
             },
             onShowInFolder: showPickedInFolder,
             onRemove: () => {
-              removing = seriesTargets(selection.picked);
+              removal.ask(seriesTargets(selection.picked));
             },
           }
         : undefined,
@@ -1460,9 +1464,9 @@
     },
   });
 
-  let removing = $state<RemovalTarget[] | undefined>();
+  const removal = new RemovalQuestion();
   const isAnotherSheetOpen = $derived(
-    removing !== undefined ||
+    removal.targets !== undefined ||
       unlinking !== undefined ||
       folderFinder.shareToChoose !== undefined ||
       isLabelling ||
@@ -1471,51 +1475,51 @@
       isFilterOpen ||
       isViewOpen,
   );
-  let isRemoving = $state(false);
 
   async function removeFromLibrary(deleteFiles: boolean): Promise<void> {
-    if (removing === undefined) {
-      return;
-    }
-    const targets = removing;
     const respond = touchResponse();
-    isRemoving = true;
-    if (androidPhone.isOn) {
-      place.hold("removal");
-    }
     const listedBefore = loaded?.series.items;
-    const removed = await commands.removeFromLibrary(targets, deleteFiles);
-    isRemoving = false;
-    removing = undefined;
-    if (removed.status !== "ok") {
-      place.withdraw("removal");
-      noticeFailureOf(
-        notices,
-        removed.error,
-        m.library_remove_failed(),
-        MAY_LAPSE,
-      );
-      return;
-    }
-    const listedNow = loaded?.series.items ?? [];
-    if (
-      androidPhone.isOn &&
-      listedNow !== listedBefore &&
-      targets.some(({ id }) => listedNow.some((one) => one.id === id))
-    ) {
-      place.hold("removal");
-    }
-    if (
-      androidPhone.isOn &&
-      removed.data.files.every(({ outcome }) => outcome.kind !== "failed")
-    ) {
-      respond("confirm");
-    }
-    selection.end();
-    void noteRemoval(notices, removed.data, screenshotMode.isOn);
-    void library.load();
-    recountSeries();
-    pages.refreshBeside();
+    await removal.answer(
+      (targets) => {
+        if (androidPhone.isOn) {
+          place.hold("removal");
+        }
+        return commands.removeFromLibrary(targets, deleteFiles);
+      },
+      ({ targets, outcome: removed }) => {
+        if (removed.status !== "ok") {
+          place.withdraw("removal");
+          noticeFailureOf(
+            notices,
+            removed.error,
+            m.library_remove_failed(),
+            MAY_LAPSE,
+          );
+          return;
+        }
+        const listedNow = loaded?.series.items ?? [];
+        if (
+          androidPhone.isOn &&
+          listedNow !== listedBefore &&
+          targets.some(({ id }) => listedNow.some((one) => one.id === id))
+        ) {
+          place.hold("removal");
+        }
+        if (
+          androidPhone.isOn &&
+          removed.data.files.every(({ outcome }) => outcome.kind !== "failed")
+        ) {
+          respond("confirm");
+        }
+        if (selection.dropGone(seriesAmong(targets))) {
+          selection.end();
+        }
+        void noteRemoval(notices, removed.data, screenshotMode.isOn);
+        void library.load();
+        recountSeries();
+        pages.refreshBeside();
+      },
+    );
   }
 
   /** A count left unread while it is not shown is dropped, so it is read afresh once it is. */
@@ -1903,13 +1907,13 @@
 />
 
 <RemoveFromLibraryDialog
-  targets={removing}
-  isBusy={isRemoving}
+  targets={removal.targets}
+  isBusy={removal.isBusy}
   onConfirm={(deleteFiles: boolean) => {
     void removeFromLibrary(deleteFiles);
   }}
   onCancel={() => {
-    removing = undefined;
+    removal.leave();
   }}
 />
 
@@ -2001,7 +2005,7 @@
           actions={actionsOnPicked}
           hasSelection={selection.count > 0}
           onDelete={() => {
-            removing = seriesTargets(selection.picked);
+            removal.ask(seriesTargets(selection.picked));
           }}
         />
       {/if}
@@ -2380,7 +2384,7 @@
               onLabels={labelPicked}
               onMarkRead={markPickedRead}
               onDelete={() => {
-                removing = seriesTargets(selection.picked);
+                removal.ask(seriesTargets(selection.picked));
               }}
             />
           {:else}
@@ -2392,7 +2396,7 @@
               onLabels={labelPicked}
               onMarkRead={markPickedRead}
               onDelete={() => {
-                removing = seriesTargets(selection.picked);
+                removal.ask(seriesTargets(selection.picked));
               }}
               onCancel={() => {
                 selection.end();

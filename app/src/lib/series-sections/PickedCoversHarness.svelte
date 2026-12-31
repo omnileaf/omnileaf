@@ -20,6 +20,7 @@
     shown = "all",
     search = "",
     onNotConnected = () => undefined,
+    removal = Promise.resolve(),
   }: {
     books: readonly SeriesBook[];
     furtherDown?: readonly SeriesBook[];
@@ -27,6 +28,7 @@
     shown?: BooksShown;
     search?: string;
     onNotConnected?: (book: SeriesBook) => void;
+    removal?: Promise<void>;
   } = $props();
 
   setNotices(new Notices());
@@ -71,15 +73,16 @@
     bookCommands={{
       bookmark: () => Promise.resolve({ newlyBookmarked: [], failed: false }),
       removeBookmarks: () => Promise.resolve([]),
-      remove: (targets: RemovalTarget[]) => {
+      remove: async (targets: RemovalTarget[]) => {
+        await removal;
         removed = targets.flatMap((target) =>
           target.kind === "book" ? [target.id] : [],
         );
-        return Promise.resolve({
+        return {
           removedSeries: 0,
           removedBooks: targets.length,
           files: [],
-        });
+        };
       },
     }}
     {onNotConnected}

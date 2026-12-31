@@ -5,6 +5,7 @@
   import { Card } from "#lib/components/ui/card/index.ts";
   import { WINDOWS_CARD_PLATE } from "#lib/page/plates.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
+  import { ContextMenuTrigger } from "#lib/components/ui/context-menu/index.ts";
   import {
     TableCell,
     TableHead,
@@ -84,13 +85,10 @@
 
   let menuBook: SeriesBook | undefined = $state();
 
-  function noteMenuBook(event: MouseEvent): void {
-    const row =
-      event.target instanceof Element
-        ? event.target.closest("[data-book-id]")
-        : null;
-    const id = row?.getAttribute("data-book-id");
+  function noteMenuBook(pressed: Element): boolean {
+    const id = pressed.closest("[data-book-id]")?.getAttribute("data-book-id");
     menuBook = books.find((book) => book.id === id);
+    return menuBook !== undefined;
   }
 
   function openMenuFromRowKeys(event: KeyboardEvent): void {
@@ -121,10 +119,11 @@
 </script>
 
 <ContextMenu.Root>
-  <ContextMenu.Trigger
+  <ContextMenuTrigger
     disabled={!hasContextMenu}
     class="contents"
-    oncontextmenu={noteMenuBook}
+    opensOnHold
+    noteItem={noteMenuBook}
     onkeydown={openMenuFromRowKeys}
   >
     <Card
@@ -330,7 +329,7 @@
         {/snippet}
       </VirtualTable>
     </Card>
-  </ContextMenu.Trigger>
+  </ContextMenuTrigger>
   {#if hasContextMenu && menuBook !== undefined}
     {const target = $derived(menuBook)}
     <BookContextMenu

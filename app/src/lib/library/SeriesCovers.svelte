@@ -35,6 +35,7 @@
     ContextMenuContent,
     ContextMenuItem,
     ContextMenuSeparator,
+    ContextMenuTrigger,
   } from "#lib/components/ui/context-menu/index.ts";
   import { openMenuFromKeys } from "#lib/page/menu-keys.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -497,12 +498,10 @@
     void moveAmongCovers(event);
   }
 
-  function noteMenuSeries(event: MouseEvent): void {
-    const cell =
-      event.target instanceof Element
-        ? event.target.closest("[data-series-id]")
-        : null;
-    const id = cell?.getAttribute("data-series-id");
+  function noteMenuSeries(pressed: Element): boolean {
+    const id = pressed
+      .closest("[data-series-id]")
+      ?.getAttribute("data-series-id");
     menuSeries = series.find((one) => one.id === id);
     if (
       platform === "macos" &&
@@ -512,6 +511,7 @@
     ) {
       selection.pickOnly([menuSeries.id]);
     }
+    return menuSeries !== undefined;
   }
   const cutOffTitles = new SvelteSet<string>();
 
@@ -1196,12 +1196,12 @@
   {/key}
 {/if}
 <ContextMenu.Root bind:open={isMenuOpen}>
-  <ContextMenu.Trigger
+  <ContextMenuTrigger
     disabled={menu === undefined ||
       (isSelecting && menu.picked === undefined) ||
       !canHover.current}
     class="contents"
-    oncontextmenu={noteMenuSeries}
+    noteItem={noteMenuSeries}
     onkeydown={onCoverKeys}
   >
     <div bind:this={host} class="relative" {@attach dragSelect?.attach}>
@@ -1242,7 +1242,7 @@
         <DragBox box={dragSelect.box} />
       {/if}
     </div>
-  </ContextMenu.Trigger>
+  </ContextMenuTrigger>
   {#if menu !== undefined && menuSeries !== undefined && pickedMenu === undefined}
     {const target = $derived(menuSeries)}
     <ContextMenuContent

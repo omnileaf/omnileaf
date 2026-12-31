@@ -127,10 +127,6 @@
       outcome =
         shown.kind === "failed" && isAndroidPhone ? { kind: "none" } : shown;
     },
-    onRemoved: () => {
-      focusOnceClosed = stayingAfterRemoval;
-      return end();
-    },
   });
   const pickedBookmark: BookmarkAction = $derived({
     isBookmarking: bookmarkToggleOf(pickedBookList).isBookmarking,
@@ -175,7 +171,6 @@
   });
 
   let focusedTile: string | undefined;
-  let stayingAfterRemoval: PickKey | "none" | undefined;
   let focusOnceClosed: PickKey | "none" | undefined;
   let hasRemovedEveryCover = false;
   let isGone = false;
@@ -232,8 +227,14 @@
   }
 
   async function removePicked(deleteFiles: boolean): Promise<void> {
-    stayingAfterRemoval = coverStayingNearby() ?? "none";
-    await picks.remove(deleteFiles);
+    const ownPicks = selection.picked;
+    const staying = coverStayingNearby() ?? "none";
+    await picks.remove(deleteFiles, ({ closedTheQuestion }) => {
+      focusOnceClosed = closedTheQuestion ? staying : undefined;
+      if (selection.dropGone(ownPicks)) {
+        void end();
+      }
+    });
   }
 
   function sectionToFocus(): HTMLElement | null | undefined {
@@ -375,7 +376,7 @@
       }
     } else if (!isGone) {
       const books = booksUnder(stillPickedAndShown(picked));
-      picks.askToRemove(books.map(({ id }) => id));
+      picks.askToRemovePicked(books.map(({ id }) => id));
     }
   }
 

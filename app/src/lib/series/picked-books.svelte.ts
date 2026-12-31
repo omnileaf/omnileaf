@@ -1,5 +1,6 @@
 import type { RemovalTarget, SeriesBook } from "#lib/ipc/bindings.ts";
 import { noteRemoval } from "#lib/library/removal-notice.ts";
+import { RemovalQuestion } from "#lib/library/removal-question.svelte.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { bookWords } from "#lib/series-sections/book-number-words.ts";
@@ -22,12 +23,16 @@ export type BookmarksShown =
   | { readonly kind: "unbookmarked"; readonly count: number }
   | { readonly kind: "failed"; readonly action: "bookmark" };
 
+export interface RemovedBooks {
+  readonly books: readonly BookId[];
+  readonly closedTheQuestion: boolean;
+}
+
 export interface PickedBooksOptions {
   readonly commands: () => PickedBookCommands;
   readonly notices: Notices;
   readonly usesStandIns: () => boolean;
   readonly onShown: (shown: BookmarksShown) => void;
-  readonly onRemoved: () => Promise<void>;
 }
 
 export function bookmarksAnnounced(
@@ -38,13 +43,32 @@ export function bookmarksAnnounced(
     : m.series_removed_books_bookmarks({ count: shown.count });
 }
 
+function booksAmong(targets: readonly RemovalTarget[]): BookId[] {
+  return targets.flatMap((target) =>
+    target.kind === "book" ? [target.id] : [],
+  );
+}
+
 export class PickedBooks {
-  removing = $state<RemovalTarget[] | undefined>();
-  isRemoving = $state(false);
+  readonly #question = new RemovalQuestion();
+  #isAboutPicks = false;
   readonly #options: PickedBooksOptions;
 
   constructor(options: PickedBooksOptions) {
     this.#options = options;
+  }
+
+  get removing(): readonly RemovalTarget[] | undefined {
+    return this.#question.targets;
+  }
+
+  /** False for a book deleted from its own menu, which leaves the picked ones as they are. */
+  get isAboutPicks(): boolean {
+    return this.#isAboutPicks;
+  }
+
+  get isRemoving(): boolean {
+    return this.#question.isBusy;
   }
 
   async bookmark(
@@ -97,32 +121,39 @@ export class PickedBooks {
     return !(await this.bookmark(unmarked.map((book) => book.id))).failed;
   }
 
+  askToRemovePicked(books: readonly BookId[]): void {
+    this.askToRemove(books);
+    this.#isAboutPicks = true;
+  }
+
   askToRemove(books: readonly BookId[]): void {
+    this.#isAboutPicks = false;
     if (books.length > 0) {
-      this.removing = books.map((id) => ({ kind: "book", id }));
+      this.#question.ask(books.map((id) => ({ kind: "book", id })));
     }
   }
 
   keepBooks(): void {
-    this.removing = undefined;
+    this.#question.leave();
   }
 
-  async remove(deleteFiles: boolean): Promise<void> {
-    if (this.removing === undefined) {
-      return;
-    }
-    const targets = this.removing;
-    this.isRemoving = true;
-    const report = await this.#options.commands().remove(targets, deleteFiles);
-    this.isRemoving = false;
-    this.removing = undefined;
-    if (report !== undefined) {
-      void noteRemoval(
-        this.#options.notices,
-        report,
-        this.#options.usesStandIns(),
-      );
-      await this.#options.onRemoved();
-    }
+  async remove(
+    deleteFiles: boolean,
+    onRemoved: (removed: RemovedBooks) => void,
+  ): Promise<void> {
+    await this.#question.answer(
+      (targets) => this.#options.commands().remove(targets, deleteFiles),
+      ({ targets, outcome, closedTheQuestion }) => {
+        if (outcome === undefined) {
+          return;
+        }
+        void noteRemoval(
+          this.#options.notices,
+          outcome,
+          this.#options.usesStandIns(),
+        );
+        onRemoved({ books: booksAmong(targets), closedTheQuestion });
+      },
+    );
   }
 }

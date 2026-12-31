@@ -24,7 +24,6 @@ function pickedWith(asked: string[]): PickedBooks {
     notices: { offerUndo: () => undefined } as unknown as Notices,
     usesStandIns: () => false,
     onShown: () => undefined,
-    onRemoved: () => Promise.resolve(),
   });
 }
 

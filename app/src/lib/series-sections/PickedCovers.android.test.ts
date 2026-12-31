@@ -282,6 +282,29 @@ test("gives the focus to the section when every cover in it is removed", async (
   expect(document.activeElement).not.toBe(document.body);
 });
 
+test("leaves the covers picked and the question asked meanwhile alone once a delete left behind is through", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  const gone = Promise.withResolvers<undefined>();
+  await render(PickedCoversHarness, { books: VOLUMES, removal: gone.promise });
+  await pick(0);
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await question().getByRole("button", { name: "Remove", exact: true }).click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(question()).not.toBeInTheDocument();
+  await pickBoxes().nth(2).click();
+  await pickBoxes().nth(0).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect.element(question()).toBeVisible();
+
+  gone.resolve(undefined);
+  await expect.poll(() => pickBoxes().elements().length).toBe(3);
+
+  await question().getByRole("button", { name: "Cancel" }).click();
+  await expect
+    .element(page.getByRole("checkbox", { name: "Volume 3", exact: true }))
+    .toBeChecked();
+});
+
 function coversList(): Element {
   return page.getByRole("list", { name: "Volumes" }).element();
 }

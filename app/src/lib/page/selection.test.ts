@@ -188,3 +188,20 @@ test("answers a touch once on entering selection, not on picking more", () => {
 
   expect(invoke).toHaveBeenCalledOnce();
 });
+
+test("drops only what is gone, with picking left to go on", () => {
+  const selection = new Selection<string>();
+  selection.begin(at(1));
+  selection.toggle(at(2));
+
+  expect(selection.dropGone([at(1), at(4)])).toBe(false);
+  expect([selection.isSelecting, selection.picked]).toEqual([true, [at(2)]]);
+  expect(selection.dropGone([at(2)])).toBe(true);
+});
+
+test("goes on picking when what is gone was never picked", () => {
+  const selection = new Selection<string>();
+  selection.begin();
+
+  expect(selection.dropGone([at(1)])).toBe(false);
+});

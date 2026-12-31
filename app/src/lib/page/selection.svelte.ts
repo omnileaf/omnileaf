@@ -92,6 +92,12 @@ export class Selection<Id> {
     return [...this.#picked];
   }
 
+  /** Takes out what is no longer there, and answers whether that leaves no picking to go on with. */
+  dropGone(gone: readonly Id[]): boolean {
+    const dropped = gone.filter((item) => this.#picked.delete(item));
+    return this.count === 0 && (dropped.length > 0 || !this.isSelecting);
+  }
+
   end(): void {
     this.isSelecting = false;
     this.#throwAway();
