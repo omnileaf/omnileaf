@@ -928,6 +928,8 @@
   --menu-radius: var(--radius-2xl);
   --menu-shadow: 0 0 0 1px var(--card-ring), var(--shadow-lg);
   --tooltip-radius: var(--radius-2xl);
+  --dialog-edge: transparent;
+  --dialog-shadow: 0 0 0 1px var(--card-ring), var(--shadow-lg);
   --key-fill: var(--background);
   --key-shadow: 0 0 0 1px var(--border);
   --toast-radius: var(--radius-2xl);

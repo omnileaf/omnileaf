@@ -143,7 +143,9 @@
     if (isAndroid) {
       return isWide ? "ps-sm pbs-xl" : "";
     }
-    return isWide ? "gap-md p-lg" : "gap-md px-sheet-inline pbs-md";
+    return isWide
+      ? "gap-md p-lg linux:p-xl"
+      : "gap-md px-sheet-inline pbs-md";
   }
 
   function footClass(isWide: boolean): string {
@@ -350,7 +352,9 @@
             <div class="flex items-start gap-md">
               <HeaderBadge icon={Tags} look="header-accent" />
               <div class="flex flex-col gap-2xs">
-                <DialogTitle class="text-title font-bold">
+                <DialogTitle
+                  class="text-title font-bold linux:text-dialog-title"
+                >
                   {m.library_labels_title()}
                 </DialogTitle>
                 <Dialog.Description class="text-detail text-muted">

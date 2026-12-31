@@ -36,7 +36,7 @@ const LOST: MissingFolder = {
 } as MissingFolder;
 const DIALOG_BUTTON_HEIGHT = 36;
 const SHEET_BUTTON_HEIGHT = 52;
-const SHEET_INSET = 20;
+const SHEET_INSET = 24;
 
 let missing: MissingFolder[] = [];
 

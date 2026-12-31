@@ -112,7 +112,7 @@
   }}
 >
   <DialogContent
-    class="inset-none m-auto flex flex-col gap-lg rounded-panel border border-dialog-edge bg-card p-lg text-foreground fade-motion shadow-dialog block-fit inline-dialog max-inline-dialog-limit"
+    class="inset-none m-auto flex flex-col gap-lg rounded-panel border border-dialog-edge bg-card p-lg text-foreground fade-motion shadow-dialog block-fit inline-dialog max-inline-dialog-limit linux:bg-dialog linux:p-xl"
     onOpenAutoFocus={(event: Event) => {
       event.preventDefault();
       field?.focus();
@@ -121,7 +121,7 @@
     <div class="flex flex-col gap-xs">
       <div class="flex items-center gap-md">
         <HeaderBadge icon={Keyboard} look="header-accent" />
-        <DialogTitle class="text-title font-bold">
+        <DialogTitle class="text-title font-bold linux:text-dialog-title">
           {m.screenshot_mode_shortcut_dialog_title()}
         </DialogTitle>
       </div>

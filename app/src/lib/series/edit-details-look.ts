@@ -36,7 +36,7 @@ const DEFAULT_BUTTON =
 
 const WIDE_LOOK: EditDetailsLook = {
   panel:
-    "inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge bg-card text-foreground fade-motion shadow-dialog block-fit inline-edit-dialog max-block-edit-dialog-height max-inline-dialog-limit",
+    "inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge bg-card text-foreground fade-motion shadow-dialog block-fit inline-edit-dialog max-block-edit-dialog-height max-inline-dialog-limit linux:bg-dialog",
   overlay: "",
   header: "flex flex-col gap-2xs px-xl pbs-xl pbe-md",
   hasBadge: true,

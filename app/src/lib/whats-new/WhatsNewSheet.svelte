@@ -25,7 +25,7 @@
 
   const MOST_NOTES_SHOWN = 5;
   const TODAYS_PANEL =
-    "inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge bg-card text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit pbs-lg";
+    "inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge bg-card text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit pbs-lg linux:bg-dialog";
   const isAndroid = currentPlatform() === "android";
   const PHONE_HEADER = "max-medium:pbe-lg";
   const PHONE_BODY = "max-medium:pbe-none";

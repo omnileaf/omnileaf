@@ -44,7 +44,7 @@
   );
   const WIDE = isAndroid
     ? ANDROID_PANEL
-    : "inset-none m-auto flex flex-col gap-md overflow-hidden rounded-panel border border-dialog-edge bg-dialog p-lg text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
+    : "inset-none m-auto flex flex-col gap-md overflow-hidden rounded-panel border border-dialog-edge bg-dialog p-lg text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit linux:p-xl";
 
   let typed = $derived(tag?.label ?? "");
   const fieldId = $props.id();
@@ -102,7 +102,7 @@
             view === "wide" ? "" : "px-sheet-inline pbs-md pbe-sheet-bottom",
           ]}
         >
-          <DialogTitle class="text-title font-bold">
+          <DialogTitle class="text-title font-bold linux:text-dialog-title">
             {m.manage_tags_rename({ tag: tag?.label ?? "" })}
           </DialogTitle>
           <label for={fieldId} class="text-detail font-medium">

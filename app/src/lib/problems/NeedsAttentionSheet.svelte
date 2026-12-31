@@ -27,7 +27,7 @@
 
   const ICON_SIZE = 18;
   const TODAYS_PANEL =
-    "inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-card px-sheet-inline py-sheet-inline text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
+    "inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-card px-sheet-inline py-sheet-inline text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit linux:bg-dialog";
 
   const ANDROID_WIDE_PANEL = cn(ANDROID_SHEET_DIALOG, "gap-lg pbe-lg");
   const IPAD_PANEL = `${IPAD_SHEET} gap-lg px-sheet-inline py-sheet-inline block-fit inline-dialog max-block-dialog-limit`;

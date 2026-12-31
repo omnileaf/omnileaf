@@ -105,7 +105,7 @@
   <ModalContent
     wideClass={isAndroid
       ? `${PANEL} border-none bg-dialog`
-      : `${PANEL} gap-lg border border-dialog-edge bg-card p-sheet-inline`}
+      : `${PANEL} gap-lg border border-dialog-edge bg-card p-sheet-inline linux:bg-dialog`}
     phoneLook={androidPhone.isOn ? "dialog" : "drawer"}
     phoneClass={androidPhone.isOn
       ? CONTENT_DIALOG_PAGE

@@ -86,7 +86,7 @@ const OTHER_LOOKS: readonly {
       `${LINUX_RING}, ${MEDIUM}`,
       LARGE,
       `${LINUX_RING}, ${LARGE}`,
-      LARGE,
+      `${LINUX_RING}, ${LARGE}`,
     ],
   },
 ];
