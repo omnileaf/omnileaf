@@ -6,10 +6,28 @@ const ROW_SLACK_PX = 8;
 const LEVELS_UP_TO_THE_TEXT = 4;
 const CENTRE_TOLERANCE_PX = 1;
 const NAME_LENGTH = 40;
+/** An icon is a line drawing, or a box the app masks into a shape. */
+const ICONS = "svg, [data-icon]";
+/** The icons the Android phone designs draw below their first line's centre, and tablets with them, each with how far below. */
+const DRAWN_BELOW = [
+  {
+    icon: ':root[data-platform="android"] [data-slot="alert"] > [data-icon]',
+    px: 2,
+  },
+  {
+    icon: ':root[data-platform="android"] [data-slot="folder-guide-tree"] [data-icon]',
+    px: 2.5,
+  },
+  {
+    icon: ':root[data-platform="android"] p > :is([data-icon="info"], [data-icon="shield-check"])',
+    px: 2,
+  },
+];
+const DRAWN_TOLERANCE_PX = 0.5;
 const CONTROLS =
   "button, a, label, summary, [role=button], [role=checkbox], [role=link], [role=menuitem], [role=option], [role=radio], [role=switch], [role=tab]";
 
-/** Names each small icon leading a run of text that sits centred neither on the text's first line nor on the whole block of text beside it. */
+/** Names each small icon leading a run of text that sits centred neither on the text's first line nor on the whole block of text beside it, or away from where the designs draw it off that line. */
 export function iconsOffTheirLine(
   page: Page,
   excused?: string,
@@ -24,9 +42,12 @@ export function iconsOffTheirLine(
       tolerance,
       nameLength,
       controls,
+      icons,
+      drawnBelow,
+      drawnTolerance,
     }) => {
       const middleOf = (box: DOMRect): number => box.top + box.height / 2;
-      const firstTextAfter = (icon: SVGSVGElement): Text | undefined => {
+      const firstTextAfter = (icon: Element): Text | undefined => {
         const control = icon.closest(controls);
         let row = icon.parentElement;
         for (let level = 0; row !== null && level < levels; level += 1) {
@@ -65,7 +86,7 @@ export function iconsOffTheirLine(
         glyph.setEnd(text, offset + 1);
         return glyph.getBoundingClientRect();
       };
-      const blockBeside = (icon: SVGSVGElement, text: Text): Element => {
+      const blockBeside = (icon: Element, text: Text): Element => {
         let block: Element | null = text.parentElement;
         while (block?.parentElement && !block.parentElement.contains(icon)) {
           block = block.parentElement;
@@ -73,7 +94,7 @@ export function iconsOffTheirLine(
         return block ?? icon;
       };
       const problems: string[] = [];
-      for (const icon of document.body.querySelectorAll("svg")) {
+      for (const icon of document.body.querySelectorAll(icons)) {
         if (excused !== undefined && icon.matches(excused)) {
           continue;
         }
@@ -97,12 +118,17 @@ export function iconsOffTheirLine(
           const offBlock =
             middleOf(box) -
             middleOf(blockBeside(icon, text).getBoundingClientRect());
-          if (Math.abs(offLine) > tolerance && Math.abs(offBlock) > tolerance) {
+          const drawn = drawnBelow.find((one) => icon.matches(one.icon));
+          const isOff =
+            drawn === undefined
+              ? Math.abs(offLine) > tolerance && Math.abs(offBlock) > tolerance
+              : Math.abs(offLine - drawn.px) > drawnTolerance;
+          if (isOff) {
             const words = (text.parentElement?.textContent ?? "")
               .trim()
               .slice(0, nameLength);
             problems.push(
-              `the icon before “${words}” sits ${offLine.toFixed(1)}px off its first line's centre`,
+              `the icon before “${words}” sits ${offLine.toFixed(1)}px off its first line's centre${drawn === undefined ? "" : `, drawn ${String(drawn.px)}px below it`}`,
             );
           }
         }
@@ -118,6 +144,9 @@ export function iconsOffTheirLine(
       tolerance: CENTRE_TOLERANCE_PX,
       nameLength: NAME_LENGTH,
       controls: CONTROLS,
+      icons: ICONS,
+      drawnBelow: DRAWN_BELOW,
+      drawnTolerance: DRAWN_TOLERANCE_PX,
     },
   );
 }
