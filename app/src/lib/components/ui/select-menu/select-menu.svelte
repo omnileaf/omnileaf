@@ -182,19 +182,19 @@
           {/snippet}
         </SelectPrimitive.Item>
       {/each}
+      {#if note !== undefined}
+        <div
+          role="none"
+          class="mx-native-menu-rule-inline my-native-menu-rule-block shrink-0 border-bs border-native-menu-rule"
+        ></div>
+        <div
+          id={noteId}
+          role="none"
+          class="shrink-0 px-native-menu-item-inline pbs-sm pbe-xs text-native-bar-subtitle/native-bar-subtitle font-native-bar-subtitle tracking-native-bar-subtitle text-muted"
+        >
+          {note}
+        </div>
+      {/if}
     </SelectPrimitive.Viewport>
-    {#if note !== undefined}
-      <div
-        role="none"
-        class="mx-native-menu-rule-inline my-native-menu-rule-block shrink-0 border-bs border-native-menu-rule"
-      ></div>
-      <div
-        id={noteId}
-        role="none"
-        class="shrink-0 px-native-menu-item-inline pbs-sm pbe-xs text-native-bar-subtitle/native-bar-subtitle font-native-bar-subtitle tracking-native-bar-subtitle text-muted"
-      >
-        {note}
-      </div>
-    {/if}
   </SelectPrimitive.Content>
 </SelectPrimitive.Portal>

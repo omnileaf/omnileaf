@@ -198,6 +198,22 @@ test.each([
   },
 );
 
+test("grows with a value that needs a second line, and rests as tall as a typed field", async () => {
+  const select = await renderSelect("android", 400);
+  const field = select.element();
+  const value = select.getByText("Paged").element();
+  expect(field.getBoundingClientRect().height).toBe(56);
+
+  value.textContent = "Paged, then one long strip for every other chapter";
+
+  const words = value.getBoundingClientRect();
+  const box = field.getBoundingClientRect();
+  expect(box.height).toBe(80);
+  expect(words.top).toBeGreaterThanOrEqual(box.top);
+  expect(words.bottom).toBeLessThanOrEqual(box.bottom);
+  expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth);
+});
+
 async function pickAndHear(option: string): Promise<string[]> {
   followCorePlatform("android");
   await page.viewport(400, 800);
