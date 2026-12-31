@@ -1,7 +1,6 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
 
   import type { LastTap } from "./last-tap.svelte";
   import type {
@@ -17,7 +16,7 @@
   import { toastLook } from "./toast-look";
 
   const ICON_TONES = {
-    plain: "text-accent android:text-android-inverse-primary",
+    plain: "text-accent",
     warning: "text-warning-strong",
   } satisfies Record<NoticeTone, string>;
 
@@ -29,10 +28,9 @@
 
   const platform = currentPlatform();
   const look = toastLook(platform);
-  const width = new WindowWidth();
 
   const isSnackbarWithTwoLines = $derived(
-    phoneOf(platform, width.current) === "android" && notice.body !== undefined,
+    platform === "android" && notice.body !== undefined,
   );
   const action = $derived<NoticeAction | undefined>(
     notice.action && {

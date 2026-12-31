@@ -56,10 +56,10 @@ test("sets a looks-empty card's words in Android's 14px body medium on a phone",
   ]);
 });
 
-test("keeps a looks-empty card's words at the body size on an Android tablet", async () => {
+test("sets a looks-empty card's words at the phone's size on an Android tablet", async () => {
   expect(await bodyTypeOn("android", { width: 820, height: 1180 })).toEqual([
-    "16px",
-    "24px",
+    "14px",
+    "20px",
   ]);
 });
 
@@ -313,11 +313,11 @@ test("sets a looks-empty card's title on its own 20px line, the sentence 4px und
   }).toEqual({ title: 20, sentence: 4, actions: 8 });
 });
 
-test("keeps a looks-empty card's sentence in the page's ink on an Android tablet", async () => {
+test("sets a looks-empty card's sentence in the phone's ink on an Android tablet", async () => {
   document.documentElement.dataset.theme = "light";
   await cardOn("android", TABLET);
 
   expect(getComputedStyle(cardBody()).color).toBe(
-    resolvedColour("--color-foreground", "color"),
+    resolvedColour("--color-on-warning", "color"),
   );
 });

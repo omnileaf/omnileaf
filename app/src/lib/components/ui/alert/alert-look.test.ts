@@ -213,7 +213,7 @@ test("ends an Android phone alert of a title and words 20px under its words, as 
 });
 
 test.each([
-  ["an Android tablet", "android", TABLET, { title: 16, words: 2 }],
+  ["an Android tablet", "android", TABLET, { title: 16, words: 4 }],
   ["an iPhone", "ios", PHONE, { title: 13, words: 2 }],
   [
     "a Linux desktop",
