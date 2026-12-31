@@ -99,7 +99,10 @@
   >
     <h2
       id={headingId}
-      class={["text-group-title font-semibold", ANDROID_SECTION_TITLE]}
+      class={[
+        "text-group-title font-semibold ios:max-medium:px-lg",
+        ANDROID_SECTION_TITLE,
+      ]}
     >
       {m.series_related()}
     </h2>
@@ -129,7 +132,7 @@
             </span>
             <span
               class={[
-                "truncate text-small font-medium",
+                "truncate text-small font-medium ios:max-medium:text-footnote ios:max-medium:font-native-tile-title",
                 ANDROID_PLAIN_TILE.title,
               ]}
             >

@@ -231,6 +231,21 @@ test("draws the way back to the library with the tab bar's own glyph", async ({
   ).toHaveCount(1);
 });
 
+test("sets the names of the other series as small as the Library's", async ({
+  page,
+}) => {
+  await page.goto(`/series/${SERIES_ID}`);
+  const section = page.getByRole("region", { name: "Also in your library" });
+  const name = section.getByText(OTHER_TITLE, { exact: true });
+
+  await expect(name).toHaveCSS("font-size", "13px");
+  await expect(name).toHaveCSS("font-weight", "590");
+  await expect(section.getByRole("heading")).toHaveCSS(
+    "padding-inline-start",
+    "16px",
+  );
+});
+
 test("draws Continue's thin line and the accent's sign for Details", async ({
   page,
 }) => {
