@@ -4,8 +4,11 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import type { ReadingDirection } from "#lib/ipc/bindings.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { cn } from "#lib/components/cn.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { READER_CAPSULE } from "./reader-bar.ts";
+  import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import { inReadingOrder, type PageTurn } from "./reading-direction.svelte.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
 
@@ -36,6 +39,19 @@
   const ARROW_SIZE = 24;
   const KIT_ARROW_SIZE = 30;
   const isAndroid = currentPlatform() === "android";
+  const BOX = {
+    bar: "flex-wrap rounded-shadcn-control bg-card text-foreground shadow-raised android:rounded-control android:shadow-none",
+    turn: "round-touch-target",
+    exit: "",
+  } as const;
+  const CAPSULE = {
+    bar: READER_CAPSULE,
+    turn: "rounded-full",
+    exit: "rounded-full",
+  } as const;
+  const chrome = getReaderChrome();
+  const look = $derived(chrome.isOnIpad ? CAPSULE : BOX);
+  const isKit = $derived(isAndroid || chrome.isOnIpad);
   const LEFT = { name: "chevron-left", fallback: ChevronLeft } as const;
   const RIGHT = { name: "chevron-right", fallback: ChevronRight } as const;
   const STEPS = { previous: -1, next: 1 } as const;
@@ -54,32 +70,33 @@
   <Button
     type="button"
     onkeydown={exitOnEscape}
-    class="shrink-0 min-block-touch-target min-inline-touch-target round-touch-target"
+    class={cn(
+      "shrink-0 min-block-touch-target min-inline-touch-target",
+      look.turn,
+    )}
     iconOnly
     label={labels[turn]}
     onclick={() => {
       onTurn(STEPS[turn]);
     }}
   >
-    <ReaderIcon
-      {...icon}
-      isKit={isAndroid}
-      size={ARROW_SIZE}
-      kitSize={KIT_ARROW_SIZE}
-    />
+    <ReaderIcon {...icon} {isKit} size={ARROW_SIZE} kitSize={KIT_ARROW_SIZE} />
   </Button>
 {/snippet}
 
 <div
   role="group"
   aria-label={label}
-  class="flex flex-wrap items-center justify-center gap-xs rounded-shadcn-control bg-card p-xs text-foreground shadow-raised max-inline-full android:rounded-control android:shadow-none"
+  class={cn(
+    "flex items-center justify-center gap-xs p-xs max-inline-full",
+    look.bar,
+  )}
 >
   <Button
     bind:ref={exit}
     type="button"
     onkeydown={exitOnEscape}
-    class="px-md min-block-touch-target"
+    class={cn("px-md min-block-touch-target", look.exit)}
     onclick={onExit}
   >
     {m.reader_full_page()}
