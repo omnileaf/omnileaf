@@ -113,8 +113,10 @@ test(
     const cancel = page.getByRole("button", {
       name: platform === "ios" ? "Done" : "Cancel selecting",
     });
-    await expect(root).toHaveAttribute("data-selection-reveals", "2");
-    await expect(root).toHaveAttribute("data-checked-on-reveal", "1");
+    if (platform === "ios") {
+      await expect(root).toHaveAttribute("data-selection-reveals", "2");
+      await expect(root).toHaveAttribute("data-checked-on-reveal", "1");
+    }
     await expect(
       series(page).getByRole("checkbox", { checked: true }),
     ).toHaveCount(1);
@@ -125,7 +127,9 @@ test(
       series(page).getByRole("checkbox", { checked: true }),
     ).toHaveCount(LIBRARY.length);
     expect([await boxOf(cancel), await boxOf(all)]).toEqual(boxes);
-    await expect(root).toHaveAttribute("data-selection-reveals", "2");
+    if (platform === "ios") {
+      await expect(root).toHaveAttribute("data-selection-reveals", "2");
+    }
     await cancel.tap();
     await expect(cancel).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();

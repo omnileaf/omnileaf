@@ -2,6 +2,8 @@
   import { Portal } from "bits-ui";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { tradesWithTabBar } from "#lib/navigation/bar-trade.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
   import type { ReadMark } from "#lib/ipc/bindings.ts";
@@ -39,6 +41,7 @@
   } = $props();
 
   let toolbarHeight = $state(0);
+  const motion = new AndroidMotion("navigation");
   const iconOnly = (label: string) =>
     picking.isIconOnly ? { iconOnly: true as const, label } : {};
 
@@ -96,6 +99,7 @@
     bind:offsetHeight={toolbarHeight}
     class={picking.toolbar}
     {@attach picking.isDocked && makesToastRoom(DOCKED_BAR_TOAST_ROOM)}
+    {@attach picking.isDocked && tradesWithTabBar(() => motion.allowed)}
   >
     <div class={picking.toolbarRow}>
       {#each actions as { id, glyph, label, tone, onclick } (id)}

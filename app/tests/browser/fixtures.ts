@@ -62,7 +62,7 @@ export const FAKE_STATUS_KEY = "fake-status-key";
 
 export const MEDIUM_MIN_WIDTH = 600;
 const LONGEST_PRESS_MS = 800;
-const LONG_PRESS_TOUCH = {
+export const LONG_PRESS_TOUCH = {
   pointerType: "touch",
   pointerId: 3,
   isPrimary: true,

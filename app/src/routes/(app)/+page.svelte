@@ -151,6 +151,7 @@
   import SeriesCovers from "#lib/library/SeriesCovers.svelte";
   import SeriesGroup from "#lib/library/SeriesGroup.svelte";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
+  import { CoversMakeWay } from "#lib/library/covers-make-way.ts";
   import { sideOf, TabArrival } from "#lib/library/tab-arrival.ts";
   import { pagesAlong, swipesBetweenTabs } from "#lib/library/tab-swipe.ts";
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
@@ -292,6 +293,7 @@
   const pagerPlace = new PagerPlace();
   const tabMotion = new AndroidMotion("navigation");
   const tabArrival = new TabArrival();
+  const coversMakeWay = new CoversMakeWay();
   const place = new LibraryPlace(returnedTo?.place);
   setLibraryPlace(place);
   const needsAttention = getNeedsAttention();
@@ -1466,6 +1468,25 @@
 
   $effect(() => () => {
     tabArrival.stop();
+    coversMakeWay.stop();
+  });
+
+  let wasSelecting = untrack(() => selection.isSelecting);
+
+  $effect.pre(() => {
+    if (selection.isSelecting !== wasSelecting) {
+      coversMakeWay.before(untrack(() => pagerPlace.track));
+    }
+  });
+
+  $effect(() => {
+    const { isSelecting } = selection;
+    if (isSelecting !== wasSelecting) {
+      wasSelecting = isSelecting;
+      untrack(() => {
+        coversMakeWay.after(pagerPlace.track, tabMotion.allowed, !isSelecting);
+      });
+    }
   });
 
   function tapTab(tapped: string): void {
@@ -2210,6 +2231,7 @@
       swipesBetweenTabs({
         onHold: () => {
           tabArrival.stop();
+          coversMakeWay.stop();
         },
         onSwipe: swipeTab,
         canStep: (step) => tabBeside(step) !== undefined,

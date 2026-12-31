@@ -8,6 +8,8 @@
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
+  import { fadesInOverTitle } from "#lib/navigation/bar-trade.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import { marksPickingBar } from "#lib/page/page-marks.ts";
@@ -56,6 +58,8 @@
   } = $props();
 
   const reveal = selectionReveal();
+  const motion = new AndroidMotion("navigation");
+  const fadesIn = fadesInOverTitle(() => motion.allowed);
   const width = new WindowWidth();
   const onPhone = $derived(isPhone(platform, width.current));
   const onIosPhone = $derived(platform === "ios" && onPhone);
@@ -113,7 +117,7 @@
 <div
   data-page-toolbar
   {@attach onIosPhone && marksPickingBar}
-  {@attach reveal}
+  {@attach onAndroidPhone ? fadesIn : reveal}
   class={[
     SELECTION_REVEAL_LOOK,
     onAndroidPhone
