@@ -11,10 +11,12 @@
   import { TitleFold } from "#lib/page/title-fold.svelte.ts";
   import { watchHeadingUnderBar } from "#lib/page/title-under-bar.ts";
   import {
+    ANDROID_PINNED_HEAD,
     foldingBarLook,
     hasLargeTitle as hasLargeTitleOn,
     NATIVE_TOP_BAR,
     partlyFilledBar,
+    type PinnedRow,
     TOP_BAR_FADE,
   } from "#lib/page/top-bar.ts";
 
@@ -32,6 +34,7 @@
     readonly stacksCount?: boolean | undefined;
     readonly foldedCount?: string | undefined;
     readonly folding?: FoldingBar | undefined;
+    readonly pinnedRow?: PinnedRow | undefined;
   }
 
   let {
@@ -46,6 +49,7 @@
     stacksCount = false,
     foldedCount,
     folding = new FoldingBar(),
+    pinnedRow,
   }: Props = $props();
 
   const width = new WindowWidth();
@@ -161,9 +165,12 @@
       foldingBar.row,
       hasTabsAtTop && "pbe-native-top-bar-folded-title",
       leading !== undefined && "grid grid-cols-folding-bar-leading",
-      isBarFilled ? NATIVE_TOP_BAR.scrolled : "border-transparent",
+      pinnedRow === undefined && isBarFilled
+        ? NATIVE_TOP_BAR.scrolled
+        : "border-transparent",
+      pinnedRow !== undefined && ANDROID_PINNED_HEAD.surface[pinnedRow],
     )}
-    style:background-color={isAndroid
+    style:background-color={isAndroid && pinnedRow === undefined
       ? partlyFilledBar(titleFold.shown)
       : undefined}
   >

@@ -189,7 +189,9 @@
   import {
     ANDROID_PINNED_HEAD,
     foldsBarActionsIntoMore,
+    type PinnedRow,
   } from "#lib/page/top-bar.ts";
+  import { watchHeadingUnderBar } from "#lib/page/title-under-bar.ts";
   import { phoneAction } from "#lib/page/action-group.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import { NewestRead } from "#lib/page/newest-read.ts";
@@ -1075,6 +1077,19 @@
     androidPhone.isOn && (offersTabs || reservesTabRow),
   );
   const foldingBar = new FoldingBar();
+  let isHeadUnderBar = $state(false);
+  const pinnedRow = $derived.by<PinnedRow | undefined>(() => {
+    if (!pinsHead) {
+      return undefined;
+    }
+    return isHeadUnderBar ? "joined" : "apart";
+  });
+
+  function watchHeadReachBar(headStart: HTMLElement): () => void {
+    return watchHeadingUnderBar(headStart, foldingBar.height, (isUnder) => {
+      isHeadUnderBar = isUnder;
+    });
+  }
 
   function letterAt(fraction: number): string | undefined {
     const total = seriesCount.count;
@@ -1986,6 +2001,7 @@
     stacksCount
     {foldedCount}
     folding={foldingBar}
+    {pinnedRow}
     attention={showsAttentionDot && !showsAttentionInBar
       ? attentionDot
       : undefined}
@@ -2106,6 +2122,9 @@
     class="mbe-sm android:max-medium:mbs-sm android:max-medium:mbe-none"
   />
 {/if}
+{#if pinsHead}
+  <div aria-hidden="true" {@attach watchHeadReachBar}></div>
+{/if}
 <div
   bind:offsetHeight={headHeight}
   data-library-head
@@ -2114,11 +2133,9 @@
   class={[
     keepsHeadRoom && "opacity-38",
     "desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end",
-    pinsHead && [
+    pinnedRow !== undefined && [
       ANDROID_PINNED_HEAD.row,
-      foldingBar.isTitleUnder
-        ? ANDROID_PINNED_HEAD.folded
-        : ANDROID_PINNED_HEAD.unfolded,
+      ANDROID_PINNED_HEAD.surface[pinnedRow],
     ],
   ]}
   style:--folding-bar={pinsHead ? `${String(foldingBar.height)}px` : undefined}
