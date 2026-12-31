@@ -68,6 +68,9 @@
   const hasTabsAtTop = $derived(hasTopTabBar(platform, width.current));
   const isTitleFoldedIntoBar = $derived(folding.isTitleUnder && !hasTabsAtTop);
   const isAndroid = $derived(platform === "android");
+  const centresFoldedTitle = $derived(
+    leading !== undefined || (platform === "ios" && !hasTabsAtTop),
+  );
   const titleFold = new TitleFold();
   const isBarFilled = $derived(
     isAndroid ? titleFold.shown >= 1 : isTitleFoldedIntoBar,
@@ -168,8 +171,7 @@
       NATIVE_TOP_BAR.edge,
       foldingBar.row,
       hasTabsAtTop && "pbe-native-top-bar-folded-title",
-      leading !== undefined &&
-        "grid grid-cols-folding-bar-leading ps-page-start",
+      centresFoldedTitle && "grid grid-cols-folding-bar-leading ps-page-start",
       pinnedRow === undefined && isBarFilled
         ? NATIVE_TOP_BAR.scrolled
         : "border-transparent",
@@ -179,7 +181,7 @@
       ? partlyFilledBar(titleFold.shown)
       : undefined}
   >
-    {#if leading !== undefined}
+    {#if centresFoldedTitle}
       <div class="flex items-center justify-self-start">
         {@render leading()}
       </div>
@@ -188,7 +190,7 @@
       aria-hidden="true"
       class={[
         "pointer-events-none truncate min-inline-none",
-        leading === undefined && "flex-1",
+        !centresFoldedTitle && "flex-1",
         foldingBar.title,
         NATIVE_TOP_BAR.barTitle,
         hasTabsAtTop && "absolute inset-x-none inset-be-xs",
@@ -211,7 +213,7 @@
     <div
       class={[
         NATIVE_TOP_BAR.barButtonRow,
-        leading !== undefined && "justify-self-end",
+        centresFoldedTitle && "justify-self-end",
         hasTabsAtTop && "ms-auto",
       ]}
     >

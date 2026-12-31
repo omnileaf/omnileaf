@@ -220,3 +220,23 @@ for (const { place, open } of SEARCHES) {
     await expect(page.locator("[data-bottom-edge]")).toHaveCount(1);
   });
 }
+
+test("centres the Library's folded title on the screen", async ({ page }) => {
+  await page.goto("/");
+  await scrollPage(page, 600);
+  const words = page
+    .locator("[data-title-bar]")
+    .getByText("Library", { exact: true });
+  await expect(words).toHaveCSS("opacity", "1");
+
+  const middle = await words.evaluate((title) => {
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const { left, right } = range.getBoundingClientRect();
+    return (left + right) / 2;
+  });
+
+  expect(Math.abs(middle - viewportOf(page).width / 2)).toBeLessThanOrEqual(
+    CENTRE_TOLERANCE_PX,
+  );
+});
