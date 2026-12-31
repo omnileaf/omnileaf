@@ -88,10 +88,10 @@ test("keeps the scopes on one line that scrolls sideways when they do not fit on
   expect(group.scrollWidth).toBeGreaterThan(group.clientWidth);
 });
 
-test("keeps the bordered wrapping scopes on an iPad", async () => {
+test("draws the scopes on an iPad as borderless capsules too", async () => {
   await scopeChipsOn("ios", TABLET);
 
-  expect(getComputedStyle(chip("Everything")).borderTopWidth).toBe("1px");
+  expect(getComputedStyle(chip("Everything")).borderTopWidth).toBe("0px");
 });
 
 test("draws an Android phone's scope outline inside the chip, 16px either side of its name", async () => {

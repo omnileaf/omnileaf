@@ -66,20 +66,26 @@ test("sets the title in 22 point semibold and the hint in 22 point medium muted 
   });
 });
 
-test("draws a bare 41 point accent search icon without its tile on an iPhone", async () => {
-  await nothingFoundOn("ios", PHONE);
+test.each([
+  ["an iPhone", PHONE],
+  ["an iPad", TABLET],
+])(
+  "draws a bare 41 point accent search icon without its tile on %s",
+  async (_, size) => {
+    await nothingFoundOn("ios", size);
 
-  const media = asElement(
-    document.querySelector("[data-slot=empty-media]") ?? document.body,
-  );
-  const icon = media.querySelector("[data-icon]");
+    const media = asElement(
+      document.querySelector("[data-slot=empty-media]") ?? document.body,
+    );
+    const icon = media.querySelector("[data-icon], svg");
 
-  expect(icon?.getBoundingClientRect().width).toBe(41);
-  expect(getComputedStyle(media).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-  expect(getComputedStyle(media).color).toBe(
-    resolvedColour("--color-accent", "color"),
-  );
-});
+    expect(icon?.getBoundingClientRect().width).toBe(41);
+    expect(getComputedStyle(media).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(media).color).toBe(
+      resolvedColour("--color-accent", "color"),
+    );
+  },
+);
 
 test("underlines the suggestion in the accent colour on an iPhone", async () => {
   await nothingFoundOn("ios", PHONE);
@@ -97,14 +103,7 @@ test("underlines the suggestion in the accent colour on an iPhone", async () => 
   });
 });
 
-test("keeps the art tile and today's type on an iPad and Linux", async () => {
-  await nothingFoundOn("ios", TABLET);
-  const onIpad = getComputedStyle(
-    asElement(
-      document.querySelector("[data-slot=empty-media]") ?? document.body,
-    ),
-  ).backgroundColor;
-  document.body.replaceChildren();
+test("keeps the art tile and today's type on Linux", async () => {
   await nothingFoundOn("linux", PHONE);
   const onLinux = getComputedStyle(
     asElement(
@@ -112,7 +111,6 @@ test("keeps the art tile and today's type on an iPad and Linux", async () => {
     ),
   ).backgroundColor;
 
-  expect(onIpad).not.toBe("rgba(0, 0, 0, 0)");
   expect(onLinux).not.toBe("rgba(0, 0, 0, 0)");
   expect(
     getComputedStyle(asElement(page.getByRole("heading").element())).fontWeight,

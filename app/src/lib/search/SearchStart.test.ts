@@ -33,7 +33,7 @@ async function startOn(
   platform: "ios" | "android",
   size: { width: number; height: number },
   recent: readonly RecentSearch[] = [],
-  isGrouped = platform === "ios" && size === PHONE,
+  isGrouped = platform === "ios",
 ) {
   await page.viewport(size.width, size.height);
   document.documentElement.dataset.theme = "light";
@@ -118,28 +118,21 @@ test("draws each typed filter as a 28 point capsule on the control fill on an iP
   }
 });
 
-test("puts the example sentence above the typed filters on an iPhone", async () => {
-  await startOn("ios", PHONE);
+test.each([
+  ["an iPhone", PHONE],
+  ["an iPad", TABLET],
+])(
+  "puts the example sentence above the typed filters on %s",
+  async (_, size) => {
+    await startOn("ios", size);
 
-  const example = page.getByText(/^For example/).element();
+    const example = page.getByText(/^For example/).element();
 
-  expect(example.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-    word(filterWords().unread).getBoundingClientRect().top,
-  );
-});
-
-test("keeps the code tags and the sentence below them on an iPad", async () => {
-  await startOn("ios", TABLET);
-
-  const example = page.getByText(/^For example/).element();
-
-  expect(example.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-    word(filterWords().unread).getBoundingClientRect().bottom,
-  );
-  expect(getComputedStyle(word(filterWords().unread)).fontFamily).toContain(
-    "mono",
-  );
-});
+    expect(example.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      word(filterWords().unread).getBoundingClientRect().top,
+    );
+  },
+);
 
 test("sets the section headings in 17 point semibold muted type on an iPhone", async () => {
   await startOn("ios", PHONE);
@@ -310,6 +303,7 @@ for (const [platform, phone, size] of [
   ["android", "an Android tablet on its side", TABLET],
   ["android", "an Android tablet held upright", UPRIGHT_TABLET],
   ["ios", "an iPhone", PHONE],
+  ["ios", "an iPad", TABLET],
 ] as const) {
   test(`lists all seven typed filters on ${phone}, the four that cannot narrow a search yet last`, async () => {
     await startOn(platform, size);
@@ -363,12 +357,6 @@ for (const [platform, phone, size] of [
   });
 }
 
-test("keeps the three typed filters the app understands on an iPad", async () => {
-  await startOn("ios", TABLET);
-
-  expect(typedWords().map(visibleWord)).toEqual(Object.values(filterWords()));
-});
-
 const EVERY_WAY = [
   "Title or series",
   "Writer or artist",
@@ -399,10 +387,10 @@ test.each([
   },
 );
 
-test("keeps the one thing to look through and its example on an iPad", async () => {
+test("lists the five things to look through on an iPad, as on the iPhone", async () => {
   await startOn("ios", TABLET);
 
-  expect(waysListed()).toEqual(["Title or series"]);
+  expect(waysListed()).toEqual(EVERY_WAY);
 });
 
 test("sets a recent search's day in Android's label small on an Android tablet", async () => {
@@ -444,17 +432,11 @@ test("starts the example sentence's text 12px under the typed filters on an Andr
   expect(exampleTextTop() - lastTypedWordBottom()).toBeCloseTo(12, 0);
 });
 
-test.each([
-  ["an Android tablet", "android", 4],
-  ["an iPad", "ios", 8],
-] as const)(
-  "starts the example sentence's text under the typed filters on %s",
-  async (_, platform, gap) => {
-    await startOn(platform, TABLET);
+test("starts the example sentence's text 4px under the typed filters on an Android tablet", async () => {
+  await startOn("android", TABLET);
 
-    expect(exampleTextTop() - lastTypedWordBottom()).toBeCloseTo(gap, 0);
-  },
-);
+  expect(exampleTextTop() - lastTypedWordBottom()).toBeCloseTo(4, 0);
+});
 
 test("dims Words inside books on an iPhone, its note at the row's end", async () => {
   await startOn("ios", PHONE);
