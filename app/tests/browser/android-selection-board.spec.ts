@@ -500,6 +500,7 @@ test.describe(
       ).toBeVisible();
       await page.getByRole("button", { name: "More for the library" }).click();
       await page.getByRole("menuitem", { name: "Select series" }).click();
+      await settle(page.locator("body"));
       const chosen = seriesList(page).getByRole("checkbox").nth(1);
       await chosen.click();
       await expect(chosen).toBeChecked();
