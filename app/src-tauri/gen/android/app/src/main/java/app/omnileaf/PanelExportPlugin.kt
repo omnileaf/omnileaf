@@ -109,14 +109,11 @@ class PanelExportPlugin(
     ) {
         val context = activity.applicationContext
         val document = ProviderDocument(ResolverAccess(uri, context))
-        val pick = {
-            val panel = document.picked { DocumentsContract.isDocumentUri(context, uri) && !DocumentsContract.isTreeUri(uri) }
-            panel to reached { context.contentResolver.listedName(uri) }
-        }
+        val isFromPicker = { DocumentsContract.isDocumentUri(context, uri) && !DocumentsContract.isTreeUri(uri) }
         PANEL_WORK.execute {
-            val (panel, name) = TimedSteps().run(transferLimit(0), pick) ?: (null to null)
+            val pick = TimedSteps().panelPick(document, isFromPicker, { context.contentResolver.listedName(uri) })
             val ending =
-                when (panel) {
+                when (val panel = pick?.panel) {
                     null -> {
                         PanelEnding.Failed
                     }
@@ -126,7 +123,7 @@ class PanelExportPlugin(
                     }
 
                     is PickedPanel.Usable -> {
-                        picked.set(NamedPanel(panel, name))
+                        picked.set(NamedPanel(panel, pick.name))
                         PanelEnding.Picked
                     }
                 }
