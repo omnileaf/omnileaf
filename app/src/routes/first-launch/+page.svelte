@@ -31,6 +31,7 @@
   import { cn } from "#lib/components/cn.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
   import { Presses } from "#lib/page/presses.svelte.ts";
   import { PickerQuestion } from "#lib/first-launch/picker-question.svelte.ts";
   import { Returning } from "#lib/first-launch/returning.svelte.ts";
@@ -117,6 +118,8 @@
   const pageLook = $derived(
     firstLaunchPageLook(data.appInfo.platform, width.current),
   );
+  holdPhoneForm("ios");
+
   const fitsPicture = new MediaQuery(FIRST_LAUNCH_PICTURE_QUERY);
   drawAndroidListsWith({ isOn: currentPlatform() === "android" });
   const homeArrival = arrivalToTell();

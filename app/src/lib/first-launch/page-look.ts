@@ -42,7 +42,7 @@ const IOS_PHONE_LOOK: FirstLaunchPageLook = {
   page: "min-block-dvh bg-native-grouped-ground [--foot-ground:var(--color-native-grouped-ground)]",
   welcomePage: "bg-background [--foot-ground:var(--color-background)]",
   step: "",
-  main: "pbs-safe-top",
+  main: "ps-safe-start pe-safe-end pbs-safe-top",
   hasPicture: false,
 };
 
