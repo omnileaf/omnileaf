@@ -57,6 +57,10 @@ export const ANDROID_SHEET_DIALOG = cn(
 /** As wide as a tablet draws what a phone shows as a sheet, for a dialog with a field. */
 export const ANDROID_FIELD_DIALOG = "android:medium:inline-dialog";
 
+/** The room an upright Android phone gives a dialog's field, which widens the dialog and never outgrows it. */
+export const ANDROID_PHONE_DIALOG_FIELD =
+  "android:max-medium:inline-android-dialog-field android:max-medium:min-inline-full android:max-medium:max-inline-full";
+
 /** A dialog that fills an Android phone's screen as a page of its own, under a `DialogPageBar`. */
 export const CONTENT_DIALOG_PAGE =
   "inset-none flex flex-col overflow-y-auto bg-background ps-safe-start pe-safe-end text-foreground fade-motion block-dvh inline-full";

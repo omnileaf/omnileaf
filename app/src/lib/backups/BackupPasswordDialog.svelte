@@ -8,6 +8,7 @@
     ACCENT_CONFIRM_FILL,
     alertLook,
     ANDROID_FIELD_DIALOG,
+    ANDROID_PHONE_DIALOG_FIELD,
     CONTENT_DIALOG_PANEL,
   } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
@@ -45,8 +46,6 @@
     wrong: m.backups_wrong_password,
     tooLong: m.backups_password_too_long,
   } satisfies Record<PasswordProblem, () => string>;
-  const FIELD =
-    "android:max-medium:inline-android-dialog-field android:max-medium:min-inline-full android:max-medium:max-inline-full";
   const look = alertLook(currentPlatform());
   const panel = cn(
     CONTENT_DIALOG_PANEL,
@@ -124,7 +123,7 @@
           label={m.backups_password()}
           labelFor={fieldId}
           labelClass="bg-dialog"
-          class={FIELD}
+          class={ANDROID_PHONE_DIALOG_FIELD}
           isInvalid={problem !== undefined}
           isEmpty={typed === ""}
           {...problem === undefined ? {} : { trailing: problemMark }}

@@ -7,7 +7,6 @@
     alertLook,
     ANDROID_FIELD_DIALOG,
     CONTENT_DIALOG_PANEL,
-    STACKS_CONFIRM_ON_TOP,
   } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
@@ -31,8 +30,13 @@
 
   const isAndroid = currentPlatform() === "android";
   const android = alertLook("android");
+  const ANDROID_PANEL = cn(
+    CONTENT_DIALOG_PANEL,
+    android.surface,
+    ANDROID_FIELD_DIALOG,
+  );
   const WIDE = isAndroid
-    ? cn(CONTENT_DIALOG_PANEL, android.surface, ANDROID_FIELD_DIALOG)
+    ? ANDROID_PANEL
     : "inset-none m-auto flex flex-col gap-md overflow-hidden rounded-panel border border-dialog-edge bg-dialog p-lg text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
 
   let typed = $state("");
@@ -62,11 +66,13 @@
   <ModalContent
     wideClass={WIDE}
     wideOverlayClass={isAndroid ? android.scrim : ""}
-    phoneClass="inset-bs-sheet-top block-auto"
+    phoneLook={isAndroid ? "dialog" : "drawer"}
+    phoneClass={isAndroid ? ANDROID_PANEL : "inset-bs-sheet-top block-auto"}
+    phoneOverlayClass={isAndroid ? android.scrim : ""}
     onDismiss={onClose}
   >
     {#snippet children(view)}
-      {#if isAndroid && view === "wide"}
+      {#if isAndroid}
         <AndroidNameDialog
           title={m.library_tabs_new_category()}
           label={m.library_tabs_category_name()}
@@ -103,10 +109,7 @@
             }}
             class="flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target"
           />
-          <div
-            class={["flex gap-sm", STACKS_CONFIRM_ON_TOP]}
-            {@attach marksActionRow}
-          >
+          <div class="flex gap-sm" {@attach marksActionRow}>
             <DialogActionPair>
               {#snippet cancel()}
                 <Button

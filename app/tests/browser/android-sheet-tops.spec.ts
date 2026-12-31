@@ -151,24 +151,6 @@ test.describe(
       });
     }
 
-    test("leaves New category's sheet at the shared top", async ({ page }) => {
-      await page.goto("/settings/library/tabs");
-      await page.getByRole("button", { name: "New category" }).click();
-
-      const sheet = await shown(page, "New category");
-
-      expect((await boxOf(sheet)).y).toBeCloseTo(SHARED_TOP, 0);
-    });
-
-    test("leaves Rename tag's sheet at the shared top", async ({ page }) => {
-      await page.goto("/settings/library/tags");
-      await page.getByRole("button", { name: "Rename Seinen" }).click();
-
-      const sheet = await shown(page, "Rename Seinen");
-
-      expect((await boxOf(sheet)).y).toBeCloseTo(SHARED_TOP, 0);
-    });
-
     test("leaves Edit details a full screen with its title in the top bar", async ({
       page,
     }) => {

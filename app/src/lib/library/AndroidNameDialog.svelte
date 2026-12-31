@@ -1,6 +1,9 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { alertLook } from "#lib/components/ui/dialog/alert-look.ts";
+  import {
+    alertLook,
+    ANDROID_PHONE_DIALOG_FIELD,
+  } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import {
@@ -42,6 +45,7 @@
       {label}
       labelFor={fieldId}
       labelClass="bg-dialog"
+      class={ANDROID_PHONE_DIALOG_FIELD}
       isEmpty={typed === ""}
     >
       <Input
