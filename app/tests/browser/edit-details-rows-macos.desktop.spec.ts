@@ -376,7 +376,14 @@ for (const platform of ["linux", "windows"] as const) {
       await expect(
         sheet.getByRole("button", { name: "Remove Seinen" }),
       ).toHaveCSS("border-top-width", "1px");
-      await expect(rowOf(rowOf(title))).toHaveCSS("border-top-width", "1px");
+      if (platform === "linux") {
+        await expect(rowOf(rowOf(title))).toHaveCSS(
+          "box-shadow",
+          / 0px 0px 0px 1px/,
+        );
+      } else {
+        await expect(rowOf(rowOf(title))).toHaveCSS("border-top-width", "1px");
+      }
     });
 
     test("keeps Edited as the chip coloured tag, the plain Undo and the outlined Add chip", async ({
