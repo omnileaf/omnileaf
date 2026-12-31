@@ -719,6 +719,12 @@
       hasOpened,
   );
 
+  const barTiming = $derived(
+    showsBars
+      ? "android:motion-reader:duration-effects"
+      : "android:motion-reader:duration-fast-effects",
+  );
+
   function bookOpened(): void {
     hasOpened = true;
     controls.bookOpened();
@@ -3458,7 +3464,8 @@
         bind:offsetHeight={commandBarHeight}
         inert={isTryingPreset}
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:motion-reader:duration-fast-effects android:motion-reader:ease-effects",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:motion-reader:ease-effects",
+          barTiming,
           chrome.isCommandBar
             ? "inset-x-none inset-bs-none"
             : chrome.spans
@@ -3582,7 +3589,8 @@
         <div
           inert={isTryingPreset}
           class={[
-            "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:motion-reader:duration-fast-effects android:motion-reader:ease-effects",
+            "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:motion-reader:ease-effects",
+            barTiming,
             !showsBars && "pointer-events-none opacity-0",
           ]}
           style:--reader-title-height="{commandBarHeight}px"
@@ -3615,11 +3623,14 @@
       {/if}
       <div
         bind:clientHeight={footerHeight}
+        data-reader-bottom-bar
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:motion-reader:duration-fast-effects android:motion-reader:ease-effects",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:motion-reader:ease-effects",
+          barTiming,
           bottomPlace,
           (chrome.floats || chrome.isOnAndroidTablet) && "pointer-events-none",
-          !showsBars && "pointer-events-none opacity-0 android:translate-y-md",
+          !showsBars &&
+            "pointer-events-none opacity-0 android:translate-y-full",
         ]}
         inert={coversPage || isTryingPreset}
         {...controlEvents}

@@ -17,6 +17,7 @@ import { followInApp } from "./follow-in-app.ts";
 import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   ANDROID_EFFECTS_MS,
+  ANDROID_FAST_SPATIAL_MS,
   easingOf,
   finishHeldMotions,
   notePlayedMotions,
@@ -90,6 +91,7 @@ function backendOn(platform: Platform): FakeBackend {
         id,
         series: SERIES_ID,
         seriesTitle: SERIES_TITLE,
+        bookmarkedPages: [],
       };
     },
     readingSummary: () => SUMMARY,
@@ -619,6 +621,89 @@ test.describe("the end of a book on an Android phone", () => {
     ).toEqual([0, 0, 0]);
     await expect(soFar(page)).toHaveCount(0);
     await expect(tick(page).first()).toHaveCSS("opacity", "1");
+  });
+});
+
+test.describe("the reader's bars and bookmark on an Android phone", () => {
+  test.beforeEach(async ({ page }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "only a phone's timings are looked at",
+    );
+    await servePages(page);
+    await page.goto(BOOK);
+    await expectOpen(page);
+  });
+
+  const restOf = (bar: Locator) =>
+    bar.evaluate((element) => {
+      const { transitionDuration, translate } = getComputedStyle(element);
+      return { transitionDuration, translate };
+    });
+
+  test("slides each bar in from its full height and out quicker", async ({
+    page,
+  }) => {
+    const bars = [
+      { bar: page.locator("main header"), away: "0px -100%" },
+      {
+        bar: page.locator("main [data-reader-bottom-bar]"),
+        away: "0px 100%",
+      },
+    ];
+    for (const { bar } of bars) {
+      expect(await restOf(bar)).toEqual({
+        transitionDuration: `${String(ANDROID_EFFECTS_MS / 1000)}s`,
+        translate: "none",
+      });
+    }
+
+    await page.getByRole("button", { name: "Hide the controls" }).click();
+    await expect(
+      page.getByRole("button", { name: "Show the controls" }),
+    ).toBeVisible();
+
+    for (const { bar, away } of bars) {
+      await expect
+        .poll(() => restOf(bar))
+        .toEqual({
+          transitionDuration: `${String(FAST_EFFECTS_MS / 1000)}s`,
+          translate: away,
+        });
+    }
+  });
+
+  test("lets a bookmark grow into place with a small bounce", async ({
+    page,
+  }) => {
+    await page.addStyleTag({
+      content:
+        "main header svg, main header span { animation-play-state: paused !important; }",
+    });
+    const bookmark = page.getByRole("button", { name: /bookmark/i }).first();
+
+    await bookmark.click();
+
+    await expect
+      .poll(() =>
+        bookmark.evaluate((button) =>
+          button
+            .getAnimations({ subtree: true })
+            .filter(
+              (animation) =>
+                animation instanceof CSSAnimation &&
+                animation.animationName === "bookmark-settle",
+            )
+            .map(({ effect }) => ({
+              ms: Number(effect?.getComputedTiming().duration),
+              from:
+                effect instanceof KeyframeEffect
+                  ? String(effect.getKeyframes()[0]?.scale)
+                  : undefined,
+            })),
+        ),
+      )
+      .toEqual([{ ms: ANDROID_FAST_SPATIAL_MS, from: "0.7" }]);
   });
 });
 
