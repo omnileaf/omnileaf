@@ -33,7 +33,6 @@ async function drawBar(
     target: mainLandmark(),
     props: {
       count,
-      isPill: false,
       keepsLabels: true,
       onLabels: (from: LabelsFrom) => {
         calls.picked.push(from);
@@ -44,7 +43,6 @@ async function drawBar(
       onDelete: () => {
         calls.picked.push("delete");
       },
-      onCancel: () => undefined,
     },
   });
   return calls;
@@ -171,12 +169,10 @@ test("leaves the bar to Mark as read and Delete when the library keeps no labels
     target: mainLandmark(),
     props: {
       count: 1,
-      isPill: false,
       keepsLabels: false,
       onLabels: () => undefined,
       onMarkRead: () => undefined,
       onDelete: () => undefined,
-      onCancel: () => undefined,
     },
   });
 

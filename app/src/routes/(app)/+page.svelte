@@ -159,6 +159,7 @@
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
   import EditDetailsDialog from "#lib/series/EditDetailsDialog.svelte";
   import type { EditedSeries } from "#lib/series/edited-series.ts";
+  import LinuxSelectionBar from "#lib/library/LinuxSelectionBar.svelte";
   import MacSelectionActions from "#lib/library/MacSelectionActions.svelte";
   import IosSelectionActions from "#lib/library/IosSelectionActions.svelte";
   import LibrarySelectionActions from "#lib/library/LibrarySelectionActions.svelte";
@@ -798,6 +799,7 @@
   const showsAttentionInBar = $derived(isIosPhone || androidPhone.isOn);
   const isIos = $derived(data.appInfo.platform === "ios");
   const isMac = $derived(data.appInfo.platform === "macos");
+  const isLinux = $derived(data.appInfo.platform === "linux");
   const docksFilter = $derived(
     (isMac ? fitsInspector.current : isExpanded) &&
       deviceKindOf(data.appInfo.platform) === "desktop",
@@ -1087,7 +1089,7 @@
   const hasTabs = $derived(
     (hasBooks || (isLoadingOnPhone && areTabsSettled)) && tabsShown,
   );
-  const offersTabs = $derived(hasTabs && !selection.isSelecting);
+  const offersTabs = $derived(hasTabs && (!selection.isSelecting || isLinux));
   const isPickingOnIosPhone = $derived(isIosPhone && selection.isSelecting);
   let hasFingerLeft = $state(false);
   let coversArea = $state<HTMLElement>();
@@ -2022,7 +2024,7 @@
 {/snippet}
 
 {#snippet activeFilters()}
-  {#if hasBooks && chosenListing !== undefined && isListingFiltered && !isDocked && (!selection.isSelecting || keepsHeadRoom)}
+  {#if hasBooks && chosenListing !== undefined && isListingFiltered && !isDocked && (!selection.isSelecting || keepsHeadRoom || isLinux)}
     <ActiveFilters
       listing={chosenListing}
       {tagName}
@@ -2254,12 +2256,12 @@
       {@render libraryHeading()}
     </div>
   {/if}
-{:else if selection.isSelecting && !isMac}
+{:else if selection.isSelecting && !isMac && !isLinux}
   {@render pickingHeader()}
 {:else}
   {@render libraryHeading()}
 {/if}
-{#if offersUpdateCheck(data.appInfo) && updateCheck.shownRelease !== undefined && hasBooks && !selection.isSelecting}
+{#if offersUpdateCheck(data.appInfo) && updateCheck.shownRelease !== undefined && hasBooks && (!selection.isSelecting || isLinux)}
   <UpdateBanner
     checking={updateCheck}
     release={updateCheck.shownRelease}
@@ -2317,6 +2319,7 @@
   <div
     bind:this={coversArea}
     {@attach offersTabs &&
+      !selection.isSelecting &&
       swipesBetweenTabs({
         onHold: () => {
           tabArrival.stop();
@@ -2547,7 +2550,7 @@
             {/if}
           </div>
         </div>
-        {#if emptyCause === undefined && selection.isSelecting && (selection.count > 0 || isPickingOnAndroid) && !commandsOnTop && !isMac}
+        {#if emptyCause === undefined && selection.isSelecting && (selection.count > 0 || isPickingOnAndroid) && !commandsOnTop && !isMac && !isLinux}
           {#if isIos}
             <IosSelectionActions
               {keepsLabels}
@@ -2563,20 +2566,33 @@
             <LibrarySelectionActions
               count={selection.count}
               reveal={revealSelectionActions}
-              isPill={docksFilter}
               {keepsLabels}
               onLabels={labelPicked}
               onMarkRead={markPickedRead}
               onDelete={() => {
                 removal.ask(seriesTargets(selection.picked));
               }}
-              onCancel={() => {
-                selection.end();
-              }}
             />
           {/if}
         {/if}
       {/if}
+    {/if}
+    {#if isLinux && selection.isSelecting && !isEmpty}
+      <LinuxSelectionBar
+        count={selection.count}
+        total={seriesCount.count ?? selection.count}
+        reveal={revealSelectionActions}
+        {keepsLabels}
+        onSelectAll={() => {
+          void wholeTab.selectAll();
+        }}
+        onLabels={labelPicked}
+        onMarkRead={markPickedRead}
+        onDelete={() => {
+          removal.ask(seriesTargets(selection.picked));
+        }}
+        onCancel={endSelecting}
+      />
     {/if}
   </div>
   {#if isDocked && chosenListing !== undefined}
