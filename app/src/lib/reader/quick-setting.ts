@@ -81,7 +81,10 @@ const CAPSULE_LOOK: QuickSettingLook = {
   fillsWhenOn: false,
   pill: "",
   words: "contents",
-  group: cn(READER_CAPSULE, "flex-wrap justify-center px-2xs max-inline-full"),
+  group: cn(
+    READER_CAPSULE,
+    "flex-wrap justify-center px-2xs max-inline-full iphone-side:flex-nowrap",
+  ),
 };
 
 const WINDOWS_LOOK: QuickSettingLook = {
