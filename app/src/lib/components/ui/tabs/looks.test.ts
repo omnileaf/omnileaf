@@ -77,7 +77,7 @@ test("draws linux's tabs as shadcn's, a muted track hugging raised triggers", as
 
   expect(drawn).toEqual({
     listHeight: 36,
-    listCorner: "10px",
+    listCorner: "22px",
     listFill: resolvedColour("--muted", "backgroundColor"),
     listIsHugged: true,
     triggerCorner: "8px",
@@ -91,6 +91,7 @@ test("draws linux's tabs as shadcn's, a muted track hugging raised triggers", as
 
 test("keeps a linux tab's width when it is chosen", async () => {
   followCorePlatform("linux");
+  await document.fonts.load('600 14px "Geist"');
   await render(TabsHarness);
   const chapters = page.getByRole("tab").nth(1);
   const widthBefore = chapters.element().getBoundingClientRect().width;
@@ -132,17 +133,17 @@ test("mutes linux's other tabs and edges the chosen one in the dark theme", asyn
   expect(inks).toEqual({
     chosenInk: resolvedColour("--foreground", "color"),
     otherInk: resolvedColour("--secondary-text", "color"),
-    chosenEdge: resolvedColour("--input", "color"),
+    chosenEdge: resolvedColour("--segment-ring", "color"),
   });
 });
 
-test("keeps linux's other tabs in the foreground ink with no chosen edge in the light theme", async () => {
+test("keeps linux's other tabs in the foreground ink and edges the chosen one in the light theme", async () => {
   const inks = await triggerInksOn("light");
 
   expect(inks).toEqual({
     chosenInk: resolvedColour("--foreground", "color"),
     otherInk: resolvedColour("--foreground", "color"),
-    chosenEdge: "rgba(0, 0, 0, 0)",
+    chosenEdge: resolvedColour("--segment-ring", "color"),
   });
 });
 

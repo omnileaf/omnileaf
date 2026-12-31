@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 test.each<{ platform: Platform; corner: string }>([
-  { platform: "linux", corner: "14px" },
+  { platform: "linux", corner: "26px" },
   { platform: "ios", corner: "10px" },
   { platform: "macos", corner: "10px" },
   { platform: "windows", corner: "8px" },

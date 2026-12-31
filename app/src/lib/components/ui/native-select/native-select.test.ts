@@ -19,7 +19,12 @@ interface SelectLook {
 }
 
 const LOOKS: readonly SelectLook[] = [
-  { platform: "linux", corner: "8px", edge: "--input", fill: "transparent" },
+  {
+    platform: "linux",
+    corner: "22px",
+    edge: "--input-border",
+    fill: "--input-fill",
+  },
   {
     platform: "android",
     corner: "4px",

@@ -347,7 +347,7 @@ const OWN_TRACKING = {
 
 const OWN_RADIUS = {
   android: "12px",
-  linux: "8px",
+  linux: "18px",
   macos: "10px",
   windows: "8px",
 } as const;

@@ -177,7 +177,7 @@ test("draws a missing run as a dashed muted box the size of a cover", async () =
   }).toEqual({
     edge: "dashed",
     ink: resolvedColour("--secondary-text", "color"),
-    corner: "6px",
+    corner: "14px",
     height: cover?.height,
   });
 });
@@ -203,7 +203,7 @@ test("names a volume and its reading under a plain cover", async () => {
     title: [title?.fontSize, title?.fontWeight],
     meta: [meta?.fontSize, meta?.color],
   }).toEqual({
-    corner: "6px",
+    corner: "14px",
     title: ["14px", "500"],
     meta: ["12px", resolvedColour("--secondary-text", "color")],
   });

@@ -22,10 +22,10 @@ const DESKTOP_WINDOW = { width: 1280, height: 800 } as const;
 const LOOKS: readonly FieldLook[] = [
   {
     platform: "linux",
-    corner: "8px",
+    corner: "22px",
     height: 36,
-    fill: "transparent",
-    edge: "--input",
+    fill: "--input-fill",
+    edge: "--input-border",
   },
   {
     platform: "android",
@@ -92,7 +92,7 @@ test("leaves iOS with the search button alone, as its tab bar sits at the top", 
   ).toBeNull();
 });
 
-test("fills the field faintly in the dark theme, as shadcn does", async () => {
+test("fills the field faintly in the dark theme", async () => {
   await page.viewport(DESKTOP_WINDOW.width, DESKTOP_WINDOW.height);
   document.documentElement.dataset.platform = "linux";
   document.documentElement.dataset.theme = "dark";
@@ -103,9 +103,6 @@ test("fills the field faintly in the dark theme, as shadcn does", async () => {
     .element().parentElement;
 
   expect(field && getComputedStyle(field).backgroundColor).toBe(
-    resolvedColour(
-      "color-mix(in oklch, oklch(1 0 0 / 15%) 30%, transparent)",
-      "backgroundColor",
-    ),
+    resolvedColour("oklch(1 0 0 / 7.5%)", "backgroundColor"),
   );
 });

@@ -27,7 +27,7 @@ const MENUS: readonly MenuLook[] = [
     platform: "linux",
     menuPadding: "4px",
     itemHeight: 32,
-    itemCorner: "6px",
+    itemCorner: "14px",
     itemInline: "8px",
   },
   {

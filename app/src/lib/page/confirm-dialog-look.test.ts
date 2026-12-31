@@ -24,7 +24,7 @@ const TABLET = { width: 820, height: 1180 } as const;
 const LOOKS: readonly DialogLook[] = [
   {
     platform: "linux",
-    corner: "10px",
+    corner: "26px",
     fill: "--background",
     edge: "--border",
     shadow: "--shadow-lg",

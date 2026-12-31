@@ -553,7 +553,7 @@ test("keeps today's menu on Linux at a phone's width", async () => {
       .map((element) => element.className)
       .join(" "),
   ).not.toContain("native");
-  expect(style(menu).borderTopLeftRadius).toBe("8px");
+  expect(style(menu).borderTopLeftRadius).toBe("18px");
   expect(style(menu).padding).toBe("4px");
 });
 

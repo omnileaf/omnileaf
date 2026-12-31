@@ -376,7 +376,7 @@ test("tints Android's badges for the dark theme", async () => {
   ]);
 });
 
-test("keeps linux's cover and marks as they were", async () => {
+test("rounds linux's cover and keeps its marks", async () => {
   const look = await lookOn("linux", "light");
 
   expect([
@@ -385,7 +385,7 @@ test("keeps linux's cover and marks as they were", async () => {
     look.mark.size,
     look.mark.corner,
     look.emptyMark.ring,
-  ]).toEqual(["6px", 22, 22, "6px", "none"]);
+  ]).toEqual(["14px", 22, 22, "6px", "none"]);
 });
 
 test("draws linux's unread count as a 22px badge with 8px sides and 8px corners on the primary", async () => {
