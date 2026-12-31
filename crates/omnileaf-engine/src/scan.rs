@@ -7,6 +7,7 @@ use std::{
 
 use omnileaf_db::{
     catalog::{MovesSoFar, ScannedBook, record_identified_books},
+    saved_panels::SavedPanels,
     store::Store,
 };
 use omnileaf_formats::Storage;
@@ -69,9 +70,10 @@ struct Tally {
 pub(crate) async fn find_books_in(
     storage: Arc<dyn Storage>,
     folder: PathBuf,
+    saved: SavedPanels,
     on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<Layout, LibraryError> {
-    walk(storage, folder.clone(), on_progress)
+    walk(storage, folder.clone(), saved, on_progress)
         .await?
         .map_err(|source| LibraryError::FolderUnreadable {
             path: folder,
@@ -82,21 +84,23 @@ pub(crate) async fn find_books_in(
 pub(crate) async fn walk(
     storage: Arc<dyn Storage>,
     folder: PathBuf,
+    saved: SavedPanels,
     on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<io::Result<Layout>, LibraryError> {
-    walk_until(storage, folder, || false, on_progress).await
+    walk_until(storage, folder, saved, || false, on_progress).await
 }
 
 /// Tells the last count even when the walk ends between two looks at it, and ends the walk once nobody waits for it.
 pub(crate) async fn walk_until(
     storage: Arc<dyn Storage>,
     folder: PathBuf,
+    saved: SavedPanels,
     should_stop: impl Fn() -> bool + Send + 'static,
     mut on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<io::Result<Layout>, LibraryError> {
     let (found, mut found_so_far) = watch::channel(0);
     let mut walking = spawn_blocking(move || {
-        find_books(&*storage, &folder, |count| {
+        find_books(&*storage, &folder, &saved, |count| {
             if should_stop() || found.is_closed() {
                 return Err(io::ErrorKind::Interrupted.into());
             }

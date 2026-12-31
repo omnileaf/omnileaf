@@ -7,6 +7,7 @@ use std::{
 };
 
 use omnileaf_db::catalog::UnreadFile;
+use omnileaf_db::saved_panels::SavedPanels;
 use omnileaf_formats::{self as formats, Entry, Storage, is_ignored, is_page_image};
 
 use crate::file_type::FileType;
@@ -58,7 +59,7 @@ pub(crate) struct Layout {
 enum EntryKind {
     Folder,
     Comic { size: u64 },
-    Page,
+    Page { size: u64 },
     Unreadable,
     Other,
 }
@@ -69,9 +70,11 @@ enum Place {
     Inside,
 }
 
+/// Takes a folder whose only loose images are `saved` from pages for one that holds no book of its own.
 pub(crate) fn find_books(
     storage: &dyn Storage,
     root: &Path,
+    saved: &SavedPanels,
     mut on_found: impl FnMut(usize) -> io::Result<()>,
 ) -> io::Result<Layout> {
     let mut layout = Layout::default();
@@ -84,7 +87,7 @@ pub(crate) fn find_books(
         match storage.entries(&folder) {
             Ok(entries) => {
                 let found_before = layout.books.len();
-                layout.take_in(&folder, entries, &mut pending);
+                layout.take_in((&folder, entries), saved, &mut pending);
                 if place == Place::Root {
                     layout.loose_books = layout
                         .books
@@ -113,7 +116,12 @@ impl Layout {
         self.books.is_empty() && self.unreadable_folders.is_empty()
     }
 
-    fn take_in(&mut self, folder: &Path, entries: Vec<Entry>, pending: &mut Vec<(PathBuf, Place)>) {
+    fn take_in(
+        &mut self,
+        (folder, entries): (&Path, Vec<Entry>),
+        saved: &SavedPanels,
+        pending: &mut Vec<(PathBuf, Place)>,
+    ) {
         let mut holds_pages = false;
         let mut holds_comics = false;
         for entry in entries {
@@ -129,7 +137,9 @@ impl Layout {
                         form: BookForm::of_file_listed_as(size),
                     });
                 }
-                EntryKind::Page => holds_pages = true,
+                EntryKind::Page { size } => {
+                    holds_pages |= !saved.hold(&entry.name.to_string_lossy(), size);
+                }
                 EntryKind::Unreadable => self.note_unreadable(folder),
                 EntryKind::Other => {}
             }
@@ -156,8 +166,8 @@ impl EntryKind {
             formats::EntryKind::Unreadable(_) => Self::Unreadable,
             formats::EntryKind::Folder => Self::Folder,
             formats::EntryKind::File { size } if is_comic(&entry.name) => Self::Comic { size },
-            formats::EntryKind::File { .. } if is_page_image(&entry.name.to_string_lossy()) => {
-                Self::Page
+            formats::EntryKind::File { size } if is_page_image(&entry.name.to_string_lossy()) => {
+                Self::Page { size }
             }
             formats::EntryKind::File { .. } | formats::EntryKind::Other => Self::Other,
         }
@@ -198,7 +208,11 @@ mod tests {
     fn forms_found_in(entries: Vec<Entry>) -> Vec<BookForm> {
         let mut layout = Layout::default();
 
-        layout.take_in(Path::new("Sample"), entries, &mut Vec::new());
+        layout.take_in(
+            (Path::new("Sample"), entries),
+            &SavedPanels::default(),
+            &mut Vec::new(),
+        );
 
         layout.books.into_iter().map(|book| book.form).collect()
     }
