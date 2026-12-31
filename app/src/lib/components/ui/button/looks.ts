@@ -127,7 +127,8 @@ const DESKTOP_VARIANTS = {
   destructive: `${DIALOG_BUTTON} bg-danger-fill text-on-danger not-disabled:hover:bg-danger-hover not-disabled:active:bg-danger-pressed ${FOCUS_RING}`,
 } satisfies Record<ButtonVariant, string>;
 
-const DESKTOP_ICON_ONLY = "px-none block-shadcn-button inline-shadcn-button";
+const DESKTOP_ICON_ONLY =
+  "inline-flex items-center justify-center px-none block-shadcn-button inline-shadcn-button";
 
 export function variantClasses(
   variant: ButtonVariant,
