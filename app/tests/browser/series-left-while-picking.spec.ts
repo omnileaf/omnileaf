@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { CommandFailure } from "./fake-backend.ts";
 import {
   expect,
   EXPANDED_MIN_WIDTH,
@@ -24,7 +25,24 @@ const TABLETS = [
   { shape: "a sideways", viewport: { width: 1180, height: 820 } },
 ] as const;
 
-test.use({ backend: new SectionShelf(volumes(1, 2, 3)).backend() });
+let marking = Promise.withResolvers<undefined>();
+
+test.beforeEach(() => {
+  marking = Promise.withResolvers<undefined>();
+});
+
+test.use({
+  backend: {
+    ...new SectionShelf(volumes(1, 2, 3)).backend(),
+    markBooksUndoable: async () => {
+      await marking.promise;
+      throw new CommandFailure({
+        code: "internal",
+        message: "something went wrong inside the app",
+      });
+    },
+  },
+});
 
 function heading(page: Page, name: string): Locator {
   return page.getByRole("heading", { level: 1, name, exact: true });
@@ -88,6 +106,26 @@ function leavesFromEverywhere(): void {
 
     await expect(heading(page, "Library")).toBeVisible();
     await expect(page).toHaveURL("/");
+  });
+
+  test("says in a notice that Mark read failed after another page was opened", async ({
+    page,
+  }) => {
+    await pickACover(page);
+    await page
+      .getByRole("group", { name: "Selected books" })
+      .getByRole("button", { name: "Mark read", exact: true })
+      .click();
+
+    await followInApp(page, "/browse");
+    await expect(heading(page, "Browse")).toBeVisible();
+    marking.resolve(undefined);
+
+    await expect(
+      page
+        .getByRole("region", { name: /^Notifications/u })
+        .getByText("Couldn’t mark those books. Try again.", { exact: true }),
+    ).toBeVisible();
   });
 
   test("goes to the library from the link back to it", async ({
