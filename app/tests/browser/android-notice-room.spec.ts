@@ -277,26 +277,39 @@ function scrollsSeen(page: Page): Promise<number[]> {
   );
 }
 
-/** How far the bar docked while picking is lifted off its way in from below, from the frame it appears in, on the browser's own frames since a long press holds the page's clock. */
+/** How far the bar docked while picking is lifted off its way in from below, in every frame from its first as it was laid out, on the browser's own frames since a long press holds the page's clock. The page's end leaves out what a bar still below the screen adds to it. */
 function liftsOfThePickingBar(
   page: Page,
   { scrollsToTheEnd }: { readonly scrollsToTheEnd: boolean },
 ): Promise<number[]> {
   return page.evaluate(
-    ({ frames, scrollsTo }) => {
+    ({ frames, scrolls }) => {
       const nextFrame = window.requestAnimationFrame.bind(window);
+      const barNow = () => document.querySelector("main [data-picking-bar]");
+      const stillToRise = (bar: Element): number => {
+        const [, down = "0"] = getComputedStyle(bar).translate.split(" ");
+        return (
+          (Number.parseFloat(down) / 100) * bar.getBoundingClientRect().height
+        );
+      };
       return new Promise<number[]>((resolve) => {
         const lifts: number[] = [];
+        const laidOut = new MessageChannel();
         const follow = (): void => {
-          const bar = document.querySelector("main [data-picking-bar]");
+          const bar = barNow();
+          const main = document.querySelector("main");
+          if (scrolls && bar !== null && main !== null) {
+            main.scrollTop = Math.floor(
+              main.scrollHeight - main.clientHeight - stillToRise(bar),
+            );
+          }
+          laidOut.port2.postMessage(undefined);
+        };
+        laidOut.port1.onmessage = (): void => {
+          const bar = barNow();
           if (bar !== null) {
-            if (scrollsTo !== undefined) {
-              document.querySelector("main")?.scrollTo({ top: scrollsTo });
-            }
-            const [, down = "0"] = getComputedStyle(bar).translate.split(" ");
-            const box = bar.getBoundingClientRect();
-            const stillToRise = (Number.parseFloat(down) / 100) * box.height;
-            lifts.push(window.innerHeight - box.bottom + stillToRise);
+            const { bottom } = bar.getBoundingClientRect();
+            lifts.push(window.innerHeight - bottom + stillToRise(bar));
           }
           if (lifts.length < frames) {
             nextFrame(follow);
@@ -307,10 +320,7 @@ function liftsOfThePickingBar(
         nextFrame(follow);
       });
     },
-    {
-      frames: PICKING_FRAMES,
-      scrollsTo: scrollsToTheEnd ? PAST_THE_END : undefined,
-    },
+    { frames: PICKING_FRAMES, scrolls: scrollsToTheEnd },
   );
 }
 
