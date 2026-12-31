@@ -7,7 +7,7 @@ import { ANDROID_SCREENS } from "./android-screens.ts";
 const LIBRARY = sampleSeries(6);
 const TARGET_PX = 48;
 const LARGER_TARGET_PX = 56;
-const PHONE_ROW_END_PX = 24;
+const ROW_END_PX = 24;
 const SHORT_HOLD_MS = 350;
 const SHORTER_THAN_LONG_MS = 650;
 const PAUSED_AHEAD_MS = 10_000;
@@ -89,7 +89,7 @@ for (const { name, viewport } of ANDROID_SCREENS) {
         ).toBeChecked();
       });
 
-      test("lines Long press takes up with the switch rows above it, ending 24px in on a phone and evenly on a tablet", async ({
+      test("lines Long press takes up with the switch rows above it, ending 24px in", async ({
         page,
       }) => {
         await openAccessibility(page);
@@ -107,7 +107,7 @@ for (const { name, viewport } of ANDROID_SCREENS) {
         expect(choiceLabel.x).toBe(switchLabel.x);
         expect(lengths.x).toBe(switchLabel.x);
         expect(main.x + main.width - (lengths.x + lengths.width)).toBe(
-          name === "phone" ? PHONE_ROW_END_PX : lengths.x - main.x,
+          ROW_END_PX,
         );
       });
 

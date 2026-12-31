@@ -246,11 +246,11 @@ test.describe(
         "color",
         await tokenColour(page, "--native-color-on-tab-pill"),
       );
-      await expect(open.locator("svg")).toHaveCSS(
+      await expect(open.locator("[data-icon]").first()).toHaveCSS(
         "color",
         await tokenColour(page, "--native-color-on-tab-pill"),
       );
-      await expect(idle.locator("svg")).toHaveCSS(
+      await expect(idle.locator("[data-icon]").first()).toHaveCSS(
         "color",
         await tokenColour(page, "--color-muted"),
       );
