@@ -20,6 +20,11 @@
   import { currentPlatform, isPointer, phoneOf } from "#lib/page/platform.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { watchLineCount } from "#lib/settings/line-count.ts";
+  import {
+    androidRowHeight,
+    THREE_LINES,
+  } from "#lib/settings/setting-row-look.ts";
 
   import { folderTitle, type ShownFolder } from "./folder-title";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
@@ -126,6 +131,18 @@
     };
   }
 
+  let lineCount = $state(0);
+  const isTall = $derived(lineCount >= THREE_LINES);
+  const androidRow = $derived(
+    androidRowHeight({ description: folder.location, lineCount }),
+  );
+
+  function countLines(words: HTMLElement): () => void {
+    return watchLineCount(words, (lines) => {
+      lineCount = lines;
+    });
+  }
+
   const wordsFollow = followsReconnection();
   const actionsFollow = followsReconnection();
 </script>
@@ -135,12 +152,15 @@
   class={[
     stacksActions && "flex-wrap",
     isOwnCard && "windows:py-md windows:pe-lg",
-    android.isOn && "flex-wrap items-start gap-y-sm py-md",
+    android.isOn && ["flex-wrap gap-y-sm", androidRow],
   ]}
 >
   {#if look === LOOKS.android}
     <span
-      class="flex flex-1 items-start gap-native-row-gap self-stretch max-inline-full"
+      class={[
+        "flex flex-1 gap-native-row-gap max-inline-full",
+        isTall ? "items-start" : "items-center",
+      ]}
     >
       <span
         class={[
@@ -168,10 +188,7 @@
     {@render words()}
   {/if}
   {#if android.isOn}
-    <span
-      {@attach actionsFollow}
-      class="ms-auto flex items-center gap-sm self-start"
-    >
+    <span {@attach actionsFollow} class="ms-auto flex items-center gap-sm">
       {@render action?.()}
     </span>
   {:else if stacksActions && action !== undefined}
@@ -200,7 +217,7 @@
 {/snippet}
 
 {#snippet words()}
-  <ItemContent>
+  <ItemContent {@attach android.isOn ? countLines : undefined}>
     <ItemTitle class={look.title}>{folderTitle(folder)}</ItemTitle>
     <ItemDescription
       {@attach wordsFollow}

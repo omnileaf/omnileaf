@@ -40,6 +40,13 @@ const FOLDERS = ["Sample Shelf A", "Sample Shelf B"].map(
     isAvailable: true,
   }),
 );
+const DEEP_FOLDER: LibraryFolder = {
+  id: "2" as LibraryFolder["id"],
+  kind: "linked",
+  name: "Deep Shelf",
+  location: `/storage/emulated/0/${"Sample Shelf/".repeat(8)}Deep Shelf`,
+  isAvailable: true,
+};
 const HOME: LibraryFolder = {
   id: "1" as LibraryFolder["id"],
   kind: "home",
@@ -48,12 +55,21 @@ const HOME: LibraryFolder = {
   isAvailable: true,
 };
 
+const DEEP_HOME: LibraryFolder = {
+  ...HOME,
+  location: `/storage/emulated/0/${"Sample Shelf/".repeat(8)}Omnileaf`,
+};
+
 function endOf({ x, width }: { x: number; width: number }): number {
   return x + width;
 }
 
 function footOf({ y, height }: { y: number; height: number }): number {
   return y + height;
+}
+
+function middleOf({ y, height }: { y: number; height: number }): number {
+  return y + height / 2;
 }
 
 function homeOf(page: Page): Locator {
@@ -102,6 +118,18 @@ for (const { held, viewport } of TABLETS) {
       expect(name.y - row.y).toBe((TWO_LINE_ROW - TWO_LINES) / 2);
       expect(path.y).toBe(footOf(name));
       expect((await boxOf(home.locator("p").last())).y).toBe(footOf(row));
+    });
+
+    test("centres the home folder's icon in its two-line row", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      const row = homeOf(page).locator("> div").first();
+      const icon = row.locator('[data-icon="hard-drive"]');
+
+      await expect
+        .poll(async () => middleOf(await boxOf(icon)))
+        .toBe(middleOf(await boxOf(row)));
     });
 
     test("ends Folders with Add a folder, and starts each group one gap on", async ({
@@ -165,6 +193,68 @@ for (const { held, viewport } of TABLETS) {
       expect(
         boxes.slice(1).map(({ x }, index) => x - (boxes[index]?.x ?? 0)),
       ).toEqual([BUTTON_STEP, BUTTON_STEP]);
+    });
+
+    test("centres a folder's icon and buttons in its two-line row", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      const folder = foldersOf(page).getByRole("listitem").first();
+      const row = await boxOf(folder);
+
+      expect(row.height).toBe(TWO_LINE_ROW);
+      for (const part of [
+        folder.locator('[data-icon="folder"]'),
+        ...(await folder.getByRole("button").all()),
+      ]) {
+        await expect
+          .poll(async () => middleOf(await boxOf(part)))
+          .toBe(middleOf(row));
+      }
+    });
+
+    test.describe("with folders whose paths take more lines", () => {
+      test.use({
+        backend: {
+          ...sampleLibraryOn("android"),
+          libraryFolders: () => ({
+            folders: [DEEP_HOME, DEEP_FOLDER],
+            next: null,
+          }),
+        },
+      });
+
+      test("keeps the home folder's icon beside its name", async ({ page }) => {
+        await page.goto("/settings/library");
+        const row = homeOf(page).locator("> div").first();
+        const icon = row.locator('[data-icon="hard-drive"]');
+
+        await expect
+          .poll(async () => (await boxOf(row)).height)
+          .toBeGreaterThan(TWO_LINE_ROW);
+        expect(middleOf(await boxOf(icon))).toBe(
+          middleOf(await boxOf(row.getByRole("heading"))),
+        );
+      });
+
+      test("keeps a linked folder's icon and buttons beside its name", async ({
+        page,
+      }) => {
+        await page.goto("/settings/library");
+        const folder = foldersOf(page).getByRole("listitem");
+        const name = folder.getByText(DEEP_FOLDER.name, { exact: true });
+
+        await expect
+          .poll(async () => (await boxOf(folder)).height)
+          .toBeGreaterThan(TWO_LINE_ROW);
+        const beside = await boxOf(name);
+        expect(
+          middleOf(await boxOf(folder.locator('[data-icon="folder"]'))),
+        ).toBe(middleOf(beside));
+        for (const button of await folder.getByRole("button").all()) {
+          expect((await boxOf(button)).y).toBe(beside.y);
+        }
+      });
     });
 
     test("sets a folder's Reading order in Android's type, on a shadow with no line around it", async ({

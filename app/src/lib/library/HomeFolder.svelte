@@ -18,6 +18,8 @@
   import { FLUSH_BLEED } from "#lib/settings/android-flush-look.ts";
 
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { watchLineCount } from "#lib/settings/line-count.ts";
+  import { THREE_LINES } from "#lib/settings/setting-row-look.ts";
 
   import { folderLocation } from "./folder-location";
   import type { FolderList } from "./library-folders.svelte";
@@ -48,6 +50,13 @@
   const width = new WindowWidth();
   const isNative = $derived(phoneOf(platform, width.current) === "ios");
   const android = androidListLook();
+  let lineCount = $state(0);
+
+  function countLines(words: HTMLElement): () => void {
+    return watchLineCount(words, (lines) => {
+      lineCount = lines;
+    });
+  }
 </script>
 
 <section data-settings-group aria-labelledby={headingId} class={className}>
@@ -68,7 +77,10 @@
         class={[
           "relative flex flex-1 min-inline-none",
           android.isOn
-            ? "items-start gap-native-row-gap"
+            ? [
+                "gap-native-row-gap",
+                lineCount >= THREE_LINES ? "items-start" : "items-center",
+              ]
             : "items-center gap-md",
           change !== undefined &&
             platform !== "android" &&
@@ -90,6 +102,7 @@
           </span>
         {/if}
         <div
+          {@attach android.isOn ? countLines : undefined}
           class={[
             "flex flex-1 flex-col min-inline-none",
             !android.isOn && "gap-2xs",

@@ -25,6 +25,7 @@ const TABLET = { width: 1180, height: 820 };
 const TABLET_UPRIGHT = { width: 820, height: 1180 };
 const UNFOLDED = { width: 673, height: 841 };
 const ICON_TOLERANCE = 1;
+const TWO_LINES = 2;
 const TEXT_SCALES = [1, 1.3, LARGEST_TEXT_SCALE];
 const STOPPED_BACKUPS = sampleLibraryOn("android", { backups: "unreachable" });
 const FIRST_LAUNCH = sampleLibraryOn("android", { launch: "first" });
@@ -216,17 +217,30 @@ test.describe("the icon of a folder", { tag: "@native" }, () => {
     return Math.abs(icon.y + icon.height / 2 - line);
   }
 
-  async function linesOf(row: Locator, part: string): Promise<number> {
-    return row.locator(part).evaluate((words) => {
-      const line = Number.parseFloat(getComputedStyle(words).lineHeight);
-      return Math.round(words.getBoundingClientRect().height / line);
-    });
+  async function linesOf(words: Locator): Promise<number> {
+    return words.evaluate((element) =>
+      [...element.children].reduce((lines, part) => {
+        const line = Number.parseFloat(getComputedStyle(part).lineHeight);
+        return lines + Math.round(part.getBoundingClientRect().height / line);
+      }, 0),
+    );
   }
 
-  async function offItsMiddle(row: Locator): Promise<number> {
-    const icon = await boxOf(row.locator("[data-icon]").first());
-    const words = await boxOf(row.locator("code").locator("xpath=.."));
-    return Math.abs(icon.y + icon.height / 2 - (words.y + words.height / 2));
+  async function offItsMiddle(row: Locator, words: Locator): Promise<number> {
+    const icon = await boxOf(row.locator("[data-icon], svg").first());
+    const block = await boxOf(words);
+    return Math.abs(icon.y + icon.height / 2 - (block.y + block.height / 2));
+  }
+
+  /** How far the icon sits from where the designs put it: the middle of two lines, or the name's line when there are more. */
+  async function offItsPlace(row: Locator, name: string): Promise<number> {
+    const words = row
+      .getByText(name, { exact: true })
+      .first()
+      .locator("xpath=..");
+    return (await linesOf(words)) <= TWO_LINES
+      ? offItsMiddle(row, words)
+      : offItsLine(row, name);
   }
 
   for (const { place, path, backend } of [
@@ -255,20 +269,16 @@ test.describe("the icon of a folder", { tag: "@native" }, () => {
             const home = page.getByRole("region", { name: "Home folder" });
             await expect(home).toBeVisible();
 
-            const isOneLinePath =
-              backend === FIRST_LAUNCH && (await linesOf(home, "code")) === 1;
-            expect(
-              isOneLinePath
-                ? await offItsMiddle(home)
-                : await offItsLine(home, "Home folder"),
-            ).toBeLessThanOrEqual(ICON_TOLERANCE);
+            expect(await offItsPlace(home, "Home folder")).toBeLessThanOrEqual(
+              ICON_TOLERANCE,
+            );
             if (backend === STOPPED_BACKUPS) {
               const linked = page
                 .getByRole("region", { name: "Folders" })
                 .getByRole("listitem")
                 .first();
               expect(
-                await offItsLine(linked, "Sample Comics"),
+                await offItsPlace(linked, "Sample Comics"),
               ).toBeLessThanOrEqual(ICON_TOLERANCE);
             }
           });
