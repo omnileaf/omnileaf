@@ -27,7 +27,6 @@ const MUTED = "rgb(88, 97, 90)";
 
 const STARTED = "Harbour Lights";
 const TAG_SIDES = 8;
-const SHAPE_SETTLES_MS = 600;
 const DISC = 40;
 const UNOPENED = "Salt Roads";
 
@@ -265,16 +264,17 @@ test("squares a held Continue on an Android phone cover to 8px corners under the
   expect(held.backgroundImage).toContain("linear-gradient");
 });
 
-test("keeps a held Continue round on an Android tablet cover", async () => {
+test("squares a held Continue on an Android tablet cover as on the phone", async () => {
   await page.viewport(TABLET.width, TABLET.height);
   await drawn("grid");
   const button = cellOf(STARTED).querySelector('a[href^="/read/"]');
 
   const held = getComputedStyle(hold(button));
-  await new Promise((settled) => setTimeout(settled, SHAPE_SETTLES_MS));
 
-  expect(Number.parseFloat(held.borderTopLeftRadius)).toBeGreaterThan(8);
-  expect(held.backgroundImage).toBe("none");
+  await vi.waitFor(() => {
+    expect(held.borderTopLeftRadius).toBe("8px");
+  });
+  expect(held.backgroundImage).toContain("linear-gradient");
 });
 
 test("insets Continue 4px into the corner of an Android phone's stacked cover", async () => {
@@ -354,7 +354,7 @@ test("lifts Continue clear of an Android phone's compact title, 4px in from the 
   expect([cover.right - box.right, cover.bottom - box.bottom]).toEqual([4, 44]);
 });
 
-test("keeps an Android tablet's grid tile as it was", async () => {
+test("draws an Android tablet's grid tile as the phone's", async () => {
   await page.viewport(TABLET.width, TABLET.height);
   await drawn("grid");
 
@@ -370,7 +370,7 @@ test("keeps an Android tablet's grid tile as it was", async () => {
     disc:
       cover.right -
       boxOf(cellOf(STARTED).querySelector('a[href^="/read/"]')).right,
-  }).toEqual({ tag: "6px", title: 8, layer: "none", disc: 8 });
+  }).toEqual({ tag: "4px", title: 20, layer: '""', disc: 4 });
 });
 
 test("draws an Android phone list row's language tag 16px tall, 4px either side of its letters, with 4px corners", async () => {

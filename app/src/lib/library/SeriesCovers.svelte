@@ -45,7 +45,7 @@
     movedTo,
     type Reveal,
   } from "#lib/virtual-grid/grid-keys.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { takePhoneForm, WindowWidth } from "#lib/page/breakpoints.ts";
   import { AndroidMotion, fadeIn } from "#lib/page/android-motion.svelte.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { showFolderLabel } from "#lib/page/show-file.ts";
@@ -89,7 +89,7 @@
   import { seriesSelection } from "./series-selection";
   import SeriesLink from "./SeriesLink.svelte";
   import { crossesTabSwipeSlop } from "./tab-swipe.ts";
-  import { coverLook } from "./cover-look";
+  import { type CoverLook, coverLook } from "./cover-look";
   import { CoverStackArtwork } from "./cover-stack-artwork.svelte.ts";
   import { coverTileLook } from "./cover-tile";
   import { seriesCountLine, showsCountUnderCover } from "./series-count-line";
@@ -133,6 +133,9 @@
     readonly cell: Snippet<[LibrarySeries]>;
   }
 
+  const windowPhone = new AndroidPhone();
+  const windowWidth = new WindowWidth();
+  const phoneForm = takePhoneForm();
   const androidPhone = new AndroidPhone();
   const isAndroidPhone = $derived(androidPhone.isOn && !androidPhone.isTablet);
   const view = $derived(viewDrawn(saved, isAndroidPhone));
@@ -140,29 +143,23 @@
     view.onCovers.showsDownloaded && !isAndroidPhone,
   );
   const fitsToWidth = $derived(view.fitsCoversToWidth);
-  const look = $derived(
-    coverLook(
-      fitsToWidth || androidPhone.isTablet
-        ? DEFAULT_LIBRARY_VIEW.coversPerRow
-        : view.coversPerRow,
-    ),
-  );
+  const gridLook = $derived(lookBeside(windowPhone));
+  const look = $derived(lookBeside(androidPhone));
   const baseLook = coverLook(DEFAULT_LIBRARY_VIEW.coversPerRow);
   const platform = currentPlatform();
   const textScale = new TextScale();
   const showsRevealHint = $derived(!androidPhone.isOn || !textScale.isLarge);
   const tile = coverTileLook(platform);
-  const width = new WindowWidth();
   const stack = $derived(view.stacksSeriesCovers ? tile.stack : null);
-  const rowLook = $derived(listRowLook(platform, width.current));
+  const rowLook = $derived(listRowLook(platform, windowWidth.current));
   const coverPress = $derived({
     isInactive,
-    crossesHoldSlop: isPhone(platform, width.current)
+    crossesHoldSlop: isPhone(platform, windowWidth.current)
       ? crossesTabSwipeSlop
       : undefined,
   });
   const isIosPhone = $derived(
-    platform === "ios" && isPhone(platform, width.current),
+    platform === "ios" && isPhone(platform, windowWidth.current),
   );
   const coversTrack = $derived(
     fitsToWidth ? "grid-cols-covers-fit" : "grid-cols-covers-per-row",
@@ -182,9 +179,8 @@
   );
   const selection = seriesSelection();
   const isSelecting = $derived(selection?.isSelecting === true);
-  const marksPicks = $derived(
-    isSelecting && platform !== "macos" && !androidPhone.isOn,
-  );
+  const marksPicks = $derived(marksPicksBeside(androidPhone));
+  const rowMarksPicks = $derived(marksPicksBeside(windowPhone));
   const isMacTable = $derived(platform === "macos" && view.display === "list");
   const rowNumbers = $derived(
     new Map(series.map((one, index) => [one.id, index])),
@@ -196,6 +192,18 @@
     tile.notConnected?.dimsOnlyCover === true ? "" : dimmed(one);
   const seriesOrder = () =>
     series.filter((one) => !isAway(one)).map(({ id }) => id);
+
+  function lookBeside(phone: AndroidPhone): CoverLook {
+    return coverLook(
+      fitsToWidth || phone.isTablet
+        ? DEFAULT_LIBRARY_VIEW.coversPerRow
+        : view.coversPerRow,
+    );
+  }
+
+  function marksPicksBeside(phone: AndroidPhone): boolean {
+    return isSelecting && platform !== "macos" && !phone.isOn;
+  }
 
   function isPickedAt(index: number): boolean {
     const neighbour = series[index];
@@ -540,21 +548,21 @@
     (
       {
         grid: {
-          list: [coversTrack, look.gap, tile.grid],
+          list: [coversTrack, gridLook.gap, tile.grid],
           cell: gridCell,
         },
         compact: {
           list: [
             coversTrack,
             "covers-fit-titles",
-            look.gap,
-            look.title,
+            gridLook.gap,
+            gridLook.title,
             tile.grid,
           ],
           cell: compactCell,
         },
         covers: {
-          list: [coversTrack, look.gap, tile.grid],
+          list: [coversTrack, gridLook.gap, tile.grid],
           cell: coversCell,
         },
         list: {
@@ -574,7 +582,7 @@
     "@max-cover-disc:continue-disc-small @max-cover-continue:hidden";
 
   function coversPerRowStyle(coversPerRow: CoversPerRow): string {
-    const drawn = coversPerRowDrawn(coversPerRow, androidPhone.isTablet);
+    const drawn = coversPerRowDrawn(coversPerRow, windowPhone.isTablet);
     return SCREEN_SIZES.map(
       (size) => `--${size}-covers-per-row: ${String(drawn[size])}`,
     ).join("; ");
@@ -667,6 +675,7 @@
   <div
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
+    {...phoneForm}
   >
     <TitleTooltip
       isOn={canHover.current}
@@ -815,6 +824,7 @@
   <div
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
+    {...phoneForm}
   >
     <SeriesLink
       {...coverPress}
@@ -938,6 +948,7 @@
   <div
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
+    {...phoneForm}
   >
     <SeriesLink
       {...coverPress}
@@ -1084,7 +1095,7 @@
         order={seriesOrder}
         class={rowLook.link}
       >
-        {#if marksPicks && !away}
+        {#if rowMarksPicks && !away}
           <span
             class="relative shrink-0 block-series-check inline-series-check"
           >

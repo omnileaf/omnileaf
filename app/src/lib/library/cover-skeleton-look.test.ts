@@ -131,7 +131,7 @@ interface DrawnBar {
 async function barsOn(
   size: { readonly width: number; readonly height: number },
   showsCount: boolean,
-): Promise<{ tile: number; bars: DrawnBar[] }> {
+): Promise<DrawnBar[]> {
   followCorePlatform("android");
   await page.viewport(size.width, size.height);
   const screen = await render(CoverSkeletons, { showsCount });
@@ -139,8 +139,7 @@ async function barsOn(
     '[data-slot="skeleton"]',
   );
   const coverBox = cover?.getBoundingClientRect() ?? new DOMRect();
-  const tile = cover?.parentElement?.getBoundingClientRect().height ?? 0;
-  const bars = lines.slice(0, showsCount ? 2 : 1).map((line) => {
+  return lines.slice(0, showsCount ? 2 : 1).map((line) => {
     const box = line.getBoundingClientRect();
     return {
       below: Math.round(box.top - coverBox.bottom),
@@ -152,17 +151,16 @@ async function barsOn(
       ),
     };
   });
-  return { tile, bars };
 }
 
 test("draws an Android phone's loading name bar 12 tall, 8px under the cover, with the counts off", async () => {
-  const { bars } = await barsOn(PHONE, false);
+  const bars = await barsOn(PHONE, false);
 
   expect(bars).toEqual([{ below: 8, height: 12, share: 85, corner: 6 }]);
 });
 
 test("draws an Android phone's loading name and count bars 12 and 10 tall, 6px apart, with the counts on", async () => {
-  const { bars } = await barsOn(PHONE, true);
+  const bars = await barsOn(PHONE, true);
 
   expect(bars).toEqual([
     { below: 8, height: 12, share: 85, corner: 6 },
@@ -172,17 +170,14 @@ test("draws an Android phone's loading name and count bars 12 and 10 tall, 6px a
 
 const TABLET = { width: 820, height: 1180 };
 
-test("keeps an Android tablet's loading captions as they were", async () => {
+test("draws an Android tablet's loading captions as the phone's", async () => {
   const [off, on] = [await barsOn(TABLET, false), await barsOn(TABLET, true)];
 
   expect({ off, on }).toEqual({
-    off: { tile: 250, bars: [{ below: 12, height: 12, share: 80, corner: 6 }] },
-    on: {
-      tile: 264,
-      bars: [
-        { below: 12, height: 12, share: 80, corner: 6 },
-        { below: 30, height: 8, share: 45, corner: 4 },
-      ],
-    },
+    off: [{ below: 8, height: 12, share: 85, corner: 6 }],
+    on: [
+      { below: 8, height: 12, share: 85, corner: 6 },
+      { below: 26, height: 10, share: 50, corner: 5 },
+    ],
   });
 });

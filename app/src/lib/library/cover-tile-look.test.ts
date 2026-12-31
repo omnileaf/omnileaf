@@ -442,26 +442,18 @@ test("draws linux's unread count as a 22px badge with 8px sides and 8px corners 
   ]);
 });
 
-test("keeps a tablet's tile as it was on iOS and Android", async () => {
+test("keeps an iPad's tile as it was", async () => {
   await page.viewport(TABLET.width, TABLET.height);
 
-  const looks = [
-    await lookOn("ios", "light"),
-    await lookOn("android", "light"),
-  ];
+  const { cover, badge, downloaded, mark } = await lookOn("ios", "light");
 
-  expect(
-    looks.map(({ cover, badge, downloaded, mark }) => [
-      cover.corner,
-      badge.height,
-      downloaded.size,
-      mark.size,
-      mark.corner,
-    ]),
-  ).toEqual([
-    ["6px", 24, 22, 22, "6px"],
-    ["6px", 24, 22, 22, "6px"],
-  ]);
+  expect([
+    cover.corner,
+    badge.height,
+    downloaded.size,
+    mark.size,
+    mark.corner,
+  ]).toEqual(["6px", 24, 22, 22, "6px"]);
 });
 
 test("keeps a list row's marks as they were on an iPad", async () => {
@@ -571,12 +563,12 @@ test.each<[Platform, LibraryDisplay]>([
   expect(cover.borderTopWidth).toBe("1px");
 });
 
-test("keeps Android's cover edge line on a tablet", async () => {
+test("draws Android's cover without an edge line on a tablet", async () => {
   await page.viewport(TABLET.width, TABLET.height);
 
   const cover = await coverBoxOn("android", "grid");
 
-  expect(cover.borderTopWidth).toBe("1px");
+  expect(cover.borderTopWidth).toBe("0px");
 });
 
 async function renderedOn(
@@ -658,41 +650,6 @@ test("sets Android's compact title in 12px medium type", async () => {
     title.fontWeight,
     title.letterSpacing,
   ]).toEqual(["12px", "16px", "500", "0.5px"]);
-});
-
-async function pickedOn(platform: Platform, picked: boolean) {
-  document.body.replaceChildren();
-  document.documentElement.dataset.theme = "light";
-  followCorePlatform(platform);
-  const mark = await markOf(await oneSeries(), {
-    isOn: picked,
-    display: "grid",
-  });
-  const cover = mark.parentElement;
-  const tile = cover?.closest("[data-pickable-link]");
-  if (!(cover instanceof Element) || !(tile instanceof Element)) {
-    throw new Error("the picked cell drew no cover or tile");
-  }
-  return {
-    cover: styleOf(cover),
-    link: styleOf(tile),
-    tonal: getComputedStyle(tile, "::before"),
-  };
-}
-
-test("keeps Android's picked cover and its tile as they were on a tablet", async () => {
-  await page.viewport(TABLET.width, TABLET.height);
-
-  const { cover, link, tonal } = await pickedOn("android", true);
-
-  expect([
-    cover.scale,
-    cover.outlineWidth,
-    cover.borderTopLeftRadius,
-    tonal.content,
-    link.position,
-    link.isolation,
-  ]).toEqual(["none", "2px", "6px", "none", "static", "auto"]);
 });
 
 test("keeps Android's list row as it was on a tablet", async () => {
