@@ -372,9 +372,9 @@ test.describe("picked covers", { tag: "@native" }, () => {
 
       await expect(pickedCount(page, 0)).toBeVisible();
       const names =
-        platform === "android"
-          ? ["Mark read", "Mark unread", "Bookmark", "Delete"]
-          : ["Mark read", "Mark unread"];
+        platform === "ios"
+          ? ["Mark read", "Mark unread"]
+          : ["Mark read", "Mark unread", "Bookmark", "Delete"];
       for (const name of names) {
         await expect(action(page, name)).toBeDisabled();
       }
@@ -402,7 +402,11 @@ test.describe("picked covers", { tag: "@native" }, () => {
       page,
       platform,
     }) => {
-      test.skip(platform !== "android", "covers mark alone elsewhere");
+      skipUnlessOffered(hiding, platform);
+      test.skip(
+        platform === "ios",
+        "an iPhone's and an iPad's covers only mark",
+      );
       await pickCovers(page, 1, 2);
       await hideFirst(page, hiding);
 
@@ -416,7 +420,11 @@ test.describe("picked covers", { tag: "@native" }, () => {
       page,
       platform,
     }) => {
-      test.skip(platform !== "android", "covers mark alone elsewhere");
+      skipUnlessOffered(hiding, platform);
+      test.skip(
+        platform === "ios",
+        "an iPhone's and an iPad's covers only mark",
+      );
       await pickCovers(page, 1, 2);
       await hideFirst(page, hiding);
 
