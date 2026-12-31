@@ -2707,10 +2707,12 @@
       !isWaitingForSplitImage &&
       !isFramed,
   );
-  /** Android's browser pinch enlarges whatever lies over a page too, even a sheet still closing, so it is locked away unless a strip or a framed page needs it, and a page it unframed keeps it until it is let go. */
+  /** Android's browser pinch enlarges whatever lies over a page too, even a sheet still closing, so it is locked away unless a strip or a framed page needs it with nothing open over it, and a page it unframed keeps it until it is let go. */
   const takesBrowserPinch = $derived(
     platform !== "android" ||
       (!isOffPages &&
+        !controls.isHeld &&
+        !isSpeedOpen &&
         (isStripShown || isFramed || (isPinched && showsGuidance))),
   );
 
