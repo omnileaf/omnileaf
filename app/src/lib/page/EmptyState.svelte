@@ -23,6 +23,7 @@
     body,
     role,
     iosIcon,
+    headingLevel = 2,
     class: className,
     children,
   }: {
@@ -33,6 +34,7 @@
     role?: "alert";
     /** The glyph iPhone and iPad draw bare, in the accent, over larger words. */
     iosIcon?: IconName | undefined;
+    headingLevel?: 1 | 2;
     class?: ClassValue | undefined;
     children?: Snippet;
   } = $props();
@@ -45,7 +47,7 @@
     media: "bg-transparent text-accent block-auto inline-auto",
     icon: "block-empty-icon-phone inline-empty-icon-phone",
     title:
-      "mbs-xs text-native-empty/native-empty font-native-empty-title tracking-native-empty",
+      "mbs-xs text-native-empty/native-empty font-native-empty-title tracking-native-empty iphone-side:mbs-none",
     body: "text-native-empty/native-empty font-native-empty-body tracking-native-empty text-muted",
   };
 
@@ -60,7 +62,7 @@
   aria-labelledby={titleId}
   {role}
   class={[
-    "flex-1 justify-center px-xl pbe-empty-lift",
+    "flex-1 justify-center px-xl pbe-empty-lift iphone-side:gap-xs",
     isAndroid && "text-wrap",
     className,
   ]}
@@ -85,6 +87,7 @@
   </EmptyMedia>
   <EmptyTitle
     id={titleId}
+    level={headingLevel}
     class={isAndroid ? ANDROID_TITLE : (ios?.title ?? "")}
   >
     {title}

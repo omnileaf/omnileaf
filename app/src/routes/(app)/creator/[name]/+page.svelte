@@ -37,6 +37,7 @@
   import {
     ANDROID_PHONE_EMPTY,
     EMPTY_ACTION_GAP,
+    WORDS_ALONE_ON_ITS_SIDE,
   } from "#lib/page/empty-action.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageHeading from "#lib/page/PageHeading.svelte";
@@ -327,7 +328,7 @@
         iosIcon="folder-search"
         title={m.creator_empty({ name: shownName })}
         body={m.creator_empty_body()}
-        class={isAndroidPhone ? ANDROID_PHONE_EMPTY : undefined}
+        class={isAndroidPhone ? ANDROID_PHONE_EMPTY : WORDS_ALONE_ON_ITS_SIDE}
       >
         <div class={cn(actions.group, EMPTY_ACTION_GAP)}>
           <a href={resolve("/(app)")} class={actions.other}>
