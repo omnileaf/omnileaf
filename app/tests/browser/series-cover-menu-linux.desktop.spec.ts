@@ -15,10 +15,12 @@ const ITEMS = [
 ];
 
 let shownInFolder: string[] = [];
+let removed: string[] = [];
 const shelf = new SectionShelf(volumes(1, 2, 5), [{ first: 3, last: 4 }]);
 
 test.beforeEach(() => {
   shownInFolder = [];
+  removed = [];
 });
 
 test.use({
@@ -26,6 +28,19 @@ test.use({
   platform: "linux",
   backend: {
     ...shelf.backend(),
+    seriesBooks: async (id, listing, after) => {
+      const listed = await shelf.backend().seriesBooks(id, listing, after);
+      return {
+        ...listed,
+        books: listed.books.filter((book) => !removed.includes(book.id)),
+      };
+    },
+    removeFromLibrary: (targets) => {
+      removed = targets.flatMap((target) =>
+        target.kind === "book" ? [target.id] : [],
+      );
+      return { removedSeries: 0, removedBooks: targets.length, files: [] };
+    },
     showBookInFolder: (book) => {
       shownInFolder = [...shownInFolder, book];
       return null;
@@ -141,4 +156,51 @@ test("asks before it deletes the volume right-clicked", async ({ page }) => {
   await expect(
     page.getByRole("alertdialog", { name: "Remove from your library?" }),
   ).toBeVisible();
+});
+
+test("moves focus to the next volume once the one right-clicked is deleted", async ({
+  page,
+}) => {
+  await rightClick(page, "Volume 1");
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+
+  await page
+    .getByRole("alertdialog", { name: "Remove from your library?" })
+    .getByRole("button", { name: "Remove" })
+    .click();
+
+  await expect(
+    covers(page).getByRole("link", { name: "Volume 1" }),
+  ).toHaveCount(0);
+  expect(removed).toEqual([shelf.idOf(0)]);
+  await expect(
+    covers(page).getByRole("link", { name: "Volume 2" }),
+  ).toBeFocused();
+});
+
+test("deletes the volume right-clicked and leaves the others picked", async ({
+  page,
+}) => {
+  await openSeries(page);
+  await covers(page)
+    .getByRole("link", { name: "Volume 1" })
+    .click({ modifiers: ["ControlOrMeta"] });
+  await covers(page).getByRole("checkbox", { name: "Volume 2" }).click();
+  await covers(page)
+    .getByRole("checkbox", { name: "Volume 5" })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+
+  await page
+    .getByRole("alertdialog", { name: "Remove from your library?" })
+    .getByRole("button", { name: "Remove" })
+    .click();
+
+  await expect(
+    covers(page).getByRole("checkbox", { name: "Volume 5" }),
+  ).toHaveCount(0);
+  expect(removed).toEqual([shelf.idOf(2)]);
+  await expect(
+    covers(page).getByRole("checkbox", { checked: true }),
+  ).toHaveCount(2);
 });

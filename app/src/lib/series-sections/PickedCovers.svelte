@@ -221,8 +221,18 @@
   }
 
   function coverStayingNearby(): PickKey | undefined {
-    const isGoing = (key: PickKey) => selection.has(key);
+    const removing = new Set(
+      picks.removing?.flatMap((target) =>
+        target.kind === "book" ? [target.id] : [],
+      ),
+    );
     const keys = pickKeysOf(tiles);
+    const leaving = new Set(
+      pickedCoversIn(tiles, () => true)
+        .filter(({ books }) => books.every(({ id }) => removing.has(id)))
+        .map(({ key }) => key),
+    );
+    const isGoing = (key: PickKey) => leaving.has(key);
     const going = keys.filter(isGoing);
     const from = going.find((key) => key === focusedTile) ?? going.at(-1);
     return from === undefined
@@ -396,6 +406,12 @@
     }
   }
 
+  /** Counts as a press of Delete, so an answer still awaited can't change this question. */
+  function askToRemoveOnly(book: BookId): void {
+    deletePresses += 1;
+    picks.askToRemove([book]);
+  }
+
   async function askToRemove(): Promise<void> {
     deletePresses += 1;
     const press = deletePresses;
@@ -524,7 +540,7 @@
             bookCommands.showFile(target.id);
           }}
           onDelete={() => {
-            picks.askToRemove([target.id]);
+            askToRemoveOnly(target.id);
           }}
         />
       {/if}
