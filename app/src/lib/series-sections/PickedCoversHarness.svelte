@@ -1,0 +1,84 @@
+<script lang="ts">
+  import { resolve } from "$app/paths";
+
+  import type {
+    BookSection,
+    BooksShown,
+    RemovalTarget,
+    SeriesBook,
+  } from "#lib/ipc/bindings.ts";
+  import { Notices, setNotices } from "#lib/notices/notices.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+
+  import SectionPanel from "./SectionPanel.svelte";
+
+  let {
+    books,
+    section = "volumes",
+    shown = "all",
+    search = "",
+    onNotConnected = () => undefined,
+  }: {
+    books: readonly SeriesBook[];
+    section?: BookSection;
+    shown?: BooksShown;
+    search?: string;
+    onNotConnected?: (book: SeriesBook) => void;
+  } = $props();
+
+  setNotices(new Notices());
+
+  const width = new WindowWidth();
+  const phone = $derived(phoneOf(currentPlatform(), width.current));
+  let removed: readonly SeriesBook["id"][] = $state([]);
+  const left = $derived(books.filter(({ id }) => !removed.includes(id)));
+</script>
+
+<main>
+  <SectionPanel
+    {section}
+    noted={undefined}
+    view="covers"
+    series={{ sections: ["volumes"], missingVolumes: [], lastVolume: null }}
+    chapterVolumes={{
+      counts: [],
+      pageOf: (volume) =>
+        resolve("/(app)/series/[id]/volume/[volume]", {
+          id: "harness",
+          volume: String(volume),
+        }),
+    }}
+    direction="ascending"
+    {shown}
+    {search}
+    books={{
+      list: { kind: "loaded", items: left, isComplete: true },
+      loadMore: () => Promise.resolve(),
+      loadAll: () => Promise.resolve(),
+    }}
+    usesStandIns={false}
+    onMark={() => Promise.resolve(true)}
+    bookCommands={{
+      bookmark: () => Promise.resolve({ newlyBookmarked: [], failed: false }),
+      removeBookmarks: () => Promise.resolve([]),
+      remove: (targets: RemovalTarget[]) => {
+        removed = targets.flatMap((target) =>
+          target.kind === "book" ? [target.id] : [],
+        );
+        return Promise.resolve({
+          removedSeries: 0,
+          removedBooks: targets.length,
+          files: [],
+        });
+      },
+    }}
+    {onNotConnected}
+    {phone}
+    emptyLook={phone}
+    onClearSearch={() => undefined}
+    onShowAll={() => undefined}
+  >
+    <p>The books as rows</p>
+  </SectionPanel>
+</main>

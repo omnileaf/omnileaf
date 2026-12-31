@@ -73,6 +73,14 @@
   } = $props();
 
   const isSearching = $derived(search.trim() !== "");
+  let foldHeldWhilePicking: boolean | undefined = $state();
+  const foldsVolumes = $derived(
+    foldHeldWhilePicking ?? foldsChapterVolumes(phone),
+  );
+
+  function holdFoldWhilePicking(isPicking: boolean): void {
+    foldHeldWhilePicking = isPicking ? foldsVolumes : undefined;
+  }
 
   function tilesOf(listed: readonly SeriesBook[], isComplete: boolean) {
     const tiles = listedTiles(listed, isComplete);
@@ -90,7 +98,7 @@
       direction,
       isComplete,
     });
-    return foldsChapterVolumes(phone)
+    return foldsVolumes
       ? withChapterVolumesFolded(tiles, chapterVolumes.counts, direction)
       : tiles;
   }
@@ -135,6 +143,7 @@
       {bookCommands}
       {onNotConnected}
       {onPickedCount}
+      onPicking={holdFoldWhilePicking}
       onLoadAll={() => books.loadAll()}
     />
   {/key}

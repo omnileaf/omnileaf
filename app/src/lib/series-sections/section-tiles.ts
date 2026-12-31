@@ -165,6 +165,19 @@ export function pickKeysOf(tiles: readonly SectionTile[]): readonly PickKey[] {
   return tiles.flatMap((tile) => pickKeyOf(tile) ?? []);
 }
 
+/** The cover that takes the place of one about to go: the next to stay, or the last to stay before it. */
+export function keyAfterRemoval(
+  keys: readonly PickKey[],
+  from: PickKey,
+  isGoing: (key: PickKey) => boolean,
+): PickKey | undefined {
+  const place = keys.indexOf(from);
+  return (
+    keys.slice(place + 1).find((key) => !isGoing(key)) ??
+    keys.slice(0, place).findLast((key) => !isGoing(key))
+  );
+}
+
 export function pickedBooksIn(
   tiles: readonly SectionTile[],
   isPicked: (key: PickKey) => boolean,

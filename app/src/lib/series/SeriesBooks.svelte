@@ -287,7 +287,22 @@
     }
   });
 
+  let hasRemoved = false;
+
+  async function focusAfterRemoval(event: Event): Promise<void> {
+    if (!hasRemoved) {
+      return;
+    }
+    hasRemoved = false;
+    event.preventDefault();
+    await tick();
+    (focusAfterPicking() ?? heading)?.focus();
+  }
+
   async function pickAll(): Promise<void> {
+    if (picks.removing !== undefined) {
+      return;
+    }
     const endsBefore = endings;
     isPickingAll = true;
     try {
@@ -323,7 +338,10 @@
     onShown: (shown) => {
       outcome = shown;
     },
-    onRemoved: end,
+    onRemoved: () => {
+      hasRemoved = true;
+      return end();
+    },
     onBookmarked: (newlyBookmarked) => {
       for (const id of newlyBookmarked) {
         const book = lastSeenPicks.get(id);
@@ -831,6 +849,9 @@
     }}
     onCancel={() => {
       picks.keepBooks();
+    }}
+    onCloseAutoFocus={(event: Event) => {
+      void focusAfterRemoval(event);
     }}
   />
   <p

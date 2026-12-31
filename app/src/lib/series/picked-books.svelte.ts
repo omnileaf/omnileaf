@@ -100,7 +100,9 @@ export class PickedBooks {
   }
 
   askToRemove(books: readonly BookId[]): void {
-    this.removing = books.map((id) => ({ kind: "book", id }));
+    if (books.length > 0) {
+      this.removing = books.map((id) => ({ kind: "book", id }));
+    }
   }
 
   keepBooks(): void {
