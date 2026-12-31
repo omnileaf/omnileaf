@@ -18,12 +18,18 @@ const ROOMY = { width: 800, height: 900 };
 const TOUCH = { pointerId: 3, pointerType: "touch", bubbles: true } as const;
 const DRAG_PX = 12;
 
+const SENTENCE = "Its folder or drive may be disconnected. ";
 const LONG: Notice = {
   tone: "warning",
   icon: TriangleAlert,
   title: "Sample Library isn’t available",
-  body: "Its folder or drive may be disconnected. ".repeat(10),
+  body: SENTENCE.repeat(10),
   action: { label: "Find the folder", run: () => undefined },
+};
+const LONG_TITLE: Notice = {
+  tone: "plain",
+  icon: TriangleAlert,
+  title: SENTENCE.repeat(30).trim(),
 };
 
 beforeEach(async () => {
@@ -62,6 +68,20 @@ test.each(["android", "ios", "linux", "macos", "windows"] as const)(
     expect(box.scrollHeight).toBeGreaterThan(box.clientHeight);
     expect(getComputedStyle(box).overflowY).toBe("auto");
     expect(getComputedStyle(box).overscrollBehaviorY).toBe("contain");
+  },
+);
+
+test.each(["android", "ios", "linux", "macos", "windows"] as const)(
+  "starts a tall notice on %s at its first words",
+  async (platform) => {
+    const box = await show(platform, LONG_TITLE);
+    await expect.element(box).toHaveAttribute("data-scrolls");
+    const title = page.getByText(LONG_TITLE.title, { exact: true }).element();
+
+    expect(box.scrollTop).toBe(0);
+    expect(title.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      box.getBoundingClientRect().top,
+    );
   },
 );
 
