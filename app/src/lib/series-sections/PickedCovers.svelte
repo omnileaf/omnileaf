@@ -91,6 +91,9 @@
     pickedBooksIn(tiles, (key) => selection.has(key)),
   );
   const pickedBooks = $derived(pickedBookList.map(({ id }) => id));
+  const pickedCoverCount = $derived(
+    pickKeysOf(tiles).filter((key) => selection.has(key)).length,
+  );
   const platform = currentPlatform();
   const actsAsTheRows = platform === "android";
   const width = new WindowWidth();
@@ -135,12 +138,18 @@
   });
 
   $effect(() => {
+    if (!covers.isComplete && selection.count > pickedCoverCount) {
+      untrack(() => void onLoadAll());
+    }
+  });
+
+  $effect(() => {
     pickedCount?.focus();
   });
 
   $effect(() => {
     const report = onPickedCount;
-    report?.(pickedBooks.length > 0 ? pickedBooks.length : undefined);
+    report?.(selection.count > 0 ? pickedBooks.length : undefined);
     return () => {
       report?.(undefined);
     };
@@ -394,7 +403,7 @@
       bind:countElement={pickedCount}
       picking={ANDROID_PICKING}
       look={ANDROID_PICKING.overTopBar}
-      count={selection.count}
+      count={pickedCoverCount}
       {countId}
       {isPickingAll}
       isAllPicked={false}
@@ -411,7 +420,7 @@
     <PickingToolbar
       bind:element={bar}
       picking={ANDROID_PICKING}
-      count={selection.count}
+      count={pickedCoverCount}
       onMark={(read: ReadMark) => {
         void mark(read);
       }}
@@ -420,7 +429,7 @@
         void askToRemove();
       }}
     />
-  {:else if pickedBooks.length > 0}
+  {:else if selection.count > 0}
     <SelectionBar
       bind:element={bar}
       count={pickedBooks.length}

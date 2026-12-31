@@ -28,7 +28,6 @@ export interface PickedBooksOptions {
   readonly usesStandIns: () => boolean;
   readonly onShown: (shown: BookmarksShown) => void;
   readonly onRemoved: () => Promise<void>;
-  readonly onBookmarked?: (books: readonly BookId[]) => void;
 }
 
 export function bookmarksAnnounced(
@@ -53,7 +52,6 @@ export class PickedBooks {
     undoTitle?: () => string,
   ): Promise<BookmarkOutcome> {
     const result = await this.#options.commands().bookmark(picked, undoTitle);
-    this.#options.onBookmarked?.(result.newlyBookmarked);
     if (result.failed) {
       this.#options.onShown({ kind: "failed", action: "bookmark" });
     } else if (result.newlyBookmarked.length > 0) {

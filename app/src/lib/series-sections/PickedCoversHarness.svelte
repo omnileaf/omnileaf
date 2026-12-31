@@ -15,12 +15,14 @@
 
   let {
     books,
+    furtherDown = [],
     section = "volumes",
     shown = "all",
     search = "",
     onNotConnected = () => undefined,
   }: {
     books: readonly SeriesBook[];
+    furtherDown?: readonly SeriesBook[];
     section?: BookSection;
     shown?: BooksShown;
     search?: string;
@@ -32,7 +34,10 @@
   const width = new WindowWidth();
   const phone = $derived(phoneOf(currentPlatform(), width.current));
   let removed: readonly SeriesBook["id"][] = $state([]);
-  const left = $derived(books.filter(({ id }) => !removed.includes(id)));
+  let isReadToTheEnd = $state(false);
+  const isComplete = $derived(furtherDown.length === 0 || isReadToTheEnd);
+  const read = $derived(isComplete ? [...books, ...furtherDown] : books);
+  const left = $derived(read.filter(({ id }) => !removed.includes(id)));
 </script>
 
 <main>
@@ -53,9 +58,12 @@
     {shown}
     {search}
     books={{
-      list: { kind: "loaded", items: left, isComplete: true },
+      list: { kind: "loaded", items: left, isComplete },
       loadMore: () => Promise.resolve(),
-      loadAll: () => Promise.resolve(),
+      loadAll: () => {
+        isReadToTheEnd = true;
+        return Promise.resolve();
+      },
     }}
     usesStandIns={false}
     onMark={() => Promise.resolve(true)}

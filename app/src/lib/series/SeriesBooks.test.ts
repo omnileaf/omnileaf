@@ -25,6 +25,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  document.querySelector("[data-title-bar-actions]")?.remove();
   delete document.documentElement.dataset.platform;
 });
 
@@ -35,10 +36,10 @@ function question(): Locator {
 async function showBooks(
   platform: Platform,
   size: { readonly width: number; readonly height: number },
-): Promise<void> {
+): ReturnType<typeof render<typeof SeriesBooksHarness>> {
   await page.viewport(size.width, size.height);
   followCorePlatform(platform);
-  await render(SeriesBooksHarness, {
+  return await render(SeriesBooksHarness, {
     platform,
     books: BOOKS,
     onRemove: (targets: RemovalTarget[]) =>
@@ -100,4 +101,64 @@ test("gives the focus to the list's heading once a phone removes a book from its
 
   await expect.element(question()).not.toBeInTheDocument();
   await expect.element(page.getByRole("heading", { level: 2 })).toHaveFocus();
+});
+
+function selectedBooks(): Locator {
+  return page.getByRole("group", { name: "Selected books" });
+}
+
+for (const [platform, actions] of [
+  ["linux", ["Mark read", "Mark unread", "Bookmark", "Delete"]],
+  ["macos", ["Mark read", "Mark unread", "Bookmark", "Delete"]],
+  ["windows", ["Mark read", "Mark unread", "Bookmark"]],
+] as const) {
+  test(`offers no action on ${platform} while no picked book is listed`, async () => {
+    const titleBar = document.createElement("div");
+    titleBar.dataset.titleBarActions = "";
+    document.body.append(titleBar);
+    const shown = await showBooks(platform, DESKTOP);
+    await rowBoxes().first().click();
+
+    await shown.rerender({ books: BOOKS.slice(1) });
+
+    for (const name of actions) {
+      await expect
+        .element(selectedBooks().getByRole("button", { name, exact: true }))
+        .toBeDisabled();
+    }
+
+    await shown.rerender({ books: BOOKS });
+
+    await expect.element(rowBoxes().first()).toBeChecked();
+    for (const name of actions) {
+      await expect
+        .element(selectedBooks().getByRole("button", { name, exact: true }))
+        .toBeEnabled();
+    }
+  });
+}
+
+test("offers no Delete in the Windows bar's menu while no picked book is listed", async () => {
+  const shown = await showBooks("windows", DESKTOP);
+  await rowBoxes().first().click();
+  await shown.rerender({ books: BOOKS.slice(1) });
+
+  await selectedBooks().getByRole("button", { name: "See more" }).click();
+
+  await expect
+    .element(page.getByRole("menuitem", { name: "Delete" }))
+    .toHaveAttribute("aria-disabled", "true");
+});
+
+test("reads on for a picked book that another order puts further down the list", async () => {
+  const shown = await showBooks("linux", DESKTOP);
+  await rowBoxes().first().click();
+
+  await shown.rerender({
+    books: BOOKS.slice(1),
+    furtherDown: BOOKS.slice(0, 1),
+  });
+
+  await expect.element(selectedBooks()).toHaveTextContent("1 book Esc");
+  await expect.element(rowBoxes().last()).toBeChecked();
 });

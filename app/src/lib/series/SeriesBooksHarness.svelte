@@ -13,14 +13,19 @@
   let {
     platform,
     books,
+    furtherDown = [],
     sections = ["volumes"],
     onRemove = () => Promise.resolve(undefined),
   }: {
     platform: Platform;
     books: readonly SeriesBook[];
+    furtherDown?: readonly SeriesBook[];
     sections?: readonly BookSection[];
     onRemove?: SeriesBookCommands["remove"];
   } = $props();
+
+  let isReadToTheEnd = $state(false);
+  const isComplete = $derived(furtherDown.length === 0 || isReadToTheEnd);
 
   setNotices(new Notices());
   setSwipeActionsSetting(new SwipeActionsSetting(undefined));
@@ -28,7 +33,7 @@
 
 <main>
   <SeriesBooks
-    {books}
+    books={isComplete ? [...books, ...furtherDown] : books}
     {sections}
     seriesTitle="Sample Series 04"
     heading={seriesBooksHeading({
@@ -38,9 +43,12 @@
     })}
     listing={{ shown: "all", direction: "ascending" }}
     onListing={() => undefined}
-    isComplete
+    {isComplete}
     onNearEnd={() => undefined}
-    onLoadAll={() => Promise.resolve()}
+    onLoadAll={() => {
+      isReadToTheEnd = true;
+      return Promise.resolve();
+    }}
     onMark={() => Promise.resolve(true)}
     onMarkWithUndo={() => Promise.resolve(true)}
     onBookmark={() => Promise.resolve({ newlyBookmarked: [], failed: false })}

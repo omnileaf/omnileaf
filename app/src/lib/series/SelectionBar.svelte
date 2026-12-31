@@ -49,6 +49,7 @@
     element?: HTMLElement | undefined;
   } = $props();
 
+  const isNothingListed = $derived(count === 0);
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const hasFinePointer = new MediaQuery(FINE_POINTER_QUERY);
   const bookmarkLabel = $derived(
@@ -75,6 +76,7 @@
           variant="plain"
           iconOnly
           label={label()}
+          disabled={isNothingListed}
           onclick={() => {
             onMark(mark);
           }}
@@ -88,6 +90,7 @@
           variant="plain"
           iconOnly
           label={bookmarkLabel}
+          disabled={isNothingListed}
           onclick={bookmark.onBookmark}
         >
           <Icon
@@ -101,6 +104,7 @@
           variant="plain"
           iconOnly
           label={m.library_delete()}
+          disabled={isNothingListed}
           onclick={onDelete}
         >
           <Icon name="trash" />
@@ -118,6 +122,7 @@
         label={label()}
         type="button"
         aria-label={label()}
+        disabled={isNothingListed}
         onclick={() => {
           onMark(mark);
         }}
@@ -138,6 +143,7 @@
         label={bookmarkLabel}
         type="button"
         aria-label={bookmarkLabel}
+        disabled={isNothingListed}
         onclick={bookmark.onBookmark}
       >
         {#snippet child({ props })}
@@ -160,6 +166,7 @@
         label={m.library_delete()}
         type="button"
         aria-label={m.library_delete()}
+        disabled={isNothingListed}
         onclick={onDelete}
       >
         {#snippet child({ props })}

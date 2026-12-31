@@ -104,6 +104,7 @@
 
   const ids = $derived(books.map((book) => book.id));
   const isAllPicked = $derived(isComplete && selection.hasAll(ids));
+  const isAnyPicked = $derived(ids.some((id) => selection.has(id)));
 
   function keepTextUnselectedOnShift(event: MouseEvent): void {
     if (event.shiftKey) {
@@ -154,7 +155,7 @@
                 <Checkbox
                   bind:ref={selectAllBox}
                   checked={isAllPicked}
-                  indeterminate={selection.count > 0 && !isAllPicked}
+                  indeterminate={isAnyPicked && !isAllPicked}
                   aria-label={m.series_select_all()}
                   aria-busy={isPickingAll}
                   onCheckedChange={() => {

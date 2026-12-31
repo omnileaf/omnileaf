@@ -779,9 +779,11 @@ test("leaves an already bookmarked book untouched when bookmarking a selection",
   ]);
 });
 
-test("bookmarks a picked book hidden by the Show filter", async ({ page }) => {
+test("bookmarks only the listed picks when the Show filter hides one", async ({
+  page,
+}) => {
   await openSeries(page);
-  await pickBooks(page, 0);
+  await pickBooks(page, 0, 4);
   await shown(page, "Unread").click();
   await expectListed(page, 9);
 
@@ -789,32 +791,32 @@ test("bookmarks a picked book hidden by the Show filter", async ({ page }) => {
     .getByRole("button", { name: "Bookmark", exact: true })
     .click();
 
-  await expect.poll(() => shelf.bookmarkedPagesOf(0)).toEqual([0]);
+  await expect(selectedBooks(page)).toHaveCount(0);
+  expect(shelf.bookmarked).toEqual([
+    { book: shelf.idOf(4), pages: [0], isBookmarked: true },
+  ]);
 });
 
-test("bookmarks only the unbookmarked pick when the Show filter hides it", async ({
+test("offers Remove bookmark once the Show filter hides the only pick without one", async ({
   page,
 }) => {
   shelf.bookmarkPagesOf(4, [LATER_PAGE]);
   await openSeries(page);
   await pickBooks(page, 0, 4);
+  await expect(
+    selectedBooks(page).getByRole("button", { name: "Bookmark", exact: true }),
+  ).toBeVisible();
+
   await shown(page, "Unread").click();
   await expectListed(page, 9);
-  await expectPicked(page, 2);
 
-  const bookmark = selectedBooks(page).getByRole("button", {
-    name: "Bookmark",
-    exact: true,
-  });
-  await expect(bookmark).toBeVisible();
-  await bookmark.click();
-
-  await expect
-    .poll(() => [shelf.bookmarkedPagesOf(0), shelf.bookmarkedPagesOf(4)])
-    .toEqual([[0], [LATER_PAGE]]);
+  await expectPicked(page, 1);
+  await expect(
+    selectedBooks(page).getByRole("button", { name: "Remove bookmark" }),
+  ).toBeVisible();
 });
 
-test("removes every picked book's bookmarks when the Show filter hides one", async ({
+test("keeps the bookmarks of a picked book the Show filter hides", async ({
   page,
 }) => {
   shelf.bookmarkPagesOf(0, [LATER_PAGE]);
@@ -828,14 +830,11 @@ test("removes every picked book's bookmarks when the Show filter hides one", asy
     .getByRole("button", { name: "Remove bookmark" })
     .click();
 
-  await expect
-    .poll(() => [shelf.bookmarkedPagesOf(0), shelf.bookmarkedPagesOf(4)])
-    .toEqual([[], []]);
-  await expect(
-    page
-      .getByRole("status")
-      .filter({ hasText: "Bookmarks removed from 2 books" }),
-  ).toBeAttached();
+  await expect(selectedBooks(page)).toHaveCount(0);
+  expect([shelf.bookmarkedPagesOf(0), shelf.bookmarkedPagesOf(4)]).toEqual([
+    [LATER_PAGE],
+    [],
+  ]);
 });
 
 test.describe("when part of a filtered selection cannot be bookmarked", () => {
@@ -856,12 +855,12 @@ test.describe("when part of a filtered selection cannot be bookmarked", () => {
     },
   });
 
-  test("retries only the failed books when a successful pick stays hidden", async ({
+  test("retries only the failed books and leaves a hidden pick alone", async ({
     page,
   }) => {
     refusesBookmark = true;
     await openSeries(page);
-    await pickBooks(page, 0, 4);
+    await pickBooks(page, 0, 4, 5);
     await shown(page, "Unread").click();
     await expectListed(page, 9);
     const bookmark = selectedBooks(page).getByRole("button", {
@@ -876,9 +875,8 @@ test.describe("when part of a filtered selection cannot be bookmarked", () => {
       .filter({ hasText: "Couldn’t keep the bookmark" });
     await expect(warning).toBeVisible();
     await expectPicked(page, 2);
-    expect([shelf.bookmarkedPagesOf(0), shelf.bookmarkedPagesOf(4)]).toEqual([
-      [0],
-      [],
+    expect(shelf.bookmarked).toEqual([
+      { book: shelf.idOf(5), pages: [0], isBookmarked: true },
     ]);
     await warning.getByRole("button", { name: "Dismiss" }).click();
     await expect(warning).toBeHidden();
@@ -889,7 +887,7 @@ test.describe("when part of a filtered selection cannot be bookmarked", () => {
     await expect
       .poll(() => shelf.bookmarked)
       .toEqual([
-        { book: shelf.idOf(0), pages: [0], isBookmarked: true },
+        { book: shelf.idOf(5), pages: [0], isBookmarked: true },
         { book: shelf.idOf(4), pages: [0], isBookmarked: true },
       ]);
   });
@@ -1500,7 +1498,7 @@ test.describe("when showing a book's folder fails", () => {
   });
 });
 
-test("marks every book picked, though another listing leaves some of them out", async ({
+test("marks only the listed picks when the Show filter hides one", async ({
   page,
 }) => {
   await openSeries(page);
@@ -1508,17 +1506,15 @@ test("marks every book picked, though another listing leaves some of them out", 
 
   await shown(page, "Unread").click();
   await expectListed(page, 9);
-  await expectPicked(page, 2);
+  await expectPicked(page, 1);
   await selectedBooks(page)
     .getByRole("button", { name: "Mark unread" })
     .click();
 
   await expect(
-    page.getByText("Marked 2 books unread", { exact: true }),
+    page.getByText("Marked 1 book unread", { exact: true }),
   ).toBeAttached();
-  expect(shelf.marked).toEqual([
-    { books: [shelf.books[0]?.id, shelf.books[4]?.id], mark: "unread" },
-  ]);
+  expect(shelf.marked).toEqual([{ books: [shelf.idOf(4)], mark: "unread" }]);
 });
 
 test("keeps the show choices and the order the same size whichever is chosen", async ({

@@ -55,14 +55,6 @@ function question(): Locator {
   return page.getByRole("alertdialog", { name: "Remove from your library?" });
 }
 
-function tick(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => {
-      resolve();
-    });
-  });
-}
-
 async function focusOn(locator: Locator): Promise<void> {
   await expect.element(locator).toBeVisible();
   const element = locator.element();
@@ -210,17 +202,32 @@ test("gathers the chapters into their volume when another tab was opened while p
   await expect.poll(() => coverLinks().elements().length).toBe(2);
 });
 
-test("asks nothing when none of the picked covers is in sight to be removed", async () => {
+test("offers no Delete when none of the picked covers is in sight to be removed", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   const shown = await render(PickedCoversHarness, { books: VOLUMES });
   await pick(0);
   await shown.rerender({ books: VOLUMES, search: "3" });
   await expect.poll(() => pickBoxes().elements().length).toBe(1);
 
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await tick();
+  await expect
+    .element(page.getByRole("button", { name: "Delete", exact: true }))
+    .toBeDisabled();
+});
 
-  await expect.element(question()).not.toBeInTheDocument();
+test("reads on for a picked cover that another order puts further down the list", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const shown = await render(PickedCoversHarness, { books: VOLUMES });
+  await pick(0);
+
+  await shown.rerender({
+    books: VOLUMES.slice(1),
+    furtherDown: VOLUMES.slice(0, 1),
+  });
+
+  await expect
+    .element(page.getByRole("heading", { level: 2, name: "1 selected" }))
+    .toBeVisible();
+  await expect.element(pickBoxes().last()).toBeChecked();
 });
 
 test("picks no more covers from the keyboard while it asks about removing", async () => {
