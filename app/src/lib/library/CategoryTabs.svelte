@@ -24,6 +24,7 @@
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { stepIntoView } from "#lib/page/step-into-view.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
@@ -36,6 +37,7 @@
   import CategoryGlyph from "./CategoryGlyph.svelte";
   import { categoryTabsLook } from "./category-tabs-look.ts";
   import { type ArrangedTab, tabKey } from "./library-tabs.ts";
+  import { TabLine } from "./tab-line.ts";
 
   interface Tab {
     readonly id: string;
@@ -58,6 +60,8 @@
 
   const platform = currentPlatform();
   const animations = getAnimationsSetting();
+  const motion = new AndroidMotion("navigation");
+  const line = new TabLine();
   const width = new WindowWidth();
   const isWide = $derived(width.current !== "compact");
   const onPhone = $derived(isPhone(platform, width.current));
@@ -142,8 +146,17 @@
     if (strip === null || tab === null) {
       return;
     }
+    const left =
+      followedTab === undefined ? null : buttonOf(strip, followedTab);
     const isChange = followedTab !== undefined && followedTab !== chosen;
     followedTab = chosen;
+    if (isChange) {
+      if (left !== null && motion.allowed === "moves") {
+        line.slide(left, tab);
+      } else {
+        line.stop();
+      }
+    }
     if (onPhone) {
       strip.scrollBy({
         left:

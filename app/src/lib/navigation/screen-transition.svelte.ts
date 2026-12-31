@@ -5,6 +5,7 @@ import { durationMs } from "#lib/library/settle-row.ts";
 import { directionOf } from "./back-swipe";
 import type { ScreenArea, ScreenCopy } from "./previous-screens";
 import {
+  framesAroundCover,
   incomingFrames,
   type OutgoingFrames,
   outgoingFrames,
@@ -13,6 +14,7 @@ import {
 } from "./screen-transition";
 
 const SPATIAL = "--native-duration-spatial";
+const EFFECTS = "--native-duration-effects";
 const FAST_EFFECTS = "--native-duration-fast-effects";
 const FADE_REDUCED = "--native-duration-fade-reduced";
 const SPATIAL_EASE = "--native-ease-spatial";
@@ -42,6 +44,19 @@ function timingOf(
   };
 }
 
+function arrivalTiming(
+  style: CSSStyleDeclaration,
+  step: ScreenStep,
+  motion: Exclude<ScreenMotion, "none">,
+): Timing {
+  if (motion === "fade") {
+    return timingOf(style, FADE_REDUCED, EFFECTS_EASE);
+  }
+  return step === "across"
+    ? timingOf(style, EFFECTS, EFFECTS_EASE)
+    : timingOf(style, SPATIAL, SPATIAL_EASE);
+}
+
 function areaOf(screen: HTMLElement): ScreenArea {
   const { left, top, width, height } = screen.getBoundingClientRect();
   return { left, top, width, height };
@@ -67,15 +82,12 @@ export class ScreenTransition {
       return;
     }
     const style = getComputedStyle(screen);
-    const arriving =
-      motion === "fade"
-        ? timingOf(style, FADE_REDUCED, EFFECTS_EASE)
-        : timingOf(style, SPATIAL, SPATIAL_EASE);
+    const arriving = arrivalTiming(style, step, motion);
     if (arriving.duration === 0) {
       return;
     }
     const direction = directionOf(screen);
-    if (left !== undefined) {
+    if (left !== undefined && step !== "across") {
       this.#leaving = {
         copy: left,
         area: areaOf(screen),
@@ -91,6 +103,14 @@ export class ScreenTransition {
       incomingFrames(motion, step, direction),
       arriving,
     );
+  }
+
+  playAroundCover(screen: HTMLElement, step: ScreenStep): void {
+    this.stop();
+    const timing = timingOf(getComputedStyle(screen), EFFECTS, EFFECTS_EASE);
+    if (timing.duration > 0) {
+      this.#arriving = screen.animate(framesAroundCover(step), timing);
+    }
   }
 
   leave(leaving: LeavingScreen): Attachment<HTMLElement> {

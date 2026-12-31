@@ -151,6 +151,7 @@
   import SeriesCovers from "#lib/library/SeriesCovers.svelte";
   import SeriesGroup from "#lib/library/SeriesGroup.svelte";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
+  import { sideOf, TabArrival } from "#lib/library/tab-arrival.ts";
   import { pagesAlong, swipesBetweenTabs } from "#lib/library/tab-swipe.ts";
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
   import EditDetailsDialog from "#lib/series/EditDetailsDialog.svelte";
@@ -189,6 +190,7 @@
   import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
   import { keepFocusThrough } from "#lib/page/kept-focus.svelte.ts";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { isPhone, isPointer, phoneOf } from "#lib/page/platform.ts";
   import { FoldingBar } from "#lib/page/folding-bar.svelte.ts";
   import {
@@ -286,6 +288,8 @@
   const keptSections = new KeptSections(returnedTo);
   const continueReading = new ContinueBooks(keptSections.takeContinueRow());
   const pagerPlace = new PagerPlace();
+  const tabMotion = new AndroidMotion("navigation");
+  const tabArrival = new TabArrival();
   const place = new LibraryPlace(returnedTo?.place);
   setLibraryPlace(place);
   const needsAttention = getNeedsAttention();
@@ -1455,6 +1459,28 @@
     });
   }
 
+  $effect(() => () => {
+    tabArrival.stop();
+  });
+
+  function tapTab(tapped: string): void {
+    const side = sideOf(
+      shownTabs.map(({ id }) => tabKey(id)),
+      chosenTabKey,
+      tapped,
+    );
+    chooseTab(tapped);
+    void tick().then(() => {
+      if (
+        side !== undefined &&
+        chosenTabKey === tapped &&
+        pagerPlace.track !== null
+      ) {
+        tabArrival.play(pagerPlace.track, side, tabMotion.allowed);
+      }
+    });
+  }
+
   let selectsOnceAllLists = $state(false);
 
   function addSeries(): void {
@@ -2151,7 +2177,7 @@
     <CategoryTabs
       arranged={shownTabs}
       chosen={chosenTabKey}
-      onChoose={chooseTab}
+      onChoose={tapTab}
     />
   {:else if reservesTabRow}
     <div aria-hidden="true" class={TAB_ROW_ROOM}></div>
@@ -2177,6 +2203,9 @@
   <div
     {@attach offersTabs &&
       swipesBetweenTabs({
+        onHold: () => {
+          tabArrival.stop();
+        },
         onSwipe: swipeTab,
         canStep: (step) => tabBeside(step) !== undefined,
         settlesSmoothly: () =>
@@ -2292,6 +2321,7 @@
         >
           <div
             bind:this={pagerPlace.track}
+            data-pager
             {@attach place.follow}
             {@attach isPaging && pagerPlace.follow}
             class={[

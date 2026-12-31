@@ -149,6 +149,30 @@ test("carries the selected cover both ways and restores the scrolled tile", asyn
   await expectEndpoints(flight, headerBox, cover);
 });
 
+test("only transforms the travelling cover and its corners on the way", async ({
+  page,
+}) => {
+  await holdScriptedAnimations(page);
+  await showTile(page);
+
+  await tile(page).press("Enter");
+
+  const flight = page.locator(FLIGHT);
+  await expect(flight).toBeVisible();
+  const moved = await flight.evaluate((cover) =>
+    cover
+      .getAnimations()
+      .flatMap(({ effect }) =>
+        effect instanceof KeyframeEffect ? effect.getKeyframes() : [],
+      )
+      .flatMap((frame) => Object.keys(frame)),
+  );
+  expect(moved).toContain("transform");
+  for (const laidOut of ["left", "top", "width", "height"]) {
+    expect(moved).not.toContain(laidOut);
+  }
+});
+
 test("restores focus when the cover fits but its caption is clipped", async ({
   page,
 }) => {

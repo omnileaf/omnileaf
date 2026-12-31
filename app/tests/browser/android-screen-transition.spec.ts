@@ -4,19 +4,26 @@ import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-p
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import { BackSwipes, moved, started } from "./back-swipe.ts";
 import type { FakeChannel } from "./fake-backend.ts";
-import { expect, MEDIUM_MIN_WIDTH, test, viewportOf } from "./fixtures.ts";
+import {
+  expect,
+  framesPassed,
+  hasPhoneForm,
+  TABLET_ON_ITS_SIDE,
+  test,
+} from "./fixtures.ts";
 import { holdScriptedAnimations } from "./held-animations.ts";
-import { sampleLibraryOn } from "./screens.ts";
+import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 
+const TRAVELLING_COVER = "img[data-travelling-cover]";
 const LIBRARY = "/";
 const SERIES = `/series/${sampleSeriesId(4)}`;
 const SETTINGS = "/settings";
 const PRIVACY = "/settings/privacy";
 const SPATIAL_MS = 450;
+const EFFECTS_MS = 233;
 const FAST_EFFECTS_MS = 150;
 const FADE_REDUCED_MS = 150;
 const SPRING = /^linear\(/;
-const TABLET = { width: 820, height: 1180 };
 
 interface Played {
   readonly duration: number;
@@ -43,6 +50,7 @@ test.beforeEach(async ({ page }) => {
   backSwipes.forget();
   systemReducedMotions = undefined;
   await holdScriptedAnimations(page);
+  await serveSampleArt(page);
 });
 
 function main(page: Page): Locator {
@@ -75,7 +83,7 @@ function played(locator: Locator): Promise<Played[]> {
             .getKeyframes()
             .map((frame) =>
               Object.fromEntries(
-                ["translate", "opacity"].flatMap((property) =>
+                ["translate", "scale", "opacity"].flatMap((property) =>
                   property in frame
                     ? [[property, String(frame[property])]]
                     : [],
@@ -92,6 +100,37 @@ async function showScreen(page: Page, path: string): Promise<void> {
   await expect(
     main(page).getByRole("heading", { level: 1 }).first(),
   ).toBeAttached();
+}
+
+function travellingCover(page: Page): Locator {
+  return page.locator(TRAVELLING_COVER);
+}
+
+async function tapCover(page: Page): Promise<void> {
+  const cover = main(page).locator(`a[href='${SERIES}'][data-pickable-link]`);
+  await expect
+    .poll(() =>
+      cover
+        .locator("img")
+        .first()
+        .evaluate(
+          (image) =>
+            image instanceof HTMLImageElement &&
+            image.complete &&
+            image.naturalWidth > 0 &&
+            Number(getComputedStyle(image).opacity) > 0,
+        ),
+    )
+    .toBe(true);
+  await cover.first().click();
+  await expect(page).toHaveURL(SERIES);
+}
+
+async function openTab(page: Page, name: string): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name })
+    .click();
 }
 
 async function openInApp(page: Page, path: string): Promise<void> {
@@ -115,11 +154,11 @@ async function expectStill(page: Page): Promise<void> {
   await expect(outgoing(page)).toHaveCount(0);
 }
 
-test.describe("on an Android phone", () => {
+test.describe("on an Android phone or an upright tablet", () => {
   test.beforeEach(({ page }) => {
     test.skip(
-      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
-      "only a phone slides its screens",
+      !hasPhoneForm(page, "android"),
+      "only the phone's form moves its screens",
     );
   });
 
@@ -218,6 +257,93 @@ test.describe("on an Android phone", () => {
     expect(arriving?.frames[0]).toEqual({ translate: "30px", opacity: "0" });
   });
 
+  test("fades the rest of a series in, rising, under the cover that travels to it", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+
+    await tapCover(page);
+
+    await expect(travellingCover(page)).toBeVisible();
+    const [arriving, ...others] = await played(main(page));
+    expect(arriving?.duration).toBe(EFFECTS_MS);
+    expect(arriving?.easing).toMatch(SPRING);
+    expect(arriving?.frames).toEqual([
+      { translate: "0px 16px", opacity: "0" },
+      { translate: "0px", opacity: "1" },
+    ]);
+    expect(others).toEqual([]);
+    await expect(outgoing(page)).toHaveCount(0);
+    await expect(main(page).locator(TRAVELLING_COVER)).toHaveCount(0);
+  });
+
+  test("keeps the cover travelling while the series rises under it", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+    await tapCover(page);
+    await expect(travellingCover(page)).toBeVisible();
+
+    for (const partWay of [17.3, 41.9, 96.7]) {
+      await main(page).evaluate((element, at) => {
+        for (const animation of element.getAnimations()) {
+          if (animation.constructor === Animation) {
+            animation.currentTime = at;
+          }
+        }
+      }, partWay);
+      await framesPassed(page);
+      await expect(travellingCover(page)).toHaveCount(1);
+    }
+  });
+
+  test("lands the travelling cover where the series' own cover comes to rest", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+    await tapCover(page);
+    await expect(travellingCover(page)).toBeVisible();
+
+    await framesPassed(page);
+    const landing = await travellingCover(page).evaluate((cover) => {
+      const [flight] = cover.getAnimations();
+      const { duration } = flight?.effect?.getComputedTiming() ?? {};
+      if (flight !== undefined) {
+        flight.currentTime = Number(duration) - 0.01;
+      }
+      return cover.getBoundingClientRect().toJSON() as DOMRect;
+    });
+    await main(page).evaluate((element) => {
+      for (const animation of element.getAnimations()) {
+        animation.finish();
+      }
+    });
+
+    const resting = await main(page)
+      .locator('img[data-cover-endpoint="heading"]')
+      .boundingBox();
+    expect(landing.x).toBeCloseTo(resting?.x ?? Number.NaN, 0);
+    expect(landing.y).toBeCloseTo(resting?.y ?? Number.NaN, 0);
+    expect(landing.width).toBeCloseTo(resting?.width ?? Number.NaN, 0);
+  });
+
+  test("fades the shelf back in around the cover returning to it", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+    await tapCover(page);
+    await expect(travellingCover(page)).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(LIBRARY);
+
+    await expect(travellingCover(page)).toBeVisible();
+    const returning = await played(main(page));
+    expect(returning.map(({ duration, frames }) => [duration, frames])).toEqual(
+      [[EFFECTS_MS, [{ opacity: "0" }, { opacity: "1" }]]],
+    );
+  });
+
   test("only cross-fades the two screens under reduced motion", async ({
     page,
   }) => {
@@ -278,13 +404,74 @@ test.describe("on an Android phone", () => {
     await expect(page).toHaveURL(LIBRARY);
   });
 
-  test("leaves switching tabs as it was", async ({ page }) => {
+  test("fades a tab's page in from just under its size, and nothing else", async ({
+    page,
+  }) => {
     await showScreen(page, LIBRARY);
 
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Browse" })
-      .click();
+    await openTab(page, "Browse");
+    await expect(page).toHaveURL("/browse");
+
+    const [arriving, ...others] = await played(main(page));
+    expect(arriving?.duration).toBe(EFFECTS_MS);
+    expect(arriving?.easing).toMatch(SPRING);
+    expect(arriving?.frames).toEqual([
+      { scale: "0.98", opacity: "0" },
+      { scale: "1", opacity: "1" },
+    ]);
+    expect(others).toEqual([]);
+    await expect(outgoing(page)).toHaveCount(0);
+  });
+
+  test("takes a tap on another tab while the last one's page is still arriving", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+    await openTab(page, "Browse");
+    await expect(page).toHaveURL("/browse");
+    expect(await played(main(page))).toHaveLength(1);
+
+    await openTab(page, "History");
+
+    await expect(page).toHaveURL("/history");
+    expect(await played(main(page))).toHaveLength(1);
+  });
+
+  test("only fades a tab's page in under reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await showScreen(page, LIBRARY);
+
+    await openTab(page, "Browse");
+    await expect(page).toHaveURL("/browse");
+
+    const [arriving] = await played(main(page));
+    expect([arriving?.duration, arriving?.frames]).toEqual([
+      FADE_REDUCED_MS,
+      [{ opacity: "0" }, { opacity: "1" }],
+    ]);
+  });
+
+  test("swaps tabs at once with Navigation animations off", async ({
+    page,
+  }) => {
+    await page.addInitScript((key) => {
+      localStorage.setItem(key, "navigation");
+    }, ANIMATIONS_PREFERENCE_KEY);
+    await showScreen(page, LIBRARY);
+
+    await openTab(page, "Browse");
+    await expect(page).toHaveURL("/browse");
+
+    await expectStill(page);
+  });
+
+  test("swaps tabs at once when the phone removes animations", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+    await reportSystemReducedMotion(true);
+
+    await openTab(page, "Browse");
     await expect(page).toHaveURL("/browse");
 
     await expectStill(page);
@@ -305,8 +492,8 @@ test.describe("on an Android phone", () => {
   });
 });
 
-test("keeps a tablet's screens still", async ({ page }) => {
-  await page.setViewportSize(TABLET);
+test("keeps the screens of a tablet on its side still", async ({ page }) => {
+  await page.setViewportSize(TABLET_ON_ITS_SIDE);
   await showScreen(page, LIBRARY);
 
   await openInApp(page, SERIES);
@@ -318,10 +505,10 @@ for (const [way, goBack] of [
   ["the page's own button", (page: Page) => backLink(page).click()],
   ["the system's back", (page: Page) => page.goBack()],
 ] as const) {
-  test(`keeps a tablet's screens still going back to the Library with ${way}`, async ({
+  test(`keeps the screens of a tablet on its side still going back to the Library with ${way}`, async ({
     page,
   }) => {
-    await page.setViewportSize(TABLET);
+    await page.setViewportSize(TABLET_ON_ITS_SIDE);
     await showScreen(page, LIBRARY);
     await openInApp(page, SERIES);
     await expect(backLink(page)).toBeVisible();

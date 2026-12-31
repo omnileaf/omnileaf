@@ -20,6 +20,8 @@ const SMALLEST_PHONE = { width: 320, height: 640 };
 const STILL_FRAMES = 10;
 /** WebKit can place a box a fraction of a pixel off and call it a little less than whole. */
 const WHOLE = 0.99;
+/** Blink and WebKit lay boxes out in whole sixty-fourths of a pixel. */
+const LAYOUT_UNITS_PER_PX = 64;
 const DEEP = 40;
 const SCAN_ID = 29;
 const RESULT = { series: 3, books: 7, unreadableBooks: 0 };
@@ -168,8 +170,24 @@ async function addThenOpenLibrary(page: Page, add: FakeAdd): Promise<void> {
   await goToLibrary(page);
 }
 
+/** Notes where things sit in the page as laid out, which a page still growing in to its size does not change. */
 async function recordFrames(page: Page): Promise<void> {
-  await page.evaluate(() => {
+  await page.evaluate((layoutUnitsPerPx) => {
+    const laidOutTop = (element: Element): number => {
+      const { top } = element.getBoundingClientRect();
+      const screen = element.closest("main");
+      if (screen === null) {
+        return top;
+      }
+      const { scale } = getComputedStyle(screen);
+      if (scale === "none") {
+        return top;
+      }
+      const shown = screen.getBoundingClientRect();
+      const middle = shown.top + shown.height / 2;
+      const atFullSize = middle + (top - middle) / Number(scale);
+      return Math.round(atFullSize * layoutUnitsPerPx) / layoutUnitsPerPx;
+    };
     const frames: PaintedFrame[] = [];
     window.__omnileafOfferFrames = frames;
     const { port1, port2 } = new MessageChannel();
@@ -177,10 +195,9 @@ async function recordFrames(page: Page): Promise<void> {
       const toast = [...document.querySelectorAll("[data-sonner-toast]")]
         .at(-1)
         ?.getBoundingClientRect();
+      const cover = document.querySelector("main li[aria-posinset='1'] a");
       frames.push({
-        coverTop: document
-          .querySelector("main li[aria-posinset='1'] a")
-          ?.getBoundingClientRect().top,
+        coverTop: cover === null ? undefined : laidOutTop(cover),
         toastTop: toast?.top,
         toastHeight: toast?.height,
         isOffered:
@@ -194,7 +211,7 @@ async function recordFrames(page: Page): Promise<void> {
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
-  });
+  }, LAYOUT_UNITS_PER_PX);
   await stillFrames(page);
 }
 

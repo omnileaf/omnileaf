@@ -92,6 +92,20 @@ test("brings the link back to where it was left while the screen is shown scaled
   );
 });
 
+test("brings the link back to where it was left while the screen grows into place", () => {
+  const { screen } = screenShowingSeriesTwice();
+  screen.scrollTop = SHOWN_LOWER_LINK_AT;
+  const left = placeOf(screen, undefined);
+  screen.scrollTop = 0;
+  screen
+    .animate([{ scale: SHOWN_SCALE }, { scale: 1 }], { duration: 1000 })
+    .pause();
+
+  stops.push(holdScrollPlace(screen, left));
+
+  expect(screen.scrollTop).toBe(SHOWN_LOWER_LINK_AT);
+});
+
 test("remembers a screen left while shown scaled down at its unscaled place", () => {
   const { screen } = screenShowingSeriesTwice();
   screen.scrollTop = SHOWN_LOWER_LINK_AT;

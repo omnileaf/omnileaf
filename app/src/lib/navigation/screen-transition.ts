@@ -3,7 +3,8 @@ import type { SystemMotion } from "#lib/page/display-modes.ts";
 import type { TextDirection } from "./back-swipe";
 import { isInAppShell, isSectionRoot } from "./sections";
 
-export type ScreenStep = "deeper" | "back";
+/** Going across swaps one of the bottom bar's tabs for another, or for a page opened from one. */
+export type ScreenStep = "deeper" | "back" | "across";
 
 export type ScreenMotion = "shared-axis" | "fade" | "none";
 
@@ -25,6 +26,8 @@ export interface MotionAllowed {
 
 /** Material's shared axis moves both screens this far, in density-independent pixels. */
 const SHARED_AXIS_SHIFT_PX = 30;
+const TAB_ARRIVES_AT_SCALE = 0.98;
+const RISE_UNDER_COVER_PX = 16;
 
 const FULL_SCREEN_EDITOR = "/(app)/series/[id]/edit";
 
@@ -53,13 +56,13 @@ export function screenStep({
   ) {
     return undefined;
   }
-  if (depthChange === 1 && !isSectionRoot(toRoute)) {
-    return "deeper";
+  if (depthChange === 1) {
+    return isSectionRoot(toRoute) ? "across" : "deeper";
   }
-  if (depthChange === -1 && !isSectionRoot(fromRoute)) {
-    return "back";
+  if (depthChange === -1) {
+    return isSectionRoot(fromRoute) ? "across" : "back";
   }
-  return undefined;
+  return depthChange === 0 && isSectionRoot(toRoute) ? "across" : undefined;
 }
 
 export function screenMotion({
@@ -94,10 +97,26 @@ export function incomingFrames(
   if (motion === "fade") {
     return [{ opacity: 0 }, { opacity: 1 }];
   }
+  if (step === "across") {
+    return [
+      { scale: TAB_ARRIVES_AT_SCALE, opacity: 0 },
+      { scale: 1, opacity: 1 },
+    ];
+  }
   return [
     { translate: shiftTowards(step, direction, true), opacity: 0 },
     { translate: "0px", opacity: 1 },
   ];
+}
+
+/** Under a cover travelling to it, a series rises into place, and the shelf a cover returns to only fades back in. */
+export function framesAroundCover(step: ScreenStep): Keyframe[] {
+  return step === "back"
+    ? [{ opacity: 0 }, { opacity: 1 }]
+    : [
+        { translate: `0px ${String(RISE_UNDER_COVER_PX)}px`, opacity: 0 },
+        { translate: "0px", opacity: 1 },
+      ];
 }
 
 export interface OutgoingFrames {
