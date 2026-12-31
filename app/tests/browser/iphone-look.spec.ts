@@ -259,3 +259,17 @@ test("draws Continue's thin line and the accent's sign for Details", async ({
     page.getByRole("button", { name: "Details" }).locator('[data-icon="info"]'),
   ).toHaveCSS("color", await tokenColour(page, "--color-accent"));
 });
+
+test("sets the app's icon and name in About as large as the first page does", async ({
+  page,
+}) => {
+  await page.goto("/settings/about");
+  const name = page.getByRole("heading", { level: 2, name: "Omnileaf" });
+
+  const icon = await name.evaluate(
+    (element) =>
+      element.parentElement?.firstElementChild?.getBoundingClientRect().width,
+  );
+
+  expect(icon).toBe(100);
+});

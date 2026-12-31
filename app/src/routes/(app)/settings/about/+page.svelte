@@ -93,7 +93,10 @@
         isRound={look === "android"}
         class={look === "pane"
           ? "block-pane-app-icon inline-pane-app-icon"
-          : ["block-app-icon inline-app-icon", look === "android" && "mbe-sm"]}
+          : [
+              "block-app-icon inline-app-icon ios:max-medium:block-first-launch-app-icon-phone ios:max-medium:inline-first-launch-app-icon-phone",
+              look === "android" && "mbe-sm",
+            ]}
       />
       <h2
         class={[
