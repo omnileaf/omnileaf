@@ -18,6 +18,7 @@ import { pagesInPhoneForm } from "#lib/page/breakpoints.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import DrawerHarness from "./DrawerHarness.svelte";
+import { reportsReaderHeight } from "./reader-sheet-drag.svelte.ts";
 
 const PHONE_HEIGHT = 844;
 const medium = PHONE_HEIGHT * 0.54;
@@ -316,3 +317,20 @@ test.each([
     await expect.poll(height).toBeCloseTo(medium, 0);
   },
 );
+
+test("reports where the sheet rests when its place still read as on the way in the frame its move ended", async () => {
+  const sheet = document.createElement("div");
+  document.body.append(sheet);
+  let top = PHONE_HEIGHT - medium + 7;
+  vi.spyOn(sheet, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, top, 390, medium),
+  );
+  const report = vi.fn<(height: number) => void>();
+  onTestFinished(reportsReaderHeight(sheet, report));
+  await expect.poll(() => report.mock.lastCall?.[0]).toBeCloseTo(medium - 7, 0);
+
+  top = PHONE_HEIGHT - medium;
+  sheet.dispatchEvent(new TransitionEvent("transitionend"));
+
+  await expect.poll(() => report.mock.lastCall?.[0]).toBeCloseTo(medium, 0);
+});
