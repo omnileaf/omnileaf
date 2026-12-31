@@ -138,7 +138,7 @@ async function pressSlider(
 ): Promise<void> {
   await holdControls(page.getByRole("button", { name: READER_MORE }));
   const track = await boxOf(
-    platform === "android"
+    platform === "android" || platform === "ios"
       ? page.locator("[data-scrubber]")
       : page.getByRole("slider", { name: "Page" }),
   );

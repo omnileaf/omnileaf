@@ -393,6 +393,7 @@
       ? isStrip
       : !isStrip,
   );
+  const hasEdgeSlider = $derived(isStripShown && chrome.isOnPhone);
 
   let nextCropped:
     (CroppedPages & { readonly asked: CroppedPages["crop"] }) | undefined =
@@ -3548,13 +3549,14 @@
           onSpeed={openSpeed}
         />
       {/if}
-      {#if isStripShown && chrome.spans}
+      {#if hasEdgeSlider}
         <div
           inert={isTryingPreset}
           class={[
             "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:motion-reader:duration-fast-effects android:motion-reader:ease-effects",
             !showsBars && "pointer-events-none opacity-0",
           ]}
+          style:--reader-title-height="{commandBarHeight}px"
           {...controlEvents}
         >
           <StripScrubber
@@ -3613,7 +3615,7 @@
           showsPreviews={smartFeatures.showsPagePreviews}
           showsPageCount={look.showsPageCount}
           isShown={showsBars}
-          hidesSlider={isStripShown && chrome.spans}
+          hidesSlider={hasEdgeSlider}
           returnToPage={returnFromPanel}
           onPlay={isStrip ? startAutoScroll : undefined}
           secondsLeft={book.secondsPerPage === null ||

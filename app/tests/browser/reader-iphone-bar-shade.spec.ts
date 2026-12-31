@@ -34,10 +34,14 @@ const LOOKS = [
 ] as const;
 const STRIP_PAGE = { width: 800, height: 2400 };
 const BOOK = readerBook(NOT_STARTED);
+/** A strip's slider stands at the edge of the screen, so its lower bar has only the chapters. */
+const LOWER_BAR =
+  "main > div:has(input[type=range], [role=group][aria-label=Chapters])";
 const FORMS = [
-  { name: "a paged book", book: BOOK },
+  { name: "a paged book", capsule: "Pages", book: BOOK },
   {
     name: "a long strip",
+    capsule: "Chapters",
     book: {
       ...BOOK,
       pages: BOOK.pages.map((page) => ({ ...page, size: STRIP_PAGE })),
@@ -54,7 +58,7 @@ function shadeOf(page: Page): Locator {
 }
 
 function lowerBar(page: Page): Locator {
-  return page.locator("main > div:has(input[type=range])");
+  return page.locator(LOWER_BAR);
 }
 
 async function open(
@@ -101,7 +105,7 @@ test.describe("the shade under an iPhone's reader", { tag: "@native" }, () => {
     backend: backendWith(BOOK),
   });
 
-  for (const { name, book } of FORMS) {
+  for (const { name, capsule, book } of FORMS) {
     test.describe(`in ${name}`, () => {
       test.use({ backend: backendWith(book) });
 
@@ -154,9 +158,9 @@ test.describe("the shade under an iPhone's reader", { tag: "@native" }, () => {
         await open(page);
 
         const shade = await boxOf(shadeOf(page));
-        const pages = await boxOf(page.getByRole("group", { name: "Pages" }));
+        const buttons = await boxOf(page.getByRole("group", { name: capsule }));
         const hits = await page.evaluate(
-          ([side, middle, row, edge]) =>
+          ([side, middle, row, edge, name]) =>
             [
               document.elementsFromPoint(side, edge),
               document.elementsFromPoint(middle, row),
@@ -164,33 +168,35 @@ test.describe("the shade under an iPhone's reader", { tag: "@native" }, () => {
               shade: found.some((one) =>
                 one.hasAttribute("data-reader-bar-shade"),
               ),
-              pages: found.some(
-                (one) => one.getAttribute("aria-label") === "Pages",
+              buttons: found.some(
+                (one) => one.getAttribute("aria-label") === name,
               ),
             })),
           [
             2,
-            pages.x + pages.width / 2,
-            pages.y + pages.height / 2,
+            buttons.x + buttons.width / 2,
+            buttons.y + buttons.height / 2,
             shade.y + shade.height - 2,
+            capsule,
           ] as const,
         );
-        const isUnderTheBars = await shadeOf(page).evaluate((element) => {
-          const bars = document.querySelector(
-            "main > div:has(input[type=range])",
-          );
-          return (
-            bars !== null &&
-            (element.compareDocumentPosition(bars) &
-              Node.DOCUMENT_POSITION_FOLLOWING) !==
-              0 &&
-            getComputedStyle(element).zIndex === "auto"
-          );
-        });
+        const isUnderTheBars = await shadeOf(page).evaluate(
+          (element, lower) => {
+            const bars = document.querySelector(lower);
+            return (
+              bars !== null &&
+              (element.compareDocumentPosition(bars) &
+                Node.DOCUMENT_POSITION_FOLLOWING) !==
+                0 &&
+              getComputedStyle(element).zIndex === "auto"
+            );
+          },
+          LOWER_BAR,
+        );
 
         expect(hits).toEqual([
-          { shade: false, pages: false },
-          { shade: false, pages: true },
+          { shade: false, buttons: false },
+          { shade: false, buttons: true },
         ]);
         expect(isUnderTheBars).toBe(true);
       });
@@ -220,8 +226,8 @@ test.describe("the shade under an iPhone's reader", { tag: "@native" }, () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await open(page);
 
-    const fading = shadeOf(page).evaluate(async (shade) => {
-      const bars = document.querySelector("main > div:has(input[type=range])");
+    const fading = shadeOf(page).evaluate(async (shade, lower) => {
+      const bars = document.querySelector(lower);
       const lengthsOf = (element: Element | null): unknown[] =>
         (element?.getAnimations() ?? [])
           .filter(
@@ -243,7 +249,7 @@ test.describe("the shade under an iPhone's reader", { tag: "@native" }, () => {
       }
       const { opacity, visibility, backdropFilter } = getComputedStyle(shade);
       return { lengths, opacity: Number(opacity), visibility, backdropFilter };
-    });
+    }, LOWER_BAR);
     await hideTheControls(page);
     const fade = await fading;
 

@@ -192,7 +192,7 @@
     class={look.bar}
     {...tuckEvents}
   >
-    {#if look.leadsWithToggle}
+    {#if look.toggleAt === "start"}
       {@render toggle()}
     {/if}
     <div class={look.readout}>
@@ -214,7 +214,7 @@
         ></button>
       {/if}
     </div>
-    {#if !look.leadsWithToggle}
+    {#if look.toggleAt === "middle"}
       {@render toggle()}
     {/if}
     <div class={look.actions}>
@@ -259,6 +259,9 @@
           size={READER_ICON_SIZE}
         />
       </button>
+      {#if look.toggleAt === "end"}
+        {@render toggle()}
+      {/if}
     </div>
   </div>
 </div>

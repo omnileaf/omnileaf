@@ -218,6 +218,7 @@ export const TOKEN_THEME = {
     "phone-button",
     "popover",
     "quick-open-cover",
+    "reader-auto-bar",
     "reader-bar",
     "reader-bar-wide",
     "reader-control-wide",
