@@ -53,6 +53,10 @@ function outgoing(page: Page): Locator {
   return page.locator("[data-outgoing-screen]");
 }
 
+function backLink(page: Page): Locator {
+  return main(page).locator("a[data-back-link]");
+}
+
 function played(locator: Locator): Promise<Played[]> {
   return locator.evaluate((element) =>
     element
@@ -269,7 +273,7 @@ test.describe("on an Android phone", () => {
     await openInApp(page, SERIES);
     expect(await played(main(page))).toHaveLength(1);
 
-    await main(page).locator("a[data-back-link]").click();
+    await backLink(page).click();
 
     await expect(page).toHaveURL(LIBRARY);
   });
@@ -309,6 +313,25 @@ test("keeps a tablet's screens still", async ({ page }) => {
 
   await expectStill(page);
 });
+
+for (const [way, goBack] of [
+  ["the page's own button", (page: Page) => backLink(page).click()],
+  ["the system's back", (page: Page) => page.goBack()],
+] as const) {
+  test(`keeps a tablet's screens still going back to the Library with ${way}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(TABLET);
+    await showScreen(page, LIBRARY);
+    await openInApp(page, SERIES);
+    await expect(backLink(page)).toBeVisible();
+
+    await goBack(page);
+
+    await expect(page).toHaveURL(LIBRARY);
+    await expectStill(page);
+  });
+}
 
 test.describe("on an iPhone", () => {
   test.use({ platform: "ios", backend: sampleLibraryOn("ios") });

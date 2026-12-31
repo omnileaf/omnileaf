@@ -484,6 +484,32 @@ export function skipUnlessPhone(
   );
 }
 
+/** Whether a page that takes the phone's form on an upright Android tablet draws in it here. */
+export function hasPhoneForm(page: Page, platform: Platform): boolean {
+  const { width, height } = viewportOf(page);
+  return (
+    width < MEDIUM_MIN_WIDTH ||
+    (platform === "android" &&
+      width < EXPANDED_MIN_WIDTH &&
+      height >= MEDIUM_MIN_WIDTH)
+  );
+}
+
+export const TABLET_ON_ITS_SIDE = { width: 1180, height: 820 } as const;
+
+/** Turns an upright Android tablet on its side, where no page takes the phone's form, and leaves every other screen as it is. */
+export async function leavePhoneForm(
+  page: Page,
+  platform: Platform,
+): Promise<void> {
+  if (
+    viewportOf(page).width >= MEDIUM_MIN_WIDTH &&
+    hasPhoneForm(page, platform)
+  ) {
+    await page.setViewportSize(TABLET_ON_ITS_SIDE);
+  }
+}
+
 export function screenSizeAt(width: number): ScreenSize {
   if (width >= LARGE_MIN_WIDTH) {
     return "desktop";

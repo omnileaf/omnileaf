@@ -24,6 +24,7 @@
   import {
     type AdultTreatment,
     COVERS_PER_ROW,
+    type CoversPerRow,
     DEFAULT_LIBRARY_VIEW,
     type LibraryDisplay,
     type LibrarySeries,
@@ -90,7 +91,7 @@
   import { CoverStackArtwork } from "./cover-stack-artwork.svelte.ts";
   import { coverTileLook } from "./cover-tile";
   import { seriesCountLine, showsCountUnderCover } from "./series-count-line";
-  import { SCREEN_SIZES, viewDrawn } from "./library-view";
+  import { coversPerRowDrawn, SCREEN_SIZES, viewDrawn } from "./library-view";
   import type { CoverUrl } from "./cover-url";
   import { realLook, standInLook, type ShownCover } from "./series-look";
   import UnreadCount from "./UnreadCount.svelte";
@@ -131,11 +132,17 @@
   }
 
   const androidPhone = new AndroidPhone();
-  const view = $derived(viewDrawn(saved, androidPhone.isOn));
+  const isAndroidPhone = $derived(androidPhone.isOn && !androidPhone.isTablet);
+  const view = $derived(viewDrawn(saved, isAndroidPhone));
+  const marksDownloads = $derived(
+    view.onCovers.showsDownloaded && !isAndroidPhone,
+  );
   const fitsToWidth = $derived(view.fitsCoversToWidth);
   const look = $derived(
     coverLook(
-      fitsToWidth ? DEFAULT_LIBRARY_VIEW.coversPerRow : view.coversPerRow,
+      fitsToWidth || androidPhone.isTablet
+        ? DEFAULT_LIBRARY_VIEW.coversPerRow
+        : view.coversPerRow,
     ),
   );
   const baseLook = coverLook(DEFAULT_LIBRARY_VIEW.coversPerRow);
@@ -158,9 +165,13 @@
   const coversTrack = $derived(
     fitsToWidth ? "grid-cols-covers-fit" : "grid-cols-covers-per-row",
   );
-  const mostCoversPerRow = SCREEN_SIZES.map(
-    (size) => `--${size}-covers-per-row: ${String(COVERS_PER_ROW[size].most)}`,
-  ).join("; ");
+  const mostCoversPerRow = $derived(
+    coversPerRowStyle({
+      phone: COVERS_PER_ROW.phone.most,
+      tablet: COVERS_PER_ROW.tablet.most,
+      desktop: COVERS_PER_ROW.desktop.most,
+    }),
+  );
   const lookOf = $derived(usesStandIns ? standInLook : realLook);
   const canHover = new MediaQuery("(hover: hover)");
   const forcedColours = new MediaQuery("(forced-colors: active)");
@@ -559,6 +570,13 @@
   const NARROW_DISC =
     "@max-cover-disc:continue-disc-small @max-cover-continue:hidden";
 
+  function coversPerRowStyle(coversPerRow: CoversPerRow): string {
+    const drawn = coversPerRowDrawn(coversPerRow, androidPhone.isTablet);
+    return SCREEN_SIZES.map(
+      (size) => `--${size}-covers-per-row: ${String(drawn[size])}`,
+    ).join("; ");
+  }
+
   function continuedBook(one: LibrarySeries): string | undefined {
     return view.onCovers.showsContinueButton && one.continuesFrom !== null
       ? one.continuesFrom
@@ -614,6 +632,7 @@
           : undefined,
       countLine: seriesCountLine(one, platform),
       unreadCount: view.onCovers.showsUnreadCount ? one.unreadCount : 0,
+      isMarkedDownloaded: marksDownloads && one.hasDownloads && !isSelecting,
       readShare,
     });
   }
@@ -631,11 +650,7 @@
   const drawnAs = $derived(
     JSON.stringify([view, usesStandIns, isSelecting, blendsWithWindow]),
   );
-  const coversPerRow = $derived(
-    SCREEN_SIZES.map(
-      (size) => `--${size}-covers-per-row: ${String(view.coversPerRow[size])}`,
-    ).join("; "),
-  );
+  const coversPerRow = $derived(coversPerRowStyle(view.coversPerRow));
 </script>
 
 {#snippet gridCell(one: LibrarySeries)}
@@ -1081,8 +1096,11 @@
             travelCover={travelsFrom(one)}
             class={[rowLook.cover, dimmed(one)]}
           />
-          {#if !isIosPhone && !androidPhone.isOn && view.onCovers.showsDownloaded && one.hasDownloads && !isSelecting && !veiled}
-            <DownloadedMark class="absolute inset-e-xs inset-bs-xs" />
+          {#if !isIosPhone && marksDownloads && one.hasDownloads && !isSelecting && !veiled}
+            <DownloadedMark
+              class={["absolute", rowLook.downloaded]}
+              iconClass={rowLook.downloadedIcon}
+            />
           {/if}
         </span>
         {#if isIosPhone}

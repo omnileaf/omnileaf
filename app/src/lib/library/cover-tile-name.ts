@@ -11,6 +11,7 @@ export interface CoverTileWords {
   readonly language: string | undefined;
   readonly countLine: string;
   readonly unreadCount: number;
+  readonly isMarkedDownloaded?: boolean;
   readonly readShare: number | undefined;
 }
 
@@ -19,6 +20,7 @@ export function coverTileName({
   language,
   countLine,
   unreadCount,
+  isMarkedDownloaded = false,
   readShare,
 }: CoverTileWords): string {
   const share = new Intl.NumberFormat(getLocale(), { style: "percent" });
@@ -29,6 +31,7 @@ export function coverTileName({
     ...(unreadCount > 0
       ? [m.library_unread_count({ count: unreadCount })]
       : []),
+    ...(isMarkedDownloaded ? [m.library_downloaded_chapters()] : []),
     ...(readShare === undefined
       ? []
       : [m.library_read_share({ share: share.format(readShare / PERCENT) })]),

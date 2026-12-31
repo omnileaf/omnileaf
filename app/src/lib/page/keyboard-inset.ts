@@ -31,17 +31,17 @@ export function followKeyboard(
   };
 }
 
-const KEYBOARD_SHOWN = "data-keyboard-shown";
+export const KEYBOARD_SHOWN_MARK = "data-keyboard-shown";
 
 /** Android shortens the WebView for the keyboard after focus has already scrolled, and Chromium then leaves a field that is still partly in view under the keyboard, so `place` runs when the keyboard shows and again once the page has shortened. */
 export function whenKeyboardOpens(
   root: HTMLElement,
   place: () => void,
 ): () => void {
-  let isShown = root.hasAttribute(KEYBOARD_SHOWN);
+  let isShown = root.hasAttribute(KEYBOARD_SHOWN_MARK);
   let awaitsResize = false;
   const observer = new MutationObserver(() => {
-    const shown = root.hasAttribute(KEYBOARD_SHOWN);
+    const shown = root.hasAttribute(KEYBOARD_SHOWN_MARK);
     awaitsResize = shown && !isShown;
     if (awaitsResize) {
       place();
@@ -56,7 +56,7 @@ export function whenKeyboardOpens(
   };
   observer.observe(root, {
     attributes: true,
-    attributeFilter: [KEYBOARD_SHOWN],
+    attributeFilter: [KEYBOARD_SHOWN_MARK],
   });
   window.addEventListener("resize", placeAfterResize);
   return () => {
@@ -75,7 +75,7 @@ export const showsFieldOverKeyboard: Attachment<HTMLElement> = (scroller) => {
     }
   };
   const settling = new ResizeObserver(() => {
-    if (root.hasAttribute(KEYBOARD_SHOWN)) {
+    if (root.hasAttribute(KEYBOARD_SHOWN_MARK)) {
       place();
     }
   });

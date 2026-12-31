@@ -85,7 +85,7 @@
     {m.library_view_display()}
   </p>
   <SegmentedControl
-    options={android.isOn ? ANDROID_DISPLAYS : DISPLAYS}
+    options={android.isOn && !android.isTablet ? ANDROID_DISPLAYS : DISPLAYS}
     labels={LABELS}
     icons={showsIcons ? ICONS : undefined}
     {chosen}

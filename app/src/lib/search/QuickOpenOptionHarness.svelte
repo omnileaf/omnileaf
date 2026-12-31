@@ -9,12 +9,14 @@
     choice,
     isActive,
     usesStandIns,
+    isOneLine = false,
     onChoose,
   }: {
     id: string;
     choice: Choice;
     isActive: boolean;
     usesStandIns: boolean;
+    isOneLine?: boolean;
     onChoose: () => void;
   } = $props();
 </script>
@@ -22,7 +24,14 @@
 <Command.Root shouldFilter={false} value={isActive ? choiceKey(choice) : ""}>
   <Command.List aria-label="Options">
     <Command.Viewport>
-      <QuickOpenOption {id} {choice} {isActive} {usesStandIns} {onChoose} />
+      <QuickOpenOption
+        {id}
+        {choice}
+        {isActive}
+        {usesStandIns}
+        {isOneLine}
+        {onChoose}
+      />
     </Command.Viewport>
   </Command.List>
 </Command.Root>

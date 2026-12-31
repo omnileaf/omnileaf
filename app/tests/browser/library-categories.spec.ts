@@ -24,6 +24,7 @@ import {
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const MORE_CATEGORIES = "More categories";
+const PHONE_ON_ITS_SIDE = { width: 740, height: 360 } as const;
 const LIBRARY = sampleSeries(12);
 const MANGA = LIBRARY.slice(0, 4);
 const COMICS = LIBRARY.slice(4, 6);
@@ -342,17 +343,10 @@ test.describe("with two categories", () => {
     });
     testOnlyInItsWebview("android");
 
-    test("gives the All tab a 48 dp target while drawing it as narrow as its name", async ({
+    test("gives the All tab a 48 dp target on a phone on its side while drawing it as narrow as its name", async ({
       page,
     }) => {
-      test.skip(
-        viewportOf(page).width >= EXPANDED_MIN_WIDTH,
-        "expanded screens draw the tabs for the pointer",
-      );
-      test.skip(
-        viewportOf(page).width < MEDIUM_MIN_WIDTH,
-        "phones draw Material tabs at least 80 wide",
-      );
+      await page.setViewportSize(PHONE_ON_ITS_SIDE);
       await openLibrary(page);
       const all = tabs(page).getByRole("tab", { name: "All" });
 

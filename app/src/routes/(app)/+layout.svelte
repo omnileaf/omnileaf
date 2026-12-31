@@ -84,6 +84,7 @@
   import { QuickOpenState } from "#lib/search/quick-open-state.svelte.ts";
   import { shownBackLink } from "#lib/navigation/back-link.ts";
   import { paneFoldQuery, WindowWidth } from "#lib/page/breakpoints.ts";
+  import OwnForm from "#lib/page/OwnForm.svelte";
   import { ThisDevice } from "#lib/page/this-device.svelte.ts";
   import {
     hasTopTabBar,
@@ -200,7 +201,9 @@
       : [],
   );
 
-  const width = new WindowWidth();
+  const width = new WindowWidth({
+    isOwn: untrack(() => data.appInfo.platform) === "android",
+  });
   const device = new ThisDevice();
   const phone = $derived(phoneOf(data.appInfo.platform, width.current));
   const isPaneCompact = new MediaQuery(
@@ -362,7 +365,7 @@
 {/snippet}
 
 <div
-  class="flex flex-col-reverse overflow-x-clip block-dvh medium:flex-row desktop-shell:flex-row windows:desktop-shell:bg-shell-ground"
+  class="flex flex-col-reverse overflow-x-clip block-dvh min-medium:flex-row desktop-shell:flex-row windows:desktop-shell:bg-shell-ground"
 >
   {#if !isTabBarAfterPage}
     {@render navigation()}
@@ -394,45 +397,47 @@
     {/key}
   </div>
 </div>
-{#key language.resolved}
-  <NeedsAttentionSheet
-    attention={needsAttention}
-    context={wordingContext}
-    onFix={fix}
-  />
-{/key}
-<FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
-<LowSpaceNotice {storage} device={wordingContext.device} />
-<AddingToasts
-  source={CORE_FOLDER_SCANS}
-  {notices}
-  usesStandIns={screenshotMode.isOn}
-  showBooks={() =>
-    page.route.id === LIBRARY_ROUTE
-      ? undefined
-      : () => {
-          void goto(resolve(LIBRARY_ROUTE));
-        }}
-/>
-
-<AppKeyboardShortcuts
-  isOpen={isShowingShortcuts}
-  platform={data.appInfo.platform}
-  onClose={() => {
-    isShowingShortcuts = false;
-  }}
-/>
-{#key language.resolved}
-  <QuickOpen
-    platform={data.appInfo.platform}
-    {quickOpen}
+<OwnForm>
+  {#key language.resolved}
+    <NeedsAttentionSheet
+      attention={needsAttention}
+      context={wordingContext}
+      onFix={fix}
+    />
+  {/key}
+  <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
+  <LowSpaceNotice {storage} device={wordingContext.device} />
+  <AddingToasts
+    source={CORE_FOLDER_SCANS}
+    {notices}
     usesStandIns={screenshotMode.isOn}
-    finder={folderFinder}
-    missingFolders={needsAttention.problems.flatMap((problem) =>
-      problem.kind === "missingFolder" ? [problem.missing] : [],
-    )}
-    onListingChosen={() => {
-      libraryReturn.forgetForChosenListing();
+    showBooks={() =>
+      page.route.id === LIBRARY_ROUTE
+        ? undefined
+        : () => {
+            void goto(resolve(LIBRARY_ROUTE));
+          }}
+  />
+
+  <AppKeyboardShortcuts
+    isOpen={isShowingShortcuts}
+    platform={data.appInfo.platform}
+    onClose={() => {
+      isShowingShortcuts = false;
     }}
   />
-{/key}
+  {#key language.resolved}
+    <QuickOpen
+      platform={data.appInfo.platform}
+      {quickOpen}
+      usesStandIns={screenshotMode.isOn}
+      finder={folderFinder}
+      missingFolders={needsAttention.problems.flatMap((problem) =>
+        problem.kind === "missingFolder" ? [problem.missing] : [],
+      )}
+      onListingChosen={() => {
+        libraryReturn.forgetForChosenListing();
+      }}
+    />
+  {/key}
+</OwnForm>

@@ -8,7 +8,6 @@
     type WithoutChildrenOrChild,
   } from "bits-ui";
   import { type Snippet, untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
 
   import { DialogContent } from "#lib/components/ui/dialog/index.ts";
   import { DrawerContent } from "#lib/components/ui/drawer/index.ts";
@@ -18,7 +17,7 @@
   } from "#lib/components/ui/drawer/sheet.ts";
   import { SheetContent } from "#lib/components/ui/sheet/index.ts";
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
-  import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { TYPED_FIELDS } from "#lib/page/typed-fields.ts";
 
   import { ModalOpener } from "./modal-opener";
@@ -56,12 +55,12 @@
     children: Snippet<[ModalView]>;
   } = $props();
 
-  const medium = new MediaQuery(MEDIUM_QUERY);
+  const width = new WindowWidth();
   const eitherWay = new AndroidPhoneEitherWay();
-  const isWide = $derived(
-    medium.current && !(keepsPhoneForm && eitherWay.isOn),
+  const isNarrow = $derived(
+    width.current === "compact" || (keepsPhoneForm && eitherWay.isOn),
   );
-  let isDrawnWide = untrack(() => isWide);
+  let isDrawnNarrow = untrack(() => isNarrow);
   let typedIn: string | undefined;
   let isDrawnAnew = false;
   const opener = new ModalOpener();
@@ -76,8 +75,8 @@
 
   /** A window that crosses the width draws the content anew, so the field being typed in is noted to be found again. */
   $effect.pre(() => {
-    if (isWide !== isDrawnWide) {
-      isDrawnWide = isWide;
+    if (isNarrow !== isDrawnNarrow) {
+      isDrawnNarrow = isNarrow;
       typedIn = untrack(fieldTypedIn);
       isDrawnAnew = untrack(() => ref?.dataset.state === "open");
     }
@@ -112,7 +111,7 @@
   }
 </script>
 
-{#if !isWide && phoneLook === "dialog"}
+{#if isNarrow && phoneLook === "dialog"}
   <DialogContent
     bind:ref
     class={phoneClass}
@@ -124,7 +123,7 @@
   >
     {@render children("phone")}
   </DialogContent>
-{:else if !isWide}
+{:else if isNarrow}
   <DrawerContent
     bind:ref
     class={phoneClass}

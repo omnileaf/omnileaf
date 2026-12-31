@@ -114,6 +114,7 @@
     undoSettingForDocument,
   } from "#lib/notices/undo-setting.svelte.ts";
   import { afterNextPaint } from "#lib/page/after-next-paint.ts";
+  import OwnForm from "#lib/page/OwnForm.svelte";
   import { SeenPage } from "#lib/page/seen-page.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { followWindowBackdropOnceThemed } from "#lib/page/display-modes.ts";
@@ -611,7 +612,9 @@
 
   const opening = new LinkOpening(commands.openProjectLink);
 
-  const width = new WindowWidth();
+  const width = new WindowWidth({
+    isOwn: untrack(() => data.appInfo.platform) === "android",
+  });
   const promptLook: PromptLook = $derived(
     isPhone(data.appInfo.platform, width.current) ? "phone" : "dialog",
   );
@@ -710,26 +713,28 @@
     class="pointer-events-none fixed inset-x-none inset-bs-none z-tooltip bg-android-status-bar-handoff block-safe-top"
   ></div>
 {/if}
-<ScreenshotModeNotice
-  platform={data.appInfo.platform}
-  offersConfirmation={page.route.id?.startsWith(APP_ROUTES) === true}
-/>
-{#key language.resolved}
-  <ScreenshotModeAnnouncement
-    announcesTurningOn={page.route.id?.startsWith(APP_ROUTES) !== true}
+<OwnForm>
+  <ScreenshotModeNotice
+    platform={data.appInfo.platform}
+    offersConfirmation={page.route.id?.startsWith(APP_ROUTES) === true}
   />
-  {#if data.libraryProblem === null && isPointer(data.appInfo.platform)}
-    <TrayMenuSync />
-  {/if}
-  {#if data.libraryProblem === null && !data.isFirstLaunch && opensHandedFiles(data.appInfo.platform)}
-    <FileOpenSync />
-  {/if}
-  {#if data.libraryProblem === null && !data.isFirstLaunch && isPointer(data.appInfo.platform)}
-    <FileDropSync />
-  {/if}
-  {#if data.libraryProblem === null && !data.isFirstLaunch && !isPointer(data.appInfo.platform)}
-    <IconActionsSync />
-  {/if}
-{/key}
-<CrashReportPrompt reporting={crashReporting} look={promptLook} />
-<ReportCaptureLayer platform={data.appInfo.platform} />
+  {#key language.resolved}
+    <ScreenshotModeAnnouncement
+      announcesTurningOn={page.route.id?.startsWith(APP_ROUTES) !== true}
+    />
+    {#if data.libraryProblem === null && isPointer(data.appInfo.platform)}
+      <TrayMenuSync />
+    {/if}
+    {#if data.libraryProblem === null && !data.isFirstLaunch && opensHandedFiles(data.appInfo.platform)}
+      <FileOpenSync />
+    {/if}
+    {#if data.libraryProblem === null && !data.isFirstLaunch && isPointer(data.appInfo.platform)}
+      <FileDropSync />
+    {/if}
+    {#if data.libraryProblem === null && !data.isFirstLaunch && !isPointer(data.appInfo.platform)}
+      <IconActionsSync />
+    {/if}
+  {/key}
+  <CrashReportPrompt reporting={crashReporting} look={promptLook} />
+  <ReportCaptureLayer platform={data.appInfo.platform} />
+</OwnForm>

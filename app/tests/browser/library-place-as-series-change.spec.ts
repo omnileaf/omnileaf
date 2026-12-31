@@ -210,8 +210,8 @@ function coversAbove(
   }, place);
 }
 
-/** Makes the window a little lower than one row, and scrolls that row over all of it. */
-async function showOneRow(page: Page): Promise<readonly CoverSeen[]> {
+/** Makes the window a little lower than one row of the height rows have now. */
+async function lowerToOneRow(page: Page): Promise<void> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const lowerBy = await page.getByRole("main").evaluate((main, less) => {
     const row = main.querySelector("li[aria-posinset]");
@@ -219,6 +219,12 @@ async function showOneRow(page: Page): Promise<readonly CoverSeen[]> {
   }, A_LITTLE_PX);
   await page.setViewportSize({ width, height: height - lowerBy });
   await framesOrAMomentPassed(page);
+}
+
+/** Scrolls one row over all of a window made that low, twice since an upright tablet draws its rows at another height once its window is low. */
+async function showOneRow(page: Page): Promise<readonly CoverSeen[]> {
+  await lowerToOneRow(page);
+  await lowerToOneRow(page);
   await page.getByRole("main").evaluate((main, less) => {
     const view = main.getBoundingClientRect();
     const row = [...main.querySelectorAll("li[aria-posinset]")].find(

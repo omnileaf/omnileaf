@@ -45,6 +45,16 @@ export function viewDrawn(
   };
 }
 
+/** The covers to a row where the phone's grid is drawn on a tablet, which goes by the tablet's own number. */
+export function coversPerRowDrawn(
+  coversPerRow: CoversPerRow,
+  isPhoneFormOnTablet: boolean,
+): CoversPerRow {
+  return isPhoneFormOnTablet
+    ? { ...coversPerRow, phone: coversPerRow.tablet }
+    : coversPerRow;
+}
+
 export function withDisplay(
   view: LibraryView,
   display: LibraryDisplay,

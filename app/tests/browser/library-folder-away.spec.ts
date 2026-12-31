@@ -8,6 +8,7 @@ import {
   expect,
   fakeAppInfo,
   LARGEST_TEXT_SCALE,
+  leavePhoneForm,
   MEDIUM_MIN_WIDTH,
   setTextScale,
   sidewaysOverflow,
@@ -135,6 +136,19 @@ test.describe(
     }) => {
       state.missing = [{ ...COMICS_GONE, hiddenSeries: 0 }];
       state.hidden = 0;
+      await page.goto("/");
+
+      await expect(card(page)).toBeVisible();
+      await expect(emptyWords(page)).toHaveCount(0);
+      await expect(addFolder(page)).toHaveCount(0);
+    });
+
+    test("shows the card alone on an Android tablet held upright", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's tablets take this form");
+      await page.setViewportSize({ width: 800, height: 1280 });
       await page.goto("/");
 
       await expect(card(page)).toBeVisible();
@@ -274,6 +288,8 @@ for (const wideOn of WIDE) {
       folderReads.isHolding = false;
       seriesReads.isHolding = false;
     });
+
+    test.beforeEach(({ page }) => leavePhoneForm(page, wideOn));
 
     test.afterEach(() => {
       releaseEvery(folderReads);

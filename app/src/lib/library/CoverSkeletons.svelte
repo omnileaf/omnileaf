@@ -10,7 +10,8 @@
   import { coverLook } from "./cover-look";
   import { coverSkeletonLook } from "./cover-skeleton";
   import { coverTileLook } from "./cover-tile";
-  import { SCREEN_SIZES } from "./library-view";
+  import { AndroidPhone } from "./android-phone.svelte.ts";
+  import { coversPerRowDrawn, SCREEN_SIZES } from "./library-view";
 
   const ROWS = 3;
 
@@ -24,12 +25,16 @@
     showsProgress?: boolean;
   } = $props();
 
+  const androidPhone = new AndroidPhone();
+  const drawn = $derived(
+    coversPerRowDrawn(coversPerRow, androidPhone.isTablet),
+  );
   const look = $derived(coverLook(coversPerRow));
   const captions = coverSkeletonLook(currentPlatform());
   const tile = coverTileLook(currentPlatform());
   const style = $derived(
     SCREEN_SIZES.map(
-      (size) => `--${size}-covers-per-row: ${String(coversPerRow[size])}`,
+      (size) => `--${size}-covers-per-row: ${String(drawn[size])}`,
     ).join("; "),
   );
   const count = $derived(

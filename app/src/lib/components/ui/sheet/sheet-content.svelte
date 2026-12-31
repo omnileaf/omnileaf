@@ -10,6 +10,7 @@
   import { keepsOpenOnNotices } from "#lib/notices/notice-taps.ts";
   import { resolveFirstStyle } from "#lib/components/resolve-first-style.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
+  import { ownFormMark } from "#lib/page/breakpoints.ts";
 
   let {
     ref = $bindable(null),
@@ -24,10 +25,13 @@
     dimsBehind?: boolean;
     children: Snippet;
   } = $props();
+
+  const ownForm = ownFormMark();
 </script>
 
 <DialogPrimitive.Portal {to}>
   <DialogPrimitive.Overlay
+    {...ownForm}
     class={cn(
       "fixed inset-none z-dialog",
       dimsBehind && "bg-scrim fade-motion",
@@ -35,6 +39,7 @@
   />
   <DialogPrimitive.Content
     bind:ref
+    {...ownForm}
     {@attach resolveFirstStyle}
     {@attach closesOnBack}
     class={cn(

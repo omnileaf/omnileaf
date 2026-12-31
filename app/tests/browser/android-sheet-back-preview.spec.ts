@@ -11,6 +11,7 @@ import {
   fakeAppInfo,
   MEDIUM_MIN_WIDTH,
   settle,
+  TABLET_ON_ITS_SIDE,
   test,
   viewportOf,
 } from "./fixtures.ts";
@@ -34,6 +35,7 @@ const SHRINK_HEIGHT_PX = 24;
 const TOLERANCE_PX = 1;
 const FIRST_FRAMES = 3;
 const PHONE = { width: 412, height: 700 };
+const TABLET_UPRIGHT = { width: 820, height: 1180 };
 const backSwipes = new BackSwipes();
 let systemReducedMotions: FakeChannel<boolean> | undefined;
 
@@ -734,14 +736,26 @@ test.describe("View options, which nearly fills a short phone", () => {
   });
 });
 
-test.describe("what Sort and filter is on a tablet", () => {
-  test("is a dialog there, so it keeps its size while back is held", async ({
+test.describe("Sort and filter on a tablet", () => {
+  test("is a sheet when the tablet is held upright, and shrinks while back is held as a phone's does", async ({
     page,
   }) => {
-    test.skip(
-      viewportOf(page).width < MEDIUM_MIN_WIDTH,
-      "A phone's sheet is covered above",
-    );
+    await page.setViewportSize(TABLET_UPRIGHT);
+    const sheet = await openSheet(page, "Sort and filter");
+    const rest = await boxOf(sheet);
+
+    await backSwipes.send(started());
+    await backSwipes.send(moved(FULL_PROGRESS));
+
+    await expectSheetShrunkBy(sheet, rest, easedBackProgress(FULL_PROGRESS));
+    await page.goBack();
+    await expect(sheet).toBeHidden();
+  });
+
+  test("is a dialog when the tablet is on its side, so it keeps its size while back is held", async ({
+    page,
+  }) => {
+    await page.setViewportSize(TABLET_ON_ITS_SIDE);
     const sheet = await openSheet(page, "Sort and filter");
     const rest = await boxOf(sheet);
 

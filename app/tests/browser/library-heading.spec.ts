@@ -14,7 +14,7 @@ import {
   boxOf,
   expect,
   framesPassed,
-  MEDIUM_MIN_WIDTH,
+  hasPhoneForm,
   onPlatform,
   settle,
   sidewaysOverflow,
@@ -108,12 +108,6 @@ function searchEntryIn(scope: Locator): Locator {
   return scope
     .getByRole("searchbox", { name: english.search_field })
     .or(scope.getByRole("link", { name: english.search_open }));
-}
-
-function isPhoneWide(page: Page): boolean {
-  return (
-    (page.viewportSize()?.width ?? Number.POSITIVE_INFINITY) < MEDIUM_MIN_WIDTH
-  );
 }
 
 function countOf(page: Page): Locator {
@@ -673,7 +667,8 @@ for (const platform of PLATFORMS) {
         page,
       }) => {
         await page.goto("/");
-        const keepsSearchAndMore = platform === "android" && isPhoneWide(page);
+        const keepsSearchAndMore =
+          platform === "android" && hasPhoneForm(page, platform);
 
         const problem = page.getByRole("alert");
 
@@ -737,7 +732,7 @@ for (const platform of PLATFORMS) {
           ).toBeVisible();
         }
         await expect(countOf(page)).toHaveCount(
-          platform === "android" && isPhoneWide(page) ? 1 : 0,
+          platform === "android" && hasPhoneForm(page, platform) ? 1 : 0,
         );
       });
     });

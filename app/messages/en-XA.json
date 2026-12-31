@@ -2036,6 +2036,8 @@
   "quick_open_recent": "⟦Ŕéçéñţ···⟧",
   "quick_open_actions": "⟦Áçţíöñš···⟧",
   "quick_open_resume": "⟦{book}, þáĝé {page}········⟧",
+  "quick_open_book_of_series": "⟦{series}, {book}·······⟧",
+  "quick_open_at_page": "⟦, þáĝé {page}······⟧",
   "quick_open_enter_continues": "⟦Éñţéŕ çöñţíñûéš······⟧",
   "quick_open_enter_finds_folder": "⟦Ƒíñðš ţĥé ƒöļðéŕ·······⟧",
   "quick_open_show_unread": "⟦Šĥöŵ ûñŕéáð·····⟧",

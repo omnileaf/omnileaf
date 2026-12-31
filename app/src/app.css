@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./theme.css";
+@plugin "./phone-form-variants.ts";
 
 @custom-variant ios (&:where([data-platform="ios"], [data-platform="ios"] *));
 @custom-variant android (&:where([data-platform="android"], [data-platform="android"] *));
@@ -100,10 +101,11 @@
     }
   }
 }
+/* Written out as a query, as Tailwind runs out of memory on max-expanded beside another query here. */
 @custom-variant narrow-desktop {
   @variant desktop {
-    @variant max-expanded {
-      @media (hover: hover) {
+    @media (hover: hover) {
+      @media (width < 840px) {
         @slot;
       }
     }
@@ -374,6 +376,10 @@
   --font-weight-extrabold: 800;
 
   --tracking-stand-in: 0.08em;
+  --tracking-quick-open-row: calc(0.5em / 16);
+  --tracking-quick-open-group: calc(0.5em / 12);
+  --tracking-quick-open-note: calc(0.25em / 14);
+  --tracking-rail-name: calc(0.5em / 12);
 
   --spacing-2xs: 0.125rem;
   --spacing-xs: 0.25rem;
@@ -532,6 +538,9 @@
   --spacing-continue-disc: 2.5rem;
   --spacing-continue-disc-small: 2rem;
   --spacing-downloaded-mark: 1.375rem;
+  --spacing-android-downloaded-mark: 1.25rem;
+  --spacing-android-row-downloaded-mark: 1.125rem;
+  --spacing-android-downloaded-icon: 0.875rem;
   --spacing-compact-continue-lift: 3.25rem;
   --spacing-compact-continue-clear: 2.75rem;
   --spacing-continue-mark: 1.5rem;
@@ -699,7 +708,12 @@
   --spacing-nothing-found-android: 20rem;
   --spacing-filter-word: 0.375rem;
   --spacing-quick-open: 40rem;
+  --spacing-android-sheet: 40rem;
   --spacing-quick-open-top: 5.625rem;
+  --spacing-quick-open-top-upright: 4.5rem;
+  --spacing-quick-open-upright: 35rem;
+  --spacing-quick-open-height-upright: min(45rem, calc(100% - 6rem));
+  --spacing-quick-open-label: 12em;
   --spacing-quick-open-field: 3.5rem;
   --spacing-quick-open-results: 32.5rem;
   --spacing-quick-open-cover: 1.5rem;
@@ -1020,6 +1034,8 @@
   --spacing-page-end: calc(var(--spacing-safe-end) + var(--spacing-gutter));
   --spacing-notice-end: calc(var(--spacing-safe-end) + var(--spacing-xl));
   --spacing-rail: calc(5.5rem + var(--spacing-safe-start));
+  --spacing-rail-top: 1.125rem;
+  --spacing-rail-foot: 3.75rem;
   --spacing-sidebar: calc(14.5rem + var(--spacing-safe-start));
   --spacing-floating-bar: 3.875rem;
   --spacing-floating-gap: max(
@@ -2507,6 +2523,11 @@
   block-size: var(--native-spacing-top-tab-bar);
 }
 
+@utility rail-upright {
+  --spacing-rail: calc(6rem + var(--spacing-safe-start));
+  --rail-line: 0px;
+}
+
 @utility rail-fits-names {
   inline-size: max-content;
   min-inline-size: min-content;
@@ -2514,7 +2535,7 @@
 
   & > ul {
     min-inline-size: calc(
-      var(--spacing-rail) - var(--spacing-safe-start) - 1px
+      var(--spacing-rail) - var(--spacing-safe-start) - var(--rail-line, 1px)
     );
   }
 }
@@ -3389,6 +3410,14 @@
 }
 
 :root {
+  @variant android {
+    @variant max-medium {
+      @variant min-medium {
+        --spacing-cover-fit: 6.8rem;
+      }
+    }
+  }
+
   @variant large {
     --spacing-cover-fit: 8.5rem;
   }
@@ -3416,6 +3445,22 @@
       --phone-tracking-body-large: calc(0.5px * var(--shown-text-scale));
       --phone-tracking-title-medium: calc(0.15px * var(--shown-text-scale));
       --phone-tracking-title-large: 0px;
+    }
+  }
+}
+
+/* The page's root holds the phone's letter spacing, which a part that keeps its own form must not inherit. */
+[data-own-form] {
+  @variant android {
+    @variant medium {
+      --phone-tracking-label-small: initial;
+      --phone-tracking-label-medium: initial;
+      --phone-tracking-body-small: initial;
+      --phone-tracking-body-medium: initial;
+      --phone-tracking-title-small: initial;
+      --phone-tracking-body-large: initial;
+      --phone-tracking-title-medium: initial;
+      --phone-tracking-title-large: initial;
     }
   }
 }
@@ -3681,10 +3726,11 @@
   animation: none;
 }
 
+/* Written out as a query, as notices keep their own form and max-medium would write each rule for the phone's form too. */
 :root[data-platform="android"]
   [data-sonner-toaster][data-y-position]
   [data-sonner-toast][data-y-position] {
-  @variant max-medium {
+  @media (width < 600px) {
     &::after {
       pointer-events: none;
     }

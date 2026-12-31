@@ -19,6 +19,9 @@
       ? series.language
       : undefined,
   );
+  const showsCount = $derived(
+    onCovers.showsUnreadCount && series.unreadCount > 0,
+  );
   const showsDownloads = $derived(
     onCovers.showsDownloaded && series.hasDownloads,
   );
@@ -45,7 +48,10 @@
       />
     {/if}
     {#if showsDownloads}
-      <DownloadedMark class={tile.downloaded} iconClass={tile.downloadedIcon} />
+      <DownloadedMark
+        class={[tile.downloaded, showsCount && tile.downloadedUnderCount]}
+        iconClass={tile.downloadedIcon}
+      />
     {/if}
   </span>
 {/if}

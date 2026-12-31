@@ -1205,18 +1205,16 @@ test.describe("on Android", () => {
     );
     await page.goto("/");
     await settle(navigation(page));
-
-    const atChoosing = await tabAsItIsChosen(
-      page,
-      "Browse",
-      tabBarLook("android").currentTab,
+    const { currentTab } = tabBarLook(
+      "android",
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
     );
+
+    const atChoosing = await tabAsItIsChosen(page, "Browse", currentTab);
     await settle(navigation(page));
 
     expect(atChoosing).toEqual({ isLabelCurrent: false, isIconFilled: false });
-    await expect(tab(page, "Browse")).toHaveClass(
-      new RegExp(tabBarLook("android").currentTab),
-    );
+    await expect(tab(page, "Browse")).toHaveClass(new RegExp(currentTab));
   });
 
   test.describe("going back through history as slowly as the phone", () => {

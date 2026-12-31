@@ -19,6 +19,8 @@ interface Look {
   readonly platform: Platform;
   readonly project: string;
   readonly settingsOpensOn: string;
+  /** A window low enough for the sample library to scroll in. */
+  readonly scrollsIn?: { readonly width: number; readonly height: number };
 }
 
 const LOOKS: readonly Look[] = [
@@ -27,6 +29,7 @@ const LOOKS: readonly Look[] = [
     platform: "android",
     project: "chromium-tablet",
     settingsOpensOn: SETTINGS_TOP,
+    scrollsIn: { width: 820, height: 900 },
   },
   {
     name: "an iPad",
@@ -70,12 +73,16 @@ function tabsShown(
 ): Promise<{ chosen: string[]; current: string[] }> {
   return page.getByRole("navigation", { name: "Main" }).evaluate((bar) => {
     const tabs = [...bar.querySelectorAll<HTMLElement>("a[data-tab]")];
-    const weightOf = (tab: HTMLElement): number =>
-      Number(getComputedStyle(tab).fontWeight);
-    const lightest = Math.min(...tabs.map(weightOf));
+    const typeOf = (tab: HTMLElement): string => {
+      const { color, fontWeight } = getComputedStyle(tab);
+      return `${fontWeight} ${color}`;
+    };
+    const types = tabs.map(typeOf);
     return {
       chosen: tabs
-        .filter((tab) => weightOf(tab) > lightest)
+        .filter(
+          (tab) => types.filter((type) => type === typeOf(tab)).length === 1,
+        )
         .map((tab) => tab.dataset.tab ?? ""),
       current: tabs
         .filter((tab) => tab.getAttribute("aria-current") === "page")
@@ -165,6 +172,9 @@ for (const look of LOOKS) {
       page,
     }, testInfo) => {
       onlyWhereItIsDrawn(look, testInfo);
+      if (look.scrollsIn !== undefined) {
+        await page.setViewportSize(look.scrollsIn);
+      }
       await page.goto("/");
       await libraryShown(page);
       await scrollLibraryDown(page);

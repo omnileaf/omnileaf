@@ -64,13 +64,14 @@ afterEach(() => {
   forgetStandIns();
 });
 
-async function renderSeries(usesStandIns: boolean) {
+async function renderSeries(usesStandIns: boolean, isOneLine = false) {
   const series = await found();
   return render(QuickOpenOptionHarness, {
     id: "option",
     choice: { kind: "series", series },
     isActive: false,
     usesStandIns,
+    isOneLine,
     onChoose: () => undefined,
   });
 }
@@ -92,6 +93,14 @@ test("offers a series by its real title and cover while Screenshot mode is off",
   await expect.element(option.getByRole("presentation")).toBeInTheDocument();
 });
 
+test("offers a series by its stand-in in one line while Screenshot mode is on", async () => {
+  const screen = await renderSeries(true, true);
+
+  await expect
+    .element(screen.getByRole("option", { name: STAND_IN, exact: true }))
+    .toBeVisible();
+});
+
 const AWAY_FOLDER: MissingFolder = {
   folder: {
     id: "0190a3e4-0000-7000-8000-0000000000f1" as MissingFolder["folder"]["id"],
@@ -105,16 +114,20 @@ const AWAY_FOLDER: MissingFolder = {
   isShownAnyway: true,
 };
 
-test("names the folder to find by a stand-in while Screenshot mode is on", async () => {
-  const screen = await render(QuickOpenOptionHarness, {
-    id: "option",
-    choice: { kind: "findFolder", missing: AWAY_FOLDER },
-    isActive: false,
-    usesStandIns: true,
-    onChoose: () => undefined,
-  });
+test.each([false, true])(
+  "names the folder to find by a stand-in while Screenshot mode is on, in one line: %s",
+  async (isOneLine) => {
+    const screen = await render(QuickOpenOptionHarness, {
+      id: "option",
+      choice: { kind: "findFolder", missing: AWAY_FOLDER },
+      isActive: false,
+      usesStandIns: true,
+      isOneLine,
+      onChoose: () => undefined,
+    });
 
-  const option = screen.getByRole("option");
-  await expect.element(option.getByText("Find the folder")).toBeVisible();
-  expect(option.getByText("Manga (NAS)").elements()).toHaveLength(0);
-});
+    const option = screen.getByRole("option");
+    await expect.element(option.getByText("Find the folder")).toBeVisible();
+    expect(option.getByText("Manga (NAS)").elements()).toHaveLength(0);
+  },
+);

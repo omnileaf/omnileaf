@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, type Snippet } from "svelte";
+  import { onMount, type Snippet, untrack } from "svelte";
   import { on } from "svelte/events";
 
   import {
@@ -76,7 +76,7 @@
   let shownDepth = depth.level;
   let fallbackTransition: (() => void) | undefined;
   const backGoesUp = getBackGoesUp();
-  const width = new WindowWidth();
+  const width = new WindowWidth({ isOwn: untrack(() => isAndroid) });
   const previousScreens = getPreviousScreens();
   const swiped = new SwipedScreen({
     isOn: () => isIos,

@@ -21,6 +21,7 @@ import {
   pixelAt,
   pixelOf,
   screenshotPixels,
+  TABLET_ON_ITS_SIDE,
   test as base,
   tokenColour,
 } from "./fixtures.ts";
@@ -599,7 +600,7 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
     expect(artRequests.get(REPLACEMENT)).toBe(1);
   });
 
-  test("keeps the system border in forced colours and returns to neutral sheets at tablet width", async ({
+  test("keeps the system border in forced colours and returns to neutral sheets on a tablet on its side", async ({
     page,
     artRequests,
   }) => {
@@ -620,7 +621,7 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
     }
 
     await page.emulateMedia({ forcedColors: "none" });
-    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.setViewportSize(TABLET_ON_ITS_SIDE);
 
     await expectNeutral(page, tile);
     expect([...artRequests.entries()]).toEqual(requests);

@@ -6,7 +6,11 @@
   import { resolve } from "$app/paths";
   import { navigating, page } from "$app/state";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { paneFoldQuery } from "#lib/page/breakpoints.ts";
+  import {
+    isAndroidTabletUpright,
+    keepOwnForm,
+    paneFoldQuery,
+  } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -53,9 +57,10 @@
     historyMoves?: HistoryMoves;
   } = $props();
 
+  const ownForm = keepOwnForm();
   const platform = currentPlatform();
   const androidPhone = new AndroidPhone();
-  const platformLook = tabBarLook(platform);
+  const platformLook = $derived(tabBarLook(platform, isAndroidTabletUpright()));
   const look = $derived(isCollapsed ? COLLAPSED_TAB_BAR_LOOK : platformLook);
   const sidebar = getSidebarSetting();
   const isNarrowPane = new MediaQuery(paneFoldQuery(platform));
@@ -203,14 +208,16 @@
 
 <nav
   data-app-navigation
+  {...ownForm}
   bind:this={navigation}
   {@attach androidPhone.isOn && makesToastRoom(NAVIGATION_TOAST_ROOM)}
   aria-label={m.navigation_label()}
   data-sidebar-hidden={sidebar.isHidden || undefined}
   onanimationend={endArrivalOnceStill}
   class={[
-    "shrink-0 border-bs border-border bg-bar ps-safe-start pbe-safe-bottom medium:flex medium:flex-col medium:border-e medium:border-bs-0 medium:pbs-safe-top medium:inline-rail expanded:inline-sidebar while-phone-picks:hidden",
+    "shrink-0 border-bs border-border ps-safe-start pbe-safe-bottom medium:flex medium:flex-col medium:border-bs-0 medium:pbs-safe-top medium:inline-rail expanded:inline-sidebar max-medium:while-phone-picks:hidden",
     "desktop-shell:flex desktop-shell:flex-col desktop-shell:border-e desktop-shell:border-bs-0 desktop-shell:border-sidebar-edge desktop-shell:bg-shell-ground desktop-shell:pbs-safe-top desktop-shell:inline-sidebar-desktop windows:desktop-shell:border-e-0 sidebar-hidden:inline-sidebar-hidden",
+    look.ground,
     look.bar,
     isAbovePage && "z-tab-bar",
   ]}
@@ -232,7 +239,7 @@
   <ul
     {@attach platform === "windows" && paneArrowKeys}
     class={[
-      "flex p-sm medium:flex-1 medium:flex-col medium:gap-md medium:pbs-lg medium:pbe-2xl expanded:gap-xs expanded:px-md expanded:pbs-none expanded:pbe-xl desktop-shell:flex-1 desktop-shell:flex-col desktop-shell:gap-xs desktop-shell:p-sm windows:desktop-shell:px-xs sidebar-hidden:pbs-sm",
+      "flex p-sm medium:flex-1 medium:flex-col medium:gap-md expanded:gap-xs expanded:px-md expanded:pbs-none expanded:pbe-xl desktop-shell:flex-1 desktop-shell:flex-col desktop-shell:gap-xs desktop-shell:p-sm windows:desktop-shell:px-xs sidebar-hidden:pbs-sm",
       look.row,
     ]}
   >
@@ -295,8 +302,8 @@
                 "group relative flex flex-col items-center gap-xs text-caption transition-control min-block-touch-target medium:py-2xs expanded:flex-row expanded:gap-md expanded:rounded-row expanded:px-md expanded:text-label windows:focus-visible:ring-1 windows:focus-visible:ring-native-focus-ring-inner windows:focus-visible:focus-ring desktop-shell:flex-row desktop-shell:gap-sm desktop-shell:rounded-sidebar-row desktop-shell:px-sm desktop-shell:py-none desktop-shell:block-sidebar-row desktop-shell:min-block-sidebar-row sidebar-hidden:justify-center sidebar-hidden:px-none",
                 look.tab,
                 isShown
-                  ? "font-bold text-accent expanded:bg-accent-soft windows:before:absolute windows:before:inset-y-none windows:before:inset-s-none windows:before:my-auto windows:before:rounded-full windows:before:bg-native-nav-indicator windows:before:block-windows-indicator-length windows:before:inline-windows-indicator desktop-shell:bg-sidebar-selection desktop-shell:font-medium desktop-shell:text-on-sidebar-selection"
-                  : "font-medium text-muted expanded:text-sidebar-ink expanded:hover:tint-hover expanded:active:tint-pressed desktop-shell:font-regular desktop-shell:hover:bg-sidebar-accent desktop-shell:hover:text-on-sidebar-accent windows:desktop-shell:active:bg-native-nav-item-pressed windows:desktop-shell:active:text-on-sidebar-accent",
+                  ? "expanded:bg-accent-soft windows:before:absolute windows:before:inset-y-none windows:before:inset-s-none windows:before:my-auto windows:before:rounded-full windows:before:bg-native-nav-indicator windows:before:block-windows-indicator-length windows:before:inline-windows-indicator desktop-shell:bg-sidebar-selection desktop-shell:font-medium desktop-shell:text-on-sidebar-selection"
+                  : "expanded:text-sidebar-ink expanded:hover:tint-hover expanded:active:tint-pressed desktop-shell:font-regular desktop-shell:hover:bg-sidebar-accent desktop-shell:hover:text-on-sidebar-accent windows:desktop-shell:active:bg-native-nav-item-pressed windows:desktop-shell:active:text-on-sidebar-accent",
                 isShown ? look.currentTab : look.otherTab,
               ]}
             >

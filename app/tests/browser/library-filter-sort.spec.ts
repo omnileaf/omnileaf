@@ -12,8 +12,9 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
-  onPlatform,
   fakeAppInfo,
+  hasPhoneForm,
+  onPlatform,
   screenSizeOf,
   settle,
   test,
@@ -904,13 +905,13 @@ for (const platform of ["android", "ios"] as const) {
       }
 
       const order = panel.getByRole("button", {
-        name: isPhone(page)
+        name: hasPhoneForm(page, platform)
           ? "Order: A to Z"
           : "Order: A to Z. Change to Z to A",
         exact: true,
       });
       const direction = await boxOf(order);
-      if (isPhone(page)) {
+      if (hasPhoneForm(page, platform)) {
         const reach = (TOUCH_TARGET - direction.height) / 2 - 1;
         const edge = await order.evaluate((button, corner) => {
           const { left, top } = button.getBoundingClientRect();
