@@ -39,6 +39,7 @@ const TYPED_TITLE = "The Harbour Gate";
 const SHEET = { width: 540, height: 620 };
 const TARGET = 44;
 const PHONE_WIDTH = { width: 420, height: 800 };
+const IPAD_ON_ITS_SIDE = { width: 1180, height: 820 };
 const OVER_KEYBOARD = { width: 1180, height: 420 };
 const ROOM_AROUND = 8;
 const SAVE_FAILED = "Couldn’t save the details. Try again.";
@@ -242,28 +243,31 @@ test("becomes the iPhone's sheet in a narrow window and comes back, still typing
   expect((await boxOf(sheet)).width).toBeCloseTo(SHEET.width, 0);
 });
 
-test("fits the height left over a keyboard, its bar in place and the last field in reach", async ({
-  page,
-}) => {
-  await page.setViewportSize(OVER_KEYBOARD);
-  const sheet = await openSheet(page);
-  const summary = sheet.getByRole("textbox", { name: "Summary" });
-  await summary.focus();
-  await summary.scrollIntoViewIfNeeded();
+test.describe("over a keyboard", () => {
+  test.use({ viewport: OVER_KEYBOARD, screen: IPAD_ON_ITS_SIDE });
 
-  const [frame, field, save] = await Promise.all([
-    boxOf(sheet),
-    boxOf(summary),
-    boxOf(sheet.getByRole("button", { name: "Save" })),
-  ]);
+  test("fits the height left over a keyboard, its bar in place and the last field in reach", async ({
+    page,
+  }) => {
+    const sheet = await openSheet(page);
+    const summary = sheet.getByRole("textbox", { name: "Summary" });
+    await summary.focus();
+    await summary.scrollIntoViewIfNeeded();
 
-  expect(frame.y).toBeGreaterThanOrEqual(ROOM_AROUND);
-  expect(frame.y + frame.height).toBeLessThanOrEqual(
-    OVER_KEYBOARD.height - ROOM_AROUND,
-  );
-  expect(save.y).toBeGreaterThanOrEqual(frame.y);
-  expect(field.y).toBeGreaterThan(save.y + save.height);
-  expect(field.y).toBeLessThan(frame.y + frame.height);
+    const [frame, field, save] = await Promise.all([
+      boxOf(sheet),
+      boxOf(summary),
+      boxOf(sheet.getByRole("button", { name: "Save" })),
+    ]);
+
+    expect(frame.y).toBeGreaterThanOrEqual(ROOM_AROUND);
+    expect(frame.y + frame.height).toBeLessThanOrEqual(
+      OVER_KEYBOARD.height - ROOM_AROUND,
+    );
+    expect(save.y).toBeGreaterThanOrEqual(frame.y);
+    expect(field.y).toBeGreaterThan(save.y + save.height);
+    expect(field.y).toBeLessThan(frame.y + frame.height);
+  });
 });
 
 test("mirrors its bar from right to left", async ({ page }) => {
