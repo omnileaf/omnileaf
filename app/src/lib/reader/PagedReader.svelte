@@ -983,9 +983,9 @@
     let isWanted = true;
     void commands
       .readyBook(nextBookId, crop, "upNext", generation)
-      .then(({ status }) => {
+      .then((readied) => {
         if (isWanted) {
-          isNextBookReady = status === "ok";
+          isNextBookReady = readied.status === "ok" && readied.data;
         }
       });
     return () => {
