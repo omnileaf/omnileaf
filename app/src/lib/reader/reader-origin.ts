@@ -59,8 +59,14 @@ export function followReaderOrigin(): void {
   });
 }
 
+function isLeavingReader(): boolean {
+  const { to } = navigating;
+  return to !== null && to.route.id !== READER_ROUTE_ID;
+}
+
+/** Leaves the entry alone once the reader is being left, since a write to it makes SvelteKit drop the page it is loading. */
 export function forgetPagedInto(): void {
-  if (page.state.readerPagedInto !== true) {
+  if (page.state.readerPagedInto !== true || isLeavingReader()) {
     return;
   }
   navigateTo(resolvedPathOf(new URL(page.url.href)), {
@@ -68,11 +74,6 @@ export function forgetPagedInto(): void {
     replace: true,
     state: { ...page.state, readerPagedInto: false },
   }).catch(reportFailure);
-}
-
-function isLeavingReader(): boolean {
-  const { to } = navigating;
-  return to !== null && to.route.id !== READER_ROUTE_ID;
 }
 
 /** Does nothing once the reader is on its way to another page, whose place in history the book would take. */

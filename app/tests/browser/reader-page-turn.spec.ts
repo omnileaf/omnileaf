@@ -1988,8 +1988,10 @@ test.describe("turning between books", () => {
   let nextBookOpened: Promise<void> = Promise.resolve();
   let nextBookIs: Partial<ReturnType<typeof readerBook>> = {};
   let previousBookOpened: Promise<void> = Promise.resolve();
+  let seriesRead: Promise<void> = Promise.resolve();
 
   test.afterEach(() => {
+    seriesRead = Promise.resolve();
     nextBookOpened = Promise.resolve();
     nextBookIs = {};
     previousBookOpened = Promise.resolve();
@@ -1998,6 +2000,10 @@ test.describe("turning between books", () => {
   test.use({
     backend: {
       ...DEFAULT_BACKEND,
+      seriesOverview: async (id) => {
+        await seriesRead;
+        return DEFAULT_BACKEND.seriesOverview(id);
+      },
       openBook: async (id) => {
         if (id === NEXT_BOOK.id) {
           await nextBookOpened;
@@ -2475,6 +2481,25 @@ test.describe("turning between books", () => {
     expect(heldAcross).toBeGreaterThan(CLOSE_PX);
     expect(letGoAcross).toBeLessThanOrEqual(heldAcross);
     expect(letGoAcross).toBeGreaterThan(heldAcross / 2);
+  });
+
+  test("goes back to the series though the next book opens while the series is still being read", async ({
+    page,
+  }) => {
+    const opening = Promise.withResolvers<undefined>();
+    const reading = Promise.withResolvers<undefined>();
+    nextBookOpened = opening.promise;
+    seriesRead = reading.promise;
+    await onUpNext(page, { pageTurn: "slide" });
+    await page.keyboard.press("ArrowRight");
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+
+    await page.keyboard.press("Escape");
+    opening.resolve(undefined);
+
+    await expect(page).toHaveURL(SERIES_PAGE);
+    reading.resolve(undefined);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 
   test("leaves nothing of Up next behind when the next book opens just as the turn ends", async ({
