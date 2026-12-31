@@ -1,3 +1,5 @@
+import { on } from "svelte/events";
+
 import { touchResponse } from "#lib/haptics/touch-response.ts";
 
 import { dragStartFrom } from "./drag.ts";
@@ -197,6 +199,9 @@ function visibleReaderHeight(sheet: HTMLElement): number {
   );
 }
 
+/** WebKit can still read the sheet part of the way in the frame its move ends, so its place is read once more from there. */
+const MOVES_ENDING = ["transitionend", "transitioncancel"] as const;
+
 export function reportsReaderHeight(
   sheet: HTMLElement,
   report: (height: number) => void,
@@ -229,8 +234,12 @@ export function reportsReaderHeight(
     attributes: true,
     attributeFilter: ["class", "style", "data-state", "data-starting-style"],
   });
+  const endings = MOVES_ENDING.map((ending) => on(sheet, ending, schedule));
   schedule();
   return () => {
+    for (const stop of endings) {
+      stop();
+    }
     resizes.disconnect();
     changes.disconnect();
     if (frame !== undefined) {
