@@ -64,6 +64,7 @@
   import {
     type EmptiedFolder,
     type RemoveFolderBooks,
+    reportedStatus,
     Rescans,
   } from "./rescans.svelte";
   import RescanStatus from "./RescanStatus.svelte";
@@ -173,6 +174,10 @@
     (id) => rescanFolder(id),
     (id) => removeFolderBooks(id),
     () => folders.list,
+  );
+
+  const reported = $derived(
+    reportedStatus(rescans.status, folders.list, (id) => removals.has(id)),
   );
 
   $effect(() => {
@@ -504,7 +509,7 @@
     change={platform === "ios" ? undefined : changeHome}
     rowAction={rescanButton}
   >
-    <RescanStatus status={rescans.status} {usesStandIns} kind="home" />
+    <RescanStatus status={reported} {usesStandIns} kind="home" />
     <p
       class={[
         "text-muted",
@@ -535,7 +540,7 @@
     aboveAdd={toLink.length > 0 ? foldersFromBackup : undefined}
   >
     {#snippet status()}
-      <RescanStatus status={rescans.status} {usesStandIns} kind="linked" />
+      <RescanStatus status={reported} {usesStandIns} kind="linked" />
     {/snippet}
   </LinkedFolders>
 </div>
