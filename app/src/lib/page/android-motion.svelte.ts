@@ -50,6 +50,11 @@ export function feedbackTiming(
     : timingOf(element, "fade-reduced", "out");
 }
 
+/** How something on an Android phone fades away: Material's faster effects spring, so it is gone before what takes its place. */
+export function leaveTiming(element: Element): MotionTiming {
+  return timingOf(element, "fast-effects", "effects");
+}
+
 /** What one group of animations may do on an Android phone, and nothing anywhere else, where the other platforms keep their own motion. It is made while a component initialises. */
 export class AndroidMotion {
   readonly #phone = new AndroidPhone(lookWidth());
