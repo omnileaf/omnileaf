@@ -595,6 +595,7 @@
   --spacing-menu-gap: 0.625rem;
   --spacing-menu-rule: 0.3125rem;
   --spacing-key-inline: 0.25rem;
+  --spacing-toast-action: 0.5rem;
   --spacing-sheet-inline: 1.25rem;
   --spacing-sheet-gap: 1.125rem;
   --spacing-sheet-buttons: 0.625rem;
@@ -1626,6 +1627,8 @@
     --radius-button: 9999px;
     --radius-small-control: 9999px;
     --radius-toast-action: 9999px;
+    --spacing-toast-action: 0.625rem;
+    --container-toast: 22.25rem;
     --radius-field: var(--radius-3xl);
     --radius-search-field: var(--radius-3xl);
     --radius-card: var(--radius-4xl);

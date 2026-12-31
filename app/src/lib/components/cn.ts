@@ -1080,6 +1080,7 @@ export const TOKEN_THEME = {
     "title-count",
     "title-field",
     "title-gap",
+    "toast-action",
     "toggle-touch",
     "toolbar",
     "toolbar-rule",

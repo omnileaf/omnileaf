@@ -965,8 +965,29 @@ test("sets a plain toast in 14px type with its body muted and a 24px action on a
   }).toEqual({
     title: ["14px", "500"],
     body: ["14px", tokenColour("--muted-foreground")],
-    action: [24, "4px", "12px", "500", tokenColour("--primary")],
+    action: [24, "9999px", "12px", "500", tokenColour("--primary")],
   });
+});
+
+test("floats Linux's plain toast 356px wide on a ring, 16px in", async () => {
+  await page.viewport(1280, 800);
+  const notices = await renderToastsOn("linux");
+  notices.show({ ...BACK_ON_PAGE, action: START_OVER });
+  const toast = toastSaying(BACK_ON_PAGE.title);
+  await expect.element(toast).toBeVisible();
+  const card = cardOf(toast);
+  const action = toast
+    .getByRole("button", { name: START_OVER.label })
+    .element();
+  const { borderTopColor, boxShadow, padding } = getComputedStyle(card);
+
+  expect({ borderTopColor, padding }).toEqual({
+    borderTopColor: "rgba(0, 0, 0, 0)",
+    padding: "16px",
+  });
+  expect(boxShadow).toMatch(/ 0px 0px 0px 1px/);
+  expect(card.getBoundingClientRect().width).toBe(356);
+  expect(getComputedStyle(action).paddingInlineStart).toBe("10px");
 });
 
 function cornerOf(element: Element): number {
