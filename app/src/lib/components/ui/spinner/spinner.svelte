@@ -6,6 +6,8 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
+  import { ActivityIndicator } from "../activity-indicator/index.ts";
+
   const FULL_TURN = 100;
   const ARC = 28;
   const TRACK_GAP = 6;
@@ -29,9 +31,7 @@
   } = $props();
 
   const width = new WindowWidth();
-  const isMaterial = $derived(
-    phoneOf(currentPlatform(), width.current) === "android",
-  );
+  const phone = $derived(phoneOf(currentPlatform(), width.current));
   const ring = $derived(
     Math.max(THINNEST_RING, size / RING_SHARE) - FADED_EDGE,
   );
@@ -56,7 +56,7 @@
   />
 {/snippet}
 
-{#if isMaterial}
+{#if phone === "android"}
   <svg
     width={size}
     height={size}
@@ -78,6 +78,11 @@
     {/if}
     {@render circle("arc", `${String(ARC)} ${String(FULL_TURN - ARC)}`, 0)}
   </svg>
+{:else if phone === "ios"}
+  <ActivityIndicator
+    {size}
+    class={[!inButton && "text-native-secondary", className]}
+  />
 {:else}
   <LoaderCircle
     {size}
