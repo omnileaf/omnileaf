@@ -96,7 +96,11 @@
 </script>
 
 {#snippet tagsContent()}
-  <Tag aria-hidden="true" class={ICON} />
+  {#if platform === "android"}
+    <Icon name="tag" class={ICON} />
+  {:else}
+    <Tag aria-hidden="true" class={ICON} />
+  {/if}
   {#if isWide}
     {m.series_tags()}
   {/if}
@@ -163,7 +167,9 @@
       aria-label={markLabel}
       onClickPromise={() => onMarkAll(isAllRead ? "unread" : "read")}
     >
-      {#if isAllRead}
+      {#if platform === "android"}
+        <Icon name={isAllRead ? "eye-off" : "eye"} class={ICON} />
+      {:else if isAllRead}
         <EyeOff aria-hidden="true" class={ICON} />
       {:else}
         <Eye aria-hidden="true" class={ICON} />
