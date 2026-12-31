@@ -175,11 +175,11 @@
   const isOnAndroidPhone = $derived(isOnPhone && platform === "android");
   const actions = $derived(
     acrossTheCard(
-      actionGroupLook(
-        platform,
-        width.current,
-        isWindows ? WINDOWS_CARD_ACTIONS : CARD_ACTIONS,
-      ),
+      isOnPhone
+        ? actionGroupLook(platform, width.current, CARD_ACTIONS)
+        : isWindows
+          ? WINDOWS_CARD_ACTIONS
+          : CARD_ACTIONS,
     ),
   );
   const actionLabel = $derived(

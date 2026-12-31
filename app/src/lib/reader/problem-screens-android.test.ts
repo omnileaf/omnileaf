@@ -311,7 +311,7 @@ test("draws the back arrow in the foreground ink on an Android phone", async () 
   );
 });
 
-test("keeps a problem's content inset and a damaged notice's title weight on an Android tablet", async () => {
+test("keeps a problem's content inset on an Android tablet, its notice's title in the phone's weight", async () => {
   await onAndroid(TABLET);
   const screen = await damaged();
 
@@ -324,7 +324,7 @@ test("keeps a problem's content inset and a damaged notice's title weight on an 
     throw new Error("the damaged book drew no notice title or content inset");
   }
   expect(getComputedStyle(inset).paddingInlineStart).toBe("24px");
-  expect(getComputedStyle(noticeTitle).fontWeight).toBe("600");
+  expect(getComputedStyle(noticeTitle).fontWeight).toBe("500");
 });
 
 test("sets a missing book's headline as an Android phone's 22px regular title", async () => {

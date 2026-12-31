@@ -11,6 +11,7 @@
   } from "#lib/page/empty-action.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { joinedList } from "#lib/language/joined-list.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
 
@@ -61,7 +62,7 @@
   {body}
   class={android.isOn ? ANDROID_PHONE_EMPTY : undefined}
 >
-  {#if android.isOn}
+  {#if currentPlatform() === "android"}
     <Button
       type="button"
       look="outline"

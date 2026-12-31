@@ -61,11 +61,14 @@ const PHONE_ACTIONS: Readonly<Record<Platform, PhoneActions | undefined>> = {
   windows: undefined,
 };
 
+/** The phone's buttons, which Android keeps in every window. */
 function phoneActionsOn(
   platform: Platform,
   width: WidthClass,
 ): PhoneActions | undefined {
-  return isPhone(platform, width) ? PHONE_ACTIONS[platform] : undefined;
+  return platform === "android" || isPhone(platform, width)
+    ? PHONE_ACTIONS[platform]
+    : undefined;
 }
 
 export function phoneAction(
@@ -103,7 +106,7 @@ export function actionGroupLook(
   const classesOf = (rank: ActionRank): string =>
     `${variantClasses(actions[rank].variant, actions[rank].size, false, platform)} ${actions.fit}`;
   return {
-    group: actions.group,
+    group: isPhone(platform, width) ? actions.group : today.group,
     main: classesOf("main"),
     other: classesOf("other"),
   };

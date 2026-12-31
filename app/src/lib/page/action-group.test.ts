@@ -19,22 +19,23 @@ test("draws a phone's own main action on Android and iOS phones", () => {
   ]);
 });
 
-test("draws the look given for anywhere else on tablets and desktops", () => {
+test("draws a phone's own action in every Android window", () => {
+  for (const rank of ["main", "other"] as const) {
+    expect(actionLookOn("android", "expanded", rank, ELSEWHERE)).toEqual(
+      actionLookOn("android", "compact", rank, ELSEWHERE),
+    );
+  }
+});
+
+test("draws the look given for anywhere else on iPads and desktops", () => {
   const looks = [
-    actionLookOn("android", "medium", "main", ELSEWHERE),
     actionLookOn("ios", "expanded", "other", ELSEWHERE),
     actionLookOn("linux", "compact", "main", ELSEWHERE),
     actionLookOn("macos", "expanded", "main", ELSEWHERE),
     actionLookOn("windows", "expanded", "other", ELSEWHERE),
   ];
 
-  expect(looks).toEqual([
-    ELSEWHERE,
-    ELSEWHERE,
-    ELSEWHERE,
-    ELSEWHERE,
-    ELSEWHERE,
-  ]);
+  expect(looks).toEqual([ELSEWHERE, ELSEWHERE, ELSEWHERE, ELSEWHERE]);
 });
 
 test("fits a phone's action the way the phone's action group does", () => {

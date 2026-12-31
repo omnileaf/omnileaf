@@ -84,7 +84,7 @@ const TODAYS_BOOK_PROBLEM_TEXT: BookProblemText = {
   noticeBody: "text-small",
 };
 
-const ANDROID_PHONE_LOOK: BookProblemLook = {
+const ANDROID_BOOK_PROBLEM_LOOK: BookProblemLook = {
   ...TODAYS_LOOK,
   iconSize: 28,
   media:
@@ -153,16 +153,25 @@ const WINDOWS_LOOK: ProblemLook = {
   button: { variant: "primary", class: "" },
 };
 
+const ANDROID_LOOK: ProblemLook = {
+  ...TODAYS_LOOK,
+  button: {
+    look: "filled",
+    class:
+      "flex items-center justify-center rounded-full px-xl font-bold min-block-touch-target",
+  },
+};
+
 const PROBLEM_LOOKS = {
-  android: TODAYS_LOOK,
+  android: ANDROID_LOOK,
   ios: TODAYS_LOOK,
   linux: TODAYS_LOOK,
   macos: TODAYS_LOOK,
   windows: WINDOWS_LOOK,
 } satisfies Record<Platform, ProblemLook>;
 
-const PHONE_LOOKS: Readonly<Record<PhonePlatform, BookProblemLook>> = {
-  android: ANDROID_PHONE_LOOK,
+const BOOK_PROBLEM_LOOKS: Readonly<Record<PhonePlatform, BookProblemLook>> = {
+  android: ANDROID_BOOK_PROBLEM_LOOK,
   ios: IPHONE_LOOK,
 };
 
@@ -174,8 +183,8 @@ export function bookProblemLook(
   platform: Platform,
   width: WidthClass,
 ): BookProblemLook {
-  const phone = phoneOf(platform, width);
-  return phone === undefined
+  const look = platform === "android" ? platform : phoneOf(platform, width);
+  return look === undefined
     ? {
         ...problemLook(platform),
         text: TODAYS_BOOK_PROBLEM_TEXT,
@@ -185,7 +194,7 @@ export function bookProblemLook(
         noticeTone: "plain",
         hasKitIcons: false,
       }
-    : PHONE_LOOKS[phone];
+    : BOOK_PROBLEM_LOOKS[look];
 }
 
 const WINDOWS_ACTION_GROUP: ActionGroupLook = {
@@ -203,7 +212,7 @@ export function problemActionGroup(
     return WINDOWS_ACTION_GROUP;
   }
   const look = actionGroupLook(platform, width, today);
-  return phoneOf(platform, width) === "android"
+  return platform === "android"
     ? { ...look, other: cn(look.other, "text-muted") }
     : look;
 }
