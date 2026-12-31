@@ -18,8 +18,8 @@ use jni::{
 };
 
 use crate::{
-    AutomaticBackups, BackupFolder, BackupRun, EngineTurn, FOLDER_STEPS, FailureKind, FolderReply,
-    FolderRequest, HomeFolders, ListedFile, Making, answer,
+    AutomaticBackups, BackupFolder, BackupRun, Contents, EngineTurn, FOLDER_STEPS, FailureKind,
+    FolderReply, FolderRequest, HomeFolders, ListedFile, Making, NamedOtherwise, answer,
     automatic_runs::{back_up_if_due_telling, tell_follower},
     failing_since_ms, record_crash,
 };
@@ -28,17 +28,20 @@ const FILES: MethodSignature<'_, '_> = jni_sig!("(Ljava/lang/String;Z)[Ljava/lan
 const PUT: MethodSignature<'_, '_> = jni_sig!("(Ljava/lang/String;ZLjava/lang/String;[B)I");
 const READ: MethodSignature<'_, '_> = jni_sig!("(Ljava/lang/String;ZLjava/lang/String;J)[B");
 const RENAME: MethodSignature<'_, '_> =
-    jni_sig!("(Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)I");
+    jni_sig!("(Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
 const TOLD: MethodSignature<'_, '_> = jni_sig!("(II[I)V");
 const REFERENCES_PER_TELLING: usize = 4;
 const PUT_DONE: jint = 0;
 const CANNOT_HOLD_BACKUPS: jint = -2;
-const RENAMED: jint = 0;
-const RENAME_REFUSED: jint = 2;
 const NO_LONGER_EXISTS: MethodSignature<'_, '_> = jni_sig!("(Ljava/lang/String;Z)Z");
 const DELETE: MethodSignature<'_, '_> = jni_sig!("(Ljava/lang/String;ZLjava/lang/String;)Z");
+const CONTENTS: MethodSignature<'_, '_> =
+    jni_sig!("(Ljava/lang/String;ZLjava/lang/String;J)Ljava/lang/String;");
 const DELETE_IF_HOLDS: MethodSignature<'_, '_> =
-    jni_sig!("(Ljava/lang/String;ZLjava/lang/String;[B)Z");
+    jni_sig!("(Ljava/lang/String;ZLjava/lang/String;JLjava/lang/String;)Z");
+const READ_SOME: MethodSignature<'_, '_> = jni_sig!("([B)I");
+/// How much of a document is digested at once.
+const DIGESTED_AT_ONCE: usize = 64 * 1024;
 
 #[expect(
     unsafe_code,
@@ -192,6 +195,44 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_failingSinceMs<'local>(
     .unwrap_or(-1)
 }
 
+/// The BLAKE3 digest in hex of what a Java stream still holds, read a little at a time, or null once it fails to read.
+#[expect(
+    unsafe_code,
+    reason = "Android asks for a digest through a JNI symbol, which only an unmangled function provides"
+)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_omnileaf_NativeBackup_digest<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    stream: JObject<'local>,
+) -> jstring {
+    answered(&mut env, |env| {
+        let digest = digest_of_stream(env, &stream).ok()?;
+        let made = env.new_string(digest);
+        cleared(env, made).ok()
+    })
+    .flatten()
+    .map_or(std::ptr::null_mut(), JString::into_raw)
+}
+
+fn digest_of_stream(env: &mut Env<'_>, stream: &JObject<'_>) -> io::Result<String> {
+    let buffer = env.new_byte_array(DIGESTED_AT_ONCE);
+    let buffer = freed_after_use(env, buffer)?;
+    let mut digest = blake3::Hasher::new();
+    loop {
+        let into = [JValue::Object(&buffer)];
+        let read = env
+            .call_method(stream, jni_str!("read"), &READ_SOME, &into)
+            .and_then(JValueOwned::i);
+        let Ok(read) = usize::try_from(cleared(env, read)?) else {
+            return Ok(digest.finalize().to_hex().to_string());
+        };
+        let bytes = env.convert_byte_array(&*buffer);
+        let bytes = cleared(env, bytes)?;
+        digest.update(bytes.get(..read).unwrap_or(&bytes));
+    }
+}
+
 static WATCH: OnceLock<Watch> = OnceLock::new();
 static ONCE_FOLLOWED: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
@@ -333,7 +374,8 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
     }
 
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-        match self.call_with_bytes(jni_str!("put"), &PUT, (name, bytes), number)? {
+        let given = [Given::Text(name), Given::Bytes(bytes)];
+        match self.call(jni_str!("put"), &PUT, &given, number)? {
             PUT_DONE => Ok(()),
             CANNOT_HOLD_BACKUPS => Err(io::ErrorKind::Unsupported.into()),
             _ => Err(io::Error::other(
@@ -343,49 +385,45 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
     }
 
     fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
-        let limit = jlong::try_from(limit).map_err(io::Error::other)?;
-        let mut env = self.homes.env.borrow_mut();
-        let tree = env.new_string(&self.tree);
-        let tree = freed_after_use(&env, tree)?;
-        let name = env.new_string(name);
-        let name = freed_after_use(&env, name)?;
-        let read = env
-            .call_method(
-                self.homes.homes,
-                jni_str!("read"),
-                &READ,
-                &[
-                    JValue::Object(&tree),
-                    JValue::from(self.is_chosen),
-                    JValue::Object(&name),
-                    JValue::Long(limit),
-                ],
-            )
-            .and_then(JValueOwned::l);
-        let read = freed_after_use(&env, read)?;
-        if read.is_null() {
-            return Err(io::Error::other(
-                "the documents provider did not read the backup",
-            ));
-        }
-        let read = env.as_cast::<JByteArray<'_>>(&read);
-        let read = cleared(&env, read)?;
-        let bytes = env.convert_byte_array(&*read);
-        cleared(&env, bytes)
+        let given = [Given::Text(name), Given::Number(limit)];
+        self.call(jni_str!("read"), &READ, &given, |env, read| {
+            let read = answered_object(env, read)?;
+            let bytes = env.as_cast::<JByteArray<'_>>(&read);
+            let bytes = env.convert_byte_array(&*cleared(env, bytes)?);
+            cleared(env, bytes)
+        })
+    }
+
+    fn contents(&self, name: &str, limit: u64) -> io::Result<Contents> {
+        let given = [Given::Text(name), Given::Number(limit)];
+        self.call(jni_str!("contents"), &CONTENTS, &given, |env, told| {
+            let told = answered_object(env, told)?;
+            let text = env.as_cast::<JString<'_>>(&told);
+            let text = cleared(env, text)?.try_to_string(env);
+            Contents::parse(&cleared(env, text)?)
+        })
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
-        match self.call(jni_str!("rename"), &RENAME, &[from, to], number)? {
-            RENAMED => Ok(()),
-            RENAME_REFUSED => Err(io::ErrorKind::Unsupported.into()),
-            _ => Err(io::Error::other(
+        let given = [Given::Text(from), Given::Text(to)];
+        let named = self.call(jni_str!("rename"), &RENAME, &given, |env, told| {
+            let told = answered_object(env, told)?;
+            let text = env.as_cast::<JString<'_>>(&told);
+            let text = cleared(env, text)?.try_to_string(env);
+            cleared(env, text)
+        })?;
+        match named {
+            named if named == to => Ok(()),
+            named if named.is_empty() => Err(io::ErrorKind::Unsupported.into()),
+            named if named == from => Err(io::Error::other(
                 "the documents provider did not rename the backup",
             )),
+            named => Err(io::Error::other(NamedOtherwise(named))),
         }
     }
 
     fn delete(&self, name: &str) -> io::Result<()> {
-        if self.call(jni_str!("delete"), &DELETE, &[name], flag)? {
+        if self.call(jni_str!("delete"), &DELETE, &[Given::Text(name)], flag)? {
             Ok(())
         } else {
             Err(io::Error::other(
@@ -394,13 +432,13 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
         }
     }
 
-    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-        if self.call_with_bytes(
-            jni_str!("deleteIfHolds"),
-            &DELETE_IF_HOLDS,
-            (name, bytes),
-            flag,
-        )? {
+    fn delete_if_holds(&self, name: &str, contents: &Contents) -> io::Result<()> {
+        let given = [
+            Given::Text(name),
+            Given::Number(contents.size),
+            Given::Text(&contents.digest),
+        ];
+        if self.call(jni_str!("deleteIfHolds"), &DELETE_IF_HOLDS, &given, flag)? {
             Ok(())
         } else {
             Err(io::Error::other(
@@ -410,68 +448,82 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
     }
 }
 
+/// What a Kotlin method is given besides the folder.
+enum Given<'given> {
+    Text(&'given str),
+    Bytes(&'given [u8]),
+    Number(u64),
+}
+
+/// The same once Java can take it.
+enum Passed<'local> {
+    Object(Auto<'local, JObject<'local>>),
+    Number(jlong),
+}
+
+impl Given<'_> {
+    fn pass<'local>(&self, env: &mut Env<'local>) -> io::Result<Passed<'local>> {
+        let made = match self {
+            Self::Text(text) => env.new_string(text).map(JObject::from),
+            Self::Bytes(bytes) => env.byte_array_from_slice(bytes).map(JObject::from),
+            Self::Number(number) => {
+                let number = jlong::try_from(*number).map_err(io::Error::other)?;
+                return Ok(Passed::Number(number));
+            }
+        };
+        freed_after_use(env, made).map(Passed::Object)
+    }
+}
+
 impl JniFolder<'_, '_, '_> {
-    /// Calls a Kotlin method taking the tree, whether it was chosen for backups, and `names`, clearing any exception left pending so later calls still work.
+    /// Calls a Kotlin method taking the tree, whether it was chosen for backups, and what is `given`, clearing any exception left pending so later calls still work.
     fn call<T>(
         &self,
         method: &JNIStr,
         signature: &MethodSignature<'_, '_>,
-        names: &[&str],
-        answer: impl FnOnce(JValueOwned<'_>) -> jni::errors::Result<T>,
+        given: &[Given<'_>],
+        answer: impl for<'local> FnOnce(&mut Env<'local>, JValueOwned<'local>) -> io::Result<T>,
     ) -> io::Result<T> {
         let mut env = self.homes.env.borrow_mut();
-        let mut texts = Vec::with_capacity(names.len() + 1);
-        for text in std::iter::once(self.tree.as_str()).chain(names.iter().copied()) {
-            let made = env.new_string(text);
-            texts.push(freed_after_use(&env, made)?);
-        }
-        let mut arguments: Vec<JValue<'_>> =
-            texts.iter().map(|text| JValue::Object(text)).collect();
+        let tree = Given::Text(&self.tree).pass(&mut env)?;
+        let given = given
+            .iter()
+            .map(|given| given.pass(&mut env))
+            .collect::<io::Result<Vec<_>>>()?;
+        let mut arguments: Vec<JValue<'_>> = std::iter::once(&tree)
+            .chain(&given)
+            .map(|passed| match passed {
+                Passed::Object(object) => JValue::Object(object),
+                Passed::Number(number) => JValue::Long(*number),
+            })
+            .collect();
         arguments.insert(1, JValue::from(self.is_chosen));
-        let called = env
-            .call_method(self.homes.homes, method, signature, &arguments)
-            .and_then(answer);
-        cleared(&env, called)
-    }
-
-    /// Calls a Kotlin method taking the tree, whether it was chosen for backups, a file's name and its bytes.
-    fn call_with_bytes<T>(
-        &self,
-        method: &JNIStr,
-        signature: &MethodSignature<'_, '_>,
-        (name, bytes): (&str, &[u8]),
-        answer: impl FnOnce(JValueOwned<'_>) -> jni::errors::Result<T>,
-    ) -> io::Result<T> {
-        let mut env = self.homes.env.borrow_mut();
-        let tree = env.new_string(&self.tree);
-        let tree = freed_after_use(&env, tree)?;
-        let name = env.new_string(name);
-        let name = freed_after_use(&env, name)?;
-        let bytes = env.byte_array_from_slice(bytes);
-        let bytes = freed_after_use(&env, bytes)?;
-        let called = env
-            .call_method(
-                self.homes.homes,
-                method,
-                signature,
-                &[
-                    JValue::Object(&tree),
-                    JValue::from(self.is_chosen),
-                    JValue::Object(&name),
-                    JValue::Object(&bytes),
-                ],
-            )
-            .and_then(answer);
-        cleared(&env, called)
+        let called = env.call_method(self.homes.homes, method, signature, &arguments);
+        let called = cleared(&env, called)?;
+        answer(&mut env, called)
     }
 }
 
-fn number(answer: JValueOwned<'_>) -> jni::errors::Result<jint> {
-    answer.i()
+fn number(_env: &mut Env<'_>, answer: JValueOwned<'_>) -> io::Result<jint> {
+    answer.i().map_err(io::Error::other)
 }
 
-fn flag(answer: JValueOwned<'_>) -> jni::errors::Result<bool> {
-    answer.z()
+fn flag(_env: &mut Env<'_>, answer: JValueOwned<'_>) -> io::Result<bool> {
+    answer.z().map_err(io::Error::other)
+}
+
+/// The object a read answers, which is null when the documents provider did not read the file.
+fn answered_object<'local>(
+    env: &Env<'local>,
+    answer: JValueOwned<'local>,
+) -> io::Result<Auto<'local, JObject<'local>>> {
+    let object = freed_after_use(env, answer.l())?;
+    if object.is_null() {
+        return Err(io::Error::other(
+            "the documents provider did not read the backup",
+        ));
+    }
+    Ok(object)
 }
 
 /// Any JNI call that fails can leave a Java exception pending, which must be cleared before the next call or the job's thread dies on return.

@@ -882,6 +882,22 @@ async fn a_run_with_nothing_new_to_keep_still_deletes_a_copy_left_in_the_folder_
     assert_eq!(folders.names(OTHER_TREE), written);
 }
 
+#[tokio::test]
+async fn a_recorded_backup_that_lost_its_name_in_the_folder_before_outlives_an_earlier_write_of_it()
+{
+    let (library, folders) = library_at_home("job-lost-name-in-the-folder-before").await;
+    let before = folders.home().join("Backups");
+    let name = lost_names::moved_out_while_waited_for(&library, &before, &folders);
+    let partial = lost_names::lose_name(&before, &name);
+    let whole = fs::read(&partial).unwrap();
+    choose(&library, OTHER_TREE);
+
+    let next = now_at(&library, &folders, FIRST_RUN_MS + HOUR_MS);
+
+    assert_eq!(next, BackupRun::Written(BackupPlace::ChosenFolder));
+    assert_eq!(fs::read(&partial).ok(), Some(whole));
+}
+
 /// The folder backups went to before cannot be listed, being deleted or only out of reach, while every other answers.
 struct FolderBefore<'a> {
     folders: &'a Folders,

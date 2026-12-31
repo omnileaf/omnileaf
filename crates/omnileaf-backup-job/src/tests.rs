@@ -20,6 +20,8 @@ use crate::{
 };
 
 mod chosen_folder;
+mod late_names;
+mod lost_names;
 
 const HOUR_MS: i64 = 3_600_000;
 const DAY_MS: i64 = 24 * HOUR_MS;
@@ -247,8 +249,8 @@ impl BackupFolder for Borrowed<'_> {
         self.0.delete(name)
     }
 
-    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-        self.0.delete_if_holds(name, bytes)
+    fn delete_if_holds(&self, name: &str, contents: &crate::Contents) -> io::Result<()> {
+        self.0.delete_if_holds(name, contents)
     }
 }
 
@@ -1776,9 +1778,9 @@ impl BackupFolder for StoppableFolder {
         self.inner.delete(name)
     }
 
-    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+    fn delete_if_holds(&self, name: &str, contents: &crate::Contents) -> io::Result<()> {
         self.step();
-        self.inner.delete_if_holds(name, bytes)
+        self.inner.delete_if_holds(name, contents)
     }
 }
 
@@ -1995,9 +1997,9 @@ impl BackupFolder for StallingFolder {
         self.inner.delete(name)
     }
 
-    fn delete_if_holds(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+    fn delete_if_holds(&self, name: &str, contents: &crate::Contents) -> io::Result<()> {
         self.reach(StalledStep::Deleting);
-        self.inner.delete_if_holds(name, bytes)
+        self.inner.delete_if_holds(name, contents)
     }
 }
 
@@ -2539,6 +2541,7 @@ fn sample_record() -> BackupRecord {
         size: Some(size),
         digest: Some(digest.to_owned()),
         travelled: false,
+        begun_ms: None,
     };
     let failed_at_ms = FIRST_RUN_MS - DAY_MS;
     BackupRecord {
@@ -2573,14 +2576,17 @@ fn sample_record() -> BackupRecord {
             4096,
             "c3d4",
         )],
-        unfinished: vec![kept(
-            BackupPlace::InsideApp,
-            None,
-            "omnileaf-2026-12-20-1403.omnileaf-backup.partial",
-            FIRST_RUN_MS + 60_000,
-            4097,
-            "e5f6",
-        )],
+        unfinished: vec![crate::KeptBackup {
+            begun_ms: Some(FIRST_RUN_MS + 60_000),
+            ..kept(
+                BackupPlace::InsideApp,
+                None,
+                "omnileaf-2026-12-20-1403.omnileaf-backup.partial",
+                FIRST_RUN_MS + 60_000,
+                4097,
+                "e5f6",
+            )
+        }],
         before_restore: vec![kept(
             BackupPlace::InsideApp,
             None,
@@ -3016,6 +3022,7 @@ fn unfinished(file: String, bytes: &[u8]) -> crate::KeptBackup {
         size: Some(bytes.len() as u64),
         digest: Some(blake3::hash(bytes).to_hex().to_string()),
         travelled: false,
+        begun_ms: None,
     }
 }
 

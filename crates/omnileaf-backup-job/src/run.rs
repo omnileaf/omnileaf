@@ -11,7 +11,10 @@ use crate::{
     AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind,
     HistoryLeftOut, KeptBackup, LastFailure, LastSuccess,
     chosen_folder::{Choice, Destination, Meant, reach},
-    folder::{BackupFolder, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder},
+    folder::{
+        BackupFolder, Contents, FOLDER_STEPS, HomeFolders, ListedFile, NamedOtherwise,
+        PRIVATE_FOLDER, PathFolder,
+    },
     names::{
         backup_name, before_restore_name, free_name, is_before_restore_name, name_of_partial,
         partial_name,
@@ -118,6 +121,16 @@ impl WriteFailure {
             Self::Refused(kind) => *kind,
             Self::Failed(_) | Self::Unrecorded(_) => FolderProblemKind::Unreachable,
         }
+    }
+
+    /// Whether the whole partial was to be renamed and its folder did not refuse for good, so it may be named after all.
+    const fn may_name_it_late(&self) -> bool {
+        matches!(self, Self::Refused(FolderProblemKind::Unreachable))
+    }
+
+    /// Whether the folder may still write or name the file, having refused neither for good.
+    const fn may_end_late(&self) -> bool {
+        !matches!(self, Self::Refused(FolderProblemKind::CannotHoldBackups))
     }
 }
 
@@ -281,6 +294,7 @@ fn back_up<T: SharedTurn>(
     let Some(mut target) = run.target(&meant, folder.as_deref(), &private) else {
         return run.fail(FailureKind::Unwritable);
     };
+    run.finish_naming(&mut target);
     if let Meant::Folder(destination) = &meant
         && target.tree.is_some()
         && run.move_out(destination, &mut target, &private).is_err()
@@ -319,6 +333,7 @@ fn back_up<T: SharedTurn>(
             ledger: Ledger::Automatic,
         },
     );
+    drop(bytes);
     match written {
         Ok(_) if overtaken() => BackupRun::Overtaken,
         Ok((file, written_to)) => {
@@ -383,7 +398,7 @@ pub fn keep_before_restore(
     }
 }
 
-/// Deletes a copy written before a restore that changed nothing, so no copy claims a restore that never happened; one still under its unfinished name is deleted under the name it may have got as well, and one the folder will not delete now is left to the next automatic run.
+/// Deletes a copy written before a restore that changed nothing, so no copy claims a restore that never happened; one still under its unfinished name is deleted under the name it may have got as well, and one the folder will not delete now, or may still write or name, is left to a later automatic run, as is what an earlier folder may still make of the same copy.
 pub fn drop_before_restore(
     data_folder: &Path,
     homes: &dyn HomeFolders,
@@ -401,25 +416,72 @@ pub fn drop_before_restore(
         .before_restore
         .retain(|kept| !kept.is_the_file_of(copy));
     record.unfinished.retain(|kept| !kept.is_the_file_of(copy));
-    let named = name_of_partial(&copy.file).map(|name| KeptBackup {
-        file: name.to_owned(),
-        ..copy.clone()
-    });
+    let elsewhere: Vec<KeptBackup> = record
+        .unfinished
+        .iter()
+        .filter(|kept| {
+            kept.digest.is_some() && kept.digest == copy.digest && kept.at_ms == copy.at_ms
+        })
+        .filter_map(under_its_own_name)
+        .collect();
+    record.unfinished.extend(elsewhere);
+    let named = under_its_own_name(copy);
     for file in std::iter::once(copy.clone()).chain(named) {
-        if !is_dropped(folder, &file) {
+        let is_cut = |held: &Contents| is_cut_backup(&file, held, folder);
+        let is_left = drop_file(folder, &file, is_cut) == Dropped::Not;
+        if is_left || (file.folder.is_some() && file.begun_ms.is_some()) {
             record.unfinished.push(file);
         }
     }
     drop(record.save(data_folder));
 }
 
-/// Whether nothing of `copy` is left to delete, once it is deleted where the file is still the one written.
-fn is_dropped(folder: &dyn BackupFolder, copy: &KeptBackup) -> bool {
-    match copy.find_in(folder) {
-        Found::AsWritten(bytes) => is_deleted(folder, &copy.file, &bytes),
-        Found::Another(bytes) => !is_cut_backup(copy, &bytes),
-        Found::Unreadable => is_absent(folder, &copy.file),
-        Found::Unidentified => false,
+/// The unfinished file `partial` as it would be once named, which a later run deletes when it finds it under that name.
+fn under_its_own_name(partial: &KeptBackup) -> Option<KeptBackup> {
+    name_of_partial(&partial.file).map(|name| KeptBackup {
+        file: name.to_owned(),
+        ..partial.clone()
+    })
+}
+
+/// What became of a file this device no longer wants.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Dropped {
+    /// It is deleted, or its name holds another's file.
+    Settled,
+    /// The folder does not list it, as one that is still writing it does not either.
+    Unlisted,
+    /// The folder did not delete it or let it be read, so a later run tries again.
+    Not,
+}
+
+/// Deletes `copy` where the file is still the one written, or what is left of it as `is_cut` tells.
+fn drop_file(
+    folder: &dyn BackupFolder,
+    copy: &KeptBackup,
+    is_cut: impl FnOnce(&Contents) -> io::Result<bool>,
+) -> Dropped {
+    let unread = || {
+        if is_absent(folder, &copy.file) {
+            Dropped::Unlisted
+        } else {
+            Dropped::Not
+        }
+    };
+    let ours = match copy.find_in(folder) {
+        Found::AsWritten(held) => held,
+        Found::Another(held) => match is_cut(&held) {
+            Ok(true) => held,
+            Ok(false) => return Dropped::Settled,
+            Err(_) => return unread(),
+        },
+        Found::Unreadable => return unread(),
+        Found::Unidentified => return Dropped::Not,
+    };
+    if is_deleted(folder, &copy.file, &ours) {
+        Dropped::Settled
+    } else {
+        Dropped::Not
     }
 }
 
@@ -609,6 +671,9 @@ impl Run<'_> {
         target: &mut Target<'_>,
         private: &PathFolder,
     ) -> io::Result<()> {
+        if let Some(mut kept_inside) = Target::inside(private) {
+            self.finish_naming(&mut kept_inside);
+        }
         let inside: Vec<KeptBackup> = self
             .record
             .written_in(BackupPlace::InsideApp, None)
@@ -623,8 +688,8 @@ impl Run<'_> {
             if (self.is_waited_for)() {
                 return Ok(());
             }
-            let bytes = match kept.find_in(private) {
-                Found::AsWritten(bytes) => bytes,
+            let held = match kept.find_in(private) {
+                Found::AsWritten(held) => held,
                 Found::Unreadable if is_absent(private, &kept.file) => {
                     self.forget_inside(&kept);
                     continue;
@@ -633,7 +698,7 @@ impl Run<'_> {
             };
             let Some(file) = self
                 .copy_out_there(&kept, target)
-                .or_else(|| self.copy_out(&kept, &bytes, target))
+                .or_else(|| self.copy_out(&kept, private, target))
             else {
                 target.files = target.folder.files()?;
                 return Ok(());
@@ -642,7 +707,7 @@ impl Run<'_> {
             if self.record.save_onto_disk(self.data_folder).is_err() {
                 return Ok(());
             }
-            if is_deleted(private, &kept.file, &bytes) {
+            if is_deleted(private, &kept.file, &held) {
                 self.forget_inside(&kept);
             }
         }
@@ -679,11 +744,15 @@ impl Run<'_> {
     fn copy_out(
         &mut self,
         inside: &KeptBackup,
-        bytes: &[u8],
+        private: &PathFolder,
         target: &mut Target<'_>,
     ) -> Option<String> {
+        let bytes = private.read(&inside.file, u64::MAX).ok()?;
+        if inside.digest != Some(digest_of(&bytes)) {
+            return None;
+        }
         let outgoing = Outgoing {
-            bytes,
+            bytes: &bytes,
             name: &inside.file,
             at_ms: inside.at_ms,
             device: inside.device.as_deref(),
@@ -718,7 +787,7 @@ impl Run<'_> {
         }
     }
 
-    /// Writes the backup as a partial file recorded as unfinished first, or not at all when that cannot be recorded, since nothing would ever prune it, reads it back and compares it byte for byte, and only then gives it its name, so a cut or empty file never passes as a backup; a partial that fails is deleted unread, being a file this run made moments earlier, and one already gone stays unfinished, since a rename that ran out of time may still have named it.
+    /// Writes the backup as a partial file recorded as unfinished first, or not at all when that cannot be recorded, since nothing would ever prune it, reads it back and compares it byte for byte, and only then gives it its name, so a cut or empty file never passes as a backup; a partial that fails is deleted while it is still this backup, whole or cut, and stays unfinished while a slow provider may still write it or name a copy of it; a name such a file may still arrive under is not given to another.
     fn write_into(
         &mut self,
         target: &Target<'_>,
@@ -728,7 +797,19 @@ impl Run<'_> {
         if ledger == Ledger::Automatic {
             self.settle_unfinished(target);
         }
-        let taken: Vec<&str> = target.files.iter().map(|file| file.name.as_str()).collect();
+        let digest = digest_of(bytes);
+        let awaited = self
+            .record
+            .unfinished
+            .iter()
+            .filter(|kept| kept.is_in(target.place, target.tree.as_deref()))
+            .filter(|kept| kept.digest.as_ref() != Some(&digest));
+        let taken: Vec<&str> = target
+            .files
+            .iter()
+            .map(|file| file.name.as_str())
+            .chain(awaited.map(|kept| kept.file.as_str()))
+            .collect();
         let name = free_name(outgoing.name, &taken);
         let partial = partial_name(&name);
         let unfinished = KeptBackup {
@@ -738,26 +819,44 @@ impl Run<'_> {
             at_ms: outgoing.at_ms,
             device: outgoing.device.map(str::to_owned),
             size: Some(bytes.len() as u64),
-            digest: Some(digest_of(bytes)),
+            digest: Some(digest),
             travelled: false,
+            begun_ms: Some(self.making.now_ms),
         };
         self.record.unfinished.push(unfinished.clone());
         if let Err(error) = self.record.save(self.data_folder) {
             self.record.unfinished.pop();
             return Err(WriteFailure::Unrecorded(kind_of(&error)));
         }
+        let mut unfinished = unfinished;
         let written = put(target.folder, &partial, bytes).and_then(|()| {
-            target
-                .folder
-                .rename(&partial, &name)
-                .map_err(|error| refusal(&error))
+            target.folder.rename(&partial, &name).map_err(|error| {
+                if let Some(given) = NamedOtherwise::told_by(&error) {
+                    self.follow_unfinished(&mut unfinished, given);
+                }
+                refusal(&error)
+            })
         });
-        if written.is_ok() || target.folder.delete(&partial).is_ok() {
+        let is_left = written.as_ref().is_err_and(|failure| {
+            let may_arrive =
+                failure.may_end_late() && unfinished.may_still_arrive(self.making.now_ms);
+            match drop_file(target.folder, &unfinished, |held| {
+                Ok(is_start_of(bytes, held))
+            }) {
+                Dropped::Settled => {
+                    may_arrive && failure.may_name_it_late() && unfinished.file == partial
+                }
+                Dropped::Unlisted => may_arrive,
+                Dropped::Not => true,
+            }
+        });
+        if !is_left {
             self.record.unfinished.retain(|kept| *kept != unfinished);
         }
         if written.is_ok() {
             let kept = KeptBackup {
                 file: name.clone(),
+                begun_ms: None,
                 ..unfinished
             };
             match ledger {
@@ -769,7 +868,14 @@ impl Run<'_> {
         written.map(|()| name)
     }
 
-    /// Settles what earlier runs left unfinished in this folder: a file still whole or cut short is deleted, one that got its name unrecorded joins the record unless that name is to be deleted too, one that cannot be read now waits for a later run, and one that is gone or another's by now is forgotten; only an automatic run does this, so a restore never waits for it.
+    /// Has the record follow an unfinished file its folder gave another name, still waited for since the folder may not list it yet.
+    fn follow_unfinished(&mut self, unfinished: &mut KeptBackup, given: &str) {
+        self.record.unfinished.retain(|kept| kept != unfinished);
+        given.clone_into(&mut unfinished.file);
+        self.record.unfinished.push(unfinished.clone());
+    }
+
+    /// Settles what earlier runs left unfinished in this folder: a file still whole or cut short is deleted, one that got its name unrecorded joins the record unless that name is to be deleted too, one that cannot be read now or may still arrive waits for a later run, and one that is gone or another's by now is forgotten; the file of a recorded backup or safety copy is never deleted here, also while it lies under its unfinished name and its own does not hold it whole; only an automatic run does this, so a restore never waits for it.
     fn settle_unfinished(&mut self, target: &Target<'_>) {
         let given_up: Vec<KeptBackup> = self
             .record
@@ -778,12 +884,27 @@ impl Run<'_> {
             .filter(|kept| name_of_partial(&kept.file).is_none())
             .cloned()
             .collect();
+        let recorded: Vec<KeptBackup> = self
+            .record
+            .written
+            .iter()
+            .chain(&self.record.before_restore)
+            .flat_map(|kept| [kept.partial(), kept.clone()])
+            .collect();
         let mut named = Vec::new();
         self.record
             .forget_unfinished(target.place, target.tree.as_deref(), |kept| {
-                let is_left = is_left_unfinished(kept, target, self.is_waited_for);
-                match find_named(kept, target, self.is_waited_for) {
-                    Named::Whole(backup) if given_up.contains(&backup) => is_left,
+                let found = find_named(kept, target, self.is_waited_for);
+                let is_recorded = !matches!(found, Named::Whole(_))
+                    && recorded.iter().any(|file| file.is_the_file_of(kept));
+                let is_left = is_left_unfinished(kept, target, is_recorded, self.is_waited_for)
+                    || kept.may_still_arrive(self.making.now_ms);
+                match found {
+                    Named::Whole(backup)
+                        if given_up.iter().any(|copy| copy.is_the_file_of(&backup)) =>
+                    {
+                        is_left
+                    }
                     Named::Whole(backup) => {
                         named.push(backup);
                         is_left
@@ -856,7 +977,7 @@ impl Run<'_> {
         };
         let (place, tree) = (target.place, target.tree.as_deref());
         self.record.forget_written(place, tree, |kept| {
-            kept.file == written || kept.is_listed_in(&files)
+            kept.file == written || kept.is_listed_in(&files) || kept.partial().is_listed_in(&files)
         });
         let older: Vec<KeptBackup> = self
             .record
@@ -871,11 +992,11 @@ impl Run<'_> {
                 return;
             }
             let is_forgotten = match oldest.find_in(target.folder) {
-                Found::AsWritten(bytes) => {
+                Found::AsWritten(held) => {
                     if (self.is_waited_for)() {
                         return;
                     }
-                    is_deleted(target.folder, &oldest.file, &bytes)
+                    is_deleted(target.folder, &oldest.file, &held)
                 }
                 Found::Another(_) => true,
                 Found::Unreadable | Found::Unidentified => false,
@@ -886,12 +1007,53 @@ impl Run<'_> {
             }
         }
     }
+
+    /// Names the recorded backups that still lie whole under their partial's name, since a power cut can undo a rename that the folder had not written to storage yet; a name taken since is left to whoever has it, one that can't be given now waits for a later run, and a backup its folder gives a third name is recorded under that one.
+    fn finish_naming(&mut self, target: &mut Target<'_>) {
+        let recorded: Vec<KeptBackup> = self
+            .record
+            .written
+            .iter()
+            .chain(&self.record.before_restore)
+            .filter(|kept| kept.is_in(target.place, target.tree.as_deref()))
+            .cloned()
+            .collect();
+        for kept in recorded {
+            let partial = kept.partial();
+            if target.lists(&kept.file) || !partial.is_listed_in(&target.files) {
+                continue;
+            }
+            if (self.is_waited_for)() {
+                return;
+            }
+            if !matches!(partial.find_in(target.folder), Found::AsWritten(_)) {
+                continue;
+            }
+            let given = match target.folder.rename(&partial.file, &kept.file) {
+                Ok(()) => kept.file.clone(),
+                Err(error) => {
+                    let Some(given) = NamedOtherwise::told_by(&error) else {
+                        continue;
+                    };
+                    self.record.renamed(&kept, given);
+                    self.keep();
+                    given.to_owned()
+                }
+            };
+            for file in &mut target.files {
+                if file.name == partial.file {
+                    file.name.clone_from(&given);
+                }
+            }
+        }
+    }
 }
 
-/// Whether an unfinished file still needs a later run: one listed and still this app's is deleted here, unless a restore waits; one the folder says it did not delete waits even when it is gone, since a slow rename may just have named it.
+/// Whether an unfinished file still needs a later run: one listed and still this app's is deleted here, unless a restore waits or it is a recorded backup's own file, which waits only for the name it lost; one the folder says it did not delete waits even when it is gone, since a slow rename may just have named it.
 fn is_left_unfinished(
     kept: &KeptBackup,
     target: &Target<'_>,
+    is_recorded: bool,
     is_waited_for: &dyn Fn() -> bool,
 ) -> bool {
     if !target.lists(&kept.file) {
@@ -901,10 +1063,15 @@ fn is_left_unfinished(
         return true;
     }
     let ours = match kept.find_in(target.folder) {
-        Found::AsWritten(bytes) => bytes,
-        Found::Another(bytes) if is_cut_backup(kept, &bytes) => bytes,
+        Found::AsWritten(_) if is_recorded => return name_of_partial(&kept.file).is_some(),
+        Found::AsWritten(held) => held,
+        Found::Another(held) => match is_cut_backup(kept, &held, target.folder) {
+            Ok(true) => held,
+            Ok(false) => return false,
+            Err(_) => return true,
+        },
         Found::Unreadable => return true,
-        Found::Another(_) | Found::Unidentified => return false,
+        Found::Unidentified => return false,
     };
     is_waited_for() || target.folder.delete_if_holds(&kept.file, &ours).is_err()
 }
@@ -924,6 +1091,7 @@ fn find_named(kept: &KeptBackup, target: &Target<'_>, is_waited_for: &dyn Fn() -
     };
     let backup = KeptBackup {
         file: name.to_owned(),
+        begun_ms: None,
         ..kept.clone()
     };
     if !backup.is_listed_in(&target.files) {
@@ -981,9 +1149,9 @@ fn refusal(error: &io::Error) -> WriteFailure {
     })
 }
 
-/// Deletes a file that still holds `bytes`, or finds it gone already, which a documents provider tells only by no longer listing it.
-fn is_deleted(folder: &dyn BackupFolder, name: &str, bytes: &[u8]) -> bool {
-    folder.delete_if_holds(name, bytes).is_ok() || is_absent(folder, name)
+/// Deletes a file that still holds `held`, or finds it gone already, which a documents provider tells only by no longer listing it.
+fn is_deleted(folder: &dyn BackupFolder, name: &str, held: &Contents) -> bool {
+    folder.delete_if_holds(name, held).is_ok() || is_absent(folder, name)
 }
 
 fn is_absent(folder: &dyn BackupFolder, name: &str) -> bool {
@@ -992,18 +1160,32 @@ fn is_absent(folder: &dyn BackupFolder, name: &str) -> bool {
         .is_ok_and(|names| names.iter().all(|listed| listed != name))
 }
 
-/// Whether `bytes` are what a stopped run leaves of `partial`: nothing, or a backup without a password cut short, which a whole or sealed one saved there since never is.
-fn is_cut_backup(partial: &KeptBackup, bytes: &[u8]) -> bool {
-    let is_shorter = partial
-        .size
-        .is_some_and(|written| (bytes.len() as u64) < written);
-    let is_damaged = || {
-        LibraryBackup::parse(bytes)
-            .err()
-            .and_then(|error| error.backup_refusal())
-            == Some(BackupRefusal::Damaged)
-    };
-    name_of_partial(&partial.file).is_some() && is_shorter && (bytes.is_empty() || is_damaged())
+/// Whether `held` is what a write of `bytes` leaves when it stops early.
+fn is_start_of(bytes: &[u8], held: &Contents) -> bool {
+    usize::try_from(held.size)
+        .ok()
+        .and_then(|size| bytes.get(..size))
+        .is_some_and(|start| digest_of(start) == held.digest)
+}
+
+/// Whether the file `held` was read from is what a stopped run leaves of `partial`: nothing, or a backup without a password cut short, which a whole or sealed one saved there since never is; it fails when the file can't be read again to tell.
+fn is_cut_backup(
+    partial: &KeptBackup,
+    held: &Contents,
+    folder: &dyn BackupFolder,
+) -> io::Result<bool> {
+    let is_shorter = partial.size.is_some_and(|written| held.size < written);
+    if name_of_partial(&partial.file).is_none() || !is_shorter {
+        return Ok(false);
+    }
+    if held.size == 0 {
+        return Ok(true);
+    }
+    let bytes = folder.read(&partial.file, held.size.saturating_add(1))?;
+    let refusal = LibraryBackup::parse(&bytes)
+        .err()
+        .and_then(|error| error.backup_refusal());
+    Ok(digest_of(&bytes) == held.digest && refusal == Some(BackupRefusal::Damaged))
 }
 
 fn kind_of(error: &io::Error) -> FailureKind {

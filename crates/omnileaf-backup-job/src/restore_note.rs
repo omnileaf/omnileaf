@@ -222,6 +222,7 @@ mod tests {
             size: None,
             digest: None,
             travelled: false,
+            begun_ms: None,
         }
     }
 

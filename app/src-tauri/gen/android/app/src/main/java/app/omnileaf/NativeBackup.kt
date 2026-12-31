@@ -1,5 +1,7 @@
 package app.omnileaf
 
+import java.io.InputStream
+
 /** The backup engine's JNI entries, which load the app's native library on first use, so the job runs without the rest of the app. */
 internal object NativeBackup {
     init {
@@ -32,6 +34,10 @@ internal object NativeBackup {
         homes: BackupHomes,
         asked: String,
     ): String?
+
+    /** The BLAKE3 digest in hex of what [stream] still holds, or null once it fails to read. */
+    @JvmStatic
+    external fun digest(stream: InputStream): String?
 
     /** Hands [watch] over to be told how the backup work goes, which the engine side does by the name of its method. */
     @JvmStatic

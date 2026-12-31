@@ -5,13 +5,15 @@ use specta::Type;
 
 use crate::{
     chosen_folder::{Destination, is_same_folder},
-    folder::{BackupFolder, ListedFile},
-    names::name_of_partial,
+    folder::{BackupFolder, Contents, ListedFile},
+    names::{name_of_partial, partial_name},
     saved_file,
     this_install::{file_of_this_install, this_install},
 };
 
 const RECORD_FILE: &str = "automatic-backup-record.json";
+/// How long after it was begun an unfinished file no folder lists is still looked for.
+const LATEST_ARRIVAL_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// What automatic backups last did on this device, for the next run and for the page that tells the person.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,14 +62,17 @@ pub struct KeptBackup {
     /// Whether another install wrote the file and a transfer brought it here, so no restore of this one takes it for its own copy.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub travelled: bool,
+    /// When this device began writing a file it has not finished, absent once it has and for files begun before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub begun_ms: Option<i64>,
 }
 
 /// What the file under a recorded backup's name turns out to be.
 pub(crate) enum Found {
     /// The very bytes the recorded backup was written with.
-    AsWritten(Vec<u8>),
-    /// Another file's bytes, at most one more than the recorded backup has.
-    Another(Vec<u8>),
+    AsWritten(Contents),
+    /// Another file's, counted up to one byte more than the recorded backup has.
+    Another(Contents),
     /// The folder could not read it now, so it may be either.
     Unreadable,
     /// The record predates digests, so nothing tells whose the file is.
@@ -99,6 +104,22 @@ impl KeptBackup {
         })
     }
 
+    /// Whether a run at `now_ms` still waits for this unfinished file to turn up: a documents provider can write or name it long after the run that asked gave up, while the app's own folder does neither late, and the clock may have been set back since.
+    pub(crate) fn may_still_arrive(&self, now_ms: i64) -> bool {
+        self.folder.is_some()
+            && self
+                .begun_ms
+                .is_some_and(|begun| now_ms.abs_diff(begun) < LATEST_ARRIVAL_MS)
+    }
+
+    /// The same backup under the name its file had until it was whole.
+    pub(crate) fn partial(&self) -> Self {
+        Self {
+            file: partial_name(&self.file),
+            ..self.clone()
+        }
+    }
+
     /// Whether the record tells the backup from another file under its name.
     pub(crate) const fn is_identified(&self) -> bool {
         self.size.is_some() && self.digest.is_some()
@@ -109,9 +130,9 @@ impl KeptBackup {
         let (Some(size), Some(digest)) = (self.size, &self.digest) else {
             return Found::Unidentified;
         };
-        match folder.read(&self.file, size.saturating_add(1)) {
-            Ok(bytes) if digest_of(&bytes) == *digest => Found::AsWritten(bytes),
-            Ok(bytes) => Found::Another(bytes),
+        match folder.contents(&self.file, size.saturating_add(1)) {
+            Ok(held) if held.digest == *digest => Found::AsWritten(held),
+            Ok(held) => Found::Another(held),
             Err(_) => Found::Unreadable,
         }
     }
@@ -130,7 +151,7 @@ impl KeptBackup {
         (self.place, self.folder.as_deref())
     }
 
-    fn is_in(&self, place: BackupPlace, folder: Option<&str>) -> bool {
+    pub(crate) fn is_in(&self, place: BackupPlace, folder: Option<&str>) -> bool {
         self.place == place && self.folder.as_deref() == folder
     }
 }
@@ -260,6 +281,22 @@ impl BackupRecord {
             success.folder = Some(to.tree.clone());
             success.location.clone_from(&to.location);
             file.clone_into(&mut success.file);
+        }
+    }
+
+    /// Has the record follow a finished file its folder gave the name `file`, so it is still listed, and pruned in its turn.
+    pub(crate) fn renamed(&mut self, before: &KeptBackup, file: &str) {
+        if let Some(success) = &mut self.last_success
+            && success.place == before.place
+            && success.folder == before.folder
+            && success.file == before.file
+        {
+            file.clone_into(&mut success.file);
+        }
+        for kept in self.written.iter_mut().chain(&mut self.before_restore) {
+            if kept == before {
+                file.clone_into(&mut kept.file);
+            }
         }
     }
 

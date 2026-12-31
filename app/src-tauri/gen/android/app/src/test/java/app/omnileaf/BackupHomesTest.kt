@@ -47,45 +47,75 @@ class BackupHomesTest {
 
     @Test
     fun `only the document that was compared is found to be deleted, and only while it holds the backup`() {
-        val backup = byteArrayOf(1, 2, 3)
+        val backup = Contents(3, "backup")
         val held = mutableMapOf("first" to backup, "second" to backup)
+        val asked = mutableListOf<Long>()
+        val contentsOf = { found: String, limit: Long -> held[found].also { asked += limit } }
         val looked = mutableListOf<String>()
         val next = held.keys.toList().iterator()
         val find = { next.next().also(looked::add) }
 
-        assertEquals("first", findHolding(backup, find) { held[it]?.inputStream() })
+        assertEquals("first", findHolding(backup, find, contentsOf))
         assertEquals(listOf("first"), looked)
-        held["second"] = byteArrayOf(1, 2, 3, 4)
-        assertEquals(null, findHolding(backup, find) { held[it]?.inputStream() })
-        assertEquals(null, findHolding(backup, { "second" }) { byteArrayOf(1, 2).inputStream() })
-        assertEquals(null, findHolding(backup, { "second" }) { null })
-        assertEquals(null, findHolding(backup, { null as String? }) { backup.inputStream() })
+        assertEquals(listOf(4L), asked)
+        held["second"] = Contents(4, "backup")
+        assertEquals(null, findHolding(backup, find, contentsOf))
+        held["second"] = Contents(3, "another")
+        assertEquals(null, findHolding(backup, { "second" }, contentsOf))
+        held.remove("second")
+        assertEquals(null, findHolding(backup, { "second" }, contentsOf))
+        assertEquals(null, findHolding(backup, { null }, contentsOf))
     }
 
-    private val undone = mutableListOf<String>()
+    /** A folder of one backup, whose provider answers each rename with the next of [answers]. */
+    private class Provider(
+        vararg answers: (String) -> String?,
+    ) {
+        private val next = answers.iterator()
+        var name = "copy.partial"
+            private set
 
-    private fun renamed(
-        rename: () -> String?,
-        nameOf: (String) -> String?,
-    ) = renameTo("copy", rename, nameOf, undone::add)
+        private fun rename(wanted: String): String? = next.next()(wanted)?.let { given -> "document".also { name = given } }
+
+        fun renamed() = renameTo("document", "copy.partial", "copy", { _, wanted -> rename(wanted) }, { name })
+    }
+
+    private val gives = { wanted: String -> wanted }
+    private val numbers = { wanted: String -> "$wanted (1)" }
+    private val fails = { _: String -> null }
+    private val loses = { _: String -> throw SecurityException("the grant is gone") }
 
     @Test
-    fun `undoes a rename that gave the backup another name`() {
-        assertEquals(RENAMED, renamed({ "document" }, { "copy" }))
-        assertEquals(RENAMED, renamed({ "document" }, { null }))
-        assertEquals(NOT_RENAMED, renamed({ null }, { "copy" }))
-        assertEquals(emptyList<String>(), undone)
+    fun `a backup keeps the name it was given, or its old one`() {
+        assertEquals("copy", Provider(gives).renamed())
+        assertEquals(null, Provider(fails).renamed())
+    }
 
-        assertEquals(NOT_RENAMED, renamed({ "document" }, { "copy (1)" }))
-        assertEquals(listOf("document"), undone)
+    @Test
+    fun `a backup given another name gets its old one back`() {
+        val provider = Provider(numbers, gives)
+
+        assertEquals("copy.partial", provider.renamed())
+        assertEquals("copy.partial", provider.name)
+    }
+
+    @Test
+    fun `a backup that can't get its old name back is told under the one it has`() {
+        assertEquals("copy (1)", Provider(numbers, fails).renamed())
+        assertEquals("copy (1)", Provider(numbers, loses).renamed())
+        assertEquals("copy.partial (1)", Provider(numbers, numbers).renamed())
+    }
+
+    @Test
+    fun `a provider that tells no name is taken to have given the one it was asked for`() {
+        assertEquals("copy", renameTo("document", "copy.partial", "copy", { found, _ -> found }, { null }))
     }
 
     @Test
     fun `only a provider that refuses the rename itself cannot hold backups`() {
         val refuses = { throw UnsupportedOperationException("never") }
 
-        assertEquals(RENAME_REFUSED, renamed(refuses) { "copy" })
-        assertEquals(RENAMED, renamed({ "document" }) { refuses() })
-        assertEquals(emptyList<String>(), undone)
+        assertEquals(RENAME_REFUSED, renameTo("document", "copy.partial", "copy", { _, _ -> refuses() }, { "copy" }))
+        assertEquals("copy", renameTo("document", "copy.partial", "copy", { found, _ -> found }, { refuses() }))
     }
 }
