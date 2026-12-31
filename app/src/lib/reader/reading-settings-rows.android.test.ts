@@ -17,6 +17,8 @@ const SheetWithAppContext = WithAppContext<{ platform: Platform }>;
 
 const PHONE = { width: 400, height: 800 };
 const EDGE = 16;
+/** Leaves no room beside a row's name in any font a machine may draw it in. */
+const LARGEST_TEXT = 2;
 const ROW = 60;
 const ROW_ICON = 20;
 const DISABLED_OPACITY = "0.3";
@@ -281,14 +283,17 @@ test("puts Screens a minute beside a Material slider that ends with the sheet's 
 });
 
 test("keeps the slider at the end of the row once large text puts it on a line of its own", async () => {
-  document.documentElement.style.setProperty("--text-scale", "1.3");
+  document.documentElement.style.setProperty(
+    "--text-scale",
+    String(LARGEST_TEXT),
+  );
   const { label, slider } = await speedRow();
 
   expect(slider.top).toBeGreaterThanOrEqual(label.bottom);
   expect(sheet().right - slider.right).toBeCloseTo(EDGE, 0);
 });
 
-const TEXT_SCALES = [1, 1.3, 2] as const;
+const TEXT_SCALES = [1, 1.3, LARGEST_TEXT] as const;
 const ROWS_OF_KNOWN_LINES = [
   ["a title alone", undefined],
   ["a title over one line", "B"],
