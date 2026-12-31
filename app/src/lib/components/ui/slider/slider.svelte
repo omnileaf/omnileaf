@@ -3,6 +3,7 @@
 
   import { cn } from "#lib/components/cn.ts";
 
+  import { TouchSlide } from "./touch-slide.ts";
   import { WINDOWS_SLIDER_THUMB } from "./windows-slider.ts";
 
   let {
@@ -13,13 +14,23 @@
     ...restProps
   }: Omit<
     Extract<SliderPrimitive.RootProps, { type: "single" }>,
-    "type" | "value"
+    "type" | "value" | "onValueChange"
   > & { value?: number } = $props();
+
+  const slide = new TouchSlide((asked) => {
+    value = asked;
+  });
 </script>
 
 <SliderPrimitive.Root
   type="single"
-  bind:value
+  bind:value={
+    () => value,
+    (asked) => {
+      slide.ask(asked);
+    }
+  }
+  {@attach slide.follow}
   class={cn(
     "group/slider relative flex touch-none items-center select-none block-lg data-disabled:opacity-50 windows:block-native-slider touch:block-touch-target",
     className,
