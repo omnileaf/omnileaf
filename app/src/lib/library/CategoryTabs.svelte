@@ -59,8 +59,6 @@
   } = $props();
 
   const platform = currentPlatform();
-  /** Linux's webview scrolls by whole pixels, which can leave the chosen tab a fraction of a pixel past the strip's edge. */
-  const scrollRounding = platform === "linux" ? 1 : 0;
   const animations = getAnimationsSetting();
   const motion = new AndroidMotion("navigation");
   const line = new TabLine();
@@ -125,11 +123,7 @@
     hidden.clear();
     for (const button of root.querySelectorAll("[data-tab]")) {
       const box = button.getBoundingClientRect();
-      markHidden(
-        button,
-        box.left < shown.left - scrollRounding ||
-          box.right > shown.right + scrollRounding,
-      );
+      markHidden(button, box.left < shown.left || box.right > shown.right);
     }
   }
 
@@ -215,7 +209,7 @@
     aria-label={m.library_categories()}
     onkeydown={moveWithArrows}
     class={[
-      "isolate flex flex-1 scrollbar-none overflow-x-auto min-inline-none medium:overflow-x-hidden",
+      "isolate flex flex-1 scrollbar-none overflow-x-auto min-inline-none medium:overflow-x-hidden linux:pe-px",
       look.strip,
     ]}
   >
