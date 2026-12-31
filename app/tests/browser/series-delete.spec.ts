@@ -86,6 +86,8 @@ test("asks before removing the picked books, leaving their files by default", as
   await expect(dialog).toBeHidden();
   expect(asked).toHaveLength(1);
   expect(asked[0]?.deleteFiles).toBe(false);
-  expect(asked[0]?.targets.every(({ kind }) => kind === "book")).toBe(true);
-  expect(asked[0]?.targets).toHaveLength(2);
+  expect(asked[0]?.targets).toEqual([
+    { kind: "book", id: shelf.idOf(0) },
+    { kind: "book", id: shelf.idOf(1) },
+  ]);
 });
