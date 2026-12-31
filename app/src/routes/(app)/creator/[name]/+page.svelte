@@ -357,7 +357,7 @@
       >
         <ProblemHeading
           icon={CircleAlert}
-          {platform}
+          {layout}
           look={problemLook(platform)}
         >
           {m.creator_failed({ name: shownName })}

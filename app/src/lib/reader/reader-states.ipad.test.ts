@@ -4,14 +4,20 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import type { BookPlace } from "#lib/ipc/bindings.ts";
+import { Notices } from "#lib/notices/notices.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
+import { seriesIdIn } from "#lib/series/series-id.ts";
 
 import AutoScrollBarHarness from "./AutoScrollBarHarness.svelte";
 import BookProblem from "./BookProblem.svelte";
+import DamagedBook from "./DamagedBook.svelte";
+import { bookIdIn } from "./opened-book.ts";
 import PageLoading from "./PageLoading.svelte";
 import PageProblem from "./PageProblem.svelte";
 import ReaderGuideHarness from "./ReaderGuideHarness.svelte";
 import StripFoundCardHarness from "./StripFoundCardHarness.svelte";
+import UnsupportedBook from "./UnsupportedBook.svelte";
 import { leavesNowhere, seriesWayBackOf } from "./way-back-for-tests";
 
 const HELD = [
@@ -22,6 +28,9 @@ const TARGET_PX = 44;
 const ROUND = 20;
 const CLOSE_PX = 1;
 const WIDEST_CARD_PX = 416;
+const WIDEST_PAGE_PX = 520;
+const BOOK = bookIdIn("0190a3e4-0000-8000-8000-0000000000b6");
+const SERIES = seriesIdIn("0190a3e4-0000-8000-8000-0000000000a4");
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
@@ -38,6 +47,52 @@ async function onAnIpad(size: (typeof HELD)[number]["size"]): Promise<void> {
 function middleOf(element: Element): number {
   const { left, width } = element.getBoundingClientRect();
   return left + width / 2;
+}
+
+function place(): BookPlace {
+  if (BOOK === undefined || SERIES === undefined) {
+    throw new Error("the sample ids have no id's shape");
+  }
+  return {
+    id: BOOK,
+    title: "Volume 6",
+    kind: null,
+    numbers: null,
+    series: SERIES,
+    seriesNumber: 1,
+    seriesTitle: "Sample Series 04",
+    isInLibrary: true,
+  };
+}
+
+function expectCentredColumn(actions: readonly string[], middle: number): void {
+  const heading = page.getByRole("heading", { level: 1 }).element();
+  const section = heading.closest("section");
+  const icon = section?.querySelector("[data-slot=empty-media]");
+  const buttons = actions.map((name) =>
+    page.getByRole("button", { name }).element(),
+  );
+
+  expect(section?.getBoundingClientRect().width).toBeLessThanOrEqual(
+    WIDEST_PAGE_PX + CLOSE_PX,
+  );
+  expect(getComputedStyle(heading).textAlign).toBe("center");
+  expect(icon?.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    heading.getBoundingClientRect().top,
+  );
+  for (const button of buttons) {
+    const { height, width } = button.getBoundingClientRect();
+    expect(Math.abs(middleOf(button) - middle)).toBeLessThanOrEqual(CLOSE_PX);
+    expect(height).toBeGreaterThanOrEqual(TARGET_PX);
+    expect(width).toBeCloseTo(
+      buttons[0]?.getBoundingClientRect().width ?? 0,
+      0,
+    );
+    expect(
+      Number.parseFloat(getComputedStyle(button).borderTopLeftRadius),
+    ).toBeGreaterThanOrEqual(height / 2);
+    expect(button.querySelector("[data-icon]")).not.toBeNull();
+  }
 }
 
 function kitIcons(): number {
@@ -165,6 +220,56 @@ for (const { held, size } of HELD) {
       expect(
         Number.parseFloat(getComputedStyle(show.element()).borderTopLeftRadius),
       ).toBeGreaterThanOrEqual(height / 2);
+    });
+
+    test("centres a damaged book's page over buttons of one width", async () => {
+      await onAnIpad(size);
+      await render(DamagedBook, {
+        book: {
+          ...place(),
+          pages: [],
+          startPage: 0,
+          reading: { state: "notStarted" },
+          position: 6,
+          previous: null,
+          next: null,
+          readingDirection: null,
+          bookmarkedPages: null,
+          damage: null,
+          secondsPerPage: null,
+        },
+        damage: { promisedPages: 186, cause: "archiveEndsEarly" },
+        platform: "ios",
+        onRead: () => undefined,
+        onShowFile: () => undefined,
+        wayBack: seriesWayBackOf(place()),
+        onBack: leavesNowhere,
+      });
+
+      expectCentredColumn(
+        ["Read the 0 pages that work", "Show in Files"],
+        size.width / 2,
+      );
+    });
+
+    test("centres the page of a file it can't open over buttons of one width", async () => {
+      await onAnIpad(size);
+      await render(UnsupportedBook, {
+        place: place(),
+        file: { name: "Volume 6.cbr", fileType: "cbr" },
+        platform: "ios",
+        hideFilesLike: () => Promise.resolve({ status: "ok", data: "cbr" }),
+        showFileType: () => Promise.resolve({ status: "ok", data: null }),
+        onShowFile: () => undefined,
+        notices: new Notices(),
+        wayBack: seriesWayBackOf(place()),
+        onBack: leavesNowhere,
+      });
+
+      expectCentredColumn(
+        ["Hide files like this", "Show in Files"],
+        size.width / 2,
+      );
     });
 
     test("waits for a page under the system's spinner", async () => {
