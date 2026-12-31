@@ -116,6 +116,41 @@ function departureOf(
     : undefined;
 }
 
+const SAME_SHAPE = 0.01;
+const ONE_RADIUS = /^[\d.]+px$/;
+
+function isSameShape(first: DOMRect, second: DOMRect): boolean {
+  const ratio = first.width / first.height / (second.width / second.height);
+  return Math.abs(ratio - 1) < SAME_SHAPE;
+}
+
+/** A cover that keeps its shape is laid out where it lands and only transformed on the way, so no frame of its journey needs a layout. */
+function canScale(departure: CoverPose, landing: CoverPose): boolean {
+  return (
+    isSameShape(departure.box, landing.box) &&
+    departure.fit === landing.fit &&
+    departure.position === landing.position &&
+    ONE_RADIUS.test(departure.radius) &&
+    ONE_RADIUS.test(landing.radius)
+  );
+}
+
+function scaledFrames(departure: CoverPose, landing: CoverPose): Keyframe[] {
+  const across = departure.box.width / landing.box.width;
+  const down = departure.box.height / landing.box.height;
+  const radius = Number.parseFloat(departure.radius);
+  return [
+    {
+      transform: `translate(${String(departure.box.left - landing.box.left)}px, ${String(departure.box.top - landing.box.top)}px) scale(${String(across)}, ${String(down)})`,
+      borderRadius: `${String(radius / across)}px / ${String(radius / down)}px`,
+    },
+    {
+      transform: "translate(0px, 0px) scale(1, 1)",
+      borderRadius: landing.radius,
+    },
+  ];
+}
+
 function frame(
   { box, radius, fit, position }: CoverPose,
   area: DOMRect,
@@ -361,11 +396,20 @@ export class CoverFlight {
     picture.className = "absolute";
     picture.src = departure.art;
     const visibility = target.style.visibility;
+    const scales = canScale(departure, landing);
     const start = frame(departure, area);
+    const flightTo = (pose: CoverPose): Keyframe[] => {
+      if (scales) {
+        Object.assign(picture.style, frame(pose, area));
+        return scaledFrames(departure, pose);
+      }
+      return [start, frame(pose, area)];
+    };
+    picture.style.transformOrigin = "0 0";
     Object.assign(picture.style, start);
     clip.append(picture);
     (main.parentElement ?? document.body).append(clip);
-    const animation = picture.animate([start, frame(landing, area)], {
+    const animation = picture.animate(flightTo(landing), {
       duration,
       easing,
       fill: "both",
@@ -407,10 +451,7 @@ export class CoverFlight {
         animation.effect instanceof KeyframeEffect
       ) {
         destination = now;
-        animation.effect.setKeyframes([
-          start,
-          frame({ ...landing, box: now }, area),
-        ]);
+        animation.effect.setKeyframes(flightTo({ ...landing, box: now }));
       }
       nextFrame = requestAnimationFrame(stayWithTarget);
     };
