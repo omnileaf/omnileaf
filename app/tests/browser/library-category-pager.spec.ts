@@ -23,6 +23,7 @@ import {
   leavePhoneForm,
   lengthOf,
   MEDIUM_MIN_WIDTH,
+  settle,
   skipUnlessPhone,
   test,
   viewportOf,
@@ -179,6 +180,12 @@ async function spansOf(drawn: Locator): Promise<readonly Span[]> {
 
 function pagerTrack(page: Page) {
   return page.locator("[data-pager-page]").first().locator("xpath=..");
+}
+
+async function tapTab(page: Page, name: string): Promise<void> {
+  await chosenTab(page, name).click();
+  await expectChosen(page, name);
+  await settle(pagerTrack(page));
 }
 
 function skipUnlessTablet(page: Page, hasTouch: boolean | undefined): void {
@@ -420,7 +427,7 @@ for (const platform of PLATFORMS) {
     }, testInfo) => {
       skipUnlessPhone(page, testInfo.project.use.hasTouch);
       await openLibrary(page);
-      await chosenTab(page, "Manga").click();
+      await tapTab(page, "Manga");
       await expect(seriesList(page).getByRole("listitem")).toHaveCount(
         MANGA.length,
       );
@@ -464,7 +471,7 @@ for (const platform of PLATFORMS) {
     }, testInfo) => {
       skipUnlessPhone(page, testInfo.project.use.hasTouch);
       await openLibrary(page);
-      await chosenTab(page, "Comics").click();
+      await tapTab(page, "Comics");
       await expect(seriesList(page).getByRole("listitem")).toHaveCount(
         COMICS.length,
       );
@@ -913,7 +920,7 @@ test.describe("each category's scroll position", () => {
   }, testInfo) => {
     skipUnlessPhone(page, testInfo.project.use.hasTouch);
     await openLibrary(page);
-    await chosenTab(page, "Manga").click();
+    await tapTab(page, "Manga");
     await expect(chosenTab(page, "Manga")).toHaveAttribute(
       "aria-selected",
       "true",
@@ -1064,7 +1071,7 @@ for (const platform of PLATFORMS) {
     }, testInfo) => {
       skipUnlessPhone(page, testInfo.project.use.hasTouch);
       await openLibrary(page);
-      await chosenTab(page, "Manga").click();
+      await tapTab(page, "Manga");
       await expect(chosenCovers(page)).toHaveCount(MANGA.length);
       const column = await boxOf(page.getByRole("main"));
 
@@ -1126,7 +1133,7 @@ for (const platform of PLATFORMS) {
     }, testInfo) => {
       skipUnlessTablet(page, testInfo.project.use.hasTouch);
       await openLibrary(page);
-      await chosenTab(page, "Manga").click();
+      await tapTab(page, "Manga");
       await expect(chosenCovers(page)).toHaveCount(MANGA.length);
 
       const drag = await beginDrag(page, seriesList(page));
@@ -1188,7 +1195,7 @@ for (const platform of PLATFORMS) {
     }, testInfo) => {
       skipUnlessPhone(page, testInfo.project.use.hasTouch);
       await openLibrary(page);
-      await chosenTab(page, "Manga").click();
+      await tapTab(page, "Manga");
       await expect(chosenCovers(page)).toHaveCount(MANGA.length);
       const title = categoryEmptyTitle("Comics");
 
@@ -1272,7 +1279,7 @@ for (const platform of PLATFORMS) {
       page,
     }) => {
       await openLibrary(page);
-      await chosenTab(page, "Manga").click();
+      await tapTab(page, "Manga");
       await expect(seriesList(page).getByRole("listitem")).toHaveCount(
         MANGA.length,
       );
@@ -1588,7 +1595,7 @@ test.describe("each category as a page of its own", { tag: "@native" }, () => {
           "var(--spacing-sm)",
         );
       }, dir);
-      await chosenTab(page, from).click();
+      await tapTab(page, from);
       await expectChosen(page, from);
       await expect(chosenCovers(page)).toHaveCount(listed.length);
       const incomingTitle = incoming[0]?.title ?? "";

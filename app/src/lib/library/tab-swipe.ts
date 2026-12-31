@@ -108,6 +108,7 @@ function startsOnSidewaysScroller(
 }
 
 export interface TabSwipe {
+  readonly onHold?: () => void;
   readonly onSwipe: (step: 1 | -1) => void;
   readonly canStep: (step: 1 | -1) => boolean;
   readonly settlesSmoothly: () => boolean;
@@ -116,6 +117,7 @@ export interface TabSwipe {
 }
 
 export function swipesBetweenTabs({
+  onHold,
   onSwipe,
   canStep,
   settlesSmoothly,
@@ -200,6 +202,9 @@ export function swipesBetweenTabs({
           reset();
         }
         return;
+      }
+      if (!isSwiping) {
+        onHold?.();
       }
       isSwiping = true;
       if (dragged === null) {
