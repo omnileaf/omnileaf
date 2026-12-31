@@ -86,20 +86,20 @@ async function unchosenRingOn(
   return getComputedStyle(ring ?? document.body).borderTopColor;
 }
 
-test("rings an Android phone's unchosen choice in the muted ink", async () => {
-  expect(await unchosenRingOn("android", { width: 390, height: 844 })).toBe(
-    resolvedColour("--color-muted", "color"),
-  );
-});
-
 test.each([
-  ["an Android tablet", "android", { width: 820, height: 1180 }],
-  ["an iPhone", "ios", { width: 390, height: 844 }],
+  ["phone", { width: 390, height: 844 }],
+  ["tablet", { width: 1280, height: 800 }],
 ] as const)(
-  "keeps the unchosen choice's ring in the control edge on %s",
-  async (_name, platform, screen) => {
-    expect(await unchosenRingOn(platform, screen)).toBe(
-      resolvedColour("--control-edge", "color"),
+  "rings an Android %s's unchosen choice in the muted ink",
+  async (_name, screen) => {
+    expect(await unchosenRingOn("android", screen)).toBe(
+      resolvedColour("--color-muted", "color"),
     );
   },
 );
+
+test("keeps the unchosen choice's ring in the control edge on an iPhone", async () => {
+  expect(await unchosenRingOn("ios", { width: 390, height: 844 })).toBe(
+    resolvedColour("--control-edge", "color"),
+  );
+});

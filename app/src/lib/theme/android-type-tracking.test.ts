@@ -62,7 +62,6 @@ const OTHER_LOOKS: readonly {
   readonly platform: Platform;
   readonly screen: { readonly width: number; readonly height: number };
 }[] = [
-  { name: "the Android tablet", platform: "android", screen: TABLET },
   { name: "the iPhone", platform: "ios", screen: PHONE },
   { name: "the iPad", platform: "ios", screen: TABLET },
   { name: "the macOS desktop", platform: "macos", screen: DESKTOP },
@@ -96,13 +95,18 @@ async function trackingOf(
 }
 
 test.each(PHONE_ROLES)(
-  "draws $size in its Material role's tracking on an Android phone",
+  "draws $size in its Material role's tracking on every Android window",
   async ({ size, regular, medium }) => {
-    expect([
-      await trackingOf("android", PHONE, size),
-      await trackingOf("android", PHONE, `${size} font-medium`),
-      await trackingOf("android", PHONE, `${size} font-semibold`),
-    ]).toEqual([regular, medium, medium]);
+    for (const screen of [PHONE, TABLET, DESKTOP]) {
+      expect(
+        [
+          await trackingOf("android", screen, size),
+          await trackingOf("android", screen, `${size} font-medium`),
+          await trackingOf("android", screen, `${size} font-semibold`),
+        ],
+        String(screen.width),
+      ).toEqual([regular, medium, medium]);
+    }
   },
 );
 
@@ -146,9 +150,13 @@ test("keeps iOS's negative native tracking at large text sizes", async () => {
 });
 
 test.each(SIZES_WITHOUT_A_ROLE)(
-  "leaves %s inheriting its tracking on an Android phone",
+  "leaves %s inheriting its tracking on every Android window",
   async (size) => {
-    expect(await trackingOf("android", PHONE, size)).toBe(INHERITED_TRACKING);
+    for (const screen of [PHONE, TABLET, DESKTOP]) {
+      expect(await trackingOf("android", screen, size)).toBe(
+        INHERITED_TRACKING,
+      );
+    }
   },
 );
 

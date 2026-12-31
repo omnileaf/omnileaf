@@ -20,7 +20,6 @@
   import { getLanguageSetting } from "#lib/language/language.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { GROUP_PLATE, PLATED_LIST } from "#lib/page/plates.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { radiosLook } from "#lib/settings/radios-look.ts";
@@ -49,8 +48,7 @@
   const onPhone = $derived(isPhone(data.appInfo.platform, width.current));
 
   const android = androidListLook();
-  const phone = new AndroidPhone();
-  const hasFootnote = $derived(onPhone && !phone.isOn);
+  const hasFootnote = $derived(onPhone && !android.isOn);
   const look = $derived(radiosLook(android.isOn));
   const system = systemLanguage();
   const systemName = languageName(system);
@@ -81,7 +79,7 @@
   <div
     class={[
       "mbs-pane-gap flex flex-col ios:max-medium:mbs-sm android:mbs-none",
-      phone.isOn ? "gap-none" : "gap-sm ios:gap-xl",
+      android.isOn ? "gap-none" : "gap-sm ios:gap-xl",
     ]}
   >
     <p
@@ -121,10 +119,7 @@
           aria-labelledby={choice === "system" ? systemTitleId : undefined}
           aria-describedby={choice === "system" ? systemNameId : undefined}
           class={android.isOn
-            ? [
-                look.row,
-                phone.isOn && choice !== "system" && "min-block-native-row",
-              ]
+            ? [look.row, choice !== "system" && "min-block-native-row"]
             : [
                 "flex items-center gap-md py-xs ps-lg pe-list-row text-start transition-control inline-full min-block-phone-row first:rounded-ss-list first:rounded-se-list last:rounded-ee-list last:rounded-es-list hover:bg-hover focus-visible:-outline-offset-2 active:bg-pressed",
                 "touch:medium:py-none touch:medium:ps-list-row touch:medium:min-block-touch-target",
@@ -162,7 +157,7 @@
                 lang={system}
                 class={[
                   "font-regular text-muted",
-                  phone.isOn
+                  android.isOn
                     ? ROW_SUBTITLE_TYPE
                     : ["text-detail", IOS_ROW_SUBTITLE_TYPE],
                 ]}

@@ -8,7 +8,9 @@ import {
   MEDIUM_MIN_WIDTH,
   setTextScale,
   test,
+  tokenColour,
 } from "./fixtures.ts";
+import { ANDROID_SCREENS } from "./android-screens.ts";
 import {
   settingRowLines,
   THREE_LINE_PADDING,
@@ -104,30 +106,6 @@ test.describe(
         );
       });
     }
-
-    test("draws the Settings rows' leading icons in the muted colour", async ({
-      page,
-    }) => {
-      await page.goto("/settings");
-      const row = page.getByRole("link", { name: /General/ });
-      const summary = row.getByText(/opens to/);
-      const icon = row.locator("[data-icon]").first();
-
-      await expect(icon).toHaveCSS(
-        "color",
-        await summary.evaluate((element) => getComputedStyle(element).color),
-      );
-    });
-
-    for (const { route, text } of INTROS) {
-      test(`sets ${route}'s intro at 14/20`, async ({ page }) => {
-        await page.goto(route);
-        const intro = page.getByText(text);
-
-        await expect(intro).toHaveCSS("font-size", INTRO_TYPE.size);
-        await expect(intro).toHaveCSS("line-height", INTRO_TYPE.lineHeight);
-      });
-    }
   },
 );
 
@@ -177,196 +155,174 @@ test.describe(
   },
 );
 
-test.describe(
-  "Storage on an Android phone, as its board draws it",
-  { tag: "@native" },
-  () => {
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's settings pages");
-    });
-
-    test("sets each cache as a 72px row with Clear 24px in from the end", async ({
-      page,
-    }) => {
-      await page.goto("/settings/storage");
-      const clear = page.getByRole("button", { name: "Clear Covers" });
-      const row = clear.locator("xpath=..");
-      const rowBox = await boxOf(row);
-      const clearBox = await boxOf(clear);
-
-      expect(rowBox.height).toBeCloseTo(72, 0);
-      expect(
-        rowBox.x + rowBox.width - (clearBox.x + clearBox.width),
-      ).toBeCloseTo(24, 0);
-    });
-  },
-);
-
-test.describe(
-  "the Settings pages on an Android tablet, which keeps its own look",
-  { tag: "@native" },
-  () => {
-    test.use({
-      viewport: { width: MEDIUM_MIN_WIDTH + 100, height: 1000 },
-      backend: {
-        ...DEFAULT_BACKEND,
-        libraryTags: () => [{ name: "Sea", seriesCount: 3 }],
-      },
-    });
-
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's tablet look");
-    });
-
-    test("keeps the Settings rows' leading icons in the text colour", async ({
-      page,
-    }) => {
-      await page.goto("/settings");
-      const row = page.getByRole("link", { name: /General/ });
-
-      await expect(row.locator("[data-icon]")).toHaveCSS(
-        "color",
-        await row
-          .getByText("General", { exact: true })
-          .evaluate((element) => getComputedStyle(element).color),
-      );
-    });
-
-    test("keeps the intros in 13px type", async ({ page }) => {
-      await page.goto("/settings/about/report");
-
-      await expect(
-        page.getByText(/^Nothing is sent until you choose/),
-      ).toHaveCSS("font-size", "13px");
-    });
-
-    test("keeps Manage tags' 48px row buttons", async ({ page }) => {
-      await page.goto("/settings/library/tags");
-      const rename = page.getByRole("button", { name: /^Rename / }).first();
-
-      expect(await boxOf(rename)).toMatchObject({ width: 48, height: 48 });
-    });
-
-    test("keeps Screenshot mode's main switch edge to edge", async ({
-      page,
-    }) => {
-      await page.goto("/settings/privacy/screenshot-mode");
-      const main = page
-        .getByRole("switch", { name: "Screenshot mode" })
-        .first();
-      const group = await boxOf(main.locator("xpath=../.."));
-
-      expect((await boxOf(main)).x).toBeLessThan(group.x);
-    });
-
-    test("keeps Report a problem's row icons in the text colour, its 40px Send and 14px hint", async ({
-      page,
-    }) => {
-      await page.goto("/settings/about/report");
-      const row = page
-        .getByRole("region", { name: "What’s included" })
-        .getByRole("listitem")
-        .first();
-      const send = page.getByRole("button", { name: "Send to Omnileaf" });
-
-      await expect(row.locator("[data-icon]").first()).toHaveCSS(
-        "color",
-        await row
-          .getByText("Version and device", { exact: true })
-          .evaluate((element) => getComputedStyle(element).color),
-      );
-      expect((await boxOf(send)).height).toBeCloseTo(40, 0);
-      await expect(page.getByText(/^Used only to answer you/)).toHaveCSS(
-        "font-size",
-        "14px",
-      );
-    });
-
-    test("keeps Your reports in an inset card", async ({ page }) => {
-      await page.addInitScript(
-        (kept) => {
-          window.localStorage.setItem("omnileaf.yourReports", kept);
+for (const { name: held, viewport } of ANDROID_SCREENS) {
+  test.describe(
+    `the parts of the Settings pages on an Android ${held}`,
+    { tag: "@native" },
+    () => {
+      if (viewport !== undefined) {
+        test.use({ viewport });
+      }
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          libraryTags: () => [{ name: "Sea", seriesCount: 3 }],
         },
-        JSON.stringify([{ code: "R-2QX9", madeAtMs: 1760551500000 }]),
-      );
-      await page.goto("/settings/about/reports");
-      const list = await boxOf(
-        page.getByRole("list", { name: "Your reports" }),
-      );
-
-      expect(list.x).toBeGreaterThan(0);
-    });
-
-    test("keeps Language's 48px rows and 13px system language", async ({
-      page,
-    }) => {
-      await page.goto("/settings/general/language");
-      const english = page.getByRole("radio", { name: "English", exact: true });
-      const systemName = page
-        .getByRole("radio", { name: /Use the system language/ })
-        .locator("[lang]");
-
-      expect((await boxOf(english)).height).toBeCloseTo(48, 0);
-      await expect(systemName).toHaveCSS("font-size", "13px");
-    });
-
-    test("keeps the licences on 48px rows", async ({ page }) => {
-      await page.goto("/settings/about/licences");
-      const row = page
-        .locator('main a[href^="/settings/about/licences/"]')
-        .first();
-
-      expect((await boxOf(row)).height).toBeCloseTo(48, 0);
-    });
-
-    test("keeps Animations' 16px intro and 13px Reduce motion note", async ({
-      page,
-    }) => {
-      await page.goto("/settings/advanced/animations");
-
-      await expect(
-        page.getByText(/^All four are on until you turn them off/),
-      ).toHaveCSS("font-size", "16px");
-      await expect(page.getByText(/^Reduce motion in your/)).toHaveCSS(
-        "font-size",
-        "13px",
-      );
-    });
-
-    test("keeps a wrapped switch row's 8px padding at the largest text size", async ({
-      page,
-    }) => {
-      await setTextScale(page, LARGEST_TEXT_SCALE);
-      await page.goto("/settings/privacy/screenshot-mode");
-      const row = page.getByRole("switch", {
-        name: /^Blank the pages in the reader/,
       });
-      const words = await boxOf(
-        row.locator("[id$=-label]").locator("xpath=.."),
-      );
 
-      expect(words.y - (await boxOf(row)).y).toBeCloseTo(8, 0);
-    });
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's settings pages");
+      });
 
-    test("keeps Storage's bar parts free to shrink to nothing", async ({
-      page,
-    }) => {
-      await page.goto("/settings/storage");
-      const part = page.getByRole("meter").locator(":scope > span").first();
+      test("draws the Settings rows' leading icons in the muted colour", async ({
+        page,
+      }) => {
+        await page.goto("/settings");
+        const row = page.getByRole("link", { name: /General/ });
 
-      await expect(part).toHaveCSS("min-width", "auto");
-    });
+        await expect(row.locator("[data-icon]").first()).toHaveCSS(
+          "color",
+          await tokenColour(page, "--color-muted"),
+        );
+      });
 
-    test("keeps Storage's cache rows 70px tall", async ({ page }) => {
-      await page.goto("/settings/storage");
-      const row = page
-        .getByRole("button", { name: "Clear Covers" })
-        .locator("xpath=..");
+      for (const { route, text } of INTROS) {
+        test(`sets ${route}'s intro at 14/20`, async ({ page }) => {
+          await page.goto(route);
+          const intro = page.getByText(text);
 
-      expect((await boxOf(row)).height).toBeCloseTo(70, 0);
-    });
-  },
-);
+          await expect(intro).toHaveCSS("font-size", INTRO_TYPE.size);
+          await expect(intro).toHaveCSS("line-height", INTRO_TYPE.lineHeight);
+        });
+      }
+
+      test("draws Manage tags' row buttons 40px", async ({ page }) => {
+        await page.goto("/settings/library/tags");
+        const rename = page.getByRole("button", { name: /^Rename / }).first();
+
+        expect(await boxOf(rename)).toMatchObject({ width: 40, height: 40 });
+      });
+
+      test("sets Screenshot mode's main switch inside its card", async ({
+        page,
+      }) => {
+        await page.goto("/settings/privacy/screenshot-mode");
+        const main = page
+          .getByRole("switch", { name: "Screenshot mode" })
+          .first();
+        const group = await boxOf(main.locator("xpath=../.."));
+
+        expect((await boxOf(main)).x).toBeGreaterThanOrEqual(group.x);
+      });
+
+      test("draws Report a problem's row icons muted, its Send 56px and its hint at 12px", async ({
+        page,
+      }) => {
+        await page.goto("/settings/about/report");
+        const row = page
+          .getByRole("region", { name: "What’s included" })
+          .getByRole("listitem")
+          .first();
+        const send = page.getByRole("button", { name: "Send to Omnileaf" });
+
+        await expect(row.locator("[data-icon]").first()).toHaveCSS(
+          "color",
+          await tokenColour(page, "--color-muted"),
+        );
+        expect((await boxOf(send)).height).toBeCloseTo(56, 0);
+        await expect(page.getByText(/^Used only to answer you/)).toHaveCSS(
+          "font-size",
+          "12px",
+        );
+      });
+
+      test("draws Language's one-line rows 56px, the system language at 14px", async ({
+        page,
+      }) => {
+        await page.goto("/settings/general/language");
+        const english = page.getByRole("radio", {
+          name: "English",
+          exact: true,
+        });
+        const systemName = page
+          .getByRole("radio", { name: /Use the system language/ })
+          .locator("[lang]");
+
+        expect((await boxOf(english)).height).toBeCloseTo(56, 0);
+        await expect(systemName).toHaveCSS("font-size", "14px");
+      });
+
+      test("draws the licences on 56px rows", async ({ page }) => {
+        await page.goto("/settings/about/licences");
+        const row = page
+          .locator('main a[href^="/settings/about/licences/"]')
+          .first();
+
+        expect((await boxOf(row)).height).toBeCloseTo(56, 0);
+      });
+
+      test("pads a wrapped switch row 12px at the largest text size", async ({
+        page,
+      }) => {
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await page.goto("/settings/privacy/screenshot-mode");
+        const row = page.getByRole("switch", {
+          name: /^Blank the pages in the reader/,
+        });
+        const words = await boxOf(
+          row.locator("[id$=-label]").locator("xpath=.."),
+        );
+
+        expect(words.y - (await boxOf(row)).y).toBeCloseTo(12, 0);
+      });
+
+      test("draws every part of Storage's bar, 4px at the least", async ({
+        page,
+      }) => {
+        await page.goto("/settings/storage");
+        const part = page.getByRole("meter").locator(":scope > span").first();
+
+        await expect(part).toHaveCSS("min-width", "4px");
+      });
+
+      test("draws Storage's cache rows 72px, Clear 24px in from the end", async ({
+        page,
+      }) => {
+        await page.goto("/settings/storage");
+        const clear = page.getByRole("button", { name: "Clear Covers" });
+        const row = await boxOf(clear.locator("xpath=.."));
+        const button = await boxOf(clear);
+
+        expect(row.height).toBeCloseTo(72, 0);
+        expect(row.x + row.width - (button.x + button.width)).toBeCloseTo(
+          24,
+          0,
+        );
+      });
+    },
+  );
+}
+
+test.describe("Your reports on an Android tablet", { tag: "@native" }, () => {
+  test.use({ viewport: { width: MEDIUM_MIN_WIDTH + 100, height: 1000 } });
+
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "Android's tablet layout");
+  });
+
+  test("stand in an inset card", async ({ page }) => {
+    await page.addInitScript(
+      (kept) => {
+        window.localStorage.setItem("omnileaf.yourReports", kept);
+      },
+      JSON.stringify([{ code: "R-2QX9", madeAtMs: 1760551500000 }]),
+    );
+    await page.goto("/settings/about/reports");
+    const list = await boxOf(page.getByRole("list", { name: "Your reports" }));
+
+    expect(list.x).toBeGreaterThan(0);
+  });
+});
 
 test.describe(
   "Animations on an Android phone, as its board draws it",

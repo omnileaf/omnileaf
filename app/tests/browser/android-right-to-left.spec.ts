@@ -14,21 +14,11 @@ import {
   servePages,
   waitForTheBook,
 } from "./reader-book.ts";
+import { readRightToLeft } from "./right-to-left.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { SERIES_ID } from "./series-shelf.ts";
 
 const MIRRORED = "-1 1";
-
-/** No language the app ships reads right to left yet, so the browser is told that this one does. */
-async function readRightToLeft(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const direction = { direction: "rtl" };
-    Object.defineProperties(Intl.Locale.prototype, {
-      getTextInfo: { configurable: true, value: () => direction },
-      textInfo: { configurable: true, get: () => direction },
-    });
-  });
-}
 
 function arrowIn(link: Locator): Locator {
   return link.locator("svg, [data-icon]").first();

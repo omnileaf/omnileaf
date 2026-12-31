@@ -32,7 +32,6 @@
     ItemTitle,
   } from "#lib/components/ui/item/index.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { PLATED_LIST } from "#lib/page/plates.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
@@ -51,7 +50,6 @@
   const CHEVRON_SIZE = 18;
 
   const android = androidListLook();
-  const phone = new AndroidPhone();
   const isIos = currentPlatform() === "ios";
 </script>
 
@@ -62,17 +60,14 @@
         <Item look="row">
           {#snippet child({ props })}
             <a href={settingsHref(entry.route)} {...props}>
-              <Icon
-                name={entry.iconName}
-                class={["shrink-0", phone.isOn && "text-muted"]}
-              />
+              <Icon name={entry.iconName} class="shrink-0 text-muted" />
               <ItemContent>
                 <ItemTitle>{entry.label}</ItemTitle>
                 {#if entry.summary !== undefined}
                   <ItemDescription>{entry.summary}</ItemDescription>
                 {/if}
               </ItemContent>
-              {#if phone.isOn && entry.hasChevron === true}
+              {#if entry.hasChevron === true}
                 <ItemChevron shownOn="everywhere" />
               {/if}
             </a>

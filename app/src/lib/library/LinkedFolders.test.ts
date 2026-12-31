@@ -93,7 +93,7 @@ test.each([
   },
 );
 
-test("keeps No folders linked in the body ink on an Android tablet's settings", async () => {
+test("says No folders linked in the muted ink on an Android tablet's settings", async () => {
   await page.viewport(800, 1024);
   followCorePlatform("android");
   document.documentElement.dataset.theme = "light";
@@ -123,8 +123,8 @@ test("keeps No folders linked in the body ink on an Android tablet's settings", 
   const style = getComputedStyle(none.element());
 
   expect([style.fontSize, style.color]).toEqual([
-    "16px",
-    resolvedColour("--color-foreground", "color"),
+    "14px",
+    resolvedColour("--color-muted", "color"),
   ]);
   delete document.documentElement.dataset.theme;
 });

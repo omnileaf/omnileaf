@@ -13,7 +13,6 @@
   } from "#lib/components/ui/item/index.ts";
   import { Icon as MaterialIcon } from "#lib/components/ui/icon/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import RowLead from "#lib/settings/RowLead.svelte";
   import type { Glyph } from "#lib/page/glyph.ts";
@@ -41,7 +40,6 @@
   } = $props();
 
   const isIos = currentPlatform() === "ios";
-  const phone = new AndroidPhone();
   const isAddress = $derived(hintKind === "address");
 </script>
 
@@ -50,10 +48,7 @@
 {:else if isIos}
   <RowLead icon={Icon} {iconName} size={ROW_ICON_SIZES[look]} tile="shrink-0" />
 {:else if look === "android"}
-  <MaterialIcon
-    name={iconName}
-    class={["shrink-0", phone.isOn && "text-muted"]}
-  />
+  <MaterialIcon name={iconName} class="shrink-0 text-muted" />
 {:else}
   <ItemMedia aria-hidden="true" class="shrink-0">
     <Icon size={ROW_ICON_SIZES[look]} />

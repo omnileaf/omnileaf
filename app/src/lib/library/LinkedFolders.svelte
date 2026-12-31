@@ -493,7 +493,7 @@
     <p
       class={[
         "px-lg pbe-xs",
-        isAndroidPhone ? "text-native-row-subtitle text-muted" : "text-body",
+        android.isOn ? "text-native-row-subtitle text-muted" : "text-body",
       ]}
     >
       {m.library_folders_none()}

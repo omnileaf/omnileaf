@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { StorageUse } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -16,14 +15,13 @@
   }
 
   const android = androidListLook();
-  const phone = new AndroidPhone();
   const isIos = currentPlatform() === "ios";
   const omnileafTone = $derived(
     android.isOn || isIos ? "bg-accent" : "bg-foreground",
   );
 
   function shows(bytes: number): boolean {
-    return !phone.isOn || bytes > 0;
+    return !android.isOn || bytes > 0;
   }
 
   const othersBytes = $derived(
@@ -52,27 +50,18 @@
 >
   {#if shows(used.omnileafBytes)}
     <span
-      class={[
-        omnileafTone,
-        android.isOn && "rounded-full",
-        phone.isOn && "min-inline-xs",
-      ]}
+      class={[omnileafTone, android.isOn && "rounded-full min-inline-xs"]}
       style:inline-size="{share(used.omnileafBytes)}%"
     ></span>
   {/if}
   {#if shows(othersBytes)}
     <span
-      class={[
-        "bg-muted",
-        android.isOn && "rounded-full",
-        phone.isOn && "min-inline-xs",
-      ]}
+      class={["bg-muted", android.isOn && "rounded-full min-inline-xs"]}
       style:inline-size="{share(othersBytes)}%"
     ></span>
   {/if}
   {#if android.isOn && shows(used.freeBytes)}
-    <span class={["flex-1 rounded-full bg-chip", phone.isOn && "min-inline-xs"]}
-    ></span>
+    <span class="flex-1 rounded-full bg-chip min-inline-xs"></span>
   {/if}
 </div>
 <ul
@@ -112,10 +101,7 @@
     {:else if android.isOn}
       <span
         aria-hidden="true"
-        class={[
-          "rounded-full border bg-chip block-sm inline-sm",
-          phone.isOn ? "border-native-button-outline-edge" : "border-border",
-        ]}
+        class="rounded-full border border-native-button-outline-edge bg-chip block-sm inline-sm"
       ></span>
     {/if}
     {m.storage_free({ size: formatBytes(used.freeBytes) })}

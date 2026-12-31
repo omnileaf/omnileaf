@@ -40,12 +40,18 @@ function glyph(name: string): Component<Lucide.LucideProps> {
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 768 };
+const PHONE_ON_ITS_SIDE = { width: 844, height: 390 };
 const DESKTOP = { width: 1280, height: 800 };
+
+const ANDROID_WINDOWS = [
+  { held: "phone", viewport: PHONE },
+  { held: "phone on its side", viewport: PHONE_ON_ITS_SIDE },
+  { held: "tablet", viewport: TABLET },
+] as const;
 
 const LUCIDE_LOOKS: readonly LucideLook[] = [
   { name: "an iPhone", platform: "ios", viewport: PHONE },
   { name: "an iPad", platform: "ios", viewport: TABLET },
-  { name: "an Android tablet", platform: "android", viewport: TABLET },
   { name: "Linux", platform: "linux", viewport: DESKTOP },
   { name: "macOS", platform: "macos", viewport: DESKTOP },
   { name: "Windows", platform: "windows", viewport: DESKTOP },
@@ -60,17 +66,20 @@ afterEach(() => {
 });
 
 for (const [lucideName, iconName] of Object.entries(ANDROID_GLYPHS)) {
-  test(`draws ${lucideName} as Material Symbols' ${iconName} on an Android phone`, async () => {
-    followCorePlatform("android");
-    const { container } = await render(glyph(lucideName), {
-      "aria-hidden": "true",
-    });
+  for (const { held, viewport } of ANDROID_WINDOWS) {
+    test(`draws ${lucideName} as Material Symbols' ${iconName} on an Android ${held}`, async () => {
+      await page.viewport(viewport.width, viewport.height);
+      followCorePlatform("android");
+      const { container } = await render(glyph(lucideName), {
+        "aria-hidden": "true",
+      });
 
-    expect(container.querySelector("svg")).toBeNull();
-    expect(
-      container.querySelector("[data-icon]")?.getAttribute("data-icon"),
-    ).toBe(iconName);
-  });
+      expect(container.querySelector("svg")).toBeNull();
+      expect(
+        container.querySelector("[data-icon]")?.getAttribute("data-icon"),
+      ).toBe(iconName);
+    });
+  }
 
   for (const look of LUCIDE_LOOKS) {
     test(`keeps Lucide's ${lucideName} on ${look.name}`, async () => {
@@ -194,27 +203,17 @@ test("passes an Android glyph's style, tab stop and events on", async () => {
   expect(onclick).toHaveBeenCalledOnce();
 });
 
-test("watches no window width for a glyph on a platform other than Android", async () => {
-  followCorePlatform("linux");
-  const watch = vi.spyOn(window, "matchMedia");
+for (const platform of ["android", "linux"] as const) {
+  test(`watches no window width for a glyph on ${platform}`, async () => {
+    followCorePlatform(platform);
+    const watch = vi.spyOn(window, "matchMedia");
 
-  await render(glyph("Search"), {});
+    await render(glyph("Search"), {});
 
-  expect(watch).not.toHaveBeenCalled();
-  watch.mockRestore();
-});
-
-test("shares one window width watcher between every Android glyph", async () => {
-  followCorePlatform("android");
-  await render(glyph("Search"), {});
-  const watch = vi.spyOn(window, "matchMedia");
-
-  await render(glyph("Search"), {});
-  await render(glyph("X"), {});
-
-  expect(watch).not.toHaveBeenCalled();
-  watch.mockRestore();
-});
+    expect(watch).not.toHaveBeenCalled();
+    watch.mockRestore();
+  });
+}
 
 for (const look of [
   { name: "an Android phone", platform: "android" },

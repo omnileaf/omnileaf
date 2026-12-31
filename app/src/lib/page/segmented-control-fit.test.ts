@@ -8,6 +8,8 @@ import { followCorePlatform } from "./platform";
 import SegmentedControl from "./SegmentedControl.svelte";
 
 const ANDROID_PHONE = { width: 390, height: 844 };
+const ANDROID_WIDE = { width: 1440, height: 844 };
+const LARGEST_TEXT_SCALE = "2";
 const SPARE = 1;
 const SUBPIXEL_SHORTFALL = 0.25;
 const ROOM_BESIDE_NAME = 20;
@@ -23,9 +25,11 @@ const LABELS = {
 
 const NAMES = Object.values(LABELS).map((label) => label());
 
-async function renderShowChoice(): Promise<HTMLElement> {
+async function renderShowChoice(
+  viewport = ANDROID_PHONE,
+): Promise<HTMLElement> {
   followCorePlatform("android");
-  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await page.viewport(viewport.width, viewport.height);
   const heading = document.createElement("h2");
   heading.id = "show-heading";
   heading.textContent = "Show";
@@ -115,6 +119,7 @@ function rows(): string[][] {
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  document.documentElement.style.removeProperty("--text-scale");
   document.body.replaceChildren();
 });
 
@@ -262,4 +267,19 @@ test("moves Android's label-hugging segments off one row once their drawn labels
   screen.container.style.inlineSize = `${String(roomFor(widths) - SPARE * 2)}px`;
 
   await expect.poll(() => rows().length).toBeGreaterThan(1);
+});
+
+test("measures Android's segments with their letter spacing on a wide window", async () => {
+  document.documentElement.style.setProperty(
+    "--text-scale",
+    LARGEST_TEXT_SCALE,
+  );
+  await renderShowChoice(ANDROID_WIDE);
+  const measured = [
+    ...asElement(track().querySelector(":scope > span") ?? track()).children,
+  ];
+
+  expect(measured.map((copy) => copy.getBoundingClientRect().width)).toEqual(
+    NAMES.map(ownWidth),
+  );
 });

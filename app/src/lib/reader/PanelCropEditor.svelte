@@ -230,7 +230,7 @@
       <div
         data-panel-crop-selection
         class={["pointer-events-none absolute outline-2", look.outline]}
-        style:box-shadow="0 0 0 100vmax var(--color-scrim)"
+        style:box-shadow="0 0 0 100vmax var(--overlay)"
         style:left={share(selection.left, size.width)}
         style:top={share(selection.top, size.height)}
         style:width={share(selection.right - selection.left, size.width)}

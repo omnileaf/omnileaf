@@ -269,14 +269,11 @@ test.describe(
       ).toBeLessThan(0);
     });
 
-    test("keeps today's details button on a tablet", async ({
+    test("keeps today's details button on an iPad", async ({
       page,
       platform,
     }) => {
-      if (platform !== "ios" && platform !== "android") {
-        test.skip();
-        return;
-      }
+      test.skip(platform !== "ios", "Android has one look at every width");
       await page.setViewportSize(TABLET);
 
       await openSeries(page);

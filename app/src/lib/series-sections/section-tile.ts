@@ -76,7 +76,7 @@ const ANDROID_TILE: SectionTileLook = {
   title: `truncate text-native-tile-title/native-tile-title font-native-tile-title tracking-native-tile-title ${ANDROID_PICKED_CAPTION}`,
   meta: `truncate text-native-tile-meta/native-tile-meta font-native-tile-meta tracking-native-tile-meta text-muted ${ANDROID_PICKED_CAPTION}`,
   away: AWAY_COVER,
-  awayTag: `${AWAY_TAG} medium:rounded-control medium:whitespace-normal`,
+  awayTag: `${AWAY_TAG} medium:rounded-control medium:tracking-normal medium:whitespace-normal`,
 };
 
 const SECTION_TILE_LOOKS = {
