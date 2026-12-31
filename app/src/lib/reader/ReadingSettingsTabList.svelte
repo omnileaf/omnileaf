@@ -1,5 +1,7 @@
 <script lang="ts">
   import { TabsList, TabsTrigger } from "#lib/components/ui/tabs/index.ts";
+  import { TabLine } from "#lib/library/tab-line.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { stepIntoView } from "#lib/page/step-into-view.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -22,11 +24,27 @@
     onPress: (isPressed: boolean) => void;
   } = $props();
 
+  const motion = new AndroidMotion("reader");
+  const line = new TabLine();
   let row = $state<HTMLElement | null>(null);
+  let followed: ReadingSettingsTab | undefined;
+
+  function buttonOf(tab: ReadingSettingsTab): HTMLElement | null | undefined {
+    return row?.querySelector<HTMLElement>(`[data-value="${tab}"]`);
+  }
 
   $effect(() => {
-    const tab = row?.querySelector<HTMLElement>(`[data-value="${chosen}"]`);
+    const tab = buttonOf(chosen);
     if (row && tab) {
+      const left = followed === undefined ? undefined : buttonOf(followed);
+      if (left && left !== tab) {
+        if (motion.allowed === "moves") {
+          line.slide(left, tab);
+        } else {
+          line.stop();
+        }
+      }
+      followed = chosen;
       row.scrollBy({ left: stepIntoView(row, tab) });
     }
   });

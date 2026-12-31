@@ -11,14 +11,16 @@ interface Slide {
   readonly to: Line;
 }
 
-function lineUnder(tab: HTMLElement): Line {
-  const { paddingLeft, paddingRight } = getComputedStyle(tab);
+/** How much shorter than its tab the line is, read from the chosen tab, as no other tab draws one. */
+function lineInset(chosen: HTMLElement): number {
+  const { left, right } = getComputedStyle(chosen, "::after");
+  return Number.parseFloat(left) + Number.parseFloat(right);
+}
+
+function lineUnder(tab: HTMLElement, inset: number): Line {
   return {
     centre: tab.offsetLeft + tab.offsetWidth / 2,
-    width:
-      tab.offsetWidth -
-      Number.parseFloat(paddingLeft) -
-      Number.parseFloat(paddingRight),
+    width: tab.offsetWidth - inset,
   };
 }
 
@@ -41,11 +43,12 @@ export class TabLine {
   #slide: Slide | undefined;
 
   slide(left: HTMLElement, chosen: HTMLElement): void {
+    const inset = lineInset(chosen);
     const from =
       (this.#slide === undefined ? undefined : lineNow(this.#slide)) ??
-      lineUnder(left);
+      lineUnder(left, inset);
     this.stop();
-    const to = lineUnder(chosen);
+    const to = lineUnder(chosen, inset);
     const timing = rearrangeTiming(chosen);
     if (timing.duration === 0 || to.width <= 0) {
       return;
