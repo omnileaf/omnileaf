@@ -3,6 +3,7 @@ import {
   buttonClasses,
   variantClasses,
 } from "#lib/components/ui/button/looks.ts";
+import { GROUPED_SHEET_GROUND } from "#lib/components/ui/drawer/sheet.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { isPhone, phoneOf } from "#lib/page/platform.ts";
@@ -38,6 +39,9 @@ export function edgeToEdgeBars(areSolid: boolean): string {
     !areSolid && "reader-bar-main-ink",
   );
 }
+
+/** An iPad's panel beside the page, on the ground its plates stand out from. */
+export const IPAD_SIDE_PANEL = `absolute inset-e-reader-edge inset-bs-reader-settings-top-wide inset-be-reader-edge me-safe-end flex flex-col overflow-clip rounded-native-sheet border border-border text-foreground shadow-reader-glass inline-reader-settings ${GROUPED_SHEET_GROUND}`;
 
 /** An Android tablet's panel beside the page, from under the top bar to the bottom of the window. */
 export const READER_SIDE_PANEL =

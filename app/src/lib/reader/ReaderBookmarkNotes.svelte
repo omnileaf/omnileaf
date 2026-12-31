@@ -43,7 +43,9 @@
   const LABEL_ICON_SIZE = 17;
   const id = $props.id();
   const chrome = getReaderChrome();
-  const look = $derived(bookmarkNotesLook(chrome.platform, chrome.width));
+  const look = $derived(
+    bookmarkNotesLook(chrome.platform, chrome.settingsWidth),
+  );
   const pictures = new AskedImages(thumbnailLoads);
   const saved = $derived([...pages].toSorted((a, b) => a - b));
   const formats = $derived(new Intl.NumberFormat(getLocale()));

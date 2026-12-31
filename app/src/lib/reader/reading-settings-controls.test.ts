@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 test.each([
-  ["ios", TABLET],
+  ["macos", PHONE],
   ["linux", PHONE],
 ] as const)(
   "keeps the toggle group on %s at this width",
@@ -113,7 +113,7 @@ test.each([
 );
 
 test.each([
-  ["ios", TABLET],
+  ["macos", PHONE],
   ["linux", PHONE],
 ] as const)(
   "keeps %s's semibold headings and divided rows at this width",
@@ -169,7 +169,7 @@ test.each([
 );
 
 test.each([
-  ["ios", TABLET],
+  ["macos", PHONE],
   ["linux", PHONE],
 ] as const)(
   "keeps %s's long strip reading mode beside its label in the shared select",

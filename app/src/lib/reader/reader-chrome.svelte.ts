@@ -31,6 +31,20 @@ export class ReaderChrome {
     return this.#width.current;
   }
 
+  /** The width the settings are drawn for, which on an iPad is a phone's. */
+  get settingsWidth(): WidthClass {
+    return this.isOnIpad ? "compact" : this.width;
+  }
+
+  get settingsLookWidth(): LookWidth {
+    const readWidth = (): WidthClass => this.settingsWidth;
+    return {
+      get current() {
+        return readWidth();
+      },
+    };
+  }
+
   get lookWidth(): LookWidth {
     const readWidth = (): WidthClass => this.width;
     return {
