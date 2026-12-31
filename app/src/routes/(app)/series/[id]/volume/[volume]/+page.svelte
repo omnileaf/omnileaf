@@ -212,7 +212,6 @@
 
   const bookCommands = seriesBookCommands({
     bookmarks: getReaderBookmarks(),
-    listName: () => `volume ${String(volumeNumber)} of series ${seriesId}`,
     listed: () => books?.list,
     notices,
     readAgain,

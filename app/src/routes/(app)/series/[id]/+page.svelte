@@ -440,7 +440,6 @@
 
   const bookCommands = seriesBookCommands({
     bookmarks: getReaderBookmarks(),
-    listName: () => `series ${data.id}`,
     listed: () => books?.list,
     notices,
     readAgain,

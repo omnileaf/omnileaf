@@ -51,7 +51,6 @@ export interface SeriesBookCommands {
 }
 
 export function seriesBookCommands({
-  listName,
   listed,
   bookmarks,
   notices,
@@ -65,7 +64,6 @@ export function seriesBookCommands({
     | "clearBookmarksUndoable"
     | "offerBookmarkUndo"
   >;
-  listName: () => string;
   listed: () => ListState<SeriesBook> | undefined;
   notices: Pick<Notices, "show" | "offerUndo" | "showUndoRetry" | "withdraw">;
   readAgain: () => void;
@@ -124,15 +122,9 @@ export function seriesBookCommands({
     undoTitle?: () => string,
   ): Promise<BookmarkOutcome> {
     const list = listed();
-    if (list?.kind !== "loaded") {
-      reportError(
-        new Error(`read the books of ${listName()} to bookmark them`),
-      );
-      sayBookmarkFailed(notices);
-      return { newlyBookmarked: [], failed: true };
-    }
+    const read = list?.kind === "loaded" ? list.items : [];
     const alreadyBookmarked = new Set(
-      list.items.filter((book) => book.isBookmarked).map((book) => book.id),
+      read.filter((book) => book.isBookmarked).map((book) => book.id),
     );
     const toBookmark = picked.filter((id) => !alreadyBookmarked.has(id));
     if (undoTitle !== undefined && toBookmark.length > 0) {
