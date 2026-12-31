@@ -13,8 +13,10 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { entry, THURSDAY_EVENING } from "./history-entries.ts";
+import { sampleLibraryOn } from "./screens.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
+import { sidewaysOverflow } from "./sideways-overflow.ts";
 
 const IPAD = { ...DEFAULT_BACKEND, ...onPlatform("ios").backend };
 
@@ -71,6 +73,20 @@ test.describe("a first page's title on an iPad", () => {
     expect(await titleGapUnderTabBar(page, "Settings")).toBeGreaterThanOrEqual(
       0,
     );
+  });
+});
+
+test.describe("History on the largest iPad on its side", () => {
+  test.use({
+    backend: sampleLibraryOn("ios", { content: "designs" }),
+    viewport: { width: 1366, height: 1024 },
+  });
+
+  test("never scrolls sideways", async ({ page }) => {
+    await page.goto("/history");
+    await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+
+    expect(await sidewaysOverflow(page)).toEqual([]);
   });
 });
 

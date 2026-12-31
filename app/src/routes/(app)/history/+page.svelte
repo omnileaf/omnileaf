@@ -90,7 +90,8 @@
   import { ANDROID_SEARCH_VIEW, IOS_SEARCH } from "#lib/search/search-look.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
   import { numberedNames } from "#lib/series-sections/book-number-words.ts";
-  import GroupedGround from "#lib/settings/GroupedGround.svelte";
+  import { marksGroupedGround } from "#lib/page/page-marks.ts";
+  import { PAGE_GROUND } from "#lib/page/plates.ts";
   import { shortcut } from "#lib/shortcut.ts";
 
   import type { PageProps } from "./$types";
@@ -820,7 +821,9 @@
 {/snippet}
 
 {#if platform === "ios"}
-  <GroupedGround>{@render content()}</GroupedGround>
+  <div {@attach marksGroupedGround} data-ground="grouped" class={PAGE_GROUND}>
+    {@render content()}
+  </div>
 {:else}
   {@render content()}
 {/if}
