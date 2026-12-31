@@ -65,7 +65,7 @@ test.describe(
       await expect(
         sheet.getByRole("heading", { name: "Pick a folder" }),
       ).toBeVisible();
-      await expect(sheet.locator("svg")).toHaveCount(0);
+      await expect(sheet.locator("svg, [data-icon]")).toHaveCount(0);
     });
 
     test("sets the title at 22px in regular weight", async ({ page }) => {

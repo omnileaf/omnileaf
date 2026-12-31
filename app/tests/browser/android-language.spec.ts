@@ -34,7 +34,9 @@ test.describe("Language on an Android phone", { tag: "@native" }, () => {
       "font-weight",
       "400",
     );
-    await expect(system.locator("svg:visible")).toHaveCount(0);
+    await expect(
+      system.locator("svg:visible, [data-icon]:visible"),
+    ).toHaveCount(0);
   });
 
   test("runs the languages right under the intro, the system row's language in 14/20 type", async ({

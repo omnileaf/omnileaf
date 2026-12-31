@@ -90,7 +90,9 @@ test.describe(
       await expect(tooltip).toHaveCSS("border-top-left-radius", "4px");
       await expect(tooltip).toHaveCSS("font-size", "12px");
       expect((await boxOf(tooltip)).height).toBeCloseTo(TOOLTIP_HEIGHT, 0);
-      await expect(tooltip.locator("svg")).toBeHidden();
+      await expect(
+        tooltip.locator("svg:visible, [data-icon]:visible"),
+      ).toHaveCount(0);
     });
 
     test("opens 24px under the top bar, 12px in from the edge", async ({
