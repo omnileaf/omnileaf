@@ -4177,6 +4177,7 @@
     {/if}
     <JumpToPage
       isOpen={isPageJumpOpen}
+      isDark={look.controls === "dark"}
       {pageCount}
       onJump={jumpByNumber}
       onClose={closePageJump}
