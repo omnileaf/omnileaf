@@ -654,6 +654,8 @@
   --spacing-sidebar-icon: 1rem;
   --spacing-sidebar-desktop: 16rem;
   --spacing-sidebar-hidden: 3.5rem;
+  --spacing-sidebar-row-inline: 0.5rem;
+  --spacing-sidebar-row-gap: 0.5rem;
   --spacing-windows-indicator: 0.1875rem;
   --spacing-windows-indicator-length: 1rem;
   --spacing-setup-column: 37.5rem;
@@ -1656,6 +1658,11 @@
     --spacing-setting-grid-row: 3.75rem;
     --spacing-settings-row: 3.75rem;
     --spacing-list-row: 1rem;
+    --spacing-toolbar: 3.75rem;
+    --spacing-sidebar-desktop: 15rem;
+    --spacing-sidebar-row-inline: 0.75rem;
+    --spacing-sidebar-row-gap: 0.625rem;
+    --spacing-settings-list: 14.5rem;
   }
 }
 

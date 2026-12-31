@@ -36,6 +36,8 @@ const EDGES_ON_GROUNDS = [
   ["--input-border", ["--background"]],
   ["--input-border", ["--card"]],
   ["--segment-ring", ["--muted"]],
+  ["--sidebar-primary", ["--sidebar-accent"]],
+  ["--muted-foreground", ["--sidebar"]],
   ["--ring", ["--background"]],
   ["--ring", ["--card"]],
   ["--switch-thumb", ["--background", "--native-color-switch-off"]],

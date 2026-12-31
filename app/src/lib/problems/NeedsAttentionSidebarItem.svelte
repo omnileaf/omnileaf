@@ -58,7 +58,7 @@
     <button
       {...props}
       class={[
-        "relative flex flex-row items-center gap-sm rounded-sidebar-row px-sm text-label font-regular transition-control block-sidebar-row inline-full min-block-sidebar-row hover:bg-sidebar-accent hover:text-on-sidebar-accent sidebar-hidden:justify-center sidebar-hidden:px-none",
+        "relative flex flex-row items-center gap-sidebar-row-gap rounded-sidebar-row px-sidebar-row-inline text-label font-regular transition-control block-sidebar-row inline-full min-block-sidebar-row hover:bg-sidebar-accent hover:text-on-sidebar-accent sidebar-hidden:justify-center sidebar-hidden:px-none",
         isOpen
           ? "bg-sidebar-accent text-on-sidebar-accent"
           : "text-muted expanded:text-sidebar-ink",
@@ -67,7 +67,7 @@
       <span class="relative -m-2xs flex items-center justify-center p-2xs">
         <CircleAlert
           size={ICON_SIZE}
-          class="block-sidebar-icon inline-sidebar-icon"
+          class="block-sidebar-icon inline-sidebar-icon linux:text-muted"
         />
         {#if look.hasFoldedDot}
           <span

@@ -1025,6 +1025,8 @@ export const TOKEN_THEME = {
     "sidebar-hidden",
     "sidebar-icon",
     "sidebar-row",
+    "sidebar-row-gap",
+    "sidebar-row-inline",
     "skeleton-book-line-android",
     "skeleton-book-title-android",
     "skeleton-card",

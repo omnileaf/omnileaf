@@ -265,7 +265,7 @@
   <ul
     {@attach platform === "windows" && paneArrowKeys}
     class={[
-      "flex p-sm medium:flex-1 medium:flex-col medium:gap-md expanded:gap-xs expanded:px-md expanded:pbs-none expanded:pbe-xl desktop-shell:flex-1 desktop-shell:flex-col desktop-shell:gap-xs desktop-shell:p-sm windows:desktop-shell:px-xs sidebar-hidden:pbs-sm",
+      "flex p-sm medium:flex-1 medium:flex-col medium:gap-md expanded:gap-xs expanded:px-md expanded:pbs-none expanded:pbe-xl desktop-shell:flex-1 desktop-shell:flex-col desktop-shell:gap-xs desktop-shell:p-sm windows:desktop-shell:px-xs linux:desktop-shell:gap-2xs linux:desktop-shell:px-md linux:desktop-shell:pbe-md sidebar-hidden:pbs-sm linux:sidebar-hidden:px-sm",
       look.row,
     ]}
   >
@@ -326,7 +326,7 @@
                 undefined}
               data-tab={destination.section}
               class={[
-                "group relative flex flex-col items-center gap-xs text-caption transition-control min-block-touch-target medium:py-2xs expanded:flex-row expanded:gap-md expanded:rounded-row expanded:px-md expanded:text-label windows:focus-visible:ring-1 windows:focus-visible:ring-native-focus-ring-inner windows:focus-visible:focus-ring desktop-shell:flex-row desktop-shell:gap-sm desktop-shell:rounded-sidebar-row desktop-shell:px-sm desktop-shell:py-none desktop-shell:block-sidebar-row desktop-shell:min-block-sidebar-row sidebar-hidden:justify-center sidebar-hidden:px-none",
+                "group relative flex flex-col items-center gap-xs text-caption transition-control min-block-touch-target medium:py-2xs expanded:flex-row expanded:gap-md expanded:rounded-row expanded:px-md expanded:text-label windows:focus-visible:ring-1 windows:focus-visible:ring-native-focus-ring-inner windows:focus-visible:focus-ring desktop-shell:flex-row desktop-shell:gap-sidebar-row-gap desktop-shell:rounded-sidebar-row desktop-shell:px-sidebar-row-inline desktop-shell:py-none desktop-shell:block-sidebar-row desktop-shell:min-block-sidebar-row sidebar-hidden:justify-center sidebar-hidden:px-none",
                 look.tab,
                 isShown
                   ? "expanded:bg-accent-soft windows:before:absolute windows:before:inset-y-none windows:before:inset-s-none windows:before:my-auto windows:before:rounded-full windows:before:bg-native-nav-indicator windows:before:block-windows-indicator-length windows:before:inline-windows-indicator desktop-shell:bg-sidebar-selection desktop-shell:font-medium desktop-shell:text-on-sidebar-selection"
@@ -365,6 +365,9 @@
                   class={[
                     "relative android:max-medium:z-over-ripple macos:inactive:text-muted desktop-shell:block-sidebar-icon desktop-shell:inline-sidebar-icon",
                     look.icon,
+                    isShown
+                      ? "linux:desktop-shell:text-accent"
+                      : "linux:desktop-shell:text-muted",
                     isShown && look.currentIcon,
                     isArriving &&
                       "ios:max-medium:motion-navigation:animate-nav-pop",
