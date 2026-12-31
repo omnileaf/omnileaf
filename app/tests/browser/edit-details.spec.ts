@@ -1848,19 +1848,19 @@ test.describe("Edit details on a wide iOS window", () => {
     },
   });
 
-  test("keeps the dialog with Cancel and Save in a footer", async ({
+  test("saves from a bar on grouped ground, with no Cancel", async ({
     page,
   }) => {
     test.skip(!isWide(page), "a phone opens the sheet");
 
     const shown = await openEditor(page);
 
-    await expect(shown).not.toHaveAttribute("data-ground", "grouped");
-    await expect(shown.getByRole("button", { name: "Cancel" })).toBeVisible();
+    await expect(shown).toHaveAttribute("data-ground", "grouped");
+    await expect(shown.getByRole("button", { name: "Cancel" })).toHaveCount(0);
     await expect(shown.getByRole("button", { name: "Save" })).toBeVisible();
   });
 
-  test("keeps the Edited badge, the Tooltip undo and the sticky notice in the dialog body", async ({
+  test("says Edited in plain type under headings, and drops the undo notice over the bar", async ({
     page,
   }) => {
     test.skip(!isWide(page), "a phone opens the sheet");
@@ -1876,13 +1876,13 @@ test.describe("Edit details on a wide iOS window", () => {
 
     await expect(shown.getByText("Edited", { exact: true })).toHaveCSS(
       "background-color",
-      await tokenColour(page, "--color-chip"),
+      "rgba(0, 0, 0, 0)",
     );
-    await expect(shown.getByRole("heading", { level: 3 })).toHaveCount(0);
+    await expect(shown.getByRole("heading", { level: 3 })).toHaveCount(4);
     await shown.getByRole("button", { name: "Use the file’s title" }).click();
     await expect(
       shown.getByRole("status").filter({ hasText: "Undo" }),
-    ).toHaveCSS("position", "sticky");
+    ).toHaveCSS("position", "absolute");
   });
 });
 

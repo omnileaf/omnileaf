@@ -421,6 +421,8 @@ export const TOKEN_THEME = {
     "folder-row",
     "folder-rule-gap",
     "folders-button",
+    "form-sheet",
+    "form-sheet-height",
     "group-label-top",
     "gutter",
     "header-badge",

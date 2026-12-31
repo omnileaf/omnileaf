@@ -192,7 +192,7 @@
   const marksNotConnected = $derived(
     marksBooksNotConnected(data.appInfo.platform),
   );
-  const editsInSheet = $derived(isWide || phone === "ios");
+  const editsInSheet = $derived(isWide || data.appInfo.platform === "ios");
   const hasToolbar = $derived(
     DESKTOPS.includes(data.appInfo.platform) && isWide,
   );

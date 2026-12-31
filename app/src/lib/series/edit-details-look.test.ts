@@ -67,12 +67,16 @@ test.each(["ios", "linux", "macos", "windows"] as const)(
   },
 );
 
-test.each(["ios", "windows"] as const)(
-  "gives %s the Linux look",
-  (platform) => {
-    expect(editDetailsLook(platform)).toBe(editDetailsLook("linux"));
-  },
-);
+test.each(["windows"] as const)("gives %s the Linux look", (platform) => {
+  expect(editDetailsLook(platform)).toBe(editDetailsLook("linux"));
+});
+
+test("gives an iPad the grey ground of the iPhone's sheet", () => {
+  const panel = editDetailsLook("ios").panel.split(" ");
+
+  expect(panel).toContain("bg-native-grouped-sheet");
+  expect(panel).toContain("rounded-native-sheet");
+});
 
 test("gives macOS a sheet look of its own", () => {
   const macos = editDetailsLook("macos");

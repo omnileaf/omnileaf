@@ -64,6 +64,8 @@
     onSaved: () => void;
   } = $props();
 
+  const GROUPED = { "data-ground": "grouped" } as const;
+
   const wideLook = $derived(editDetailsLook(platform));
   const phoneLook = $derived(phoneEditDetailsLook(platform));
   const shown = lastShown(() => series);
@@ -284,6 +286,7 @@
     wideOverlayClass={wideLook.overlay}
     phoneClass={isIos ? "" : phoneLook.panel}
     onDismiss={leave}
+    {...isIos ? GROUPED : {}}
   >
     {#snippet children(view)}
       {#if !usesStandIns}
@@ -293,7 +296,7 @@
             removed = undefined;
           }}
         />
-        {#if isIos && view === "phone"}
+        {#if isIos}
           <SheetBar
             title={m.series_edit_details()}
             closeLabel={m.edit_details_close()}
