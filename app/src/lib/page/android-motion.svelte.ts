@@ -55,6 +55,16 @@ export function leaveTiming(element: Element): MotionTiming {
   return timingOf(element, "fast-effects", "effects");
 }
 
+/** How a screenful of things arrives one after another on an Android phone: each takes Material's effects spring, and the last is there within its fast spatial one. */
+export function arriveTiming(element: Element): {
+  readonly each: number;
+  readonly within: number;
+  readonly easing: string;
+} {
+  const { duration: each, easing } = timingOf(element, "effects", "effects");
+  return { each, within: rearrangeTiming(element).duration, easing };
+}
+
 /** What one group of animations may do on an Android phone, and nothing anywhere else, where the other platforms keep their own motion. It is made while a component initialises. */
 export class AndroidMotion {
   readonly #phone = new AndroidPhone(lookWidth());
@@ -65,6 +75,10 @@ export class AndroidMotion {
 
   constructor(group: AnimationGroup) {
     this.#group = group;
+  }
+
+  get isOnPhone(): boolean {
+    return this.#phone.isOn;
   }
 
   get allowed(): AndroidMotionAllowed {

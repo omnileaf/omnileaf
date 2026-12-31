@@ -149,7 +149,7 @@
       "absolute inset-none isolate object-cover block-full inline-full",
       src === displayedSource &&
         (fadingFrom === undefined
-          ? "android:max-medium:motion-loading:transition-opacity android:max-medium:motion-loading:duration-fast-effects android:max-medium:motion-loading:ease-effects"
+          ? "android:max-medium:motion-loading:transition-opacity android:max-medium:motion-loading:duration-fast-effects android:max-medium:motion-loading:ease-effects android:max-medium:motion-loading:in-data-first-screen:duration-effects"
           : "motion-loading:transition-opacity motion-loading:duration-fast-effects motion-loading:ease-effects"),
       isBlurred && !hasEvenEdges && "scale-110 blur-glass",
       !isShown &&

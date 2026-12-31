@@ -55,6 +55,7 @@
     weekStartOf,
   } from "#lib/history/local-date.ts";
   import { commands, type HistoryEntry } from "#lib/ipc/bindings.ts";
+  import { CoversArrive } from "#lib/library/covers-arrive.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
@@ -284,6 +285,9 @@
 
   const motion = new AndroidMotion("navigation");
   const rowsCloseUp = new RowsCloseUp();
+  const rowsArrive = new CoversArrive(motion, {
+    isDue: returned === undefined,
+  });
   let closesUp = false;
 
   async function reloadClosingUp(): Promise<void> {
@@ -368,9 +372,16 @@
   $effect.pre(() => {
     if (listed !== undefined && closesUp && rowsArea !== null) {
       const area = rowsArea;
-      void tick().then(
-        untrack(() => rowsCloseUp.from(area, motion.allowed)),
-      );
+      void tick().then(untrack(() => rowsCloseUp.from(area, motion.allowed)));
+    }
+  });
+
+  $effect(() => {
+    if (listed !== undefined) {
+      const area = rowsArea;
+      untrack(() => {
+        rowsArrive.play(area, "[data-history-day], section > ul > li");
+      });
     }
   });
 

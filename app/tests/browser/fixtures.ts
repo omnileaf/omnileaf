@@ -1169,16 +1169,44 @@ export async function openFakeApp(
 /** Its pages are timed, so nothing may be attached to them. */
 const SPEED_PROJECT = "speed";
 
+/** Puts the covers a page opens with in their places at once, as a test that measures or presses them means them at rest. */
+async function finishArrivals(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const { animate } = Element.prototype as {
+      animate: (
+        this: Element,
+        ...args: Parameters<Element["animate"]>
+      ) => Animation;
+    };
+    Element.prototype.animate = function finishing(keyframes, options) {
+      const animation = animate.call(this, keyframes, options);
+      if (animation.id === "covers-arrive") {
+        animation.finish();
+      }
+      return animation;
+    };
+  });
+}
+
 export const test = base.extend<{
   backend: FakeBackend;
+  watchesArrivals: boolean;
   hasSeenReaderGuide: boolean;
   platform: Platform | undefined;
 }>({
   backend: [DEFAULT_BACKEND, { option: true }],
+  watchesArrivals: [false, { option: true }],
   hasSeenReaderGuide: [true, { option: true }],
   platform: [undefined, { option: true }],
   page: async (
-    { page, backend, hasSeenReaderGuide, platform, browserName },
+    {
+      page,
+      backend,
+      watchesArrivals,
+      hasSeenReaderGuide,
+      platform,
+      browserName,
+    },
     use,
     testInfo,
   ) => {
@@ -1188,6 +1216,9 @@ export const test = base.extend<{
       ? await watchForAStuckPage(page)
       : undefined;
     drawAfterEachResize(page);
+    if (!watchesArrivals) {
+      await finishArrivals(page);
+    }
     if (hasSeenReaderGuide) {
       await markReaderGuideSeen(page);
     }
