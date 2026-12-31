@@ -435,6 +435,65 @@ test.describe("a pinch under real touches", { tag: "@native" }, () => {
     expect(await shownPage(page)).toBe("1");
   });
 
+  for (const [name, lifted] of [
+    ["first", 0],
+    ["second", 1],
+  ] as const) {
+    test(`stays put when the ${name} of three fingers lifts, and follows the two left`, async ({
+      page,
+    }) => {
+      await openReader(page);
+      const at = await pointAt(page, 0.5, 0.45);
+      const session = await page.context().newCDPSession(page);
+      const down = new Map<number, Point>([
+        [0, { x: at.x, y: at.y - CLOSE_GAP }],
+        [1, { x: at.x, y: at.y + CLOSE_GAP }],
+      ]);
+      const send = async (
+        type: "touchStart" | "touchMove" | "touchEnd",
+        points: ReadonlyMap<number, Point> = down,
+      ): Promise<void> => {
+        await session.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: [...points].map(([id, point]) => ({ id, ...point })),
+        });
+        await framesPassed(page);
+      };
+      await send("touchStart");
+      for (let gap = CLOSE_GAP; gap <= 2 * CLOSE_GAP; gap += 10) {
+        down.set(0, { x: at.x, y: at.y - gap });
+        down.set(1, { x: at.x, y: at.y + gap });
+        await send("touchMove");
+      }
+      const palm = { x: at.x + 60, y: at.y + 3 * CLOSE_GAP };
+      down.set(2, palm);
+      await send("touchStart");
+      const held = await drawnPage(page);
+
+      const gone = down.get(lifted) ?? at;
+      down.delete(lifted);
+      await send("touchEnd", new Map([[lifted, gone]]));
+      down.set(2, { x: palm.x + 1, y: palm.y });
+      await send("touchMove");
+      expectSamePlace(await rested(page), held);
+
+      const [left = at] = down.values();
+      const gapNow = Math.hypot(palm.x - left.x, palm.y - left.y);
+      for (let step = 1; step <= STEPS; step += 1) {
+        const share = (0.5 * step) / STEPS;
+        down.set(2, {
+          x: palm.x + (palm.x - left.x) * share,
+          y: palm.y + (palm.y - left.y) * share,
+        });
+        await send("touchMove");
+      }
+      const grown = (await drawnPage(page)).width / held.width;
+      expect(grown).toBeLessThanOrEqual(1.5);
+      expect(grown).toBeGreaterThan(1.5 * (1 - 30 / gapNow));
+      await send("touchEnd", new Map());
+    });
+  }
+
   test("closes a page a double tap made larger", async ({ page }) => {
     await openReader(page);
     const fitted = await drawnPage(page);

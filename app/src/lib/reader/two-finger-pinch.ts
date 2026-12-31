@@ -12,9 +12,20 @@ interface Fingers extends TouchPoint {
   readonly gap: number;
 }
 
+type Pair = readonly [Touch, Touch];
+
 type Hold =
-  | { readonly kind: "landed"; readonly from: Fingers }
-  | { readonly kind: "pinching"; readonly from: Fingers; at: TouchPoint }
+  | {
+      readonly kind: "landed";
+      readonly by: Pair;
+      readonly from: Fingers;
+    }
+  | {
+      readonly kind: "pinching";
+      readonly by: Pair;
+      readonly from: Fingers;
+      at: TouchPoint;
+    }
   | { readonly kind: "oneLeft"; from: TouchPoint; pans: boolean };
 
 interface PinchHandlers {
@@ -29,7 +40,7 @@ interface PinchHandlers {
   readonly lifted: (event: TouchEvent) => void;
 }
 
-function middleOf(one: Touch, other: Touch): Fingers {
+function middleOf([one, other]: Pair): Fingers {
   return {
     x: (one.clientX + other.clientX) / 2,
     y: (one.clientY + other.clientY) / 2,
@@ -41,6 +52,19 @@ function touchesOn(element: Element, event: TouchEvent): readonly Touch[] {
   return [...event.touches].filter(
     ({ target }) => target instanceof Node && element.contains(target),
   );
+}
+
+/** The same two fingers where they are now, or nothing once one of them has left. */
+function stillDown(
+  [one, other]: Pair,
+  touches: readonly Touch[],
+): Pair | undefined {
+  const now = (finger: Touch) =>
+    touches.find(({ identifier }) => identifier === finger.identifier);
+  const [first, second] = [now(one), now(other)];
+  return first === undefined || second === undefined
+    ? undefined
+    : [first, second];
 }
 
 function hasMoved(from: Fingers, to: Fingers): boolean {
@@ -61,16 +85,37 @@ export function followsPinch(handlers: PinchHandlers): Attachment<HTMLElement> {
       }
     }
 
+    function endPinch(): void {
+      if (hold?.kind === "pinching") {
+        handlers.ended(hold.at);
+      }
+      hold = undefined;
+    }
+
+    function pairIn(touches: readonly Touch[]): Pair | undefined {
+      return hold === undefined || hold.kind === "oneLeft"
+        ? undefined
+        : stillDown(hold.by, touches);
+    }
+
+    function land(by: Pair): void {
+      hold = { kind: "landed", by, from: middleOf(by) };
+    }
+
     function onStart(event: TouchEvent): void {
-      const [one, other] = touchesOn(element, event);
+      const touches = touchesOn(element, event);
+      const [one, other] = touches;
+      const isHeld = pairIn(touches) !== undefined;
+      if (!isHeld) {
+        endPinch();
+      }
       if (one === undefined || other === undefined) {
-        hold = undefined;
         return;
       }
       take(event);
       handlers.landed();
-      if (hold?.kind !== "pinching") {
-        hold = { kind: "landed", from: middleOf(one, other) };
+      if (!isHeld) {
+        land([one, other]);
       }
     }
 
@@ -91,7 +136,8 @@ export function followsPinch(handlers: PinchHandlers): Attachment<HTMLElement> {
     }
 
     function onMove(event: TouchEvent): void {
-      const [one, other] = touchesOn(element, event);
+      const touches = touchesOn(element, event);
+      const [one] = touches;
       if (hold === undefined || one === undefined) {
         return;
       }
@@ -102,14 +148,15 @@ export function followsPinch(handlers: PinchHandlers): Attachment<HTMLElement> {
         }
         return;
       }
-      if (other === undefined) {
+      const by = pairIn(touches);
+      if (by === undefined) {
         return;
       }
       take(event);
-      const fingers = middleOf(one, other);
+      const fingers = middleOf(by);
       if (hold.kind === "landed") {
         if (hasMoved(hold.from, fingers) && handlers.started(fingers)) {
-          hold = { kind: "pinching", from: fingers, at: fingers };
+          hold = { kind: "pinching", by, from: fingers, at: fingers };
         }
         return;
       }
@@ -118,18 +165,20 @@ export function followsPinch(handlers: PinchHandlers): Attachment<HTMLElement> {
     }
 
     function onLift(event: TouchEvent): void {
-      const [one, other] = touchesOn(element, event);
-      if (hold === undefined || other !== undefined) {
+      const touches = touchesOn(element, event);
+      const [one, other] = touches;
+      if (hold === undefined || pairIn(touches) !== undefined) {
         return;
       }
-      if (hold.kind === "pinching") {
-        handlers.ended(hold.at);
+      if (one === undefined && hold.kind === "oneLeft" && hold.pans) {
+        handlers.lifted(event);
       }
+      endPinch();
       if (one === undefined) {
-        if (hold.kind === "oneLeft" && hold.pans) {
-          handlers.lifted(event);
-        }
-        hold = undefined;
+        return;
+      }
+      if (other !== undefined) {
+        land([one, other]);
         return;
       }
       hold = {
@@ -150,9 +199,7 @@ export function followsPinch(handlers: PinchHandlers): Attachment<HTMLElement> {
       for (const stop of off) {
         stop();
       }
-      if (hold?.kind === "pinching") {
-        handlers.ended(hold.at);
-      }
+      endPinch();
     };
   };
 }
