@@ -50,7 +50,8 @@
   const ABOVE_EVERY_BAR = `max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), var(${NAVIGATION_TOAST_ROOM}, 0px), ${SHEET_FOOT}, var(--spacing-safe-bottom))`;
   const BELOW_A_SHEET_BAR = `max(var(--spacing-safe-top), var(${SHEET_BAR_TOAST_ROOM}, 0px))`;
   const FROM_THE_TOP = `max(calc(${BELOW_A_SHEET_BAR} + var(--native-spacing-notice-top)), calc(var(${TOP_BAR_TOAST_ROOM}, 0px) + var(--spacing-xs)))`;
-  const CLEAR_OF_TOP = `max(var(--spacing-safe-top), var(${TOP_BAR_TOAST_ROOM}, 0px))`;
+  /** Leaves out a page's top bar, under which a notice that would reach it waits, whole. */
+  const TOP_EDGE = "var(--spacing-safe-top)";
   const SNACKBAR_BOTTOM = `calc(${ABOVE_EVERY_BAR} - var(${NAVIGATION_TOAST_ROOM}, 0px) + var(--spacing-lg))`;
 
   const PHONE_BOTTOM = {
@@ -101,8 +102,8 @@
     isBannerFromTop
       ? `${phoneOffset.top} + max(var(--spacing-safe-bottom), var(${NAVIGATION_TOAST_ROOM}, 0px))`
       : isNarrow
-        ? `${phoneOffset.bottom} + var(${NAVIGATION_TOAST_ROOM}, 0px) + ${CLEAR_OF_TOP}`
-        : `${cornerOffset.bottom} + ${CLEAR_OF_TOP}`,
+        ? `${phoneOffset.bottom} + var(${NAVIGATION_TOAST_ROOM}, 0px) + ${TOP_EDGE}`
+        : `${cornerOffset.bottom} + ${TOP_EDGE}`,
   );
   const noticeRoom = $derived(`calc(100dvh - (${reach}) - var(--spacing-xs))`);
 

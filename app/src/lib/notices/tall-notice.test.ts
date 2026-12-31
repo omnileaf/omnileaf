@@ -10,6 +10,7 @@ import { clearToasts } from "../../../tests/components/clear-toasts";
 import "../../app.css";
 
 import { type Notice, Notices } from "./notices";
+import { TOP_BAR_TOAST_ROOM } from "./toast-room";
 import Toasts from "./Toasts.svelte";
 
 const LOW = { width: 800, height: 240 };
@@ -32,6 +33,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await clearToasts();
   delete document.documentElement.dataset.platform;
+  document.documentElement.style.removeProperty(TOP_BAR_TOAST_ROOM);
 });
 
 async function show(platform: Platform, notice: Notice): Promise<HTMLElement> {
@@ -62,6 +64,14 @@ test.each(["android", "ios", "linux", "macos", "windows"] as const)(
     expect(getComputedStyle(box).overscrollBehaviorY).toBe("contain");
   },
 );
+
+test("lets a notice as tall as the window reach over a top bar", async () => {
+  document.documentElement.style.setProperty(TOP_BAR_TOAST_ROOM, "80px");
+  const box = await show("linux", LONG);
+  await expect.element(box).toHaveAttribute("data-scrolls");
+
+  expect(box.getBoundingClientRect().height).toBeGreaterThan(LOW.height - 80);
+});
 
 test.each(["android", "linux", "windows"] as const)(
   "stops scrolling a notice on %s once the window has room for all of it",
