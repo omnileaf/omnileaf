@@ -658,7 +658,7 @@
           {:else if next !== null && isOnPhone}
             <div
               class={[
-                "overflow-hidden rounded-card border border-border bg-card",
+                "overflow-hidden rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest",
                 GROUP_PLATE,
               ]}
             >

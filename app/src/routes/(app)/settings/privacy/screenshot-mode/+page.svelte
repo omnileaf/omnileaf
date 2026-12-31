@@ -53,7 +53,7 @@
   const ANDROID_MAIN_SWITCH_TITLE =
     "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title";
   const CARD = [
-    "flex flex-col overflow-hidden rounded-card border border-border bg-card",
+    "flex flex-col overflow-hidden rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest",
     GROUP_PLATE,
   ];
   const FLAT_CARD = "flex flex-col";

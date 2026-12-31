@@ -19,7 +19,7 @@ export interface ReportLook {
   readonly send: ReportButton;
 }
 
-const PLATED_CARD = `rounded-card border border-border bg-card px-lg py-field-card-block ${CARD_PLATE}`;
+const PLATED_CARD = `rounded-card border border-border bg-card px-lg py-field-card-block ${CARD_PLATE} linux:border-0 linux:shadow-card-rest`;
 
 const TODAYS_LOOK: ReportLook = {
   card: PLATED_CARD,

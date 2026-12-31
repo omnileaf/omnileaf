@@ -140,7 +140,7 @@
     class={android.isOn
       ? FLUSH_LIST
       : [
-          "flex flex-col overflow-hidden rounded-list border border-border bg-card",
+          "flex flex-col overflow-hidden rounded-list border border-border bg-card linux:border-0 linux:shadow-card-rest",
           GROUP_PLATE,
         ]}
   >

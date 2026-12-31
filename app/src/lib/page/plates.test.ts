@@ -66,6 +66,6 @@ test("lays Android's grouped rows straight on the window, with no plate", () => 
 test("keeps today's bordered list on Linux", () => {
   const group = groupOnGroundOf("linux");
 
-  expect(group.borderTopLeftRadius).toBe("10px");
+  expect(group.borderTopLeftRadius).toBe("26px");
   expect(group.borderTopColor).not.toBe("rgba(0, 0, 0, 0)");
 });

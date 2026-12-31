@@ -24,7 +24,7 @@
   role="group"
   aria-label={label}
   class={[
-    "sticky inset-be-lg flex items-center gap-2xs self-center p-xs shadow-popover ios:rounded-full ios:border-transparent ios:bg-native-glass ios:shadow-native-shadow-glass ios:backdrop-blur-native-glass macos:rounded-full macos:border-transparent macos:bg-native-glass macos:shadow-native-shadow-glass macos:backdrop-blur-native-glass",
+    "sticky inset-be-lg flex items-center gap-2xs self-center p-xs shadow-popover ios:rounded-full ios:border-transparent ios:bg-native-glass ios:shadow-native-shadow-glass ios:backdrop-blur-native-glass macos:rounded-full macos:border-transparent macos:bg-native-glass macos:shadow-native-shadow-glass macos:backdrop-blur-native-glass linux:shadow-popover",
     className,
   ]}
 >

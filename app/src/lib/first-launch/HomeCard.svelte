@@ -129,7 +129,7 @@
 {:else}
   <section
     aria-labelledby={titleId}
-    class="flex flex-col overflow-hidden rounded-card border border-border bg-card ios:bg-ios-cell android:border-0 android:bg-background android:inset-ring android:inset-ring-border"
+    class="flex flex-col overflow-hidden rounded-card border border-border bg-card ios:bg-ios-cell android:border-0 android:bg-background android:inset-ring android:inset-ring-border linux:border-0 linux:shadow-card-rest"
   >
     <div
       class="relative flex items-center gap-md p-md ps-home-card android:gap-lg android:ps-lg android:pe-xl android:min-block-native-row-two"

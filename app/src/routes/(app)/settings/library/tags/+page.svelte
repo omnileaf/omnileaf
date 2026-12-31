@@ -261,7 +261,7 @@
           ? "-mx-page-start -me-page-end flex flex-col"
           : ios.isOn
             ? `flex flex-col divide-y divide-ios-separator overflow-hidden ${GROUP_PLATE}`
-            : `flex flex-col divide-y divide-border rounded-card border border-border bg-card ${IPAD_PLATE}`}
+            : `flex flex-col divide-y divide-border rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest ${IPAD_PLATE}`}
       >
         {#each shown as tag (tag.name)}
           {#if ios.isOn}

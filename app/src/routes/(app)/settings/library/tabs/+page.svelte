@@ -420,7 +420,7 @@
   {:else}
     <section
       class={[
-        "mbs-lg rounded-card border border-border bg-card p-md",
+        "mbs-lg rounded-card border border-border bg-card p-md linux:border-0 linux:shadow-card-rest",
         IPAD_PLATE,
       ]}
     >

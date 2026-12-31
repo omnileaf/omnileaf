@@ -344,7 +344,7 @@
     ? FLUSH_LIST
     : ios.isOn
       ? IOS_PLATE
-      : `flex flex-col divide-y divide-border rounded-card border border-border bg-card ${IPAD_PLATE}`}
+      : `flex flex-col divide-y divide-border rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest ${IPAD_PLATE}`}
 >
   <ul
     bind:this={list}

@@ -44,7 +44,7 @@
 <section
   aria-labelledby={titleId}
   class={[
-    "flex flex-wrap items-center gap-md rounded-list border border-border bg-card py-sm ps-list-row pe-md min-block-settings-row",
+    "flex flex-wrap items-center gap-md rounded-list border border-border bg-card py-sm ps-list-row pe-md min-block-settings-row linux:border-0 linux:shadow-card-rest",
     GROUP_PLATE,
     className,
   ]}

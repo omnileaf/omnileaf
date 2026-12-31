@@ -173,7 +173,7 @@
         ? "flex flex-col gap-lg"
         : isMacos
           ? "flex flex-col gap-md"
-          : "flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-card px-lg py-xs",
+          : "flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-card px-lg py-xs linux:border-0 linux:shadow-card-rest",
   );
   const chipExtras = $derived(
     cn(

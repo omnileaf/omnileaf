@@ -272,7 +272,7 @@
         </IosGroup>
       {:else}
         <section
-          class="flex flex-col gap-sm rounded-card border border-border bg-card p-list-row expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md"
+          class="flex flex-col gap-sm rounded-card border border-border bg-card p-list-row expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md linux:border-0 linux:shadow-card-rest"
         >
           <label id="{modeId}-label" for={modeId} class="font-semibold">
             {m.reading_mode_new_series()}

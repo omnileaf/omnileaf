@@ -1624,6 +1624,10 @@
     --radius-field: var(--radius-3xl);
     --radius-search-field: var(--radius-3xl);
     --radius-card: var(--radius-4xl);
+    --radius-list: var(--radius-4xl);
+    --radius-alert: var(--radius-2xl);
+    --radius-row: var(--radius-xl);
+    --radius-tile: var(--radius-md);
     --radius-menu-item: var(--radius-xl);
     --radius-checkbox: 0.3125rem;
     --radius-cover: var(--radius-xl);
@@ -1634,6 +1638,8 @@
     --radius-history-cover: var(--radius-md);
     --radius-reader-thumbnail: var(--radius-md);
     --spacing-setting-grid-row: 3.75rem;
+    --spacing-settings-row: 3.75rem;
+    --spacing-list-row: 1rem;
   }
 }
 

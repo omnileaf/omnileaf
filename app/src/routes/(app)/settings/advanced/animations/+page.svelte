@@ -100,7 +100,7 @@
     <div
       class={isIos
         ? IOS_PLATE
-        : "flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-card android:divide-y-0 android:overflow-visible android:border-0 android:bg-transparent"}
+        : "flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-card android:divide-y-0 android:overflow-visible android:border-0 android:bg-transparent linux:border-0 linux:shadow-card-rest"}
     >
       {#each groups as { group, label, description } (group)}
         <SettingSwitch

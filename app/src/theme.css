@@ -893,6 +893,7 @@
   --switch-off-track: var(--input-border);
   --segment-ring: oklch(0.635 0.014 214.4);
   --card-ring: color-mix(in oklch, var(--foreground) 5%, transparent);
+  --card-rest-shadow: 0 0 0 1px var(--card-ring), var(--shadow-md);
   --tab-on: var(--background);
   --destructive-soft: color-mix(in oklch, var(--destructive) 10%, transparent);
   --destructive-soft-hover: color-mix(
