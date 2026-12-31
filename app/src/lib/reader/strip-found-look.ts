@@ -43,14 +43,19 @@ const IPHONE_LOOK: StripFoundLook = {
   button: `${IPHONE_GUIDE.done} whitespace-nowrap`,
 };
 
+const IPAD_LOOK: StripFoundLook = {
+  ...IPHONE_LOOK,
+  card: `${IPHONE_LOOK.card} mx-auto max-inline-reader-guide-wide`,
+};
+
 export function stripFoundLook(
   platform: Platform,
   width: WidthClass,
   isOnPhoneOnItsSide: boolean,
 ): StripFoundLook {
   const phone = phoneOf(platform, width);
-  if (phone === "ios") {
-    return IPHONE_LOOK;
+  if (platform === "ios") {
+    return phone === "ios" ? IPHONE_LOOK : IPAD_LOOK;
   }
   if (platform !== "android" || !(isOnPhoneOnItsSide || phone === "android")) {
     return TODAYS_LOOK;

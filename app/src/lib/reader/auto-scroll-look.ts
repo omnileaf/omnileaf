@@ -2,7 +2,7 @@ import { cn } from "#lib/components/cn.ts";
 import { variantClasses } from "#lib/components/ui/button/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
-import { type PhonePlatform, phoneOf } from "#lib/page/platform.ts";
+import { isPhone } from "#lib/page/platform.ts";
 
 import {
   READER_BUTTON,
@@ -99,15 +99,14 @@ const CAPSULE_LOOK: AutoScrollLook = {
   hasKitIcons: true,
 };
 
-const PHONE_LOOKS = {
-  android: FLOATING_TOOLBAR_LOOK,
-  ios: CAPSULE_LOOK,
-} satisfies Record<PhonePlatform, AutoScrollLook>;
-
 export function autoScrollLook(
   platform: Platform,
   width: WidthClass,
 ): AutoScrollLook {
-  const phone = phoneOf(platform, width);
-  return phone === undefined ? GLASS_LOOK : PHONE_LOOKS[phone];
+  if (platform === "ios") {
+    return CAPSULE_LOOK;
+  }
+  return platform === "android" && isPhone(platform, width)
+    ? FLOATING_TOOLBAR_LOOK
+    : GLASS_LOOK;
 }

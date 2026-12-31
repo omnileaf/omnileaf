@@ -3,6 +3,7 @@
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { LoadingIndicator } from "#lib/components/ui/loading-indicator/index.ts";
   import { Spinner } from "#lib/components/ui/spinner/index.ts";
+  import { emptyPageWidth } from "#lib/page/action-group.ts";
   import { lookWidth } from "#lib/page/look-width.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
@@ -37,7 +38,9 @@
   const width = lookWidth();
   const platform = currentPlatform();
   const phone = $derived(
-    platform === "android" ? platform : phoneOf(platform, width.current),
+    platform === "android"
+      ? platform
+      : phoneOf(platform, emptyPageWidth(platform, width.current)),
   );
   const look = $derived(phone === undefined ? TODAYS_LOOK : PHONE_LOOKS[phone]);
 </script>

@@ -170,6 +170,15 @@ const IPHONE_LOOK: ReaderGuideLook = {
   done: "flex-1 rounded-full text-native-button-large min-block-native-button-large",
 };
 
+/** A tablet has the height for the button under the words however it is held, so its card stays one narrow column. */
+const IPAD_LOOK: ReaderGuideLook = {
+  ...IPHONE_LOOK,
+  place:
+    "pointer-events-auto mx-auto inline-full max-inline-reader-guide-wide min-block-none",
+  card: "gap-lg rounded-native-group",
+  header: "gap-sm overflow-y-auto px-lg min-block-none",
+};
+
 const ANDROID_PHONE_ON_ITS_SIDE_LOOK: ReaderGuideLook = {
   ...ANDROID_PHONE_LOOK,
   card: `${ANDROID_PHONE_LOOK.card} mx-auto max-block-reader-guide-limit max-inline-reader-guide-upright`,
@@ -191,5 +200,8 @@ export function readerGuideLook(
     return ANDROID_PHONE_ON_ITS_SIDE_LOOK;
   }
   const phone = phoneOf(platform, width);
-  return phone === undefined ? TODAYS_LOOK : PHONE_LOOKS[phone];
+  if (phone !== undefined) {
+    return PHONE_LOOKS[phone];
+  }
+  return platform === "ios" ? IPAD_LOOK : TODAYS_LOOK;
 }
