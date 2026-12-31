@@ -11,6 +11,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { INSTANT_TURNS } from "./instant-turns.ts";
+import { openJump } from "./jump-to-page.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -341,12 +342,7 @@ test.describe("a zoomed page in a window that changes size", () => {
       await zoomAt(page, 0.55, 0.6);
       const wanted = await middleOn(page, 1);
       await showControls(page);
-      await pressControl(page.getByRole("button", { name: READER_MORE }));
-      await page
-        .getByRole("menuitem", { name: "Jump to page" })
-        .or(page.getByRole("button", { name: "Jump to page" }))
-        .click();
-      const dialog = page.getByRole("dialog", { name: "Jump to page" });
+      const dialog = await openJump(page);
       await expect(dialog).toBeVisible();
 
       await showKeyboard(page);
