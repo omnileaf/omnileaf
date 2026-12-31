@@ -5,6 +5,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  EXPANDED_MIN_WIDTH,
   LARGEST_TEXT_SCALE,
   setTextScale,
   settle,
@@ -44,6 +45,8 @@ const TOP_BAR = STATUS_BAR + 64;
 const PANEL = 368;
 const GAP = 16;
 const TOOLBAR_MOST = 680;
+const WIDE_PREVIEWS = 11;
+const NARROW_PREVIEWS = 6;
 const KEYBOARD_HEIGHT = 420;
 const SHELF = new SectionShelf(volumes(1, 6)).backend();
 const TABS = ["Page", "Controls", "Session", "Notes"];
@@ -290,6 +293,22 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
         });
 
         await expect(slider(page)).toHaveValue("23");
+      });
+
+      test("loads every page preview it shows", async ({ page }) => {
+        await openReader(page, { layout: "one" });
+        await holdControls(slider(page));
+        await settle(toolbar(page));
+        await slider(page).tap();
+
+        const previews = page
+          .getByRole("list", { name: "Nearby pages" })
+          .locator("img")
+          .filter({ visible: true });
+        await expect(previews).toHaveCount(
+          tablet.width >= EXPANDED_MIN_WIDTH ? WIDE_PREVIEWS : NARROW_PREVIEWS,
+        );
+        await expect(previews.and(page.locator(":not([src])"))).toHaveCount(0);
       });
 
       test("offers the way back from a jump beside the slider", async ({
