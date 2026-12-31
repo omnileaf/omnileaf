@@ -2026,10 +2026,13 @@ export function sampleBackend(
     });
     events.emit("library-changed", null);
     return keepUndo(() => {
-      if (changed.some(({ id, version }) => markVersions.get(id) !== version)) {
+      const asLeft = changed.filter(
+        ({ id, version }) => markVersions.get(id) === version,
+      );
+      if (asLeft.length === 0) {
         return "unavailable";
       }
-      for (const { id, reading } of changed) {
+      for (const { id, reading } of asLeft) {
         markVersion(id);
         setReading(id, reading);
       }

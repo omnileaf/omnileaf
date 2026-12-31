@@ -3353,6 +3353,137 @@ test("refuses to undo a mark as unread once the chapter is read again", async ()
   });
 });
 
+type SampleBackend = ReturnType<typeof backendFor>["backend"];
+
+async function threeChapters(backend: SampleBackend) {
+  const { books } = await backend.seriesBooks(
+    sampleSeriesId(21),
+    VOLUME_TWO,
+    null,
+  );
+  return books.slice(0, 3).map((book) => book.id);
+}
+
+async function readingsOf(backend: SampleBackend, ids: readonly string[]) {
+  const { books } = await backend.seriesBooks(
+    sampleSeriesId(21),
+    VOLUME_TWO,
+    null,
+  );
+  return ids.map((id) => books.find((book) => book.id === id)?.reading);
+}
+
+async function readTo(backend: SampleBackend, book: string, page: number) {
+  await backend.readingRestored(book, 0, 0, "opened");
+  await backend.pageShown(book, page, 0);
+  await backend.closeBook(book, 0);
+}
+
+async function markWithReceipt(
+  backend: SampleBackend,
+  books: string[],
+  mark: "read" | "unread",
+) {
+  const undo = await backend.markBooksUndoable(books, mark);
+  if (undo === null) {
+    throw new Error("expected an Undo receipt");
+  }
+  return undo;
+}
+
+const STARTED_ON_PAGE_THREE = { state: "started", page: 3 };
+
+test.each([
+  { mark: "unread", before: { state: "read" } },
+  { mark: "read", before: { state: "started", page: 6 } },
+] as const)(
+  "undo of marking three chapters $mark puts back those not read since, and is refused once all were",
+  async ({ mark, before }) => {
+    const outcomes = [];
+    for (const readSince of [1, 3]) {
+      const { backend } = backendFor();
+      const chapters = await threeChapters(backend);
+      await backend.markBooks(chapters, "read");
+      if (before.state === "started") {
+        for (const chapter of chapters) {
+          await readTo(backend, chapter, before.page - 1);
+        }
+      }
+      const undo = await markWithReceipt(backend, chapters, mark);
+      for (const chapter of chapters.slice(0, readSince)) {
+        await readTo(backend, chapter, 2);
+      }
+
+      const undone = await backend.undoLibraryChange(undo);
+
+      outcomes.push([undone, await readingsOf(backend, chapters)]);
+    }
+
+    expect(outcomes).toEqual([
+      ["restored", [STARTED_ON_PAGE_THREE, before, before]],
+      [
+        "unavailable",
+        [STARTED_ON_PAGE_THREE, STARTED_ON_PAGE_THREE, STARTED_ON_PAGE_THREE],
+      ],
+    ]);
+  },
+);
+
+test("a newer mark takes only its own chapters out of an older Undo", async () => {
+  const { backend } = backendFor();
+  const chapters = (await threeChapters(backend)).slice(0, 2);
+  const [readOn] = chapters;
+  if (readOn === undefined) {
+    throw new Error("expected chapters in the volume");
+  }
+  await backend.markBooks(chapters, "read");
+  const older = await markWithReceipt(backend, chapters, "unread");
+  await readTo(backend, readOn, 2);
+  const newer = await markWithReceipt(backend, [readOn], "unread");
+
+  const undoneOlder = await backend.undoLibraryChange(older);
+  const afterOlder = await readingsOf(backend, chapters);
+  const undoneNewer = await backend.undoLibraryChange(newer);
+  const afterNewer = await readingsOf(backend, chapters);
+
+  expect([undoneOlder, afterOlder]).toEqual([
+    "restored",
+    [{ state: "notStarted" }, { state: "read" }],
+  ]);
+  expect([undoneNewer, afterNewer]).toEqual([
+    "restored",
+    [STARTED_ON_PAGE_THREE, { state: "read" }],
+  ]);
+});
+
+test("undo puts a chapter back though one never opened was read since, and is refused when only that one is left", async () => {
+  const outcomes = [];
+  for (const readsNeverOpened of [true, false]) {
+    const { backend } = backendFor();
+    const [started, neverOpened] = await threeChapters(backend);
+    if (started === undefined || neverOpened === undefined) {
+      throw new Error("expected chapters in the volume");
+    }
+    await backend.markBooks([started], "read");
+    await backend.markBooks([neverOpened], "unread");
+    const undo = await markWithReceipt(
+      backend,
+      [started, neverOpened],
+      "unread",
+    );
+    await readTo(backend, readsNeverOpened ? neverOpened : started, 2);
+
+    const undone = await backend.undoLibraryChange(undo);
+
+    outcomes.push([undone, await readingsOf(backend, [started, neverOpened])]);
+  }
+
+  expect(outcomes).toEqual([
+    ["restored", [{ state: "read" }, STARTED_ON_PAGE_THREE]],
+    ["unavailable", [STARTED_ON_PAGE_THREE, { state: "notStarted" }]],
+  ]);
+});
+
 const SHOWING_EVERY_BOOK = {
   shown: "all",
   direction: "ascending",
