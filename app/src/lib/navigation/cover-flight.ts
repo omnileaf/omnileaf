@@ -175,12 +175,12 @@ function atRest(element: HTMLElement, main: HTMLElement): DOMRect {
   return new DOMRect(x - across, y - down, width, height);
 }
 
+/** The browser rounds a moving screen's offset and its box apart, by less than anyone can see. */
+const UNSEEN_PX = 0.1;
+
 function sameBox(first: DOMRect, second: DOMRect): boolean {
-  return (
-    first.x === second.x &&
-    first.y === second.y &&
-    first.width === second.width &&
-    first.height === second.height
+  return (["x", "y", "width", "height"] as const).every(
+    (side) => Math.abs(first[side] - second[side]) < UNSEEN_PX,
   );
 }
 

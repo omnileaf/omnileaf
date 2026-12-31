@@ -278,6 +278,26 @@ test.describe("on an Android phone", () => {
     await expect(main(page).locator(TRAVELLING_COVER)).toHaveCount(0);
   });
 
+  test("keeps the cover travelling while the series rises under it", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+    await tapCover(page);
+    await expect(travellingCover(page)).toBeVisible();
+
+    for (const partWay of [17.3, 41.9, 96.7]) {
+      await main(page).evaluate((element, at) => {
+        for (const animation of element.getAnimations()) {
+          if (animation.constructor === Animation) {
+            animation.currentTime = at;
+          }
+        }
+      }, partWay);
+      await framesPassed(page);
+      await expect(travellingCover(page)).toHaveCount(1);
+    }
+  });
+
   test("lands the travelling cover where the series' own cover comes to rest", async ({
     page,
   }) => {
