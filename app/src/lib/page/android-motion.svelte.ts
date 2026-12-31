@@ -7,6 +7,7 @@ import {
 import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
 import { durationMs } from "#lib/library/settle-row.ts";
 
+import { isAndroidTabletUpright } from "./breakpoints.ts";
 import { lookWidth } from "./look-width.ts";
 
 export type AndroidMotionAllowed = "moves" | "fades" | "still";
@@ -65,7 +66,7 @@ export function arriveTiming(element: Element): {
   return { each, within: rearrangeTiming(element).duration, easing };
 }
 
-/** What one group of animations may do on an Android phone, and nothing anywhere else, where the other platforms keep their own motion. It is made while a component initialises. */
+/** What one group of animations may do on an Android phone or a tablet held upright, and nothing anywhere else, where the other platforms keep their own motion. It is made while a component initialises. */
 export class AndroidMotion {
   readonly #phone = new AndroidPhone(lookWidth());
   readonly #animations: AnimationsSetting | undefined = hasAnimationsSetting()
@@ -77,12 +78,12 @@ export class AndroidMotion {
     this.#group = group;
   }
 
-  get isOnPhone(): boolean {
-    return this.#phone.isOn;
+  get isInPhoneForm(): boolean {
+    return this.#phone.isOn || isAndroidTabletUpright();
   }
 
   get allowed(): AndroidMotionAllowed {
-    if (!this.#phone.isOn || this.#animations?.isOn(this.#group) !== true) {
+    if (!this.isInPhoneForm || this.#animations?.isOn(this.#group) !== true) {
       return "still";
     }
     return this.#animations.isMotionReduced ? "fades" : "moves";

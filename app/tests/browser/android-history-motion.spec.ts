@@ -6,9 +6,8 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
-  MEDIUM_MIN_WIDTH,
+  hasPhoneForm,
   test,
-  viewportOf,
 } from "./fixtures.ts";
 import { heldAnimations, holdScriptedAnimations } from "./held-animations.ts";
 import {
@@ -69,7 +68,7 @@ test.use({ platform: "android", backend: BACKEND });
 test.beforeEach(({ page }) => {
   removed = new Set();
   systemMotions = undefined;
-  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "a phone's History");
+  test.skip(!hasPhoneForm(page, "android"), "a phone's History");
 });
 
 interface Moving {

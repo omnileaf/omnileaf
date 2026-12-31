@@ -6,11 +6,10 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
-  MEDIUM_MIN_WIDTH,
+  hasPhoneForm,
   selectByLongPress,
   settle,
   test,
-  viewportOf,
 } from "./fixtures.ts";
 import { heldAnimations, holdScriptedAnimations } from "./held-animations.ts";
 import { openLibrary, scrollTo, seriesList } from "./library-pager.ts";
@@ -27,7 +26,7 @@ const SUNK = 0.97;
 const BEFORE_ANY_LONG_PRESS_MS = 60_000;
 const PRESSED = 4;
 const OTHER = 5;
-const FAR_DOWN_PX = 1500;
+const PAST_THE_END_PX = 20_000;
 const SAME_WIDTH_PLACES = 0;
 
 let systemMotions: FakeChannel<boolean> | undefined;
@@ -46,7 +45,7 @@ test.use({ platform: "android", backend: BACKEND });
 
 test.beforeEach(({ page }) => {
   systemMotions = undefined;
-  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "a phone's covers");
+  test.skip(!hasPhoneForm(page, "android"), "a phone's covers");
 });
 
 interface Moving {
@@ -112,7 +111,7 @@ function linkIn(page: Page, at: number): Locator {
   return tile(page, at).locator("[data-pickable-link]");
 }
 
-test.describe("picking a cover on an Android phone", { tag: "@native" }, () => {
+test.describe("picking a cover in the phone's form", { tag: "@native" }, () => {
   test("shrinks the cover into its panel from its own size", async ({
     page,
   }) => {
@@ -170,9 +169,11 @@ test.describe("picking a cover on an Android phone", { tag: "@native" }, () => {
     );
     await finishMoves(page);
     const held = await heldAnimations(page);
-    await scrollTo(page, FAR_DOWN_PX);
+    await scrollTo(page, PAST_THE_END_PX);
     await expect(
-      seriesList(page).getByText(LIBRARY[24]?.title ?? "", { exact: true }),
+      seriesList(page).getByText(LIBRARY.at(-1)?.title ?? "", {
+        exact: true,
+      }),
     ).toBeInViewport();
     expect(await heldAnimations(page)).toEqual(held);
   });

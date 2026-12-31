@@ -9,6 +9,7 @@ import {
   expect,
   fakeAppInfo,
   framesPassed,
+  hasPhoneForm,
   MEDIUM_MIN_WIDTH,
   test,
   viewportOf,
@@ -225,10 +226,10 @@ test.describe("while a book opens", () => {
   });
 });
 
-test.describe("once a book is open on an Android phone", () => {
+test.describe("once a book is open in the phone's form", () => {
   test.beforeEach(async ({ page }) => {
     test.skip(
-      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      !hasPhoneForm(page, "android"),
       "only a phone fades its reader in",
     );
     await notePlayedMotions(page, { held: true });
@@ -337,10 +338,7 @@ test.describe("once a book is open on an Android phone", () => {
 test("fades the first page in over its empty page when it comes later", async ({
   page,
 }) => {
-  test.skip(
-    viewportOf(page).width >= MEDIUM_MIN_WIDTH,
-    "only a phone fades its reader in",
-  );
+  test.skip(!hasPhoneForm(page, "android"), "only a phone fades its reader in");
   await notePlayedMotions(page);
   const served = Promise.withResolvers<undefined>();
   await servePages(page, () => served.promise);
@@ -368,10 +366,10 @@ test("fades the first page in over its empty page when it comes later", async ({
   });
 });
 
-test.describe("leaving a book on an Android phone", () => {
+test.describe("leaving a book in the phone's form", () => {
   test.beforeEach(async ({ page }) => {
     test.skip(
-      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      !hasPhoneForm(page, "android"),
       "only a phone settles the screen in",
     );
     await notePlayedMotions(page, { held: true });

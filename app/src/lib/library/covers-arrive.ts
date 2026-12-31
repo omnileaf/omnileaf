@@ -28,7 +28,7 @@ export class CoversArrive {
   play(page: HTMLElement | null | undefined, covers: string): void {
     const isDue = this.#isDue;
     this.#isDue = false;
-    if (!isDue || !this.#motion.isOnPhone || page == null) {
+    if (!isDue || !this.#motion.isInPhoneForm || page == null) {
       return;
     }
     const inView = [...page.querySelectorAll<HTMLElement>(covers)].filter(

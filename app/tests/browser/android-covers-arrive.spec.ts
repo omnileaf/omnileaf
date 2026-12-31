@@ -5,7 +5,7 @@ import type { FakeBackend, FakeChannel } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
   expect,
-  MEDIUM_MIN_WIDTH,
+  hasPhoneForm,
   settle,
   test,
   viewportOf,
@@ -58,7 +58,7 @@ test.use({ platform: "android", backend: BACKEND, watchesArrivals: true });
 
 test.beforeEach(async ({ page }) => {
   systemMotions = undefined;
-  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "a phone's covers");
+  test.skip(!hasPhoneForm(page, "android"), "a phone's covers");
   await page.clock.setFixedTime(THURSDAY_EVENING);
 });
 
@@ -131,7 +131,7 @@ const PAGES = [
   ["Search", openSearch],
 ] as const;
 
-test.describe("a page's covers on an Android phone", { tag: "@native" }, () => {
+test.describe("a page's covers in the phone's form", { tag: "@native" }, () => {
   for (const [name, open] of PAGES) {
     test(`arrive one after another as ${name} opens`, async ({ page }) => {
       await holdScriptedAnimations(page);
