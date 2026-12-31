@@ -2813,6 +2813,10 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(min-content, 1fr);
 }
 
+@utility grid-cols-reader-bar {
+  grid-template-columns: 1fr minmax(0, auto) 1fr;
+}
+
 @utility grid-cols-sheet-header {
   grid-template-columns: 1fr minmax(min-content, auto) minmax(max-content, 1fr);
 }

@@ -57,7 +57,6 @@
     seriesHref,
     backHref,
     backLabel,
-    isBackToSeries,
     onBack,
     goesBackToSeries = false,
     isInLibrary,
@@ -83,7 +82,6 @@
     seriesHref: ResolvedPathname;
     backHref: ResolvedPathname;
     backLabel: string;
-    isBackToSeries: boolean;
     onBack: () => void;
     /** Whether going back lands on the series, so the link naming it goes back too. */
     goesBackToSeries?: boolean;
@@ -127,6 +125,8 @@
   const chrome = getReaderChrome();
   const isOnPhone = $derived(chrome.isOnPhone);
   const floats = $derived(chrome.floats);
+  const isKit = $derived(chrome.hasKitIcons);
+  const hasOneTitle = $derived(chrome.isOnIpad || chrome.isOnAndroidTablet);
   const jumpLook = $derived(jumpTriggerLook(platform, chrome.width));
   const commandButton = $derived(readerCommandButton(platform, chrome.width));
   const iconSize = $derived(readerIconSize(platform));
@@ -159,7 +159,12 @@
 <div
   data-reader-bar={isWindows ? "top" : undefined}
   class={floats
-    ? "relative isolate flex items-center gap-sm before:pointer-events-none before:absolute before:-inset-s-reader-bar-start before:-inset-e-reader-bar-end before:-inset-bs-reader-bar-top before:-inset-be-reader-scrim-fade before:z-behind before:reader-top-scrim before:backdrop-blur-ios"
+    ? cn(
+        "relative isolate items-center gap-sm before:pointer-events-none before:absolute before:-inset-bs-reader-bar-top before:-inset-be-reader-scrim-fade before:z-behind before:reader-top-scrim before:backdrop-blur-ios",
+        chrome.isOnIpad
+          ? "grid grid-cols-reader-bar before:-inset-s-reader-side-start before:-inset-e-reader-side-end"
+          : "flex before:-inset-s-reader-bar-start before:-inset-e-reader-bar-end",
+      )
     : isWindows
       ? WINDOWS_BAR
       : cn(
@@ -207,18 +212,10 @@
               ]
             : readerBackLook(platform, chrome.width),
           floats && "bg-native-reader-bar-fill text-native-on-top-bar",
-          !isOnPhone &&
-            "gap-2xs ios:max-inline-reader-back-named ios:max-expanded:shrink ios:max-expanded:ps-xs ios:max-expanded:pe-sm ios:max-expanded:inline-auto ios:max-expanded:min-inline-reader-dense",
+          chrome.isOnIpad && "justify-self-start",
         )}
       >
-        <ReaderBackArrow {platform} {isOnPhone} />
-        {#if !isOnPhone && isInLibrary && isBackToSeries}
-          <span
-            class="hidden truncate text-small text-accent max-inline-reader-crumb-book ios:max-expanded:inline"
-          >
-            {seriesTitle}
-          </span>
-        {/if}
+        <ReaderBackArrow {platform} {isKit} />
       </a>
     {/snippet}
   </Tooltip>
@@ -267,9 +264,7 @@
     <div
       class="relative isolate flex flex-1 flex-col justify-center px-xs min-block-touch-target min-inline-none expanded:hidden"
     >
-      <span
-        class="pointer-events-none truncate text-small font-semibold ios:hidden"
-      >
+      <span class="pointer-events-none truncate text-small font-semibold">
         {seriesTitle}
       </span>
       <span class="pointer-events-none truncate text-caption text-muted">
@@ -298,13 +293,13 @@
       ></button>
     </div>
   {/if}
-  {#if !isInLibrary && !chrome.isOnAndroidTablet}
+  {#if !isInLibrary && !hasOneTitle}
     <div
       class="hidden flex-1 text-small text-muted min-inline-none expanded:block"
     >
       <span class="block truncate py-xs">{bookTitle}</span>
     </div>
-  {:else if !chrome.isOnAndroidTablet}
+  {:else if !hasOneTitle}
     <Breadcrumb
       aria-label={m.reader_breadcrumb()}
       class="hidden flex-1 text-small min-inline-none expanded:block"
@@ -354,7 +349,7 @@
       </BreadcrumbItem>
     </Breadcrumb>
   {/if}
-  {#if quickSettings !== undefined && !chrome.isOnAndroidTablet}
+  {#if quickSettings !== undefined && !hasOneTitle}
     <div
       role="group"
       aria-label={m.reader_quick_settings()}
@@ -365,7 +360,7 @@
       {@render quickSettings()}
     </div>
   {/if}
-  {#if !chrome.isOnAndroidTablet}
+  {#if !hasOneTitle}
     <span
       aria-hidden="true"
       class={isWindows
@@ -376,7 +371,9 @@
   <div
     role={floats ? "group" : undefined}
     aria-label={floats ? m.reader_actions() : undefined}
-    class={floats ? READER_CAPSULE : "contents"}
+    class={floats
+      ? cn(READER_CAPSULE, chrome.isOnIpad && "justify-self-end")
+      : "contents"}
   >
     <Tooltip
       label={m.reader_keyboard_shortcuts()}
@@ -393,7 +390,7 @@
           look="icon"
           class={cn(
             commandButton,
-            chrome.isOnAndroidTablet ? "hidden" : "max-expanded:hidden",
+            hasOneTitle ? "hidden" : "max-expanded:hidden",
             areShortcutsOpen && !isWindows && "bg-hover",
             isWindows && WINDOWS_OPEN_FILL,
           )}
@@ -424,7 +421,7 @@
         <ReaderIcon
           name="bookmark"
           fallback={Bookmark}
-          isKit={isOnPhone}
+          {isKit}
           size={iconSize}
         />
         <ReaderCommandLabel label={m.reader_command_bookmark()} />
@@ -446,14 +443,14 @@
             {@attach cancelsBookmarkSettle}
             class={cn(
               commandButton,
-              bookmark.isPressed && !isOnPhone && !isWindows && "bg-hover",
+              bookmark.isPressed && !isKit && !isWindows && "bg-hover",
               bookmark.isPressed && chrome.spans && "text-accent",
             )}
           >
             <ReaderIcon
               name={bookmark.isPressed ? "bookmark-filled" : "bookmark"}
               fallback={Bookmark}
-              isKit={isOnPhone}
+              {isKit}
               size={iconSize}
               isFilled={bookmark.isPressed}
               class={bookmark.endSettle !== undefined
@@ -486,7 +483,7 @@
           <ReaderIcon
             name="sliders-horizontal"
             fallback={SlidersHorizontal}
-            isKit={isOnPhone}
+            {isKit}
             size={iconSize}
           />
           <ReaderCommandLabel label={m.reader_command_settings()} />

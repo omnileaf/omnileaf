@@ -35,7 +35,7 @@
   const chrome = getReaderChrome();
   const look = $derived(quickSettingLook(chrome.platform, chrome.width));
   const isIos = $derived(chrome.platform === "ios");
-  const opensSheet = $derived(chrome.floats);
+  const opensSheet = $derived(chrome.floats && chrome.isOnPhone);
   const popup = $derived(readerPopupLook(chrome.platform, chrome.width));
 
   function open(isNowOpen: boolean): void {

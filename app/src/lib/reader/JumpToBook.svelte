@@ -160,7 +160,7 @@
       aria-labelledby={titleId}
       class={cn(
         chrome.isCommandBar ? WINDOWS_FLYOUT : READER_GLASS,
-        "absolute inset-e-reader-edge inset-bs-reader-settings-top inset-be-reader-edge me-safe-end flex flex-col inline-reader-settings android:inset-bs-reader-settings-top-wide",
+        "absolute inset-e-reader-edge inset-bs-reader-settings-top inset-be-reader-edge me-safe-end flex flex-col inline-reader-settings ios:inset-bs-reader-settings-top-wide android:inset-bs-reader-settings-top-wide",
       )}
     >
       <div class="flex items-center gap-sm px-lg pbs-md pbe-sm">

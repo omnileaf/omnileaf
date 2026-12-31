@@ -331,7 +331,7 @@
           : READER_BUTTON}
     >
       {#if isOnAndroidPhone || centresHead}
-        <ReaderBackArrow {platform} {isOnPhone} />
+        <ReaderBackArrow {platform} isKit={isOnPhone} />
       {:else}
         <ChevronLeft
           size={READER_ICON_SIZE}

@@ -269,7 +269,7 @@
           <ReaderIcon
             name="play"
             fallback={Play}
-            isKit={chrome.isOnPhone}
+            isKit={chrome.hasKitIcons}
             size={readerIconSize(chrome.platform)}
           />
         </button>

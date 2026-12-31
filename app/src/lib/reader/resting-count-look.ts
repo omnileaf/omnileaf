@@ -73,14 +73,12 @@ export function restingCountLook(
   if (phoneOf(platform, width) === "android") {
     return view === "strip" ? ANDROID_STRIP_LOOK : ANDROID_PAGED_LOOK;
   }
-  return floatsReaderBars(platform, width) ? FLOATING_LOOK : TODAYS_LOOK;
+  return floatsReaderBars(platform) ? FLOATING_LOOK : TODAYS_LOOK;
 }
 
 export function zoomPillLook(platform: Platform, width: WidthClass): string {
   if (phoneOf(platform, width) === "android") {
     return ANDROID_RAISED_PILL;
   }
-  return floatsReaderBars(platform, width)
-    ? IPHONE_ZOOM_PILL
-    : TODAYS_ZOOM_PILL;
+  return floatsReaderBars(platform) ? IPHONE_ZOOM_PILL : TODAYS_ZOOM_PILL;
 }

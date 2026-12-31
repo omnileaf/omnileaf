@@ -60,7 +60,15 @@ export class ReaderChrome {
   }
 
   get floats(): boolean {
-    return floatsReaderBars(this.platform, this.width);
+    return floatsReaderBars(this.platform);
+  }
+
+  get isOnIpad(): boolean {
+    return this.floats && !this.isOnPhone;
+  }
+
+  get hasKitIcons(): boolean {
+    return this.isOnPhone || this.floats;
   }
 
   get isCommandBar(): boolean {

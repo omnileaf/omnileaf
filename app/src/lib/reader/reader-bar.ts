@@ -64,11 +64,8 @@ const ANDROID_BAR_BUTTON = cn(
   "text-muted",
 );
 
-export function floatsReaderBars(
-  platform: Platform,
-  width: WidthClass,
-): boolean {
-  return FLOATS_READER_BARS[platform] && isPhone(platform, width);
+export function floatsReaderBars(platform: Platform): boolean {
+  return FLOATS_READER_BARS[platform];
 }
 
 export function spansReaderBars(
@@ -95,7 +92,7 @@ export function readerButton(platform: Platform, width: WidthClass): string {
   if (usesCommandBar(platform)) {
     return WINDOWS_ICON_BUTTON;
   }
-  if (floatsReaderBars(platform, width)) {
+  if (floatsReaderBars(platform)) {
     return CAPSULE_BUTTON;
   }
   return spansReaderBars(platform, width) ? ANDROID_BAR_BUTTON : READER_BUTTON;
@@ -105,8 +102,8 @@ export function readerBackLook(platform: Platform, width: WidthClass): string {
   if (usesCommandBar(platform)) {
     return WINDOWS_ICON_BUTTON;
   }
-  return isPhone(platform, width)
-    ? buttonClasses("header-control", platform, { width })
+  return isPhone(platform, width) || floatsReaderBars(platform)
+    ? buttonClasses("header-control", platform, { width: "compact" })
     : READER_BUTTON;
 }
 

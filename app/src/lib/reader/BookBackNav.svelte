@@ -10,7 +10,7 @@
   import { isPhone } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { foregroundBackLook } from "./reader-bar.ts";
+  import { floatsReaderBars, foregroundBackLook } from "./reader-bar.ts";
   import { onPlainClick } from "./reader-origin.ts";
   import { leadsBackToSeries, type ReaderWayBack } from "./reader-way-back.ts";
   import ReaderBackArrow from "./ReaderBackArrow.svelte";
@@ -68,7 +68,10 @@
     }}
     class={foregroundBackLook(platform, width.current)}
   >
-    <ReaderBackArrow {platform} {isOnPhone} />
+    <ReaderBackArrow
+      {platform}
+      isKit={isOnPhone || floatsReaderBars(platform)}
+    />
   </a>
   {#if inLibraryPlace !== null && namesSeries}
     <a
