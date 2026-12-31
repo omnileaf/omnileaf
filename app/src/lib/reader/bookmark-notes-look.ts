@@ -81,6 +81,8 @@ const IPHONE_LOOK: BookmarkNotesLook = {
   pane: "flex flex-col",
   form: "mbe-xl flex flex-col gap-sm rounded-native-group bg-native-group p-list-row min-inline-none",
   label: ROW_TITLE_TYPE,
+  saveVariant: "primary",
+  save: "flex-1",
   heading: IPHONE_SHEET_HEADING,
   list: IPHONE_SHEET_CARD,
   row: "flex items-center gap-sm border-bs border-native-row-rule ps-list-row",
