@@ -44,7 +44,14 @@
   import RowLead from "./RowLead.svelte";
   import { settingsHref } from "./settings-href.ts";
 
-  let { entries }: { readonly entries: readonly SettingsEntry[] } = $props();
+  let {
+    entries,
+    bleeds = true,
+  }: {
+    readonly entries: readonly SettingsEntry[];
+    /** Whether the Android list reaches the page's edges on its own, where nothing around it does. */
+    readonly bleeds?: boolean;
+  } = $props();
 
   const ICON_SIZE = 18;
   const CHEVRON_SIZE = 18;
@@ -54,7 +61,7 @@
 </script>
 
 {#if android.isOn}
-  <ul data-settings-group class={FLUSH_LIST}>
+  <ul data-settings-group class={bleeds ? FLUSH_LIST : "flex flex-col"}>
     {#each entries as entry (entry.route)}
       <li>
         <Item look="row">

@@ -55,8 +55,8 @@ const ANDROID_LOOK: PagesListLook = {
   ...TODAYS_LOOK,
   sidebar:
     "hidden shrink-0 flex-col pbs-page-top pbe-xl two-pane:flex two-pane:inline-android-settings-list",
-  caption: "mbe-xs px-xl text-page-title tracking-normal",
-  problems: "px-md",
+  caption: "px-xl text-page-title tracking-normal",
+  problems: "px-md pbs-xs",
   nav: "flex flex-col px-md py-sm",
   list: "flex flex-col",
   row: "relative flex items-center gap-native-row-gap rounded-full ps-native-row-start pe-native-row-end text-native-row-title/native-row-title tracking-native-row-title transition-control min-block-native-row focus-visible:focus-ring",

@@ -46,7 +46,7 @@
 </script>
 
 <div
-  class="mbs-sm flex flex-wrap items-baseline justify-between gap-x-sm px-xs android:max-medium:mbs-none android:max-medium:status-worded:mbs-sm"
+  class="mbs-sm flex flex-wrap items-baseline justify-between gap-x-sm px-xs android:mbs-none android:status-worded:mbs-sm"
 >
   <div role="status" class="flex-1">
     {#if folder !== undefined && (shown?.kind === "finding" || shown?.kind === "reading")}
