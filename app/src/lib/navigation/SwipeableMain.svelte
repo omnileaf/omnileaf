@@ -20,7 +20,10 @@
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import PageNoticeSlot from "#lib/notices/PageNoticeSlot.svelte";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import {
+    isAndroidTabletUpright,
+    WindowWidth,
+  } from "#lib/page/breakpoints.ts";
   import type { SystemMotion } from "#lib/page/display-modes.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
   import { TOP_BAR_FADE } from "#lib/page/top-bar.ts";
@@ -94,6 +97,9 @@
   let fallbackTransition: StepMotion | undefined;
   const backGoesUp = getBackGoesUp();
   const width = new WindowWidth({ isOwn: untrack(() => isAndroid) });
+  const movesAsOnPhone = $derived(
+    isAndroid && (width.current === "compact" || isAndroidTabletUpright()),
+  );
   const previousScreens = getPreviousScreens();
   const swiped = new SwipedScreen({
     isOn: () => isIos,
@@ -212,13 +218,7 @@
     to,
   }: OnNavigate): StepMotion | undefined {
     const main = swiped.element;
-    if (
-      !isAndroid ||
-      width.current !== "compact" ||
-      main === undefined ||
-      from === null ||
-      to === null
-    ) {
+    if (!movesAsOnPhone || main === undefined || from === null || to === null) {
       return;
     }
     const step = screenStep({

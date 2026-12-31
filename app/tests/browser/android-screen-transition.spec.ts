@@ -7,9 +7,9 @@ import type { FakeChannel } from "./fake-backend.ts";
 import {
   expect,
   framesPassed,
-  MEDIUM_MIN_WIDTH,
+  hasPhoneForm,
+  TABLET_ON_ITS_SIDE,
   test,
-  viewportOf,
 } from "./fixtures.ts";
 import { holdScriptedAnimations } from "./held-animations.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
@@ -24,7 +24,6 @@ const EFFECTS_MS = 233;
 const FAST_EFFECTS_MS = 150;
 const FADE_REDUCED_MS = 150;
 const SPRING = /^linear\(/;
-const TABLET = { width: 820, height: 1180 };
 
 interface Played {
   readonly duration: number;
@@ -155,11 +154,11 @@ async function expectStill(page: Page): Promise<void> {
   await expect(outgoing(page)).toHaveCount(0);
 }
 
-test.describe("on an Android phone", () => {
+test.describe("on an Android phone or an upright tablet", () => {
   test.beforeEach(({ page }) => {
     test.skip(
-      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
-      "only a phone slides its screens",
+      !hasPhoneForm(page, "android"),
+      "only the phone's form moves its screens",
     );
   });
 
@@ -493,8 +492,8 @@ test.describe("on an Android phone", () => {
   });
 });
 
-test("keeps a tablet's screens still", async ({ page }) => {
-  await page.setViewportSize(TABLET);
+test("keeps the screens of a tablet on its side still", async ({ page }) => {
+  await page.setViewportSize(TABLET_ON_ITS_SIDE);
   await showScreen(page, LIBRARY);
 
   await openInApp(page, SERIES);
@@ -506,10 +505,10 @@ for (const [way, goBack] of [
   ["the page's own button", (page: Page) => backLink(page).click()],
   ["the system's back", (page: Page) => page.goBack()],
 ] as const) {
-  test(`keeps a tablet's screens still going back to the Library with ${way}`, async ({
+  test(`keeps the screens of a tablet on its side still going back to the Library with ${way}`, async ({
     page,
   }) => {
-    await page.setViewportSize(TABLET);
+    await page.setViewportSize(TABLET_ON_ITS_SIDE);
     await showScreen(page, LIBRARY);
     await openInApp(page, SERIES);
     await expect(backLink(page)).toBeVisible();

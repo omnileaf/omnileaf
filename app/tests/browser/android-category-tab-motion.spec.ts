@@ -7,7 +7,9 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  hasPhoneForm,
   MEDIUM_MIN_WIDTH,
+  TABLET_ON_ITS_SIDE,
   test,
   viewportOf,
 } from "./fixtures.ts";
@@ -38,7 +40,7 @@ const TAB_INLINE_PADDING = 16;
 const LINE_PLACES = 0;
 const SWIPED_PX = 60;
 const SWIPE_STEPS = 6;
-const TABLET = { width: 820, height: 1180 };
+const UPRIGHT_TABLET = { width: 820, height: 1180 };
 
 interface Played {
   readonly id: string;
@@ -164,13 +166,13 @@ async function holdStill(page: Page, group: string): Promise<void> {
 }
 
 test.describe(
-  "tapping a category on an Android phone",
+  "tapping a category on an Android phone or an upright tablet",
   { tag: "@native" },
   () => {
     test.beforeEach(({ page }) => {
       test.skip(
-        viewportOf(page).width >= MEDIUM_MIN_WIDTH,
-        "a phone's category tabs",
+        !hasPhoneForm(page, "android"),
+        "only the phone's category tabs move",
       );
     });
 
@@ -336,13 +338,32 @@ test.describe(
   },
 );
 
-test("keeps a tablet's categories still", async ({ page }) => {
-  test.skip(viewportOf(page).width < MEDIUM_MIN_WIDTH, "a tablet's tabs");
-  await page.setViewportSize(TABLET);
-  await openLibrary(page);
+test.describe("a category tapped on an Android tablet", () => {
+  test.beforeEach(({ page }) => {
+    test.skip(viewportOf(page).width < MEDIUM_MIN_WIDTH, "a tablet's tabs");
+  });
 
-  await tabs(page).getByRole("tab", { name: "Comics" }).click();
-  await expectChosen(page, "Comics");
+  async function openComics(
+    page: Page,
+    viewport: { readonly width: number; readonly height: number },
+  ): Promise<void> {
+    await page.setViewportSize(viewport);
+    await openLibrary(page);
+    await tabs(page).getByRole("tab", { name: "Comics" }).click();
+    await expectChosen(page, "Comics");
+  }
 
-  expect(await heldAnimations(page)).toEqual([]);
+  test("moves as on a phone while the tablet is upright", async ({ page }) => {
+    await openComics(page, UPRIGHT_TABLET);
+
+    await expect
+      .poll(() => played(covers(page)))
+      .toEqual(arrivesFrom(COMES_FROM));
+  });
+
+  test("stays still while the tablet is on its side", async ({ page }) => {
+    await openComics(page, TABLET_ON_ITS_SIDE);
+
+    expect(await heldAnimations(page)).toEqual([]);
+  });
 });
