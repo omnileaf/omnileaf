@@ -323,6 +323,26 @@ for (const textScale of [1, 1.2, 1.35, 2]) {
   });
 }
 
+test("leaves no room for the dropped columns in a long Linux list with large text", async () => {
+  await linuxTable(
+    {
+      books: Array.from({ length: 200 }, (_, index) => bookNumbered(index + 1)),
+    },
+    2,
+  );
+
+  const table = page.getByRole("table").element().getBoundingClientRect();
+  const last = page
+    .getByRole("columnheader", { name: "Actions" })
+    .element()
+    .getBoundingClientRect();
+
+  await expect
+    .poll(() => document.querySelectorAll("tbody tr[aria-hidden]").length)
+    .toBeGreaterThan(0);
+  expect(last.right).toBeCloseTo(table.right, 0);
+});
+
 test("moves the added date and the pages under the book's name on Linux once large text leaves no room", async () => {
   await linuxTable({}, 2);
 

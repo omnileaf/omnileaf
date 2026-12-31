@@ -115,7 +115,10 @@
     return isAndroid ? withTheText : fixed;
   }
 
-  const marksJustRead = platform === "linux";
+  const isLinux = platform === "linux";
+  /** On Linux large text drops two columns, and a spacing row across all six would keep room for them. */
+  const spacedColumns = $derived(isLinux ? 1 : shownColumns);
+  const marksJustRead = isLinux;
   const foundBook = foundBookReturn();
 
   let menuBook: SeriesBook | undefined = $state();
@@ -177,7 +180,7 @@
         items={books}
         key={(book: SeriesBook) => book.id}
         label={m.series_books_list()}
-        columns={shownColumns}
+        columns={spacedColumns}
         {isComplete}
         {onNearEnd}
         {orderedBy}
