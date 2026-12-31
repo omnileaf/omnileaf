@@ -58,6 +58,11 @@ const TODAY: ListRowLook = {
   continueMark: "",
 };
 
+const IPAD: ListRowLook = {
+  ...TODAY,
+  downloaded: `${DOWNLOADED} bg-native-cover-badge text-native-on-cover-badge backdrop-blur-ios`,
+};
+
 const PHONE: ListRowLook = {
   row: "relative flex items-center gap-xs after:absolute after:inset-e-none after:inset-be-none after:inset-s-[calc(var(--spacing-native-list-cover)+var(--spacing-md))] after:bg-native-row-rule after:block-native-hairline",
   cover: COVER,
@@ -116,5 +121,8 @@ export function listRowLook(
   width: WidthClass,
 ): ListRowLook {
   const phone = phoneOf(platform, width);
-  return phone === undefined ? TODAY : PHONE_ROWS[phone];
+  if (phone !== undefined) {
+    return PHONE_ROWS[phone];
+  }
+  return platform === "ios" ? IPAD : TODAY;
 }

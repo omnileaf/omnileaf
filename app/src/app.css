@@ -3222,11 +3222,22 @@
     minmax(
       max(
         calc(var(--spacing-cover-fit) * var(--shown-text-scale)),
-        var(--covers-title-min, 0px)
+        var(--covers-title-min, 0px),
+        var(--covers-upright-min, 0px)
       ),
       1fr
     )
   );
+
+  @variant medium {
+    @variant ios {
+      @media (orientation: portrait) {
+        --covers-upright-min: calc(
+          (100% - 4 * var(--covers-gap, 0px)) / 5 - 1px
+        );
+      }
+    }
+  }
 }
 
 @utility grid-cols-covers-per-row {

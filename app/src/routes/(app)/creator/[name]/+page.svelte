@@ -20,7 +20,8 @@
   } from "#lib/components/ui/breadcrumb/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
-  import type { Platform } from "#lib/ipc/bindings.ts";
+  import { DEFAULT_LIBRARY_VIEW, type Platform } from "#lib/ipc/bindings.ts";
+  import { coverLook } from "#lib/library/cover-look.ts";
   import CoverImage from "#lib/library/CoverImage.svelte";
   import { coverTileLook } from "#lib/library/cover-tile.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
@@ -62,6 +63,7 @@
   const BACK_ICON_SIZE = 20;
   const ICON_SIZE = 16;
   const ANDROID_BUTTON_ICON_SIZE = 20;
+  const LIBRARY_COVERS = coverLook(DEFAULT_LIBRARY_VIEW.coversPerRow);
   const TODAYS_ACTIONS: ActionGroupLook = {
     group: "flex flex-wrap justify-center gap-sm",
     main: "",
@@ -273,8 +275,13 @@
       <ul
         aria-label={m.creator_series_list({ name: shownName })}
         class={[
-          "grid grid-cols-3 gap-y-cover-row expanded:grid-cols-6 expanded:gap-x-xl expanded:gap-y-cover-row-wide",
-          isAndroidPhone ? "gap-x-sm pbs-sm" : "gap-x-md",
+          "grid",
+          hasTabsAtTop
+            ? ["grid-cols-covers-fit", LIBRARY_COVERS.gap]
+            : [
+                "grid-cols-3 gap-y-cover-row expanded:grid-cols-6 expanded:gap-x-xl expanded:gap-y-cover-row-wide",
+                isAndroidPhone ? "gap-x-sm pbs-sm" : "gap-x-md",
+              ],
         ]}
       >
         {#each found as series (series.id)}
