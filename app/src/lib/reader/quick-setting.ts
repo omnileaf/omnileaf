@@ -58,7 +58,7 @@ const SEGMENT_LOOK: QuickSettingLook = {
   pill: "",
   words: "contents",
   group:
-    "flex flex-wrap items-stretch rounded-shadcn-control shadow-raised large:hidden",
+    "flex flex-wrap items-stretch rounded-shadcn-control shadow-raised linux:shadow-none large:hidden",
 };
 
 const CAPSULE_LIT = "bg-native-tab-pill";

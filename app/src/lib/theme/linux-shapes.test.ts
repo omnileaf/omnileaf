@@ -12,6 +12,7 @@ const PILL = "9999px";
 /** Each shape token with the length it resolves to on Linux, and on iOS and Android at the same width. */
 const SHAPES = {
   "--radius-shadcn-button": { linux: PILL, ios: "8px", android: PILL },
+  "--radius-control": { linux: "14px", ios: "10px", android: "10px" },
   "--radius-button": { linux: PILL, ios: "10px", android: "10px" },
   "--radius-small-control": { linux: PILL, ios: "8px", android: "8px" },
   "--radius-toast-action": { linux: PILL, ios: "4px", android: "4px" },

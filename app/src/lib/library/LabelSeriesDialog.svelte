@@ -13,6 +13,7 @@
   } from "#lib/components/ui/dialog/alert-look.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
+  import { LINUX_FIELD } from "#lib/components/ui/input/linux-field.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
   import {
@@ -104,8 +105,7 @@
     "m-[calc((var(--spacing-native-button)-var(--spacing-checkbox))/2)]";
   const IPAD_PANEL = `${IPAD_SHEET} block-fit inline-dialog max-block-dialog-limit`;
   const GROUPED = { "data-ground": "grouped" } as const;
-  const SHARED_FIELD =
-    "gap-sm rounded-control border border-border bg-background px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
+  const SHARED_FIELD = `gap-sm rounded-control border border-border bg-background px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target ${LINUX_FIELD}`;
 
   const PANEL =
     "inset-none m-auto flex flex-col overflow-hidden rounded-panel bg-dialog text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";

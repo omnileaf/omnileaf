@@ -19,7 +19,7 @@
     "pointer-events-none absolute inset-e-pill-inline text-muted";
 
   const FIELD =
-    "flex-1 appearance-none rounded-select border border-select-edge bg-select ps-md pe-select-end text-label text-ellipsis block-panel-field min-inline-none macos:shadow-raised windows:border-be-windows-stroke-strong linux:shadow-raised";
+    "flex-1 appearance-none rounded-select border border-select-edge bg-select ps-md pe-select-end text-label text-ellipsis block-panel-field min-inline-none macos:shadow-raised windows:border-be-windows-stroke-strong";
 
   type FieldAttributes = SelectName & {
     readonly id?: string;

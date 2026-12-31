@@ -24,7 +24,7 @@ const PLATED_CARD = `rounded-card border border-border bg-card px-lg py-field-ca
 const TODAYS_LOOK: ReportLook = {
   card: PLATED_CARD,
   field:
-    "flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button focus:border-accent aria-invalid:border-danger touch:text-body touch:block-touch-target",
+    "flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised linux:shadow-none block-pointer-button focus:border-accent aria-invalid:border-danger touch:text-body touch:block-touch-target",
   send: {
     look: "primary",
     class:

@@ -1,5 +1,6 @@
 import { cn } from "#lib/components/cn.ts";
 import type { ButtonVariant } from "#lib/components/ui/button/looks.ts";
+import { LINUX_FIELD } from "#lib/components/ui/input/linux-field.ts";
 import type { ItemLook } from "#lib/components/ui/item/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
@@ -50,7 +51,7 @@ export interface JumpListPhoneTools {
 
 export const JUMP_LIST_LOOK: JumpListLook = {
   root: "flex flex-col gap-sm",
-  find: "gap-sm rounded-shadcn-control border border-border bg-background px-md text-muted min-block-touch-target focus-within:border-accent expanded:min-block-pointer-button",
+  find: `gap-sm rounded-shadcn-control border border-border bg-background px-md text-muted min-block-touch-target focus-within:border-accent expanded:min-block-pointer-button ${LINUX_FIELD}`,
   findIconSize: 16,
   tools: "flex items-stretch gap-sm",
   list: "flex flex-col overflow-hidden max-expanded:divide-y max-expanded:divide-border max-expanded:rounded-shadcn-control max-expanded:border max-expanded:border-border expanded:gap-2xs",

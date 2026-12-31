@@ -80,7 +80,7 @@ test("draws linux's tabs as shadcn's, a muted track hugging raised triggers", as
     listCorner: "22px",
     listFill: resolvedColour("--muted", "backgroundColor"),
     listIsHugged: true,
-    triggerCorner: "8px",
+    triggerCorner: "9999px",
     chosenFill: resolvedColour("--raised", "backgroundColor"),
     chosenWeight: "600",
     otherFill: "rgba(0, 0, 0, 0)",

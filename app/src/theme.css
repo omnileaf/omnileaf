@@ -922,6 +922,7 @@
   --dialog-radius: var(--radius-4xl);
   --select-radius: var(--radius-3xl);
   --input-group-radius: var(--radius-3xl);
+  --shadcn-control-radius: var(--radius-3xl);
   --menu-radius: var(--radius-2xl);
   --toast-radius: var(--radius-2xl);
 

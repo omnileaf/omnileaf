@@ -12,6 +12,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
+  import { LINUX_FIELD } from "#lib/components/ui/input/linux-field.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
@@ -65,7 +66,7 @@
     }
     return currentPlatform() === "ios"
       ? "gap-sm rounded-full border border-transparent bg-native-button-secondary px-md text-muted block-native-target focus-within:border-accent"
-      : "gap-sm rounded-control border border-border bg-card px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
+      : `gap-sm rounded-control border border-border bg-card px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target ${LINUX_FIELD}`;
   });
   const textScale = new TextScale();
   const wrapsNames = $derived((android.isOn || ios.isOn) && textScale.isLarge);

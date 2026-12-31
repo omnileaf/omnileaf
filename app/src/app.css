@@ -1617,6 +1617,7 @@
 :root {
   @variant linux {
     --radius-shadcn-button: 9999px;
+    --radius-control: var(--radius-xl);
     --radius-button: 9999px;
     --radius-small-control: 9999px;
     --radius-toast-action: 9999px;
@@ -1860,7 +1861,7 @@
   --shadow-reader-glass: var(--reader-glass-shadow);
   --radius-sidebar-row: var(--sidebar-row-radius);
   --spacing-sidebar-row: var(--sidebar-row-height);
-  --radius-shadcn-control: var(--radius-md);
+  --radius-shadcn-control: var(--shadcn-control-radius, var(--radius-md));
   --radius-empty-media: var(--empty-art-radius);
   --radius-label-badge: var(--label-badge-radius);
   --radius-link: var(--radius-sm);
