@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "vitest";
 import { adbShell } from "./android-settings.ts";
 import { describeOnEmulator } from "./app-session.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
-import { pushNoisyPage } from "./noisy-page.ts";
+import { pushNoisyPage } from "./made-pages.ts";
 import { ON_THE_BOOK, pageCountOf } from "./sample-book.ts";
 import { pollUntil, xpath } from "./webdriver.ts";
 

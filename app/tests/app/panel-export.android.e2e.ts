@@ -27,10 +27,15 @@ import {
 } from "./documents-picker.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { openFromTheLauncher } from "./icon-action-intent.ts";
-import { pushNoisyPage } from "./noisy-page.ts";
+import { pushFlatPage, pushNoisyPage } from "./made-pages.ts";
 import { isPageCovered, waitForAppFocus } from "./recents.ts";
 import { FIRST_SERIES_COVER } from "./sample-book.ts";
-import { pollUntil, untilScriptAnswers, xpath } from "./webdriver.ts";
+import {
+  type Locator,
+  pollUntil,
+  untilScriptAnswers,
+  xpath,
+} from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
 const SHARE_LIFETIME_S = 300;
@@ -51,9 +56,15 @@ const OPEN_SHARE_SHEET =
 const LARGE_SERIES = "Sample Series 90";
 const LARGE_PANEL = `${LARGE_SERIES} Volume 1 p1.png`;
 const LARGE_PAGE = { width: 2600, height: 3400 };
-const LARGE_COVER = xpath(
-  `//ul[@aria-label='Series']//a[.//*[normalize-space()='${LARGE_SERIES}']]`,
-);
+const HUGE_SERIES = "Sample Series 91";
+/** More than the webview of a small phone draws at its own size. */
+const HUGE_PAGE = { width: 5000, height: 7500 };
+const PNG_WIDTH_AT = 16;
+/** How much of the page is chosen across when Save a panel opens. */
+const CHOSEN_FIRST = 3 / 4;
+const coverOf = (series: string): Locator =>
+  xpath(`//ul[@aria-label='Series']//a[.//*[normalize-space()='${series}']]`);
+const LARGE_COVER = coverOf(LARGE_SERIES);
 const LIBRARY_PAGE = xpath("//main");
 const FIRST_BOOK = xpath("(//main//a[starts-with(@href, '/read/')])[1]");
 const MORE = xpath("//button[starts-with(@aria-label, 'More for ')]");
@@ -159,9 +170,15 @@ const asksFor = (command: string, args: object): string =>
 describeOnEmulator("saving and sharing a panel", (appSession) => {
   const folders: DocumentsFixture[] = [];
 
-  useSampleLibraryFromFiles(appSession, (library) =>
-    pushNoisyPage(`${library}/${LARGE_SERIES}/${LARGE_SERIES} v01`, LARGE_PAGE),
-  );
+  let library = "";
+
+  useSampleLibraryFromFiles(appSession, (folder) => {
+    library = folder;
+    return pushNoisyPage(
+      `${library}/${LARGE_SERIES}/${LARGE_SERIES} v01`,
+      LARGE_PAGE,
+    );
+  });
 
   beforeAll(async () => {
     await appSession().run(SKIP_READER_GUIDES);
@@ -327,13 +344,41 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
   );
 
   test(
+    "saves a panel at the page's own size where the webview draws a page smaller",
+    async () => {
+      const folder = await newFolder();
+      const series = `${library}/${HUGE_SERIES}`;
+      try {
+        await pushFlatPage(`${series}/${HUGE_SERIES} v01`, HUGE_PAGE);
+        await call("rescan_library_folders", {});
+        await openLibraryPage(appSession());
+        await openReview(coverOf(HUGE_SERIES));
+
+        await press(SAVE);
+        await saveInPicker(appSession(), folder.name);
+        await appSession().waitUntil(IS_SAVED, "the crop saved");
+
+        const saved = await adbFile(
+          `${folder.path}/${HUGE_SERIES} Volume 1 p1.png`,
+        );
+        expect(saved.readUInt32BE(PNG_WIDTH_AT) / HUGE_PAGE.width).toBeCloseTo(
+          CHOSEN_FIRST,
+          2,
+        );
+      } finally {
+        await leaveTheReader();
+        await adbShell(`rm -rf '${series}'`);
+        await call("rescan_library_folders", {});
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
     "adds no book to the Library for panels saved into its folder",
     async () => {
-      const [place = ""] = (
-        await adbShell("ls -d /sdcard/Documents/*/Sample*Library*")
-      ).split(/\r?\n/u);
       const saved = [PANEL, `Second ${PANEL}`].map(
-        (name) => `${place}/${name}`,
+        (name) => `${library}/${name}`,
       );
       const [first = "", second = ""] = saved;
       try {
@@ -341,22 +386,22 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
         await press(SAVE);
         await saveInPicker(
           appSession(),
-          basename(dirname(place)),
-          basename(place),
+          basename(dirname(library)),
+          basename(library),
         );
         await appSession().waitUntil(IS_SAVED, "the crop saved");
-        const added = async (): Promise<unknown[]> =>
+        const added = async (): Promise<number> =>
           (
             (await call("rescan_library_folders", {})) as {
               outcome: { added: number };
             }[]
-          ).map(({ outcome }) => outcome.added);
+          ).reduce((sum, { outcome }) => sum + outcome.added, 0);
         expect(await adbShell(`ls '${first}'`)).toBe(first);
-        expect(await added()).toEqual([0, 0]);
+        expect(await added()).toBe(0);
 
         await adbShell(`cp '${first}' '${second}'`);
 
-        expect(await added()).toEqual([0, 1]);
+        expect(await added()).toBe(1);
       } finally {
         await adbShell(`rm -f '${first}' '${second}'`);
         await call("rescan_library_folders", {});
