@@ -1307,7 +1307,6 @@
   });
 
   function closeReaderGuide(): void {
-    settings.rememberDefaultPageTurn();
     seenOnce(guideKey).see();
     guidesSeenNow.add(guideKey);
     hints.disarmReplay();

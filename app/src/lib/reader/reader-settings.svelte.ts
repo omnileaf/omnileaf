@@ -209,19 +209,19 @@ function isLookKey(key: string): key is keyof ReaderLook {
   return Object.hasOwn(LOOK_READERS, key);
 }
 
-/** Keeps only what it understands, so a stored look from another version reads as no change. */
-function lookIn(text: string | null): Partial<ReaderLook> {
-  let parsed: unknown;
+function storedObject(text: string | null): object {
   try {
-    parsed = JSON.parse(text ?? "{}");
+    const parsed: unknown = JSON.parse(text ?? "{}");
+    return typeof parsed === "object" && parsed !== null ? parsed : {};
   } catch {
     return {};
   }
-  if (typeof parsed !== "object" || parsed === null) {
-    return {};
-  }
+}
+
+/** Keeps only what it understands, so a stored look from another version reads as no change. */
+function lookIn(text: string | null): Partial<ReaderLook> {
   return Object.fromEntries(
-    Object.entries(parsed).flatMap(([key, stored]) => {
+    Object.entries(storedObject(text)).flatMap(([key, stored]) => {
       const value = isLookKey(key) ? LOOK_READERS[key](stored) : undefined;
       return value === undefined ? [] : [[key, value]];
     }),
@@ -252,66 +252,24 @@ export function presetLookOf(look: ReaderLook): PresetLook {
   );
 }
 
-type ReaderPreferenceStore = PreferenceStore &
-  Partial<Pick<Storage, "key" | "length">>;
+/** Every look shared by all series was stored whole until page turns moved to Normal, so its Instant only says what was chosen once this is stored with it. */
+const MOVED_TO_NORMAL_TURNS = { movedToNormalTurns: true } as const;
 
-const READER_HISTORY_PREFIXES = [
-  "omnileaf.readerSettings.",
-  "omnileaf.readerGuide.",
-  "omnileaf.readerHints.",
-  "omnileaf.readingDirection.",
-];
-
-function hasReaderHistory(
-  store: ReaderPreferenceStore | undefined,
-  knownEntries: readonly (string | null)[],
-): boolean {
-  if (knownEntries.some((entry) => entry !== null)) {
-    return true;
-  }
-  try {
-    for (let index = 0; index < (store?.length ?? 0); index += 1) {
-      const key = store?.key?.(index);
-      if (
-        key === "omnileaf.readingMode.newSeries" ||
-        READER_HISTORY_PREFIXES.some((prefix) => key?.startsWith(prefix))
-      ) {
-        return true;
-      }
-    }
-  } catch {
-    return false;
-  }
-  return false;
+function hasMovedToNormalTurns(text: string | null): boolean {
+  const stored = storedObject(text);
+  return "movedToNormalTurns" in stored && stored.movedToNormalTurns === true;
 }
 
-function sharedLookIn(
-  stored: StoredPreference,
-  store: ReaderPreferenceStore | undefined,
-  knownEntries: readonly (string | null)[] = [],
-): ReaderLook {
+function sharedLookIn(stored: StoredPreference): ReaderLook {
   const text = stored.read();
-  const look = lookIn(text);
-  const pageTurn =
-    look.pageTurn ??
-    (text !== null || hasReaderHistory(store, knownEntries)
-      ? "instant"
-      : DEFAULT_LOOK.pageTurn);
-  return { ...DEFAULT_LOOK, ...look, pageTurn };
+  const look = { ...DEFAULT_LOOK, ...lookIn(text) };
+  return look.pageTurn === "instant" && !hasMovedToNormalTurns(text)
+    ? { ...look, pageTurn: DEFAULT_LOOK.pageTurn }
+    : look;
 }
 
-function keepNewReaderPageTurn(stored: StoredPreference): void {
-  stored.writeIfPossible(JSON.stringify({ pageTurn: DEFAULT_LOOK.pageTurn }));
-}
-
-export function rememberPageTurnBeforeReaderHistory(
-  store: ReaderPreferenceStore | undefined,
-  knownEntries: readonly (string | null)[],
-): void {
-  const stored = new StoredPreference(store, ALL_KEY);
-  if (stored.read() === null && !hasReaderHistory(store, knownEntries)) {
-    keepNewReaderPageTurn(stored);
-  }
+function keepSharedLook(stored: StoredPreference, look: ReaderLook): void {
+  stored.writeIfPossible(JSON.stringify({ ...look, ...MOVED_TO_NORMAL_TURNS }));
 }
 
 function scopeIn(stored: string | null): SettingsScope | undefined {
@@ -378,7 +336,7 @@ export class ReaderSettings {
   #isScopeChosen = false;
 
   constructor(
-    store: ReaderPreferenceStore | undefined,
+    store: PreferenceStore | undefined,
     series: string,
     startingScope: SettingsScope = "all",
   ) {
@@ -398,11 +356,7 @@ export class ReaderSettings {
     const own = this.#ownStored.read();
     const scope = this.#scopeStored.read();
     const speedSavedFor = this.#speedSavedForStored.read();
-    this.#shared = sharedLookIn(this.#sharedStored, store, [
-      own,
-      scope,
-      speedSavedFor,
-    ]);
+    this.#shared = sharedLookIn(this.#sharedStored);
     this.#own = lookIn(own);
     const chosenScope = scopeIn(scope);
     this.#isScopeChosen = chosenScope !== undefined;
@@ -498,7 +452,6 @@ export class ReaderSettings {
     if (this.scope !== scope) {
       this.cancelPageFilter();
     }
-    this.rememberDefaultPageTurn();
     this.scope = scope;
     this.#isScopeChosen = true;
     this.#scopeStored.writeIfPossible(scope);
@@ -513,7 +466,6 @@ export class ReaderSettings {
   }
 
   saveSpeedFor(scope: SettingsScope): void {
-    this.rememberDefaultPageTurn();
     this.speedSavedFor = scope;
     this.#speedSavedForStored.writeIfPossible(scope);
     this.changeSpeed(this.speed);
@@ -538,24 +490,14 @@ export class ReaderSettings {
     this.#speedSavedForStored.writeIfPossible(this.speedSavedFor);
   }
 
-  rememberDefaultPageTurn(): void {
-    if (
-      this.#shared.pageTurn === "normal" &&
-      this.#sharedStored.read() === null
-    ) {
-      keepNewReaderPageTurn(this.#sharedStored);
-    }
-  }
-
   #keepOwn(own: Partial<ReaderLook>): void {
-    this.rememberDefaultPageTurn();
     this.#own = own;
     this.#ownStored.writeIfPossible(JSON.stringify(own));
   }
 
   #keepShared(shared: ReaderLook): void {
     this.#shared = shared;
-    this.#sharedStored.writeIfPossible(JSON.stringify(shared));
+    keepSharedLook(this.#sharedStored, shared);
   }
 }
 
@@ -564,9 +506,9 @@ export class ReaderDefaults {
   #look: ReaderLook = $state(DEFAULT_LOOK);
   readonly #stored: StoredPreference;
 
-  constructor(store: ReaderPreferenceStore | undefined) {
+  constructor(store: PreferenceStore | undefined) {
     this.#stored = new StoredPreference(store, ALL_KEY);
-    this.#look = sharedLookIn(this.#stored, store);
+    this.#look = sharedLookIn(this.#stored);
   }
 
   get look(): ReaderLook {
@@ -575,7 +517,7 @@ export class ReaderDefaults {
 
   change<Key extends keyof ReaderLook>(key: Key, value: ReaderLook[Key]): void {
     this.#look = { ...this.#look, [key]: value };
-    this.#stored.writeIfPossible(JSON.stringify(this.#look));
+    keepSharedLook(this.#stored, this.#look);
   }
 }
 
