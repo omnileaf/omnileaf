@@ -3,6 +3,7 @@
   import { on } from "svelte/events";
 
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { takePhoneForm } from "#lib/page/breakpoints.ts";
   import { dockedBarRoom } from "#lib/notices/toast-room.ts";
   import { followFingers, isTouched } from "#lib/virtual-grid/fingers.ts";
   import { jumpToTop } from "#lib/virtual-grid/go-to-top.ts";
@@ -63,6 +64,7 @@
   let showing: number | undefined;
   let resting: ReturnType<typeof setTimeout> | undefined;
   const isShown = $derived(isScrolling || grabbedAt !== undefined);
+  const phoneForm = takePhoneForm();
   const androidPhone = new AndroidPhone();
   const edgeGap = $derived(
     androidPhone.isOn ? ANDROID_PHONE_EDGE_GAP_PX : EDGE_GAP_PX,
@@ -403,6 +405,7 @@
   <div
     bind:this={handle}
     data-fast-scroll-handle
+    {...phoneForm}
     aria-hidden="true"
     class={[
       "fixed inset-bs-none z-series-bar flex cursor-grab touch-none justify-end block-native-fast-scroll-thumb-length inline-fast-scroll-hit android:max-medium:transition-opacity android:max-medium:duration-fade android:max-medium:ease-out",
@@ -431,6 +434,7 @@
   {#if grabbedAt !== undefined && letter !== undefined}
     <span
       data-fast-scroll-letter
+      {...phoneForm}
       aria-hidden="true"
       class="fixed inset-bs-none z-series-bar mbs-native-fast-scroll-letter-lift flex items-center justify-center rounded-native-fast-scroll-letter bg-native-fast-scroll-letter text-title font-bold text-native-on-fast-scroll-letter block-native-fast-scroll-letter inline-native-fast-scroll-letter android:text-native-large-title/native-large-title android:font-native-large-title android:tracking-native-large-title android:max-medium:text-native-fast-scroll-letter-type/native-fast-scroll-letter-type android:max-medium:font-native-fast-scroll-letter-type android:max-medium:tracking-native-fast-scroll-letter-type"
       style:transform="translateY({handleTop}px)"
