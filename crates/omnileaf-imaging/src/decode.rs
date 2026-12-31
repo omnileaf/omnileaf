@@ -23,6 +23,8 @@ pub(crate) const MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
 const RGB_BYTES_PER_PIXEL: u64 = 3;
 /// Each sample of a progressive JPEG keeps a 16-bit coefficient at full size until its last scan.
 const COEFFICIENT_BYTES: u64 = 2;
+/// Each sample of a lossless JPEG is held as a difference, a result and a pixel, all of 16 bits.
+const LOSSLESS_SAMPLE_BYTES: u64 = 6;
 /// The widest block a JPEG pads its samples to, which its coefficients take room for.
 const MAX_JPEG_MCU_EDGE: u64 = 32;
 const JPEG_BLOCK_EDGE: u64 = 8;
@@ -259,18 +261,20 @@ fn jpeg_pixels(bytes: &[u8], size: Size) -> Result<Pixels, ImagingError> {
         PixelFormat::RGB24 | PixelFormat::CMYK32 => as_u64(info.pixel_format.pixel_bytes()),
         PixelFormat::L16 => return Err(ImagingError::Unsupported),
     };
-    let coefficients = if info.coding_process == CodingProcess::DctProgressive {
-        planes.saturating_mul(COEFFICIENT_BYTES)
-    } else {
-        0
-    };
+    let held = planes.saturating_mul(held_sample_bytes(info.coding_process));
     let needed = size
         .pixels()
         .saturating_mul(interleaved)
         .saturating_add(planes)
-        .saturating_add(coefficients);
-    if needed > MAX_DECODED_BYTES && info.pixel_format == PixelFormat::RGB24 {
-        return jpeg_pixels_without_planes(bytes, size, coefficients);
+        .saturating_add(held);
+    let needs_no_planes = info.pixel_format == PixelFormat::RGB24
+        && match info.coding_process {
+            CodingProcess::DctProgressive => jpeg_first_scan(bytes).is_some(),
+            CodingProcess::DctSequential => jpeg_first_scan(bytes) == Some(FirstScan::EveryColour),
+            CodingProcess::Lossless => false,
+        };
+    if needed > MAX_DECODED_BYTES && needs_no_planes {
+        return jpeg_pixels_without_planes(bytes, size, held);
     }
     ensure_within_budget(size, needed)?;
     let samples = decoder.decode().map_err(failed)?;
@@ -287,7 +291,16 @@ fn jpeg_pixels(bytes: &[u8], size: Size) -> Result<Pixels, ImagingError> {
     })
 }
 
-/// Decodes a colour JPEG straight into its pixels, for one too large to hold in separate planes as well.
+/// How many bytes the decoder holds of each sample until the whole image is read, beside the finished one.
+const fn held_sample_bytes(process: CodingProcess) -> u64 {
+    match process {
+        CodingProcess::DctSequential => 0,
+        CodingProcess::DctProgressive => COEFFICIENT_BYTES,
+        CodingProcess::Lossless => LOSSLESS_SAMPLE_BYTES,
+    }
+}
+
+/// Decodes a colour JPEG straight into its pixels, for one too large to hold in separate planes as well; its decoder mixes up the colours of a sequential one that keeps them in separate scans.
 fn jpeg_pixels_without_planes(
     bytes: &[u8],
     size: Size,
@@ -326,15 +339,12 @@ fn jpeg_decode_bytes(source: Size, scaled: Size, info: jpeg_decoder::ImageInfo) 
         .pixels()
         .saturating_mul(samples_per_pixel.saturating_mul(2))
         .saturating_add(rgb_bytes(scaled));
-    let coefficient_bytes = if info.coding_process == CodingProcess::DctProgressive {
-        let padded_pixels = u64::from(source.width)
-            .next_multiple_of(MAX_JPEG_MCU_EDGE)
-            .saturating_mul(u64::from(source.height).next_multiple_of(MAX_JPEG_MCU_EDGE));
-        padded_pixels.saturating_mul(samples_per_pixel.saturating_mul(COEFFICIENT_BYTES))
-    } else {
-        0
-    };
-    scaled_bytes.saturating_add(coefficient_bytes)
+    let padded_pixels = u64::from(source.width)
+        .next_multiple_of(MAX_JPEG_MCU_EDGE)
+        .saturating_mul(u64::from(source.height).next_multiple_of(MAX_JPEG_MCU_EDGE));
+    let held_bytes = padded_pixels
+        .saturating_mul(samples_per_pixel.saturating_mul(held_sample_bytes(info.coding_process)));
+    scaled_bytes.saturating_add(held_bytes)
 }
 
 fn png_decoder(bytes: &[u8], budget: u64) -> png::Decoder<Cursor<&[u8]>> {
@@ -521,6 +531,42 @@ fn jpeg_plane_samples(bytes: &[u8]) -> Option<u64> {
         * height.div_ceil((down * JPEG_BLOCK_EDGE).max(1));
     let blocks_in_unit: u64 = factors().map(|(across, down)| across * down).sum();
     Some(units * blocks_in_unit * JPEG_BLOCK_EDGE * JPEG_BLOCK_EDGE)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FirstScan {
+    EveryColour,
+    SomeColours,
+}
+
+/// Which colours the first scan holds, or None where the segments ahead of it do not follow each other in the one way every decoder reads alike.
+fn jpeg_first_scan(bytes: &[u8]) -> Option<FirstScan> {
+    const SOI: &[u8] = b"\xff\xd8";
+    const COLOURS_IN_FRAME: usize = 5;
+    let mut rest = bytes.strip_prefix(SOI)?;
+    let mut colours = None;
+    loop {
+        let Some((&[0xff, marker, high, low], payload)) = rest.split_first_chunk::<4>() else {
+            return None;
+        };
+        if matches!(marker, 0x00..=0xbf | 0xd0..=0xd9 | 0xff) {
+            return None;
+        }
+        let length = usize::from(u16::from_be_bytes([high, low])).checked_sub(2)?;
+        let (segment, following) = payload.split_at_checked(length)?;
+        if marker == START_OF_SCAN {
+            let held = segment.first()?;
+            return Some(if *held == colours? {
+                FirstScan::EveryColour
+            } else {
+                FirstScan::SomeColours
+            });
+        }
+        if is_start_of_frame(marker) && colours.replace(*segment.get(COLOURS_IN_FRAME)?).is_some() {
+            return None;
+        }
+        rest = following;
+    }
 }
 
 /// Every frame marker lies in one range with three markers of other meanings.

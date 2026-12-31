@@ -42,6 +42,6 @@ pub use rar::{RarEncryption, RarFormat, RarMethod, RarOptions, RarVolume, cbr};
 pub use rar_checksums::refresh_rar_header_checksums;
 pub use scratch_folder::ScratchFolder;
 pub use speed_trial::{Pass, Sampling, SpeedTrial, Statistic, TIMED_PASSES, TrialOutcome};
-pub use strip::strip_jpeg;
+pub use strip::{strip_jpeg, strip_jpeg_in_scans};
 pub use timing_budget::{BUDGET_SLACK_VARIABLE, InvalidBudgetSlack, TimingBudget};
 pub use waiting::{Deadline, GENEROUS_WAIT, wait_until, wait_until_deadline, yield_times};

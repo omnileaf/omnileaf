@@ -1727,7 +1727,7 @@ mod tests {
     use omnileaf_sync_proto::{Fingerprint, ImageEntry};
     use omnileaf_testkit::{
         ArchiveEntry, Compression, Packing, PageShape, ScratchFolder, cb7, cbz, page_png,
-        page_webp, strip_jpeg,
+        page_webp, strip_jpeg, strip_jpeg_in_scans,
     };
 
     use super::*;
@@ -2049,6 +2049,21 @@ mod tests {
         assert_eq!(
             page_size(&cropped.whole).unwrap(),
             page_size(&open.original).unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn crops_a_shrunk_page_too_large_to_read_whole_as_it_was_shown() {
+        let page = strip_jpeg_in_scans(6400, 10000).unwrap();
+        let book = cbz_of("001.jpg", &page);
+        let place = "library/Sample Series/Book.cbz";
+        let mut open = Cropping::opened_from("panel-crop-in-scans", (place, &book), page).await;
+
+        let cropped = open.crop_everything_shown().await;
+
+        assert_eq!(
+            page_size(&cropped.whole).unwrap(),
+            open.request.crop.page_size
         );
     }
 

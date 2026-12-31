@@ -1,8 +1,8 @@
-use std::{error::Error, io::Cursor, iter};
+use std::{error::Error, io::Cursor, iter, slice};
 
 use omnileaf_imaging::{
-    CropTurn, PanelCrop, PanelCropError, PanelRect, Size, crop_full_size_panel_png,
-    crop_panel_png as crop_panel, page_size,
+    CropTurn, ImagingError, PanelCrop, PanelCropError, PanelRect, Size, crop_full_size_panel_png,
+    crop_panel_png as crop_panel, page_size, shrink_page,
 };
 use proptest::prelude::*;
 
@@ -781,4 +781,122 @@ fn a_crop_chosen_on_a_smaller_copy_is_taken_from_the_page_at_its_own_size() {
         crop_full_size_panel_png(&turned, crop_of(page, [0, 0, 1, 1])),
         Err(PanelCropError::Unsupported)
     ));
+}
+
+fn everything_on((width, height): (u16, u16)) -> PanelCrop {
+    let page = size(width.into(), height.into());
+    crop_of(page, [0, 0, page.width, page.height])
+}
+
+#[test]
+fn a_large_jpeg_with_its_colours_in_separate_scans_is_not_saved_in_wrong_ones() {
+    const COLOUR: [u8; 3] = [200, 40, 90];
+    let stored = (6400, 10000);
+    let samples = COLOUR.repeat(6400 * 10000);
+    let [in_one_scan, in_three] = [false, true].map(|is_split| {
+        let mut source = Vec::new();
+        let mut encoder = jpeg_encoder::Encoder::new(&mut source, 90);
+        encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::F_2_2);
+        encoder.set_optimized_huffman_tables(is_split);
+        encoder
+            .encode(&samples, stored.0, stored.1, jpeg_encoder::ColorType::Rgb)
+            .unwrap();
+        source
+    });
+
+    let saved = crop_panel_png(&in_one_scan, everything_on(stored)).unwrap();
+    let refused = crop_panel_png(&in_three, everything_on(stored));
+
+    let (_, pixels) = decoded(&saved).unwrap();
+    assert!(is_nearly(&pixels[..3], COLOUR));
+    assert!(refused.is_err_and(|error| error.is_too_large()));
+}
+
+const SEQUENTIAL_FRAME: u8 = 0xc0;
+const LOSSLESS_FRAME: u8 = 0xc3;
+
+fn segment(marker: u8, payload: &[u8]) -> Made<Vec<u8>> {
+    let length = u16::try_from(payload.len() + 2)?;
+    Ok([&[0xff, marker], &length.to_be_bytes(), payload].concat())
+}
+
+/// A JPEG of so few bytes for its size that nothing but its headers tells how much memory it takes.
+fn crafted_jpeg(
+    frame: u8,
+    (width, height): (u16, u16),
+    channels: u8,
+    scans: &[Vec<u8>],
+) -> Made<Vec<u8>> {
+    let one_code = |table: u8| segment(0xc4, &[&[table, 1][..], &[0; 16]].concat());
+    let components = (1..=channels).flat_map(|channel| [channel, 0x11, 0]);
+    let sides = [height.to_be_bytes(), width.to_be_bytes()].concat();
+    let header: Vec<u8> = iter::once(8)
+        .chain(sides)
+        .chain([channels])
+        .chain(components)
+        .collect();
+    let mut jpeg = [
+        vec![0xff, 0xd8],
+        segment(0xdb, &[&[0][..], &[1; 64]].concat())?,
+        segment(frame, &header)?,
+        one_code(0)?,
+        one_code(0x10)?,
+    ]
+    .concat();
+    let bits = if frame == LOSSLESS_FRAME {
+        usize::from(width) * usize::from(height)
+    } else {
+        usize::from(width).div_ceil(8) * usize::from(height).div_ceil(8) * 2
+    };
+    for scan in scans {
+        let held = usize::from(*scan.first().ok_or("an empty scan")?);
+        jpeg.extend(segment(0xda, scan)?);
+        jpeg.extend(iter::repeat_n(0, (bits * held).div_ceil(8)));
+    }
+    jpeg.extend([0xff, 0xd9]);
+    Ok(jpeg)
+}
+
+#[test]
+fn refuses_a_jpeg_whose_separate_scans_would_be_kept_whole() {
+    let stored = (9000, 9100);
+    let scans = [1, 2, 3].map(|channel| vec![1, channel, 0, 0, 63, 0]);
+    let source = crafted_jpeg(SEQUENTIAL_FRAME, stored, 3, &scans).unwrap();
+    let first_scan = source
+        .windows(2)
+        .position(|marker| marker == [0xff, 0xda])
+        .unwrap();
+    let mut hidden = source.clone();
+    hidden.insert(first_scan + 1, 0);
+
+    for (page, kind) in [(source, "plain"), (hidden, "with a byte inside a marker")] {
+        assert!(page.len() < 1024 * 1024);
+        let refused = crop_panel_png(&page, everything_on(stored));
+        assert!(refused.is_err_and(|error| error.is_too_large()), "{kind}");
+    }
+}
+
+#[test]
+fn refuses_a_lossless_jpeg_that_takes_more_memory_than_its_pixels() {
+    let grey = vec![1, 1, 0, 1, 0, 0];
+    let colour = vec![3, 1, 0, 2, 0, 3, 0, 1, 0, 0];
+
+    for (channels, scan, stored) in [(1, grey, (7000, 9000)), (3, colour, (5000, 8900))] {
+        let source =
+            crafted_jpeg(LOSSLESS_FRAME, stored, channels, slice::from_ref(&scan)).unwrap();
+        let small =
+            crafted_jpeg(LOSSLESS_FRAME, (40, 60), channels, slice::from_ref(&scan)).unwrap();
+
+        let refused = crop_panel_png(&source, everything_on(stored));
+
+        assert!(
+            refused.is_err_and(|error| error.is_too_large()),
+            "{channels}"
+        );
+        assert!(matches!(
+            shrink_page(&source, 40_000_000),
+            Err(ImagingError::TooLarge { .. })
+        ));
+        assert!(crop_panel_png(&small, everything_on((40, 60))).is_ok());
+    }
 }

@@ -10,9 +10,25 @@ const INK_LUMA: u8 = 40;
 
 /// A colour JPEG strip `width` by `height` in bands of paper and ink, as a long webtoon page is, encoded row by row so its pixels are never all held at once.
 pub fn strip_jpeg(width: u16, height: u16) -> Result<Vec<u8>, FixtureError> {
+    encoded(width, height, |_| {})
+}
+
+/// The same strip with each of its colours in a scan of its own, which few encoders write.
+pub fn strip_jpeg_in_scans(width: u16, height: u16) -> Result<Vec<u8>, FixtureError> {
+    encoded(width, height, |encoder| {
+        encoder.set_optimized_huffman_tables(true);
+    })
+}
+
+fn encoded(
+    width: u16,
+    height: u16,
+    set: impl FnOnce(&mut Encoder<&mut Vec<u8>>),
+) -> Result<Vec<u8>, FixtureError> {
     let mut bytes = Vec::new();
     let mut encoder = Encoder::new(&mut bytes, JPEG_QUALITY);
     encoder.set_sampling_factor(SamplingFactor::R_4_2_0);
+    set(&mut encoder);
     encoder.encode_image(BandedStrip { width, height })?;
     Ok(bytes)
 }
