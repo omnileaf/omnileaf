@@ -37,6 +37,8 @@
     readonly onFit?: ((isOneRow: boolean) => void) | undefined;
     readonly class?: ClassValue;
     readonly segmentClass?: ClassValue;
+    /** The padding segments shrink to before they wrap into rows. */
+    readonly tightSegmentClass?: string | undefined;
     readonly crowded?: Snippet | undefined;
   }
 
@@ -168,6 +170,7 @@
     onFit,
     class: className,
     segmentClass,
+    tightSegmentClass,
     crowded,
   }: Props = $props();
 
@@ -206,13 +209,16 @@
   });
 
   const width = new WindowWidth();
-  const givesUpPadding = $derived(
+  const isRoomyOnPhone = $derived(
     phoneOf(platform, width.current) === "android" &&
       size === "regular" &&
       !hugsLabels,
   );
+  const givesUpPadding = $derived(
+    isRoomyOnPhone || tightSegmentClass !== undefined,
+  );
   const rulerFace = $derived(
-    givesUpPadding ? cn(face, ANDROID_PHONE_REGULAR.tightestFace) : face,
+    isRoomyOnPhone ? cn(face, ANDROID_PHONE_REGULAR.tightestFace) : face,
   );
 
   function onRowOf(): string {
@@ -243,7 +249,8 @@
       : roomyColumns;
   });
   const isOneRow = $derived(columns === options.length);
-  const segmentFace = $derived(isRoomy || !isOneRow ? face : rulerFace);
+  const isTight = $derived(!isRoomy && isOneRow);
+  const segmentFace = $derived(isTight ? rulerFace : face);
   const isCrowded = $derived(crowded !== undefined && !isOneRow);
   const isPillRows = $derived(spansLastRow && !isOneRow);
   const lastSpan = $derived(
@@ -395,6 +402,7 @@
             : ANDROID_SEGMENT.unchosenLayer),
         isPillRows && (isAndroid ? ANDROID_WRAPPED_CORNER : PILL_ROWS.segment),
         segmentClass,
+        isTight && tightSegmentClass,
       ]}
     >
       <SegmentFace
@@ -406,7 +414,7 @@
     </RadioGroupItem>
   {/each}
   <span bind:this={ruler} aria-hidden="true" class={RULER}>
-    {@render copies(rulerFace)}
+    {@render copies(rulerFace, tightSegmentClass)}
   </span>
   {#if givesUpPadding}
     <span bind:this={roomyRuler} aria-hidden="true" class={RULER}>
@@ -418,7 +426,7 @@
   {@render crowded?.()}
 {/if}
 
-{#snippet copies(copyFace: string)}
+{#snippet copies(copyFace: string, tightClass?: string)}
   {#each options as option (option)}
     <span
       class={cn(
@@ -426,6 +434,7 @@
         copyFace,
         isMacosSmall && MACOS_SMALL.segment,
         segmentClass,
+        tightClass,
       )}
     >
       <SegmentFace

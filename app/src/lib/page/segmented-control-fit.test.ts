@@ -8,6 +8,9 @@ import { followCorePlatform } from "./platform";
 import SegmentedControl from "./SegmentedControl.svelte";
 
 const ANDROID_PHONE = { width: 390, height: 844 };
+const ANDROID_TABLET = { width: 1280, height: 800 };
+const ROOMY_PADDING = 12;
+const TIGHT_PADDING = 8;
 const SPARE = 1;
 const SUBPIXEL_SHORTFALL = 0.25;
 const ROOM_BESIDE_NAME = 20;
@@ -239,6 +242,40 @@ test("hands the whole line back once a wrapped group at its row's end fits besid
   expect(track().getBoundingClientRect().top).toBeLessThan(
     asElement(row.firstElementChild ?? row).getBoundingClientRect().bottom,
   );
+});
+
+test("tightens segments that may give up padding before it wraps them, and loosens them once wrapped", async () => {
+  followCorePlatform("android");
+  await page.viewport(ANDROID_TABLET.width, ANDROID_TABLET.height);
+  const heading = document.createElement("h2");
+  heading.id = "show-heading";
+  heading.textContent = "Show";
+  document.body.append(heading);
+  const { container } = await render(SegmentedControl<Option>, {
+    options: OPTIONS,
+    labels: LABELS,
+    chosen: "all",
+    labelledBy: "show-heading",
+    isFullWidth: true,
+    segmentClass: "px-md",
+    tightSegmentClass: "px-sm",
+    onChoose: () => undefined,
+  });
+  const paddings = () =>
+    NAMES.map((name) => getComputedStyle(segment(name)).paddingInlineStart);
+  const roomy = roomFor(NAMES.map(ownWidth));
+  const given = NAMES.length * 2 * (ROOMY_PADDING - TIGHT_PADDING);
+  expect(paddings()).toEqual(NAMES.map(() => `${String(ROOMY_PADDING)}px`));
+
+  container.style.inlineSize = `${String(roomy - given / 2)}px`;
+  await expect
+    .poll(paddings)
+    .toEqual(NAMES.map(() => `${String(TIGHT_PADDING)}px`));
+  expect(rows()).toEqual([NAMES]);
+
+  container.style.inlineSize = `${String(roomy - given - SPARE * 2)}px`;
+  await expect.poll(() => rows().length).toBeGreaterThan(1);
+  expect(paddings()).toEqual(NAMES.map(() => `${String(ROOMY_PADDING)}px`));
 });
 
 test("moves Android's label-hugging segments off one row once their drawn labels no longer fit it", async () => {
