@@ -67,7 +67,7 @@ const SHADCN_TILE: SectionTileLook = {
 const IOS_TILE: SectionTileLook = {
   ...SHADCN_TILE,
   link: `${SHADCN_TILE.link} inline-full`,
-  progressRow: "contents max-medium:flex max-medium:block-progress-thin",
+  progressRow: "flex block-progress-thin",
   pickedCover: IOS_SELECT_CIRCLE.pickedRing,
   mark: IOS_SELECT_CIRCLE.mark,
   markOn: IOS_SELECT_CIRCLE.markOn,
