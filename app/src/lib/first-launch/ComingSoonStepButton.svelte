@@ -10,7 +10,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import {
-    iosPhoneVariantOf,
+    iosVariantOf,
     stepButtonClass,
     type StepButtonKind,
   } from "./step-button.ts";
@@ -20,10 +20,10 @@
   const platform = currentPlatform();
   const iosPhone = new IosPhone();
   const look = $derived(
-    iosPhone.isOn
+    platform === "ios"
       ? [
-          variantClasses(iosPhoneVariantOf(kind), "large", false, platform),
-          "inline-full",
+          variantClasses(iosVariantOf(kind), "large", false, platform),
+          iosPhone.isOn && "inline-full",
         ]
       : [BUTTON_LOOKS[kind], stepButtonClass(kind, platform)],
   );

@@ -12,7 +12,7 @@ export type StepButtonKind = Extract<
 >;
 
 const STEP_BUTTON =
-  "flex items-center justify-center gap-sm px-xl text-body min-block-touch-target disabled:opacity-60 ios:rounded-ios-button android:rounded-full ios:min-block-touch-button android:min-block-first-launch-button desktop:rounded-button desktop:px-lg desktop:text-label desktop:min-block-pointer-target";
+  "flex items-center justify-center gap-sm px-xl text-body min-block-touch-target disabled:opacity-60 android:rounded-full android:min-block-first-launch-button desktop:rounded-button desktop:px-lg desktop:text-label desktop:min-block-pointer-target";
 
 const SETUP_BUTTON =
   "flex items-center justify-center gap-sm min-inline-setup-button disabled:opacity-60";
@@ -34,14 +34,14 @@ const KIND_CLASSES = {
 
 const ANDROID_PRIMARY_OFF = `${ANDROID_DISABLED.primary} disabled:opacity-100`;
 
-const IOS_PHONE_VARIANTS = {
+const IOS_VARIANTS = {
   primary: "primary",
   quiet: "plain",
   outline: "secondary",
 } as const satisfies Record<StepButtonKind, ButtonVariant>;
 
-export function iosPhoneVariantOf(kind: StepButtonKind): ButtonVariant {
-  return IOS_PHONE_VARIANTS[kind];
+export function iosVariantOf(kind: StepButtonKind): ButtonVariant {
+  return IOS_VARIANTS[kind];
 }
 
 const SETUP_VARIANTS = {

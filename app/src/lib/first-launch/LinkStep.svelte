@@ -146,7 +146,7 @@
   <div data-step-body class="flex flex-col gap-lg ios:max-medium:gap-xl">
     <StepHeader>
       {#snippet badge()}
-        <StepBadge icon={LinkHorizontal} iosPhoneIcon="link-2" />
+        <StepBadge icon={LinkHorizontal} iosIcon="link-2" />
       {/snippet}
       {m.first_launch_link_title()}
       {#snippet lead()}

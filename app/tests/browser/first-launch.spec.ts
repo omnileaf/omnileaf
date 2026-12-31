@@ -35,6 +35,7 @@ import {
   sidewaysOverflow,
   test,
   testOnlyInItsWebview,
+  tokenColour,
   viewportOf,
 } from "./fixtures.ts";
 import { appleUserAgentAt } from "./screen-checks.ts";
@@ -352,8 +353,7 @@ function shapeOf(button: Locator): Promise<ButtonShape> {
 }
 
 const DESKTOP_BUTTON = { height: 40, radius: 10, fontSize: 14 };
-const TOUCH_PRIMARY_HEIGHT = 52;
-const IPHONE_PRIMARY_HEIGHT = 50;
+const IOS_PRIMARY_HEIGHT = 50;
 const ANDROID_PRIMARY_HEIGHT = 56;
 const TOUCH_BUTTON_TEXT = 16;
 const STACKED_BUTTON_GAP = 8;
@@ -474,21 +474,35 @@ test.describe("buttons on ios", () => {
     },
   });
 
-  test("makes an iPad's main step button 52px tall with 14px corners, an iPhone's a 50px capsule", async ({
+  test("makes the main step button a 50px capsule on an iPhone and an iPad", async ({
     page,
   }) => {
-    const isIPhone = viewportOf(page).width < MEDIUM_MIN_WIDTH;
     device.folders = [HOME_FOLDER, SAMPLE_COMICS];
     await goTo(page, "Already have comics or books?", "ios");
 
     const shape = await shapeOf(page.getByRole("button", { name: "Continue" }));
 
-    if (isIPhone) {
-      expect(shape.height).toBe(IPHONE_PRIMARY_HEIGHT);
-      expect(shape.radius).toBeGreaterThanOrEqual(IPHONE_PRIMARY_HEIGHT / 2);
-      return;
+    expect(shape.height).toBe(IOS_PRIMARY_HEIGHT);
+    expect(shape.radius).toBeGreaterThanOrEqual(IOS_PRIMARY_HEIGHT / 2);
+  });
+
+  test("draws the icons of the welcome bare, in the accent", async ({
+    page,
+  }) => {
+    await page.goto("/first-launch");
+    const icons = page.getByRole("listitem").locator("[data-icon]");
+    await expect(icons).toHaveCount(3);
+
+    for (const icon of await icons.all()) {
+      await expect(icon).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-accent"),
+      );
+      await expect(icon.locator("xpath=..")).toHaveCSS(
+        "background-color",
+        "rgba(0, 0, 0, 0)",
+      );
     }
-    expect([shape.height, shape.radius]).toEqual([TOUCH_PRIMARY_HEIGHT, 14]);
   });
 });
 
