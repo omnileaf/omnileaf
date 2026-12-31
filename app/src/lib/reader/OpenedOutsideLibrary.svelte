@@ -8,6 +8,8 @@
   } from "#lib/components/ui/alert/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { phoneOf } from "#lib/page/platform.ts";
   import { openedFromLabel } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -27,6 +29,16 @@
     body: "text-label text-muted",
   } as const;
 
+  const IPHONE_LOOK = {
+    icon: FolderSearch,
+    iconName: "folder-search",
+    banner:
+      "rounded-native-notice-tall border-0 bg-native-notice text-native-on-notice shadow-native-notice-lift backdrop-blur-glass backdrop-saturate-180",
+    title:
+      "text-native-notice-title leading-native-notice-title font-native-notice-title tracking-native-notice-title",
+    body: "text-native-notice-body leading-native-notice-body font-native-notice-body tracking-native-notice-body text-native-on-notice",
+  } as const;
+
   let {
     platform,
     isAnnounced,
@@ -37,7 +49,14 @@
     onAddFolder?: (() => void) | undefined;
   } = $props();
 
-  const look = $derived(platform === "android" ? ANDROID_LOOK : TODAYS_LOOK);
+  const width = new WindowWidth();
+  const look = $derived(
+    platform === "android"
+      ? ANDROID_LOOK
+      : phoneOf(platform, width.current) === "ios"
+        ? IPHONE_LOOK
+        : TODAYS_LOOK,
+  );
 </script>
 
 <Alert

@@ -105,6 +105,7 @@
         kitIcon={look.hasKitIcons ? "file-exclamation-point" : undefined}
         {platform}
         {look}
+        tone="warning"
       >
         {m.reader_damaged_title({ title: book.title })}
       </ProblemHeading>
@@ -119,6 +120,7 @@
         icon={TriangleAlert}
         iconName="triangle-alert"
         role="alert"
+        class={look.notice}
       >
         <AlertTitle class={look.text.noticeTitle}>
           {m.reader_damaged_ends_early({

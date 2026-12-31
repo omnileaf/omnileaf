@@ -9,19 +9,26 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import type { ProblemLook } from "#lib/page/problem-look.ts";
 
-  import { PROBLEM_HEAD, problemLayout } from "./problem-heading.ts";
+  import {
+    PROBLEM_HEAD,
+    PROBLEM_TONES,
+    problemLayout,
+    type ProblemTone,
+  } from "./problem-heading.ts";
 
   let {
     icon: Glyph,
     kitIcon,
     platform,
     look,
+    tone,
     children,
   }: {
     icon: Component<LucideProps>;
     kitIcon?: IconName | undefined;
     platform: Platform;
     look: ProblemLook;
+    tone?: ProblemTone | undefined;
     children: Snippet;
   } = $props();
 
@@ -30,7 +37,13 @@
 </script>
 
 <div class={PROBLEM_HEAD[layout]}>
-  <EmptyMedia class={["shrink-0", look.media]}>
+  <EmptyMedia
+    class={[
+      "shrink-0",
+      look.media,
+      tone !== undefined && PROBLEM_TONES[layout][tone],
+    ]}
+  >
     {#if kitIcon === undefined}
       <Glyph size={look.iconSize} aria-hidden="true" />
     {:else}

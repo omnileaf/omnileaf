@@ -143,6 +143,7 @@
         kitIcon={look.hasKitIcons ? "file-x" : undefined}
         {platform}
         {look}
+        tone="muted"
       >
         {m.reader_unsupported_title()}
       </ProblemHeading>
@@ -198,7 +199,7 @@
         {/if}
       </div>
       {#if place !== null}
-        <p class={[look.text.note, "text-muted", PROBLEM_CAPTION[layout]]}>
+        <p class={[look.text.caption, "text-muted", PROBLEM_CAPTION[layout]]}>
           {caption}
         </p>
       {/if}

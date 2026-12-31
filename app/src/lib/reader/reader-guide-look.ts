@@ -9,10 +9,25 @@ import { phoneOf, type PhonePlatform } from "#lib/page/platform.ts";
 
 import { EDGE_COLUMN } from "./tap-zones.ts";
 
-type DoneButton =
+export type CardButton =
   { readonly look: ButtonLook } | { readonly variant: ButtonVariant };
 
+export type GuideNamePlace = "top" | "left" | "middle" | "right" | "alone";
+
+export type GuideNamesStart = "columns" | "rows" | "middle";
+
+/** Names that stand in a column of their own over the zones, so the card under them can never cover one. */
+export interface GuideNamesLook {
+  readonly column: string;
+  readonly room: Readonly<Record<GuideNamesStart, string>>;
+  readonly list: Readonly<Record<GuideNamesStart, string>>;
+  readonly name: string;
+  readonly places: Readonly<Record<GuideNamePlace, string>>;
+  readonly gap: string;
+}
+
 export interface ReaderGuideLook {
+  readonly place: string;
   readonly overlay: string;
   readonly zone: string;
   readonly offZone: string;
@@ -21,15 +36,14 @@ export interface ReaderGuideLook {
   readonly controlsZone: string;
   readonly edgeZone: string;
   readonly controlsEdgeZone: string;
-  readonly name: string;
-  readonly sideNames: Readonly<Record<"left" | "right", string>>;
-  readonly columnName: string;
+  readonly names: GuideNamesLook | undefined;
   readonly hasBadge: boolean;
   readonly card: string;
   readonly header: string;
   readonly title: string;
   readonly body: string;
-  readonly doneButton: DoneButton;
+  readonly footer: string;
+  readonly doneButton: CardButton;
   readonly done: string;
 }
 
@@ -41,7 +55,11 @@ const TODAYS_ZONE_LOOK = `flex items-start justify-center text-center ${TODAYS_Z
 const TODAYS_EDGE_ZONE =
   "flex flex-1 items-start justify-center border-e border-dashed border-foreground/60 px-sm pbs-reader-guide-labels text-center text-body font-medium text-foreground last:border-e-0 expanded:text-group-title";
 
+const OVER_THE_PAGE =
+  "absolute inset-s-reader-side-start inset-e-reader-side-end";
+
 const TODAYS_LOOK: ReaderGuideLook = {
+  place: OVER_THE_PAGE,
   overlay: "bg-reader-black/40",
   zone: TODAYS_ZONE_LOOK,
   offZone: TODAYS_ZONE_LOOK,
@@ -50,9 +68,8 @@ const TODAYS_LOOK: ReaderGuideLook = {
   controlsZone: TODAYS_ZONE_LOOK,
   controlsEdgeZone: TODAYS_EDGE_ZONE,
   edgeZone: TODAYS_EDGE_ZONE,
-  name: "",
-  sideNames: { left: "", right: "" },
-  columnName: "",
+  names: undefined,
+  footer: "",
   hasBadge: true,
   card: "inset-be-reader-guide gap-lg",
   header: "px-lg",
@@ -76,6 +93,7 @@ const EDGE_TINT = "bg-native-tab-pill/90 text-native-on-tab-pill";
 const CONTROLS_TINT = "bg-native-reader-guide-menu-zone text-foreground";
 
 const ANDROID_PHONE_LOOK: ReaderGuideLook = {
+  place: OVER_THE_PAGE,
   overlay: "",
   zone: `${ZONE_LABEL} ${EDGE_TINT}`,
   offZone: `${EDGELESS_ZONE_LABEL_TYPE} items-center ${CONTROLS_TINT}`,
@@ -84,9 +102,8 @@ const ANDROID_PHONE_LOOK: ReaderGuideLook = {
   controlsZone: `${ZONE_LABEL} ${CONTROLS_TINT}`,
   edgeZone: `${EDGE_LABEL} ${EDGE_COLUMN} ${EDGE_TINT}`,
   controlsEdgeZone: `${EDGE_LABEL} flex-1 ${CONTROLS_TINT}`,
-  name: "",
-  sideNames: { left: "", right: "" },
-  columnName: "",
+  names: undefined,
+  footer: "",
   hasBadge: false,
   card: "inset-be-native-reader-guide-card-end gap-sm border-0",
   header: "gap-sm px-lg",
@@ -98,31 +115,57 @@ const ANDROID_PHONE_LOOK: ReaderGuideLook = {
 };
 
 const IPHONE_ZONE =
-  "relative flex justify-center outline-1 -outline-offset-1 outline-muted outline-dashed min-block-none min-inline-none";
+  "outline-1 -outline-offset-1 outline-muted outline-dashed min-block-none min-inline-none";
 const IPHONE_EDGE = `${IPHONE_ZONE} bg-native-scrim`;
+
+const NAMES = "grid shrink-999 grid-guide-names content-between gap-xs";
+
+/** Room is given up around the names first and by the card's words next, so neither a name nor Got it leaves a small screen at large text. */
+const IPHONE_NAMES: GuideNamesLook = {
+  column:
+    "pointer-events-none absolute inset-none flex flex-col ps-reader-edge-start pe-reader-edge-end pbs-reader-guide-names pbe-reader-guide-foot",
+  room: {
+    columns: "shrink-999 basis-reader-guide-room-columns",
+    rows: "shrink-999 basis-reader-guide-room-rows",
+    middle: "shrink-999 basis-reader-guide-room-middle",
+  },
+  list: {
+    columns: `${NAMES} basis-reader-guide-names-columns`,
+    rows: `${NAMES} basis-reader-guide-names-rows`,
+    middle: "grid shrink-0",
+  },
+  name: `rounded-native-notice bg-native-menu px-md py-sm text-center text-balance ${ROW_SUBTITLE_TYPE} font-semibold wrap-break-word text-foreground shadow-native-shadow-glass backdrop-blur-native-glass`,
+  places: {
+    top: "order-1 col-span-full justify-self-center",
+    left: "order-2 self-start justify-self-start",
+    right: "order-3 self-start justify-self-end landscape:order-4",
+    middle:
+      "order-4 col-span-full justify-self-center landscape:order-3 landscape:col-span-1 landscape:self-start",
+    alone: "order-4 col-span-full justify-self-center",
+  },
+  gap: "grow min-block-sm",
+};
 
 /** The names stand in capsules of their own, so only the zones that turn the page are tinted, and a zone behind the card shows no name. */
 const IPHONE_LOOK: ReaderGuideLook = {
-  overlay: "isolate",
-  zone: `${IPHONE_EDGE} items-center`,
-  offZone: "flex justify-center",
-  bottomZone: `${IPHONE_EDGE} *:hidden`,
-  stripEndZone: `${IPHONE_EDGE} *:hidden`,
-  controlsZone: `${IPHONE_ZONE} items-center`,
+  place: "pointer-events-auto mx-xs min-block-none",
+  overlay: "",
+  zone: IPHONE_EDGE,
+  offZone: "",
+  bottomZone: IPHONE_EDGE,
+  stripEndZone: IPHONE_EDGE,
+  controlsZone: IPHONE_ZONE,
   edgeZone: `${IPHONE_EDGE} ${EDGE_COLUMN}`,
-  controlsEdgeZone: `${IPHONE_ZONE} flex-1 items-center`,
-  name: `relative z-1 shrink-0 rounded-native-notice bg-native-menu px-md py-sm text-center ${ROW_SUBTITLE_TYPE} font-semibold text-foreground shadow-native-shadow-glass backdrop-blur-native-glass inline-max max-inline-reader-guide-name min-inline-min`,
-  sideNames: {
-    left: "absolute inset-s-md inset-bs-lg",
-    right: "absolute inset-e-md inset-bs-lg",
-  },
-  columnName: "inset-bs-reader-guide-labels",
+  controlsEdgeZone: `${IPHONE_ZONE} flex-1`,
+  names: IPHONE_NAMES,
   hasBadge: false,
-  card: "inset-be-reader-guide-foot gap-lg rounded-native-group max-block-reader-guide-foot-limit",
-  header: "gap-sm overflow-y-auto px-lg min-block-none",
+  card: "gap-lg rounded-native-group landscape:flex-row landscape:gap-none",
+  header:
+    "gap-sm overflow-y-auto px-lg min-block-none landscape:flex-1 landscape:pe-none",
   title:
     "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
   body: ROW_SUBTITLE_TYPE,
+  footer: "shrink-0",
   doneButton: { variant: "primary" },
   done: "flex-1 rounded-full text-native-button-large min-block-native-button-large",
 };

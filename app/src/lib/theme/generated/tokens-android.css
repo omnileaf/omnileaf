@@ -42,6 +42,7 @@
   --native-duration-pulse: 2s;
   --native-ease-pulse: cubic-bezier(0.4, 0, 0.6, 1);
   --native-ease-in-out: ease-in-out;
+  --native-ease-activity: steps(8);
   --native-ease-steady: linear;
   --native-delay-scroll-mark: 1s;
   --native-delay-ready-check: 300ms;

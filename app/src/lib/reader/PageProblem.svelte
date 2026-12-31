@@ -2,6 +2,7 @@
   import { ChevronRight, ImageOff, RefreshCw } from "@lucide/svelte";
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
+  import { on } from "svelte/events";
 
   import { keepsRound } from "#lib/components/ui/button/round-button.ts";
   import {
@@ -72,49 +73,70 @@
   });
   const width = lookWidth();
   const look = $derived(pageProblemLook(currentPlatform(), width.current));
+  let wordsRoom = $state(0);
+  let wordsHeight = $state(0);
+  const isScrolling = $derived(
+    look.scrollsWords && wordsHeight > wordsRoom && wordsRoom > 0,
+  );
+
+  /** Words that take a finger to scroll leave a tap to the page under them. */
+  const passesTapsToZoneUnder: Attachment<HTMLElement> = (element) =>
+    on(element, "click", (event) => {
+      document
+        .elementsFromPoint(event.clientX, event.clientY)
+        .find((under) => under.matches("[data-tap-zones] > button"))
+        ?.dispatchEvent(new MouseEvent("click", event));
+    });
 </script>
 
 <svelte:element
   this={actionsPage === undefined ? "div" : "section"}
   aria-labelledby={isFailed ? `${id}-problem` : undefined}
   data-theme={look.isOnSurface ? SURFACE_THEMES[surface] : undefined}
-  class="pointer-events-none absolute inset-none flex flex-col items-center justify-center gap-lg px-xl"
+  class={[
+    "pointer-events-none absolute inset-none flex flex-col items-center justify-center gap-lg",
+    look.section,
+  ]}
 >
-  <div role="status" class={look.words}>
-    {#if failedPage !== undefined}
-      <EmptyMedia class={look.media}>
-        <ReaderIcon
-          name="image-off"
-          fallback={ImageOff}
-          isKit={look.hasKitIcons}
-          size={look.iconSize}
-          kitSize={look.iconSize}
+  <div
+    role="status"
+    bind:clientHeight={wordsRoom}
+    class={[look.room, isScrolling && "pointer-events-auto touch-pan-y"]}
+    {@attach isScrolling && passesTapsToZoneUnder}
+  >
+    <div bind:offsetHeight={wordsHeight} class={look.words}>
+      {#if failedPage !== undefined}
+        <EmptyMedia class={look.media}>
+          <ReaderIcon
+            name="image-off"
+            fallback={ImageOff}
+            isKit={look.hasKitIcons}
+            size={look.iconSize}
+            kitSize={look.iconSize}
+          />
+        </EmptyMedia>
+        <EmptyTitle id="{id}-problem" class={look.title}>
+          {m.reader_page_failed()}
+        </EmptyTitle>
+        <EmptyDescription class={look.body}>
+          {isLate
+            ? m.reader_page_late_body()
+            : m.reader_page_failed_body({
+                page: failedPage + 1,
+                title: bookTitle,
+              })}
+        </EmptyDescription>
+      {:else if loadingPage !== undefined}
+        <PageLoading
+          label={m.reader_page_loading({ page: loadingPage + 1 })}
+          {surface}
         />
-      </EmptyMedia>
-      <EmptyTitle id="{id}-problem" class={look.title}>
-        {m.reader_page_failed()}
-      </EmptyTitle>
-      <EmptyDescription class="text-small">
-        {isLate
-          ? m.reader_page_late_body()
-          : m.reader_page_failed_body({
-              page: failedPage + 1,
-              title: bookTitle,
-            })}
-      </EmptyDescription>
-    {:else if loadingPage !== undefined}
-      <PageLoading
-        label={m.reader_page_loading({ page: loadingPage + 1 })}
-        {surface}
-      />
-    {/if}
+      {/if}
+    </div>
   </div>
   {#if actionsPage !== undefined}
     {const failed = $derived(actionsPage)}
-    <div
-      {@attach holdsActions}
-      class="pointer-events-auto flex flex-wrap justify-center gap-sm"
-    >
+    <div {@attach holdsActions} class={["pointer-events-auto", look.actions]}>
       <button
         {@attach keepsRound}
         type="button"
