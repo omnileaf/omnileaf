@@ -1,5 +1,3 @@
-import { BookmarkX } from "@lucide/svelte";
-
 import { reportFailure } from "#lib/errors/report-failure.ts";
 
 import {
@@ -18,6 +16,8 @@ import type { ListState } from "#lib/paging/paged-list.svelte.ts";
 import { readingReportsFor } from "#lib/reader/reading-report.ts";
 import { m } from "#lib/paraglide/messages.js";
 import type { ReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
+
+import { sayBookmarkFailed } from "./bookmark-failed-notice.ts";
 
 type BookId = SeriesBook["id"];
 
@@ -51,7 +51,6 @@ export interface SeriesBookCommands {
 }
 
 export function seriesBookCommands({
-  listName,
   listed,
   bookmarks,
   notices,
@@ -65,7 +64,6 @@ export function seriesBookCommands({
     | "clearBookmarksUndoable"
     | "offerBookmarkUndo"
   >;
-  listName: () => string;
   listed: () => ListState<SeriesBook> | undefined;
   notices: Pick<Notices, "show" | "offerUndo" | "showUndoRetry" | "withdraw">;
   readAgain: () => void;
@@ -75,16 +73,6 @@ export function seriesBookCommands({
     before: ListState<SeriesBook> | undefined,
   ) => void;
 }): SeriesBookCommands {
-  function sayBookmarkFailed(): void {
-    notices.show({
-      tone: "warning",
-      icon: BookmarkX,
-      title: m.series_bookmark_failed(),
-      body: m.series_bookmark_failed_body(),
-      mayLapse: true,
-    });
-  }
-
   async function mark(picked: BookId[], read: ReadMark): Promise<boolean> {
     const before = listed();
     const marked = await readingReportsFor(document).send(() =>
@@ -134,15 +122,9 @@ export function seriesBookCommands({
     undoTitle?: () => string,
   ): Promise<BookmarkOutcome> {
     const list = listed();
-    if (list?.kind !== "loaded") {
-      reportError(
-        new Error(`read the books of ${listName()} to bookmark them`),
-      );
-      sayBookmarkFailed();
-      return { newlyBookmarked: [], failed: true };
-    }
+    const read = list?.kind === "loaded" ? list.items : [];
     const alreadyBookmarked = new Set(
-      list.items.filter((book) => book.isBookmarked).map((book) => book.id),
+      read.filter((book) => book.isBookmarked).map((book) => book.id),
     );
     const toBookmark = picked.filter((id) => !alreadyBookmarked.has(id));
     if (undoTitle !== undefined && toBookmark.length > 0) {
@@ -151,7 +133,7 @@ export function seriesBookCommands({
       );
       readAgain();
       if (result.status === "error") {
-        sayBookmarkFailed();
+        sayBookmarkFailed(notices);
         return { newlyBookmarked: [], failed: true };
       }
       const { added, undo } = result.data;
@@ -173,7 +155,7 @@ export function seriesBookCommands({
     const newlyBookmarked = results.filter((id) => id !== undefined);
     const failed = newlyBookmarked.length < toBookmark.length;
     if (failed) {
-      sayBookmarkFailed();
+      sayBookmarkFailed(notices);
     }
     readAgain();
     return { newlyBookmarked, failed };
@@ -186,7 +168,7 @@ export function seriesBookCommands({
     const result = await bookmarks.clearBookmarksUndoable(picked);
     readAgain();
     if (result.status === "error") {
-      sayBookmarkFailed();
+      sayBookmarkFailed(notices);
       return undefined;
     }
     const { cleared, undo } = result.data;

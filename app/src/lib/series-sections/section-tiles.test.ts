@@ -10,10 +10,11 @@ import { namedBook } from "#lib/series/book-fixture.ts";
 
 import {
   booksOnly,
+  booksUnder,
   type GapPlacing,
-  pickedBooksIn,
+  pickedCoversIn,
   pickKeysOf,
-  picksAVolumeStillComing,
+  pickedVolumeStillComing,
   type SectionTile,
   tileKey,
   withChapterVolumesFolded,
@@ -339,15 +340,26 @@ test("keys and picks a folded volume by its number, and picking it picks every c
   const books = [volume(4), chapterIn(7, 61), chapterIn(7, 62)];
   const tiles = withChapterVolumesFolded(booksOnly(books), [], "ascending");
 
-  const picked = pickedBooksIn(tiles, (key) => key === "volume-7").map(
-    ({ id }) => id,
-  );
+  const picked = booksUnder(
+    pickedCoversIn(tiles, (key) => key === "volume-7"),
+  ).map(({ id }) => id);
 
   expect([tiles.map(tileKey), pickKeysOf(tiles), picked]).toEqual([
     ["v4", "volume-7"],
     ["v4", "volume-7"],
     ["v7c61", "v7c62"],
   ]);
+});
+
+test("takes a book under two picked covers once", () => {
+  const [moved, other] = [chapterIn(7, 61), chapterIn(7, 62)];
+
+  const books = booksUnder([
+    { key: moved.id, books: [moved] },
+    { key: "volume-7", books: [other, moved] },
+  ]);
+
+  expect(books.map(({ id }) => id)).toEqual(["v7c61", "v7c62"]);
 });
 
 test("says a picked volume at the end of a list still loading may have chapters still to come", () => {
@@ -360,12 +372,12 @@ test("says a picked volume at the end of a list still loading may have chapters 
   const isFirstPicked = (key: string) => key === "v1";
 
   const answers = [
-    picksAVolumeStillComing(tiles, isLastPicked, false),
-    picksAVolumeStillComing(tiles, isLastPicked, true),
-    picksAVolumeStillComing(tiles, isFirstPicked, false),
+    pickedVolumeStillComing(tiles, isLastPicked, false),
+    pickedVolumeStillComing(tiles, isLastPicked, true),
+    pickedVolumeStillComing(tiles, isFirstPicked, false),
   ];
 
-  expect(answers).toEqual([true, false, false]);
+  expect(answers).toEqual([2, undefined, undefined]);
 });
 
 test("places a folded volume by all its chapters, those still to load too, whichever way they come", () => {

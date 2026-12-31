@@ -107,6 +107,7 @@
   import { markEveryBook } from "#lib/series/mark-every-book.ts";
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
+  import { booksFiledIn } from "#lib/series/volume-books.ts";
   import SeriesAbout from "#lib/series/SeriesAbout.svelte";
   import { legacyDetailSources } from "#lib/series/detail-source.ts";
   import SeriesNotConnectedCard from "#lib/series/SeriesNotConnectedCard.svelte";
@@ -439,7 +440,6 @@
 
   const bookCommands = seriesBookCommands({
     bookmarks: getReaderBookmarks(),
-    listName: () => `series ${data.id}`,
     listed: () => books?.list,
     notices,
     readAgain,
@@ -840,6 +840,8 @@
                 chapterVolumes={{
                   counts: found.chapterVolumes,
                   pageOf: volumePage,
+                  booksOf: (volume: number) =>
+                    booksFiledIn(found.overview.id, volume),
                 }}
                 listing={listed}
                 onListing={choose}

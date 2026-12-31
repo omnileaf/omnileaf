@@ -53,6 +53,7 @@
           id: "harness",
           volume: String(volume),
         }),
+      booksOf: () => Promise.resolve(undefined),
     }}
     direction="ascending"
     {shown}

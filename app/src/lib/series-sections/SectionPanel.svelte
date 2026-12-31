@@ -145,6 +145,7 @@
       }}
       {usesStandIns}
       volumePage={chapterVolumes.pageOf}
+      volumeBooks={chapterVolumes.booksOf}
       orderedBy={direction}
       {onMark}
       {bookCommands}

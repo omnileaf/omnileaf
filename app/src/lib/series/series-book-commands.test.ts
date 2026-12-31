@@ -5,32 +5,26 @@ import { Notices, type Notice } from "#lib/notices/notices.ts";
 import { bookIdIn } from "#lib/reader/opened-book.ts";
 import { ReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
 
+import { namedBook } from "./book-fixture.ts";
 import { seriesBookCommands } from "./series-book-commands.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("names the list it couldn't bookmark from before its books are read", async () => {
-  const reported = vi.spyOn(window, "reportError").mockReturnValue(undefined);
-  const series = seriesBookCommands({
-    bookmarks: { ...commands, offerBookmarkUndo: vi.fn() },
-    listName: () => "volume 2 of series 21",
-    listed: () => ({ kind: "loading" }),
-    notices: {
-      show: vi.fn(),
-      offerUndo: vi.fn(),
-      showUndoRetry: vi.fn(),
-      withdraw: vi.fn(),
-    },
-    readAgain: () => undefined,
+test("bookmarks the books it is given while the page's own list still loads", async () => {
+  const bookmarkPages = vi.spyOn(commands, "bookmarkPages").mockResolvedValue({
+    status: "ok",
+    data: null,
   });
+  const shown: Notice[] = [];
+  const book = namedBook("v1", {}).id;
 
-  await series.bookmark([]);
+  const outcome = await commandsShowing(shown).bookmark([book]);
 
-  expect(reported.mock.calls.map(([error]) => String(error))).toEqual([
-    "Error: read the books of volume 2 of series 21 to bookmark them",
-  ]);
+  expect(outcome).toEqual({ newlyBookmarked: [book], failed: false });
+  expect(bookmarkPages.mock.calls).toEqual([[book, [0], true]]);
+  expect(shown).toEqual([]);
 });
 
 function commandsShowing(
@@ -38,7 +32,6 @@ function commandsShowing(
 ): ReturnType<typeof seriesBookCommands> {
   return seriesBookCommands({
     bookmarks: { ...commands, offerBookmarkUndo: vi.fn() },
-    listName: () => "series 21",
     listed: () => ({ kind: "loading" }),
     notices: {
       show: (notice) => shown.push(notice),
@@ -51,10 +44,13 @@ function commandsShowing(
 }
 
 test("lets the warning that a bookmark wasn't kept lapse, as the tap can be repeated", async () => {
-  vi.spyOn(window, "reportError").mockReturnValue(undefined);
+  vi.spyOn(commands, "bookmarkPages").mockResolvedValue({
+    status: "error",
+    error: { code: "internal", message: "the catalog is read-only" },
+  });
   const shown: Notice[] = [];
 
-  await commandsShowing(shown).bookmark([]);
+  await commandsShowing(shown).bookmark([namedBook("v1", {}).id]);
 
   expect(shown).toEqual([
     expect.objectContaining({
@@ -193,7 +189,6 @@ function bookIntegration(
   const readAgain = vi.fn();
   const series = seriesBookCommands({
     bookmarks: reader,
-    listName: () => "series",
     listed: () => ({ kind: "loaded", items: [], isComplete: true }),
     notices,
     readAgain,
