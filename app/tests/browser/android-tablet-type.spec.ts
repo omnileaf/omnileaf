@@ -187,7 +187,11 @@ test.describe("Android's type beside the sidebar", { tag: "@native" }, () => {
     test.describe(`the screen of ${name} at Android's largest font`, () => {
       test.use({ backend: withFontScale(screen.backend("android")) });
 
-      test("keeps to its window", async ({ page }) => {
+      test("keeps to its window", async ({ page, isMobile }) => {
+        test.skip(
+          !isMobile,
+          "only a mobile Chromium zooms the type as Android does",
+        );
         await visit(page, screen, "android");
         await growAndroidFontTo(page, LARGEST_ANDROID_FONT);
 
