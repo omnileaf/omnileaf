@@ -43,6 +43,34 @@ function commandsShowing(
   });
 }
 
+test("offers Undo for a book marked unread, as that takes it off its page, and says nothing where none changed", async () => {
+  const undo = Object.assign(1, { __brand: "LibraryUndoId" as const });
+  const markBooksUndoable = vi
+    .spyOn(commands, "markBooksUndoable")
+    .mockResolvedValueOnce({ status: "ok", data: undo })
+    .mockResolvedValueOnce({ status: "ok", data: null });
+  const notices = new Notices(undefined, "infoBars", false);
+  const offerUndo = vi.spyOn(notices, "offerUndo");
+  const book = namedBook("v1", {}).id;
+  const { mark } = seriesBookCommands({
+    bookmarks: { ...commands, offerBookmarkUndo: vi.fn() },
+    listed: () => ({ kind: "loading" }),
+    notices,
+    readAgain: () => undefined,
+  });
+
+  const marked = [await mark([book], "unread"), await mark([book], "unread")];
+
+  expect(marked).toEqual([true, true]);
+  expect(markBooksUndoable.mock.calls).toEqual([
+    [[book], "unread"],
+    [[book], "unread"],
+  ]);
+  expect(offerUndo.mock.calls.map(([offer]) => offer.title)).toEqual([
+    "Marked 1 book unread",
+  ]);
+});
+
 test("lets the warning that a bookmark wasn't kept lapse, as the tap can be repeated", async () => {
   vi.spyOn(commands, "bookmarkPages").mockResolvedValue({
     status: "error",

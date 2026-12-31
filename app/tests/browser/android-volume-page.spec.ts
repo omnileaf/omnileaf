@@ -414,10 +414,15 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
 
       await chooseFromVolumeMenu(page, "Mark every chapter unread");
 
-      await expect(chapterRows(page).nth(0)).toContainText("Unread ·");
+      await expect(chapterRows(page)).toHaveText([
+        /Unread ·/,
+        /Unread ·/,
+        /Unread ·/,
+        /Unread ·/,
+      ]);
       await page
         .getByRole("listitem")
-        .filter({ hasText: "Marked 1 book unread" })
+        .filter({ hasText: "Marked 2 books unread" })
         .getByRole("button", { name: "Undo" })
         .click();
       await expect(chapterRows(page).nth(0)).toContainText("Read ·");
@@ -557,7 +562,7 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     test.use({
       backend: {
         ...sampleLibraryOn("android"),
-        markBooks: () => {
+        markBooksUndoable: () => {
           throw new CommandFailure({
             code: "internal",
             message: "the catalog is locked",

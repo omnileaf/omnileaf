@@ -244,7 +244,7 @@
       {
         series: seriesId,
         listing: everyChapter,
-        mark: bookCommands.mark,
+        mark: bookCommands.markWithUndo,
         notices,
       },
       read,

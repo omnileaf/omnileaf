@@ -74,6 +74,9 @@ export function seriesBookCommands({
   ) => void;
 }): SeriesBookCommands {
   async function mark(picked: BookId[], read: ReadMark): Promise<boolean> {
+    if (read === "unread") {
+      return markWithUndo(picked, read);
+    }
     const before = listed();
     const marked = await readingReportsFor(document).send(() =>
       commands.markBooks(picked, read),

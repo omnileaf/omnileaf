@@ -223,14 +223,17 @@ export class FakeShelf {
         return null;
       },
       markBooksUndoable: (books, mark) => {
+        const marked = mark === "read" ? "read" : "notStarted";
+        const changing = this.#books.filter(
+          ({ id, reading }) => books.includes(id) && reading.state !== marked,
+        );
+        if (changing.length === 0) {
+          return null;
+        }
         this.#lastUndo += 1;
         this.#undo.set(
           this.#lastUndo,
-          new Map(
-            this.#books
-              .filter((book) => books.includes(book.id))
-              .map(({ id, reading }) => [id, reading]),
-          ),
+          new Map(changing.map(({ id, reading }) => [id, reading])),
         );
         void this.backend().markBooks(books, mark);
         return this.#lastUndo;

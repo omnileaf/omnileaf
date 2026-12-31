@@ -515,7 +515,7 @@
       {
         series: foundId,
         listing: EVERY_BOOK_IN_ORDER,
-        mark: bookCommands.mark,
+        mark: bookCommands.markWithUndo,
         notices,
       },
       read,
