@@ -131,11 +131,14 @@ const FEW_SERIES_IN_NO_CATEGORY: &str = concat!(
     counted_conditions!()
 );
 
+/// Reads the series from the index the whole count reads too, since that index and the series table together outgrow SQLite's page cache, so looking each series up would read both again on every count.
 const SERIES_IN_A_CATEGORY: &str = concat!(
-    "SELECT count(*) FROM series_kept_categories INDEXED BY series_in_a_category
-        CROSS JOIN series ON series.local_id = series_kept_categories.series_local_id
-        WHERE series_kept_categories.kept > 0
-            AND series.reading_stage IN (:unstarted, :in_progress, :finished)",
+    "SELECT count(*) FROM series INDEXED BY series_by_stage_and_time_left
+        WHERE series.reading_stage IN (:unstarted, :in_progress, :finished)
+            AND series.local_id IN (
+                SELECT series_local_id FROM series_kept_categories INDEXED BY series_in_a_category
+                WHERE kept > 0
+            )",
     counted_conditions!()
 );
 
@@ -323,6 +326,23 @@ mod tests {
         assert!(
             plan.iter()
                 .any(|step| step.contains("INDEX series_in_a_category")),
+            "{plan:?}"
+        );
+    }
+
+    #[test]
+    fn counts_the_categorised_series_without_reading_the_series_themselves() {
+        let scratch = ScratchLibrary::new("categorised-series-count-covering-plan");
+
+        let plan = scratch.query_plan(SERIES_IN_A_CATEGORY);
+
+        let reads_of_series: Vec<&String> = plan
+            .iter()
+            .filter(|step| step.split(' ').nth(1) == Some("series"))
+            .collect();
+        assert_eq!(
+            reads_of_series,
+            ["SEARCH series USING COVERING INDEX series_by_stage_and_time_left (reading_stage=?)"],
             "{plan:?}"
         );
     }
