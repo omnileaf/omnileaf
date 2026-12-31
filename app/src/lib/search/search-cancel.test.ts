@@ -142,6 +142,7 @@ async function findFieldsOn(platform: Platform): Promise<Element[]> {
     onSearch: () => undefined,
     onShownCrowded: () => undefined,
     searchPlace: "besideShown",
+    isSearching: true,
   });
   await page.viewport(PHONE.width, PHONE.height);
   await render(JumpWithAppContext, {
@@ -158,13 +159,20 @@ async function findFieldsOn(platform: Platform): Promise<Element[]> {
   return fields();
 }
 
+function hasOwnCloseButton(field: Element): boolean {
+  return (
+    field.parentElement?.querySelector('[aria-label="Close the search"]') !=
+    null
+  );
+}
+
 test.each(PLATFORMS)(
-  "hides the web view's clear button in the Find a book fields only on Android, here %s",
+  "hides the web view's clear button in the Find a book fields on Android and beside a close button, here %s",
   async (platform) => {
     const fields = await findFieldsOn(platform);
 
     expect(fields.map(hidesSearchCancel)).toEqual(
-      fields.map(() => platform === "android"),
+      fields.map((field) => platform === "android" || hasOwnCloseButton(field)),
     );
   },
 );

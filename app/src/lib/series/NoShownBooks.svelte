@@ -70,7 +70,7 @@
       : { variant: phone.variant },
   );
   const hasIcon = $derived(phone?.hasIcon !== false);
-  const words = $derived(phone?.words ?? "text-body");
+  const words = $derived(phone?.words ?? "text-body linux:text-small");
   const searched = $derived(search.trim());
   const iconSize = $derived(phone?.iconSize ?? ICON_SIZE);
   const noMatch = $derived(
