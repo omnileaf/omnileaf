@@ -10,7 +10,6 @@
   import { DrawerContent } from "#lib/components/ui/drawer/index.ts";
   import {
     SHEET_DRAG_ZONE_CLASS,
-    GROUPED_SHEET_GROUND,
     sheetDragZone,
   } from "#lib/components/ui/drawer/sheet.ts";
   import { Tabs } from "#lib/components/ui/tabs/index.ts";
@@ -480,20 +479,13 @@
       ground={sheet.ground ?? "plain"}
       backdrop={sheet.backdrop}
       onDismiss={onClose}
-      readerStops={chrome.isOnPhone || undefined}
+      readerStops={sheet.phone === undefined ? undefined : true}
       readerHandle={sheet.handle}
       readerListMinimum={sheet.listMinimum}
       reportsGenericHeight
       {onReaderHeight}
       onCloseAutoFocus={returnFocus}
-      class={[
-        sheet.height,
-        sheet.surface,
-        chrome.isOnIpad && [
-          "max-block-reader-settings-drawer",
-          GROUPED_SHEET_GROUND,
-        ],
-      ]}
+      class={[sheet.height, sheet.surface]}
     >
       {#if sheet.tabs === undefined}
         <div {...sheetDragZone} class={sheet.header}>

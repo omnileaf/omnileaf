@@ -24,6 +24,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import {
+    IPAD_READER_SHEET_LOOK,
     SHEET_DRAG_ZONE,
     type SheetBackdrop,
     type SheetGround,
@@ -35,6 +36,9 @@
     ReaderSheetDrag,
     readerSheetSizes,
     reportsReaderHeight,
+    STOP_SHARES,
+    STOP_SHARES_ON_A_TABLET,
+    STOP_SHARES_ON_ITS_SIDE,
   } from "./reader-sheet-drag.svelte.ts";
   import { SheetDrag } from "./sheet-drag.svelte.ts";
 
@@ -132,7 +136,6 @@
   const width = new WindowWidth();
   const eitherWay = new AndroidPhoneEitherWay();
   const isPhoneOnItsSide = $derived(keepsPhoneForm && eitherWay.isOnItsSide);
-  const look = $derived(sheetLook(platform, isPhoneOnItsSide));
   const phone = $derived(
     isPhoneOnItsSide ? "android" : phoneOf(platform, width.current),
   );
@@ -142,7 +145,11 @@
   );
   let lastOnItsSide = untrack(() => phoneOnItsSide);
   const readerSheet = $derived(
-    readerStops === true && (phone === "android" || phone === "ios"),
+    readerStops === true && (phone === "android" || platform === "ios"),
+  );
+  const isOnIpad = $derived(readerSheet && phone === undefined);
+  const look = $derived(
+    isOnIpad ? IPAD_READER_SHEET_LOOK : sheetLook(platform, isPhoneOnItsSide),
   );
   const motion = $derived(
     isAndroidPhone || readerSheet ? NATIVE_PHONE_MOTION : TODAYS_MOTION,
@@ -165,7 +172,11 @@
           readerViewport.height,
           readerHeader,
           readerBodyMinimum,
-          phoneOnItsSide,
+          isOnIpad
+            ? STOP_SHARES_ON_A_TABLET
+            : phoneOnItsSide === undefined
+              ? STOP_SHARES
+              : STOP_SHARES_ON_ITS_SIDE[phoneOnItsSide],
         ),
   );
 
