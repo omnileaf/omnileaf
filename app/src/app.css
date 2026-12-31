@@ -1128,10 +1128,7 @@
   --spacing-rail-item: 3.5rem;
   --spacing-sidebar: calc(14.5rem + var(--spacing-safe-start));
   --spacing-floating-bar: 3.875rem;
-  --spacing-floating-gap: max(
-    var(--spacing-md),
-    calc(var(--spacing-safe-bottom) - var(--spacing-md))
-  );
+  --spacing-floating-gap: max(var(--spacing-md), var(--spacing-safe-bottom));
   --spacing-keyboard: var(--keyboard-inset, 0px);
   --spacing-over-keyboard: calc(
     100dvh - var(--spacing-keyboard) - var(--spacing-sm)
@@ -3579,9 +3576,8 @@
   }
 }
 
-/* An iPhone held on its side keeps its bars clear of the home bar, and its covers small enough for a whole one to fit. */
+/* An iPhone held on its side keeps its covers small enough for a whole one to fit. */
 :root[data-platform="ios"][data-phone-form] {
-  --spacing-floating-gap: max(var(--spacing-md), var(--spacing-safe-bottom));
   --spacing-cover-fit: 5.75rem;
 }
 
