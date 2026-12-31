@@ -14,6 +14,7 @@ import { forgetIds } from "./previous-screens.ts";
 
 const TAB_BAR = "[data-app-navigation]";
 const MARKS = ["data-app-navigation", "data-picking-bar"];
+const SLIDES_IN = "bar-slides-in";
 const AT_REST = "0% 0%";
 const BELOW = "0% 100%";
 
@@ -27,9 +28,19 @@ function slideTiming(bar: Element): MotionTiming {
 
 function slideIn(bar: HTMLElement): Animation {
   return bar.animate([{ translate: BELOW }, { translate: AT_REST }], {
-    id: "bar-slides-in",
+    id: SLIDES_IN,
     ...slideTiming(bar),
   });
+}
+
+/** How far below its place a bar still is as it slides in, so that what stands on it can go by where it comes to rest. */
+export function stillToRise(bar: HTMLElement): number {
+  if (!bar.getAnimations().some(({ id }) => id === SLIDES_IN)) {
+    return 0;
+  }
+  const [, down = "0"] = getComputedStyle(bar).translate.split(" ");
+  const amount = Number.parseFloat(down);
+  return down.endsWith("%") ? (amount / 100) * bar.offsetHeight : amount;
 }
 
 /** How far in from the screen's side the bars at its foot begin, which on an upright tablet is past its rail. */

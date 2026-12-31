@@ -277,7 +277,7 @@ function scrollsSeen(page: Page): Promise<number[]> {
   );
 }
 
-/** Follows the bar docked while picking from the frame it appears in, on the browser's own frames since a long press holds the page's clock. */
+/** How far the bar docked while picking is lifted off its way in from below, from the frame it appears in, on the browser's own frames since a long press holds the page's clock. */
 function liftsOfThePickingBar(
   page: Page,
   { scrollsToTheEnd }: { readonly scrollsToTheEnd: boolean },
@@ -293,7 +293,10 @@ function liftsOfThePickingBar(
             if (scrollsTo !== undefined) {
               document.querySelector("main")?.scrollTo({ top: scrollsTo });
             }
-            lifts.push(window.innerHeight - bar.getBoundingClientRect().bottom);
+            const [, down = "0"] = getComputedStyle(bar).translate.split(" ");
+            const box = bar.getBoundingClientRect();
+            const stillToRise = (Number.parseFloat(down) / 100) * box.height;
+            lifts.push(window.innerHeight - box.bottom + stillToRise);
           }
           if (lifts.length < frames) {
             nextFrame(follow);
