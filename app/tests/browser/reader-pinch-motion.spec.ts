@@ -737,15 +737,35 @@ test.describe(
     );
 
     let croppedPagesCome: () => void = () => undefined;
+    let panelsCome: (() => void) | undefined;
+    let holdsPanelsBack = false;
+
+    test.beforeEach(() => {
+      holdsPanelsBack = false;
+      panelsCome = undefined;
+    });
 
     test.use({
       backend: {
         ...DEFAULT_BACKEND,
         openBook: () => readerBook(NOT_STARTED),
-        pagePanels: () => ({
-          kind: "wholePage",
-          size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
-        }),
+        pagePanels: async () => {
+          const size = { width: PAGE_WIDTH, height: PAGE_HEIGHT };
+          if (!holdsPanelsBack) {
+            return { kind: "wholePage", size };
+          }
+          await new Promise<void>((come) => {
+            panelsCome = come;
+          });
+          return {
+            kind: "panels",
+            size,
+            panels: [
+              { x: 0, y: 0, width: 1800, height: 900 },
+              { x: 0, y: 1000, width: 1800, height: 1500 },
+            ],
+          };
+        },
         croppedPagePaths: async (...asked) => {
           await new Promise<void>((come) => {
             croppedPagesCome = come;
@@ -802,6 +822,47 @@ test.describe(
       expect((await rested(page)).width).toBeGreaterThan(fitted.width * 1.5);
       expect(await browserScale(page)).toBe(1);
     });
+
+    for (const { when, spreadBefore } of [
+      { when: "land", spreadBefore: CLOSE_GAP },
+      { when: "spread", spreadBefore: 100 },
+    ]) {
+      test(`keeps following two fingers when the page's panels arrive as they ${when}`, async ({
+        page,
+      }) => {
+        holdsPanelsBack = true;
+        await openReader(page);
+        await chooseGuidedPanels(page);
+        await expect(moreSheet(page)).toHaveCount(0);
+        await hideControls(page);
+        await expect.poll(() => panelsCome !== undefined).toBe(true);
+        const fitted = await rested(page);
+
+        const fingers = await twoFingersOn(
+          page,
+          await pointAt(page, 0.5, 0.5),
+          CLOSE_GAP,
+        );
+        await fingers.spreadTo(spreadBefore);
+        panelsCome?.();
+        await rested(page);
+        await fingers.spreadTo(OPEN_GAP);
+        const held = await drawnPage(page);
+        await fingers.release();
+        const after = await rested(page);
+
+        expect(held.width).toBeGreaterThan(
+          fitted.width * (OPEN_GAP / CLOSE_GAP) * (1 - SLOP_SHARE),
+        );
+        expectSamePlace(after, held);
+        expect(await browserScale(page)).toBe(1);
+
+        await pastDoubleTap(page);
+        await doubleTap(page, await pointAt(page, 0.5, 0.5));
+        holdsPanelsBack = false;
+        await expect(page.locator("[data-reader-zoom]")).toHaveCount(0);
+      });
+    }
 
     for (const { name, layout, number } of [
       { name: "without panels", layout: "one", number: 1 },

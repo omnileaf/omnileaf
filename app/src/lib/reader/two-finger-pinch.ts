@@ -29,6 +29,8 @@ type Hold =
   | { readonly kind: "oneLeft"; from: TouchPoint; pans: boolean };
 
 interface PinchHandlers {
+  /** Says when two fingers take the element and when the last of them has left it. */
+  readonly holding: (isHeld: boolean) => void;
   /** Two fingers are down, which is no tap and no swipe. */
   readonly landed: () => void;
   /** The fingers moved, and the page answers whether it can follow them yet. */
@@ -79,6 +81,14 @@ export function followsPinch(handlers: PinchHandlers): Attachment<HTMLElement> {
   return (element) => {
     let hold: Hold | undefined;
 
+    function become(next: Hold | undefined): void {
+      const wasHeld = hold !== undefined;
+      hold = next;
+      if (wasHeld !== (next !== undefined)) {
+        handlers.holding(!wasHeld);
+      }
+    }
+
     function take(event: TouchEvent): void {
       if (event.cancelable) {
         event.preventDefault();
@@ -89,7 +99,7 @@ export function followsPinch(handlers: PinchHandlers): Attachment<HTMLElement> {
       if (hold?.kind === "pinching") {
         handlers.ended(hold.at);
       }
-      hold = undefined;
+      become(undefined);
     }
 
     function pairIn(touches: readonly Touch[]): Pair | undefined {
@@ -99,7 +109,7 @@ export function followsPinch(handlers: PinchHandlers): Attachment<HTMLElement> {
     }
 
     function land(by: Pair): void {
-      hold = { kind: "landed", by, from: middleOf(by) };
+      become({ kind: "landed", by, from: middleOf(by) });
     }
 
     function onStart(event: TouchEvent): void {
@@ -156,7 +166,7 @@ export function followsPinch(handlers: PinchHandlers): Attachment<HTMLElement> {
       const fingers = middleOf(by);
       if (hold.kind === "landed") {
         if (hasMoved(hold.from, fingers) && handlers.started(fingers)) {
-          hold = { kind: "pinching", by, from: fingers, at: fingers };
+          become({ kind: "pinching", by, from: fingers, at: fingers });
         }
         return;
       }
@@ -181,11 +191,11 @@ export function followsPinch(handlers: PinchHandlers): Attachment<HTMLElement> {
         land([one, other]);
         return;
       }
-      hold = {
+      become({
         kind: "oneLeft",
         from: { x: one.clientX, y: one.clientY },
         pans: false,
-      };
+      });
     }
 
     const blocking = { passive: false } as const;

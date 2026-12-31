@@ -929,6 +929,7 @@
   const isPagePanning = $derived(isPinched || zoom > 1);
   /** The zoom the page is drawn at under two fingers, until they lift. */
   let pinchedZoom: number | undefined = $state();
+  let isHeldByFingers = $state(false);
   const isUnderTwoFingers = $derived(pinchedZoom !== undefined);
   /** The zoom two fingers left the page at, where a tap at its side ends a pan rather than asks for the next page. */
   let zoomFromFingers: number | undefined = $state();
@@ -1192,7 +1193,8 @@
   });
   const guidedPanel = $derived.by(() => {
     const rect = guidedLayout?.panels[partIndex];
-    return guidedPath !== undefined &&
+    return !isHeldByFingers &&
+      guidedPath !== undefined &&
       guidedLayout !== undefined &&
       rect !== undefined &&
       guidedImage !== undefined &&
@@ -2738,6 +2740,9 @@
   }
 
   const followsTwoFingers = followsPinch({
+    holding: (isHeld) => {
+      isHeldByFingers = isHeld;
+    },
     landed: () => {
       glide.stop();
       swipe.cancelled();

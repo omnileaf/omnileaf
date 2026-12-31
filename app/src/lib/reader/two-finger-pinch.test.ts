@@ -28,6 +28,7 @@ test("ends a pinch whose lift was never heard as soon as the next finger lands",
   const heard: string[] = [];
   stop =
     followsPinch({
+      holding: () => undefined,
       landed: () => undefined,
       started: () => true,
       moved: () => undefined,
