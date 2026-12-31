@@ -5,6 +5,7 @@ import { durationMs } from "#lib/library/settle-row.ts";
 import { directionOf } from "./back-swipe";
 import type { ScreenArea, ScreenCopy } from "./previous-screens";
 import {
+  framesAroundCover,
   incomingFrames,
   type OutgoingFrames,
   outgoingFrames,
@@ -102,6 +103,14 @@ export class ScreenTransition {
       incomingFrames(motion, step, direction),
       arriving,
     );
+  }
+
+  playAroundCover(screen: HTMLElement, step: ScreenStep): void {
+    this.stop();
+    const timing = timingOf(getComputedStyle(screen), EFFECTS, EFFECTS_EASE);
+    if (timing.duration > 0) {
+      this.#arriving = screen.animate(framesAroundCover(step), timing);
+    }
   }
 
   leave(leaving: LeavingScreen): Attachment<HTMLElement> {

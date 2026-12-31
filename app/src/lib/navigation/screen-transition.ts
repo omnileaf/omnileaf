@@ -27,6 +27,7 @@ export interface MotionAllowed {
 /** Material's shared axis moves both screens this far, in density-independent pixels. */
 const SHARED_AXIS_SHIFT_PX = 30;
 const TAB_ARRIVES_AT_SCALE = 0.98;
+const RISE_UNDER_COVER_PX = 16;
 
 const FULL_SCREEN_EDITOR = "/(app)/series/[id]/edit";
 
@@ -106,6 +107,16 @@ export function incomingFrames(
     { translate: shiftTowards(step, direction, true), opacity: 0 },
     { translate: "0px", opacity: 1 },
   ];
+}
+
+/** Under a cover travelling to it, a series rises into place, and the shelf a cover returns to only fades back in. */
+export function framesAroundCover(step: ScreenStep): Keyframe[] {
+  return step === "back"
+    ? [{ opacity: 0 }, { opacity: 1 }]
+    : [
+        { translate: `0px ${String(RISE_UNDER_COVER_PX)}px`, opacity: 0 },
+        { translate: "0px", opacity: 1 },
+      ];
 }
 
 export interface OutgoingFrames {

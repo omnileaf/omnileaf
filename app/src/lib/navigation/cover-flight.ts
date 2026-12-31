@@ -131,6 +131,15 @@ function frame(
   };
 }
 
+/** A screen that arrives under its cover rises into place, so the cover aims for where its own picture comes to rest. */
+function atRest(element: HTMLElement, main: HTMLElement): DOMRect {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  const [across = 0, down = 0] = getComputedStyle(main)
+    .translate.split(" ")
+    .map((offset) => Number.parseFloat(offset) || 0);
+  return new DOMRect(x - across, y - down, width, height);
+}
+
 function sameBox(first: DOMRect, second: DOMRect): boolean {
   return (
     first.x === second.x &&
@@ -355,7 +364,7 @@ export class CoverFlight {
     const start = frame(departure, area);
     Object.assign(picture.style, start);
     clip.append(picture);
-    main.append(clip);
+    (main.parentElement ?? document.body).append(clip);
     const animation = picture.animate([start, frame(landing, area)], {
       duration,
       easing,
@@ -383,12 +392,12 @@ export class CoverFlight {
         target.src !== landing.art ||
         (target.complete && target.naturalWidth === 0) ||
         target.closest("[inert]") !== null ||
-        !sameBox(area, main.getBoundingClientRect())
+        !sameBox(area, atRest(main, main))
       ) {
         stop();
         return;
       }
-      const now = target.getBoundingClientRect();
+      const now = atRest(target, main);
       if (!inside(now, area)) {
         stop();
         return;

@@ -54,12 +54,18 @@
   import {
     screenMotion,
     type ScreenMotion,
+    type ScreenStep,
     screenStep,
   } from "./screen-transition";
   import { ScreenTransition } from "./screen-transition.svelte";
   import ScreenBehindSwipe from "./ScreenBehindSwipe.svelte";
   import { SwipedScreen } from "./swiped-screen.svelte";
   import { waysBackFrom } from "./ways-back";
+
+  interface StepMotion {
+    readonly step: ScreenStep;
+    readonly play: () => void;
+  }
 
   const SWITCH = '[role="switch"]';
   const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
@@ -85,7 +91,7 @@
   const coverFlight = new CoverFlight();
   const screenshotMode = getScreenshotMode();
   let shownDepth = depth.level;
-  let fallbackTransition: (() => void) | undefined;
+  let fallbackTransition: StepMotion | undefined;
   const backGoesUp = getBackGoesUp();
   const width = new WindowWidth({ isOwn: untrack(() => isAndroid) });
   const previousScreens = getPreviousScreens();
@@ -204,7 +210,7 @@
   function screenTransitionFor({
     from,
     to,
-  }: OnNavigate): (() => void) | undefined {
+  }: OnNavigate): StepMotion | undefined {
     const main = swiped.element;
     if (
       !isAndroid ||
@@ -228,19 +234,22 @@
       return;
     }
     const copy = previousScreens.leftFrom(from.url.pathname);
-    return () => {
-      const motion = motionBetweenScreens();
-      if (motion === "shared-axis" && opensSearch(from, to)) {
-        return;
-      }
-      screenTransition.play(
-        main,
-        step,
-        motion,
-        copy !== undefined && previousScreens.isCurrent(copy)
-          ? copy
-          : undefined,
-      );
+    return {
+      step,
+      play: () => {
+        const motion = motionBetweenScreens();
+        if (motion === "shared-axis" && opensSearch(from, to)) {
+          return;
+        }
+        screenTransition.play(
+          main,
+          step,
+          motion,
+          copy !== undefined && previousScreens.isCurrent(copy)
+            ? copy
+            : undefined,
+        );
+      },
     };
   }
 
@@ -265,7 +274,7 @@
       fallbackTransition = fallback;
       return;
     }
-    fallback?.();
+    fallback?.play();
   });
 
   function coverMotion(): CoverMotion {
@@ -363,11 +372,12 @@
     androidBack.navigationArrived(swiped.element);
     const fallback = fallbackTransition;
     fallbackTransition = undefined;
-    if (
-      swiped.element !== undefined &&
-      !coverFlight.arrive(swiped.element, navigation, coverMotion())
-    ) {
-      fallback?.();
+    if (swiped.element !== undefined) {
+      if (!coverFlight.arrive(swiped.element, navigation, coverMotion())) {
+        fallback?.play();
+      } else if (fallback !== undefined) {
+        screenTransition.playAroundCover(swiped.element, fallback.step);
+      }
     }
     if (leftReader && swiped.element !== undefined) {
       settleInFromReader(swiped.element);
