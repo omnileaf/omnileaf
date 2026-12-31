@@ -6,17 +6,22 @@
 
   let {
     ref = $bindable(null),
+    as = "div",
     class: className,
     children,
     ...restProps
-  }: WithElementRef<HTMLAttributes<HTMLDivElement>, HTMLDivElement> = $props();
+  }: WithElementRef<HTMLAttributes<HTMLElement>> & {
+    /** A label lets a click anywhere in the group reach its field. */
+    as?: "div" | "label";
+  } = $props();
 </script>
 
-<div
+<svelte:element
+  this={as}
   bind:this={ref}
   data-slot="input-group"
   class={cn("flex items-center", className)}
   {...restProps}
 >
   {@render children?.()}
-</div>
+</svelte:element>

@@ -117,6 +117,7 @@
   {/snippet}
 </Tooltip>
 <InputGroup
+  as="label"
   class="hidden gap-sm rounded-input-group border border-input-group-edge bg-input-group px-md text-muted block-shadcn-control inline-library-search focus-within:border-accent macos:shadow-raised windows:border-be-windows-stroke-strong linux:shadow-raised in-toolbar:inline-library-search-toolbar search-field:flex"
 >
   <Search size={FIELD_ICON_SIZE} aria-hidden="true" class="shrink-0" />
@@ -125,7 +126,7 @@
     aria-label={m.search_field()}
     placeholder={m.search_field()}
     maxlength={SEARCH_MAX_CHARS}
-    class="no-search-cancel text-small text-foreground"
+    class="no-search-cancel relative text-small text-foreground"
     oninput={openSearch}
   />
   <Kbd aria-hidden="true">{searchShortcutLabel(platform)}</Kbd>
