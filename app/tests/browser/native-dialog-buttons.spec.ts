@@ -8,6 +8,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  settle,
   test,
 } from "./fixtures.ts";
 
@@ -39,6 +40,7 @@ async function openNewCategory(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "New category" }).click();
   const dialog = page.getByRole("dialog", { name: "New category" });
   await expect(dialog).toBeVisible();
+  await settle(dialog);
   return dialog;
 }
 
