@@ -250,7 +250,7 @@
     {:else if shown.icon !== undefined}
       {const Icon = $derived(shown.icon)}
       <span
-        class="flex shrink-0 items-center justify-center rounded-control bg-chip block-option-icon inline-option-icon"
+        class="flex shrink-0 items-center justify-center rounded-control bg-chip block-option-icon inline-option-icon linux:rounded-tile"
       >
         <Icon size={ICON_SIZE} aria-hidden="true" />
       </span>

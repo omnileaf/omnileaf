@@ -432,10 +432,47 @@ test("rounds linux's cover and keeps its marks", async () => {
     look.mark.size,
     look.mark.corner,
     look.emptyMark.ring,
-  ]).toEqual(["14px", 22, 22, "6px", "none"]);
+  ]).toEqual(["14px", 24, 22, "6px", "none"]);
 });
 
-test("draws linux's unread count as a 22px badge with 8px sides and 8px corners on the primary", async () => {
+test("draws linux's language and download as 24px marks 6px from the cover's corner", async () => {
+  await page.viewport(DESKTOP.width, DESKTOP.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("linux");
+  const series = await oneSeries();
+
+  const screen = await render(CoverBadges, { series, onCovers: ON_COVERS });
+  const [language, downloaded] = [
+    ...screen.container.querySelectorAll("[data-slot=cover-tags] > *"),
+  ];
+  const tags = styleOf(
+    screen.container.querySelector("[data-slot=cover-tags]"),
+  );
+
+  expect([tags.top, tags.right, tags.columnGap]).toEqual(["6px", "6px", "4px"]);
+  expect([
+    language?.getBoundingClientRect().height,
+    styleOf(language).borderTopLeftRadius,
+    styleOf(language).fontSize,
+    styleOf(language).backgroundColor,
+  ]).toEqual([
+    24,
+    "3.35544e+07px",
+    "12px",
+    resolvedColour("--secondary", "backgroundColor"),
+  ]);
+  expect([
+    downloaded?.getBoundingClientRect().height,
+    styleOf(downloaded).backgroundColor,
+    styleOf(downloaded).color,
+  ]).toEqual([
+    24,
+    resolvedColour("--foreground", "backgroundColor"),
+    resolvedColour("--background", "color"),
+  ]);
+});
+
+test("draws linux's unread count as a round 24px badge on the primary", async () => {
   await page.viewport(DESKTOP.width, DESKTOP.height);
   document.documentElement.dataset.theme = "light";
   followCorePlatform("linux");
@@ -447,20 +484,22 @@ test("draws linux's unread count as a 22px badge with 8px sides and 8px corners 
 
   expect([
     unread.getBoundingClientRect().height,
-    style.paddingBlockStart,
+    unread.getBoundingClientRect().width,
+    style.insetInlineStart,
+    style.insetBlockStart,
     style.paddingInlineStart,
-    style.borderTopWidth,
     style.borderTopLeftRadius,
     style.backgroundColor,
     style.fontSize,
     style.lineHeight,
     style.fontWeight,
   ]).toEqual([
-    22,
-    "2px",
-    "8px",
-    "1px",
-    "8px",
+    24,
+    24,
+    "6px",
+    "6px",
+    "6px",
+    "9999px",
     resolvedColour("--primary", "backgroundColor"),
     "12px",
     "16px",

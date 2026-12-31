@@ -9,7 +9,7 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 import BadgeHarness from "./BadgeHarness.svelte";
 
 const CORNERS: readonly (readonly [Platform, string])[] = [
-  ["linux", "8px"],
+  ["linux", "9999px"],
   ["android", "8px"],
   ["ios", "9999px"],
   ["macos", "8px"],

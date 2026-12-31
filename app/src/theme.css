@@ -932,6 +932,9 @@
   --dialog-shadow: 0 0 0 1px var(--card-ring), var(--shadow-lg);
   --sidebar-row-height: 2.25rem;
   --sidebar-row-radius: var(--radius-xl);
+  --label-badge-radius: 9999px;
+  --empty-art-radius: var(--radius-xl);
+  --slider-thumb: oklch(1 0 0);
   --key-fill: var(--background);
   --key-shadow: 0 0 0 1px var(--border);
   --toast-radius: var(--radius-2xl);

@@ -1658,6 +1658,8 @@
     --spacing-setting-grid-row: 3.75rem;
     --spacing-settings-row: 3.75rem;
     --spacing-list-row: 1rem;
+    --spacing-progress: 0.25rem;
+    --spacing-progress-compact: 0.25rem;
     --spacing-toolbar: 3.75rem;
     --spacing-sidebar-desktop: 15rem;
     --spacing-sidebar-row-inline: 0.75rem;
@@ -1934,6 +1936,7 @@
   --color-chip: var(--muted);
   --color-tab-idle: var(--tab-idle-ink);
   --color-key: var(--key-fill, var(--muted));
+  --color-slider-thumb: var(--slider-thumb, var(--background));
   --color-on-chip: var(--secondary-foreground);
   --color-well: color-mix(in oklab, var(--muted) 50%, transparent);
   --color-raised: var(--raised);

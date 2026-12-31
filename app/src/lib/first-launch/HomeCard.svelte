@@ -171,7 +171,7 @@
         </div>
       {:else}
         <span
-          class="flex shrink-0 items-center justify-center rounded-control bg-chip block-icon-tile inline-icon-tile"
+          class="flex shrink-0 items-center justify-center rounded-control bg-chip block-icon-tile inline-icon-tile linux:rounded-tile"
         >
           <Folder size={ICON_SIZE} aria-hidden="true" />
         </span>

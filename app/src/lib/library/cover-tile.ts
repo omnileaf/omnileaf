@@ -120,7 +120,14 @@ const NATIVE_COUNT_BADGE = `${BADGE_GEOMETRY} max-medium:rounded-full max-medium
 
 const ANDROID_COUNT_BADGE = `${NATIVE_COUNT_BADGE} max-medium:z-over-ripple max-medium:block-native-cover-badge max-medium:inset-s-xs max-medium:inset-bs-xs max-medium:px-xs max-medium:text-native-cover-count/native-count-badge max-medium:tracking-native-cover-count`;
 
-const LINUX_BADGE = `${COUNT_BADGE_ON_COVER} border border-transparent px-sm py-2xs`;
+const LINUX_BADGE =
+  "absolute inset-s-read-mark-inset inset-bs-read-mark-inset flex items-center justify-center px-badge-inline text-caption ring-1 ring-background min-block-xl min-inline-xl forced-colors:outline";
+
+const LINUX_TAGS =
+  "linux:medium:inset-e-read-mark-inset linux:medium:inset-bs-read-mark-inset linux:large:inset-e-read-mark-inset linux:large:inset-bs-read-mark-inset linux:gap-xs";
+
+const LINUX_LANGUAGE_BADGE =
+  "flex items-center justify-center rounded-full bg-chip text-caption font-medium text-on-chip min-block-xl min-inline-xl medium:px-badge-inline medium:py-none";
 
 const SHEET =
   "absolute rounded-t-cover border border-b-0 border-cover-edge block-cover-sheet";
@@ -323,7 +330,7 @@ const MACOS_NOT_CONNECTED: NotConnectedLook = {
 const LINUX_NOT_CONNECTED: NotConnectedLook = {
   dim: "opacity-45",
   dimsOnlyCover: true,
-  mark: "inline-flex items-center gap-xs rounded-sm bg-background px-badge-inline py-2xs text-caption font-semibold whitespace-nowrap text-foreground",
+  mark: "inline-flex items-center gap-xs rounded-full bg-background px-sm py-2xs text-caption font-semibold whitespace-nowrap text-foreground",
   place:
     "absolute inset-s-read-mark-inset inset-e-read-mark-inset inset-be-read-mark-inset",
   books: "",
@@ -384,6 +391,9 @@ const COVER_TILE_LOOKS = {
     markOn: LINUX_PICKED_COVER.mark,
     stack: LINUX_STACK,
     unread: LINUX_BADGE,
+    tags: LINUX_TAGS,
+    badge: LINUX_LANGUAGE_BADGE,
+    downloaded: "bg-foreground text-background block-xl inline-xl",
     notConnected: LINUX_NOT_CONNECTED,
   },
   macos: { ...MACOS_TILE, notConnected: MACOS_NOT_CONNECTED },
