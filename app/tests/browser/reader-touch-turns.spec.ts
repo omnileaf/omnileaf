@@ -8,6 +8,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { fakeProtocolRoute } from "./fake-backend.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -223,6 +224,7 @@ async function openBookWith(page: Page, look: object): Promise<void> {
   await expect(shownPage(page, 14)).toBeVisible();
 }
 
+/** Opens the book for a reader who chose Instant, unless `look` names another page turn. */
 async function openBookOnItsWay(page: Page, look: object): Promise<void> {
   await page.addInitScript(
     ({ key, value, guides }) => {
@@ -231,7 +233,11 @@ async function openBookOnItsWay(page: Page, look: object): Promise<void> {
         localStorage.setItem(guide, "seen");
       }
     },
-    { key: LOOK_KEY, value: JSON.stringify(look), guides: GUIDES_SEEN },
+    {
+      key: LOOK_KEY,
+      value: JSON.stringify({ ...INSTANT_TURNS, ...look }),
+      guides: GUIDES_SEEN,
+    },
   );
   await page.goto(`/read/${BOOK_ID}`);
   await expect(
@@ -2228,21 +2234,21 @@ test.describe("at the end of a book", { tag: "@native" }, () => {
       ).toBeLessThan(QUICKER_THAN_A_DOUBLE_TAP_MS);
     });
 
-    for (const pageTurn of ["slide", "instant"] as const) {
-      test(`turns on to the next book on a touch tap on its card over the next page's zone with ${pageTurn}`, async ({
+    for (const look of [{ pageTurn: "slide" }, INSTANT_TURNS] as const) {
+      test(`turns on to the next book on a touch tap on its card over the next page's zone with ${look.pageTurn}`, async ({
         page,
       }) => {
-        const session = await openUpNext(page, { look: { pageTurn } });
+        const session = await openUpNext(page, { look });
 
         await tap(session, await overTheZone(cardHeader(page), "next"));
 
         await expect(page).toHaveURL(NEXT_BOOK_PAGE);
       });
 
-      test(`turns back to the last page on a touch tap on its card over the previous page's zone with ${pageTurn}`, async ({
+      test(`turns back to the last page on a touch tap on its card over the previous page's zone with ${look.pageTurn}`, async ({
         page,
       }) => {
-        const session = await openUpNext(page, { look: { pageTurn } });
+        const session = await openUpNext(page, { look });
 
         await tap(session, await overTheZone(cardHeader(page), "previous"));
 
@@ -2393,7 +2399,7 @@ test.describe("at the end of a book", { tag: "@native" }, () => {
         page,
       }) => {
         const session = await openUpNext(page, {
-          look: { pageTurn: "instant" },
+          look: INSTANT_TURNS,
         });
         const forward = await overTheZone(cardHeader(page), "next");
         await watchPressesAndLifts(page);
@@ -2418,7 +2424,7 @@ test.describe("at the end of a book", { tag: "@native" }, () => {
         page,
       }) => {
         const session = await openUpNext(page, {
-          look: { pageTurn: "instant" },
+          look: INSTANT_TURNS,
         });
         const forward = await overTheZone(cardHeader(page), "next");
 
@@ -2440,7 +2446,7 @@ test.describe("at the end of a book", { tag: "@native" }, () => {
         page,
       }) => {
         const session = await openUpNext(page, {
-          look: { pageTurn: "instant" },
+          look: INSTANT_TURNS,
         });
         const forward = await overTheZone(cardHeader(page), "next");
 

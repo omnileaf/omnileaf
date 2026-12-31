@@ -14,6 +14,7 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   expectPhone,
   isPhonePlatform,
@@ -985,6 +986,9 @@ test("goes back to the last page on turning back from up next", async ({
 test("stays on up next when a press on a button is let go just off it", async ({
   page,
 }) => {
+  await page.addInitScript((look) => {
+    localStorage.setItem("omnileaf.readerSettings.all", JSON.stringify(look));
+  }, INSTANT_TURNS);
   await openBook(page);
   await turnPastTheEnd(page);
   const back = page.getByRole("link", { name: "Back to the series" });
@@ -1180,24 +1184,24 @@ test.describe("the turn onto the last page", { tag: "@native" }, () => {
     },
   });
 
-  async function openBeforeTheEnd(page: Page, pageTurn: string): Promise<void> {
-    await page.addInitScript((turn) => {
-      localStorage.setItem(
-        "omnileaf.readerSettings.all",
-        JSON.stringify({ layout: "one", pageTurn: turn }),
-      );
-    }, pageTurn);
+  async function openBeforeTheEnd(page: Page, turns: object): Promise<void> {
+    await page.addInitScript(
+      (look) => {
+        localStorage.setItem("omnileaf.readerSettings.all", look);
+      },
+      JSON.stringify({ layout: "one", ...turns }),
+    );
     await page.goto(`/read/${BOOK_ID}`);
     await expect(
       page.getByRole("img", { name: `Page ${String(PAGE_COUNT - 1)}` }),
     ).toBeVisible();
   }
 
-  for (const pageTurn of ["instant", "slide"]) {
-    test(`is drawn before Up next is built, for ${pageTurn} turns`, async ({
+  for (const turns of [INSTANT_TURNS, { pageTurn: "slide" }]) {
+    test(`is drawn before Up next is built, for ${turns.pageTurn} turns`, async ({
       page,
     }) => {
-      await openBeforeTheEnd(page, pageTurn);
+      await openBeforeTheEnd(page, turns);
       const isBuiltInTheTurn = await page.locator("[data-shown-page]").evaluate(
         (reader, last) =>
           new Promise<boolean>((resolve) => {
@@ -1229,7 +1233,7 @@ test.describe("the turn onto the last page", { tag: "@native" }, () => {
   test("still shows Up next at once for a second turn made straight after", async ({
     page,
   }) => {
-    await openBeforeTheEnd(page, "instant");
+    await openBeforeTheEnd(page, INSTANT_TURNS);
 
     const isShown = await page.evaluate(async () => {
       const press = () =>

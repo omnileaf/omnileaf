@@ -18,6 +18,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   ANDROID_FAST_SPATIAL_MS,
   easingOf,
@@ -95,7 +96,7 @@ function frameOf(page: Page): Locator {
 
 async function openBook(page: Page, look: object = {}): Promise<void> {
   await markStripSeen(page, {
-    [LOOK]: JSON.stringify({ layout: "one", pageTurn: "instant", ...look }),
+    [LOOK]: JSON.stringify({ layout: "one", ...INSTANT_TURNS, ...look }),
   });
   if (wideFrom === undefined) {
     await servePages(page);
