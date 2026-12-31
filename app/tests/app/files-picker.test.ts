@@ -22,11 +22,20 @@ function elementLookedFor(locator: string): string {
   return locator.includes("Library,") ? "folder" : "open";
 }
 
-/** A Files picker that opens away from the list of places and answers a tap on Browse only from the given one on. */
-function pickerAnsweringBrowseFrom(
-  answeredTap: number,
+interface AnsweredTaps {
+  /** Which tap on Browse is the first to show the list of places. */
+  readonly browse?: number;
+  /** Which tap on Open is the first to close the picker. */
+  readonly open?: number;
+}
+
+/** A Files picker that opens away from the list of places and can ignore the first taps on a button. */
+function pickerAnswering(
+  answeredTaps: AnsweredTaps,
   clicks: string[],
 ): Promise<URL> {
+  const tapsOn = (button: string): number =>
+    clicks.filter((id) => id === button).length;
   const shown = new Set(["browse"]);
   const next = new Map([
     ["browse", "device"],
@@ -45,9 +54,14 @@ function pickerAnsweringBrowseFrom(
     } else if (clicked !== undefined) {
       clicks.push(clicked);
       const revealed = next.get(clicked);
-      const browseTaps = clicks.filter((id) => id === "browse").length;
-      if (revealed !== undefined && browseTaps >= answeredTap) {
+      if (
+        revealed !== undefined &&
+        tapsOn("browse") >= (answeredTaps.browse ?? 1)
+      ) {
         shown.add(revealed);
+      }
+      if (tapsOn("open") >= (answeredTaps.open ?? 1)) {
+        shown.clear();
       }
       reply(response, 200, null);
     } else {
@@ -58,7 +72,7 @@ function pickerAnsweringBrowseFrom(
 
 test("walks from Browse to the folder and opens it", async () => {
   const clicks: string[] = [];
-  const server = await pickerAnsweringBrowseFrom(1, clicks);
+  const server = await pickerAnswering({}, clicks);
 
   await pickFolderInOnMyDevice(await Session.start(server, {}), "Library");
 
@@ -70,11 +84,24 @@ test(
   { timeout: WALK_TEST_TIMEOUT_MS },
   async () => {
     const clicks: string[] = [];
-    const server = await pickerAnsweringBrowseFrom(2, clicks);
+    const server = await pickerAnswering({ browse: 2 }, clicks);
 
     await pickFolderInOnMyDevice(await Session.start(server, {}), "Library");
 
     expect(clicks).toEqual(["browse", "browse", "device", "folder", "open"]);
+  },
+);
+
+test(
+  "taps Open again when the first tap leaves the picker on the screen",
+  { timeout: WALK_TEST_TIMEOUT_MS },
+  async () => {
+    const clicks: string[] = [];
+    const server = await pickerAnswering({ open: 2 }, clicks);
+
+    await pickFolderInOnMyDevice(await Session.start(server, {}), "Library");
+
+    expect(clicks).toEqual(["browse", "device", "folder", "open", "open"]);
   },
 );
 

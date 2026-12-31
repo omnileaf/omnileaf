@@ -12,6 +12,8 @@ import { type FinishedTest, hasFailed, TEST_RESULTS } from "./failed-screen.ts";
 import { saveSimulatorLog } from "./simulator-log.ts";
 import {
   type Locator,
+  NotReadyError,
+  pollUntil,
   type Session,
   type WebElement,
   xpath,
@@ -61,6 +63,30 @@ async function folderInOnMyDevice(
   return session.findWithin(folder, LISTING_SETTLES_MS);
 }
 
+/** The picker can ignore a tap on Open too, while it is still going into the folder. */
+async function closedByOpen(session: Session): Promise<true | undefined> {
+  const open = await session.findWithin(OPEN_BUTTON, 0);
+  if (open === undefined) {
+    return true;
+  }
+  await open.clickUnlessStale();
+  try {
+    return await pollUntil(
+      async () =>
+        (await session.findWithin(OPEN_BUTTON, 0)) === undefined
+          ? true
+          : undefined,
+      LISTING_SETTLES_MS,
+      "the app behind the Files picker",
+    );
+  } catch (error) {
+    if (error instanceof NotReadyError) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
 export async function pickFolderInOnMyDevice(
   session: Session,
   name: string,
@@ -73,7 +99,12 @@ export async function pickFolderInOnMyDevice(
       `${name} in On My iPhone`,
     );
     await folder.click();
-    await (await session.waitFor(OPEN_BUTTON, PICKER_TIMEOUT_MS)).click();
+    await session.waitFor(OPEN_BUTTON, PICKER_TIMEOUT_MS);
+    await session.pollOnPage(
+      () => closedByOpen(session),
+      PICKER_TIMEOUT_MS,
+      "the app behind the Files picker",
+    );
   });
 }
 
