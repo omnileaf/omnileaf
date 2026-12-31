@@ -2,6 +2,7 @@
   import { Slider } from "bits-ui";
 
   import { cn } from "#lib/components/cn.ts";
+  import { TouchSlide } from "#lib/components/ui/slider/touch-slide.ts";
   import type { TextDirection } from "#lib/navigation/back-swipe.ts";
 
   import type { ProgressSliderLook } from "./page-slider-look.ts";
@@ -24,6 +25,7 @@
     onChange,
     onCommit = () => undefined,
     isDragged = false,
+    isAmongScrolledRows = false,
     onPointerDown,
     onFocusChange,
   }: {
@@ -39,6 +41,7 @@
     onChange: (value: number) => void;
     onCommit?: (() => void) | undefined;
     isDragged?: boolean | undefined;
+    isAmongScrolledRows?: boolean | undefined;
     onPointerDown?: ((event: PointerEvent) => void) | undefined;
     onFocusChange?: ((isFocused: boolean) => void) | undefined;
   } & (
@@ -46,7 +49,22 @@
     | { labelledBy: string; label?: never }
   ) = $props();
 
+  const slide = new TouchSlide((asked) => {
+    onChange(asked);
+  });
   const progress = $derived(max > min ? (value - min) / (max - min) : 0);
+
+  function ask(asked: number): void {
+    slide.ask(asked);
+  }
+
+  function askByInput(
+    event: Event & { currentTarget: HTMLInputElement },
+  ): void {
+    if (!slide.ask(Number(event.currentTarget.value))) {
+      event.currentTarget.value = String(value);
+    }
+  }
 </script>
 
 <Slider.Root
@@ -54,16 +72,16 @@
   {min}
   {max}
   {step}
-  {value}
+  bind:value={() => value, ask}
   {dir}
   thumbPositioning="exact"
-  onValueChange={onChange}
   onValueCommit={onCommit}
   class={cn(look.root, className)}
   style={`--progress: ${String(progress)}`}
   data-direction={dir}
   data-dragging={isDragged ? "" : undefined}
   onpointerdown={onPointerDown}
+  {@attach isAmongScrolledRows && slide.follow}
 >
   <div class={look.track}>
     <div class={look.fill}></div>
@@ -83,9 +101,7 @@
         aria-labelledby={labelledBy}
         aria-valuetext={valueText}
         class={cn(INPUT, inputClass)}
-        oninput={(event) => {
-          onChange(Number(event.currentTarget.value));
-        }}
+        oninput={askByInput}
         onfocus={() => {
           onFocusChange?.(true);
         }}

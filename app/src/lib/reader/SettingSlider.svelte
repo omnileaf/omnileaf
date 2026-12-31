@@ -45,6 +45,7 @@
     {labelledBy}
     inputClass={look.input}
     class={cn(look.root, className)}
+    isAmongScrolledRows
     {onChange}
   />
 {:else}
