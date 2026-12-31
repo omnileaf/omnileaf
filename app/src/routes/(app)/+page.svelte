@@ -1049,6 +1049,9 @@
   const offersTabs = $derived(hasTabs && !selection.isSelecting);
   /** Whether what lies above the covers stays, dimmed, while series are picked, so no cover moves from under the finger that holds it. */
   const keepsHeadRoom = $derived(isIosPhone && selection.isSelecting);
+  const showsCategoryRow = $derived(
+    (offersTabs || (hasTabs && keepsHeadRoom)) && !isMac,
+  );
   const reservesTabRow = $derived(
     androidPhone.isOn &&
       hasLibraryChrome &&
@@ -2165,6 +2168,7 @@
   aria-hidden={keepsHeadRoom || undefined}
   class={[
     keepsHeadRoom && "opacity-38",
+    showsCategoryRow && "ios:max-medium:-mbe-lg",
     "desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end",
     pinnedRow !== undefined && [
       ANDROID_PINNED_HEAD.row,
@@ -2173,7 +2177,7 @@
   ]}
   style:--folding-bar={pinsHead ? `${String(foldingBar.height)}px` : undefined}
 >
-  {#if (offersTabs || (hasTabs && keepsHeadRoom)) && !isMac}
+  {#if showsCategoryRow}
     <CategoryTabs
       arranged={shownTabs}
       chosen={chosenTabKey}

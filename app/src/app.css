@@ -1116,6 +1116,9 @@
   --spacing-gutter: 1rem;
   --spacing-page-start: calc(var(--spacing-safe-start) + var(--spacing-gutter));
   --spacing-page-end: calc(var(--spacing-safe-end) + var(--spacing-gutter));
+  --spacing-large-title-room: calc(
+    var(--native-spacing-large-title-above) - var(--spacing-xs)
+  );
   --spacing-bar-button-row: calc(
     var(--native-spacing-target) + var(--spacing-xs)
   );

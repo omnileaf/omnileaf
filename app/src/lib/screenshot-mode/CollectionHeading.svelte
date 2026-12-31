@@ -97,7 +97,7 @@
   }
 
   const TWO_ROW_START_INSET =
-    "heading-two-rows:ios:ps-xs android:medium:heading-two-rows:ps-xs";
+    "heading-two-rows:ios:medium:ps-xs android:medium:heading-two-rows:ps-xs";
   const FITS = ["roomy", "crowded", "stacked"] as const;
 
   let header: HTMLElement | undefined = $state();
@@ -183,7 +183,7 @@
   >
     {#if centresFoldedTitle}
       <div class="flex items-center justify-self-start">
-        {@render leading()}
+        {@render leading?.()}
       </div>
     {/if}
     <span
@@ -243,10 +243,14 @@
           ]
         : [
             "heading-two-rows:gap-y-2xs",
+            hasLargeTitle && "ios:max-medium:heading-two-rows:gap-y-xs",
             count === undefined &&
               !showsLabel &&
               "android:max-medium:heading-two-rows:gap-y-none",
           ],
+      hasLargeTitle &&
+        !setsTitleBesideButtons &&
+        "ios:max-medium:pbs-large-title-room",
       setsTitleBesideButtons && [
         "content-center items-baseline pe-bar-buttons min-block-native-target",
         leading !== undefined && "ps-bar-button",
@@ -262,11 +266,7 @@
           attention !== undefined && "flex items-center",
         ]}
       >
-        <PageHeading
-          {title}
-          size={hasLargeTitle ? "large" : "page"}
-          isFlush={stacksUnderTitle}
-        />
+        <PageHeading {title} size={hasLargeTitle ? "large" : "page"} />
         {@render attention?.()}
       </div>
       {#if count !== undefined}

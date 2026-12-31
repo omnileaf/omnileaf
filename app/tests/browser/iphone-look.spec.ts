@@ -97,6 +97,25 @@ test("sets the names of a row of covers on one line, whichever series was starte
   expect(new Set(tops.map(Math.round)).size).toBe(1);
 });
 
+test("starts the Library's large title at the page's edge, in its own room", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const buttons = await boxOf(
+    page.locator("[data-title-bar]").getByRole("button", { name: "More" }),
+  );
+  const title = await boxOf(heading(page));
+  const count = await boxOf(page.getByText("3 series", { exact: true }));
+
+  expect(title.x).toBeCloseTo(PAGE_INSET, 0);
+  expect(count.x).toBeCloseTo(PAGE_INSET, 0);
+  expect(title.y - (buttons.y + buttons.height)).toBeCloseTo(
+    TITLE_UNDER_BUTTONS,
+    0,
+  );
+  expect(count.y - (title.y + title.height)).toBeCloseTo(COUNT_UNDER_TITLE, 0);
+});
+
 test("folds the title of Settings into its bar as the page scrolls", async ({
   page,
 }) => {

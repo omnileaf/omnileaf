@@ -457,6 +457,7 @@ export const TOKEN_THEME = {
     "keyboard-squeeze",
     "label",
     "large-sheet-top",
+    "large-title-room",
     "lg",
     "library-search",
     "library-search-toolbar",
