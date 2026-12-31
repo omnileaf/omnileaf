@@ -7,6 +7,7 @@ import {
   accessibilityViolations,
   boxOf,
   expect,
+  framesPassed,
   LARGEST_TEXT_SCALE,
   setAndroidFontSize,
   setTextScale,
@@ -41,6 +42,7 @@ const DIALOG_CORNER = "28px";
 const TEXT_BUTTON = 40;
 const OUTLINED_FIELD = 56;
 const CHIP = 32;
+const LEAST_SEGMENT_PADDING = 8;
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const SHADE = "rgba(0, 0, 0, 0.32)";
 
@@ -105,6 +107,83 @@ async function openFilter(page: Page): Promise<Locator> {
   await expect(panel).toBeVisible();
   await settle(panel);
   return panel;
+}
+
+function readStates(panel: Locator): Locator {
+  return panel.getByRole("radiogroup", { name: english.library_read_state });
+}
+
+/** The segments' places, each label's room on both sides of it, and whether all of them would fit one row at the least padding. */
+function segmentsOf(group: Locator) {
+  return group.evaluate((element, least) => {
+    const track = element.getBoundingClientRect();
+    const segments = [...element.querySelectorAll("[role=radio]")].map(
+      (segment) => {
+        const box = segment.getBoundingClientRect();
+        const label = segment.querySelector("span > span:not([aria-hidden])");
+        const words = document.createRange();
+        words.selectNodeContents(label ?? segment);
+        const lines = [...words.getClientRects()];
+        const reserved =
+          segment.querySelector("[aria-hidden]")?.getBoundingClientRect()
+            .width ?? 0;
+        return {
+          top: Math.round(box.top),
+          width: Math.round(box.width),
+          height: Math.round(box.height),
+          lines: new Set(lines.map(({ top }) => Math.round(top))).size,
+          isInside:
+            box.left >= track.left - 1 &&
+            box.right <= track.right + 1 &&
+            lines.every(
+              ({ left, right, top, bottom }) =>
+                left >= box.left + least - 1 &&
+                right <= box.right - least + 1 &&
+                top >= box.top &&
+                bottom <= box.bottom,
+            ),
+          reserved,
+        };
+      },
+    );
+    const gaps =
+      (segments.length - 1) *
+      Number.parseFloat(getComputedStyle(element).columnGap);
+    const needed = segments.reduce(
+      (sum, { reserved }) => sum + reserved + 2 * least,
+      gaps,
+    );
+    return {
+      height: track.height,
+      fitsOneRow: needed <= track.width,
+      segments: segments.map(({ top, width, height, lines, isInside }) => ({
+        top,
+        width,
+        height,
+        lines,
+        isInside,
+      })),
+    };
+  }, LEAST_SEGMENT_PADDING);
+}
+
+/** One row of 40px segments where the words fit it, or else rows of equal segments, with every label whole on a line of its own. */
+async function expectTidySegments(group: Locator): Promise<void> {
+  const { height, fitsOneRow, segments } = await segmentsOf(group);
+  const rows = new Set(segments.map(({ top }) => top)).size;
+
+  expect(segments.map(({ lines }) => lines)).toEqual(segments.map(() => 1));
+  expect(segments.map(({ isInside }) => isInside)).toEqual(
+    segments.map(() => true),
+  );
+  expect(new Set(segments.map((segment) => segment.height)).size).toBe(1);
+  if (fitsOneRow) {
+    expect(rows).toBe(1);
+    expect(height).toBe(TEXT_BUTTON);
+  } else {
+    expect(segments.length % rows).toBe(0);
+    expect(new Set(segments.map(({ width }) => width)).size).toBe(1);
+  }
 }
 
 async function expectAndroidsDetailFields(editor: Locator): Promise<void> {
@@ -311,7 +390,7 @@ for (const { held, viewport } of [SIDEWAYS, TURNED]) {
       expect(states.x + states.width).toBeLessThanOrEqual(
         surface.x + surface.width - EDGE + 0.5,
       );
-      expect(states.height).toBe(TEXT_BUTTON);
+      await expectTidySegments(readStates(panel));
     });
 
     test("closes on Back and on Close, and keeps what was chosen", async ({
@@ -334,6 +413,74 @@ for (const { held, viewport } of [SIDEWAYS, TURNED]) {
       await expect(panel).toBeHidden();
       await expect(opener).toBeFocused();
     });
+  });
+}
+
+const READ_STATES = [
+  { language: "English", dir: "ltr", words: undefined },
+  {
+    language: "German",
+    dir: "ltr",
+    words: ["Alle", "Ungelesen", "In Arbeit", "Gelesen"],
+  },
+  {
+    language: "Arabic",
+    dir: "rtl",
+    words: ["الكل", "غير مقروء", "قيد القراءة", "مقروء"],
+  },
+] as const;
+const ENGLISH_READ_STATES = [
+  english.library_read_state_any,
+  english.library_read_state_unread,
+  english.library_read_state_in_progress,
+  english.library_read_state_read,
+] as const;
+
+/** Writes the read states in another language, in the segments and in the copies they are measured by. */
+async function translateReadStates(
+  group: Locator,
+  dir: string,
+  words: readonly string[],
+): Promise<void> {
+  await group.evaluate(
+    (element, { dir, from, to }) => {
+      document.documentElement.dir = dir;
+      const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (
+        let text = texts.nextNode();
+        text !== null;
+        text = texts.nextNode()
+      ) {
+        const index = from.indexOf((text.textContent ?? "").trim());
+        text.textContent = to[index] ?? text.textContent;
+      }
+    },
+    { dir, from: [...ENGLISH_READ_STATES] as string[], to: [...words] },
+  );
+}
+
+for (const { held, viewport } of [SIDEWAYS, TURNED]) {
+  test.describe(`the read states on ${held}`, { tag: "@native" }, () => {
+    test.use({ viewport });
+
+    for (const { language, dir, words } of READ_STATES) {
+      for (const scale of [1, LARGEST_TEXT_SCALE]) {
+        test(`keep every ${language} word whole at ${String(scale * 100)}% text`, async ({
+          page,
+        }) => {
+          await setTextScale(page, scale);
+          const panel = await openFilter(page);
+          const group = readStates(panel);
+          if (words !== undefined) {
+            await translateReadStates(group, dir, words);
+          }
+          await group.scrollIntoViewIfNeeded();
+          await framesPassed(page);
+
+          await expectTidySegments(group);
+        });
+      }
+    }
   });
 }
 

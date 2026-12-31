@@ -32,6 +32,8 @@ export const ANDROID_PANEL_SEGMENTS = {
   regular: "px-md",
 } as const;
 
+export const ANDROID_PANEL_TIGHT_SEGMENTS = "px-sm";
+
 export const FILTER_SETTING_LABEL_TYPE =
   "text-native-segment/native-segment font-native-segment tracking-native-segment";
 

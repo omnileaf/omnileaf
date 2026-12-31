@@ -5,6 +5,7 @@
   import { AndroidPhone } from "./android-phone.svelte.ts";
   import {
     ANDROID_PANEL_SEGMENTS,
+    ANDROID_PANEL_TIGHT_SEGMENTS,
     FILTER_SETTING_LABEL_TYPE,
   } from "./filter-sheet-look";
 
@@ -52,6 +53,9 @@
     labelledBy="{id}-label"
     {size}
     segmentClass={phone.isOn ? "" : ANDROID_PANEL_SEGMENTS[size]}
+    tightSegmentClass={phone.isOn || isRow
+      ? undefined
+      : ANDROID_PANEL_TIGHT_SEGMENTS}
     isFullWidth={!isRow}
     isAtRowEnd={isRow}
     class={isRow ? "" : LABEL_WEIGHTED_SEGMENTS}
