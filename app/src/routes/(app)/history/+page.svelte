@@ -137,7 +137,7 @@
   const ios = new IosPhone();
   const swipe = new RowSwipe((side) => side === "towardStart");
   const goToLibraryLook = $derived.by(() => {
-    if (ios.isOn) {
+    if (platform === "ios") {
       return variantClasses("primary", "large", false, platform);
     }
     return platform === "android"
@@ -692,7 +692,7 @@
     <div
       role="status"
       aria-label={m.history_loading()}
-      class={ios.isOn
+      class={platform === "ios"
         ? ["mbs-lg", entryLook.day.list]
         : "mbs-lg flex flex-col gap-md android:gap-none android:max-medium:mbs-none android:max-medium:pbs-sm"}
     >
@@ -700,7 +700,7 @@
         <div
           class={[
             "flex items-center",
-            ios.isOn
+            platform === "ios"
               ? "px-native-row-start py-native-row-block"
               : "ps-xs android:py-sm android:ps-none android:pe-sm",
             entryLook.coverGap,
@@ -742,7 +742,7 @@
         >
           {#if platform === "android"}
             <Icon name="library" size={ANDROID_ACTION_ICON_SIZE} />
-          {:else if ios.isOn}
+          {:else if platform === "ios"}
             <Icon name="library" size={IOS_ACTION_ICON_SIZE} />
           {:else}
             <LibraryBig size={FIELD_ICON_SIZE} aria-hidden="true" />
@@ -819,7 +819,7 @@
   {/if}
 {/snippet}
 
-{#if ios.isOn}
+{#if platform === "ios"}
   <GroupedGround>{@render content()}</GroupedGround>
 {:else}
   {@render content()}

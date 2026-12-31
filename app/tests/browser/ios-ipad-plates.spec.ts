@@ -2,6 +2,7 @@ import type { Locator } from "@playwright/test";
 
 import type { FakeBackend } from "./fake-backend.ts";
 import {
+  accessibilityViolations,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -9,13 +10,16 @@ import {
   onPlatform,
   test,
   testOnlyInItsWebview,
+  tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { entry, THURSDAY_EVENING } from "./history-entries.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 
 const IPAD: FakeBackend = { ...DEFAULT_BACKEND, ...onPlatform("ios").backend };
+const LARGE_BUTTON = 50;
 
 testOnlyInItsWebview("ios");
 test.beforeEach(({ page }) => {
@@ -72,5 +76,62 @@ test.describe("a series' covers on an iPad", () => {
     await expect(started).toBeVisible();
 
     expect((await boxOf(started)).y).toBeCloseTo((await boxOf(unread)).y, 0);
+  });
+});
+
+test.describe("History on an iPad", () => {
+  test.use({
+    backend: {
+      ...IPAD,
+      readingHistory: () => ({
+        entries: [
+          entry(4, "2026-10-08T21:40:00.000Z", {
+            state: "page",
+            page: 14,
+            pageCount: 192,
+          }),
+          entry(7, "2026-10-08T08:12:00.000Z", { state: "end" }),
+        ],
+        next: null,
+      }),
+    },
+  });
+
+  test("sets a day's books on a white plate over the grey ground", async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(THURSDAY_EVENING);
+    await page.goto("/history");
+    const list = page
+      .getByRole("region", { name: "Today" })
+      .getByRole("list")
+      .first();
+
+    await expect(page.locator('main [data-ground="grouped"]')).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-grouped-ground"),
+    );
+    await expect(list).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-group"),
+    );
+    expect(await accessibilityViolations(page)).toEqual([]);
+  });
+});
+
+test.describe("History with nothing in it on an iPad", () => {
+  test.use({ backend: IPAD });
+
+  test("offers the library as a filled capsule", async ({ page }) => {
+    await page.goto("/history");
+    const link = page
+      .getByRole("main")
+      .getByRole("link", { name: "Go to the library" });
+
+    await expect(link).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-button-primary"),
+    );
+    expect((await boxOf(link)).height).toBe(LARGE_BUTTON);
   });
 });
