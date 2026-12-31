@@ -13,6 +13,7 @@ const SERIES = `/series/${sampleSeriesId(4)}`;
 const SETTINGS = "/settings";
 const PRIVACY = "/settings/privacy";
 const SPATIAL_MS = 450;
+const EFFECTS_MS = 233;
 const FAST_EFFECTS_MS = 150;
 const FADE_REDUCED_MS = 150;
 const SPRING = /^linear\(/;
@@ -75,7 +76,7 @@ function played(locator: Locator): Promise<Played[]> {
             .getKeyframes()
             .map((frame) =>
               Object.fromEntries(
-                ["translate", "opacity"].flatMap((property) =>
+                ["translate", "scale", "opacity"].flatMap((property) =>
                   property in frame
                     ? [[property, String(frame[property])]]
                     : [],
@@ -92,6 +93,13 @@ async function showScreen(page: Page, path: string): Promise<void> {
   await expect(
     main(page).getByRole("heading", { level: 1 }).first(),
   ).toBeAttached();
+}
+
+async function openTab(page: Page, name: string): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name })
+    .click();
 }
 
 async function openInApp(page: Page, path: string): Promise<void> {
@@ -278,13 +286,74 @@ test.describe("on an Android phone", () => {
     await expect(page).toHaveURL(LIBRARY);
   });
 
-  test("leaves switching tabs as it was", async ({ page }) => {
+  test("fades a tab's page in from just under its size, and nothing else", async ({
+    page,
+  }) => {
     await showScreen(page, LIBRARY);
 
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Browse" })
-      .click();
+    await openTab(page, "Browse");
+    await expect(page).toHaveURL("/browse");
+
+    const [arriving, ...others] = await played(main(page));
+    expect(arriving?.duration).toBe(EFFECTS_MS);
+    expect(arriving?.easing).toMatch(SPRING);
+    expect(arriving?.frames).toEqual([
+      { scale: "0.98", opacity: "0" },
+      { scale: "1", opacity: "1" },
+    ]);
+    expect(others).toEqual([]);
+    await expect(outgoing(page)).toHaveCount(0);
+  });
+
+  test("takes a tap on another tab while the last one's page is still arriving", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+    await openTab(page, "Browse");
+    await expect(page).toHaveURL("/browse");
+    expect(await played(main(page))).toHaveLength(1);
+
+    await openTab(page, "History");
+
+    await expect(page).toHaveURL("/history");
+    expect(await played(main(page))).toHaveLength(1);
+  });
+
+  test("only fades a tab's page in under reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await showScreen(page, LIBRARY);
+
+    await openTab(page, "Browse");
+    await expect(page).toHaveURL("/browse");
+
+    const [arriving] = await played(main(page));
+    expect([arriving?.duration, arriving?.frames]).toEqual([
+      FADE_REDUCED_MS,
+      [{ opacity: "0" }, { opacity: "1" }],
+    ]);
+  });
+
+  test("swaps tabs at once with Navigation animations off", async ({
+    page,
+  }) => {
+    await page.addInitScript((key) => {
+      localStorage.setItem(key, "navigation");
+    }, ANIMATIONS_PREFERENCE_KEY);
+    await showScreen(page, LIBRARY);
+
+    await openTab(page, "Browse");
+    await expect(page).toHaveURL("/browse");
+
+    await expectStill(page);
+  });
+
+  test("swaps tabs at once when the phone removes animations", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+    await reportSystemReducedMotion(true);
+
+    await openTab(page, "Browse");
     await expect(page).toHaveURL("/browse");
 
     await expectStill(page);

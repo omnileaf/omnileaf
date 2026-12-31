@@ -49,11 +49,24 @@ test.each([
   expect(step({ depthChange: -1, fromRoute, toRoute })).toBe("back");
 });
 
-test("leaves a tab switch as it is, whether it pushes or steps back", () => {
-  expect(step({ fromRoute: LIBRARY, toRoute: BROWSE })).toBeUndefined();
-  expect(
-    step({ depthChange: -1, fromRoute: BROWSE, toRoute: LIBRARY }),
-  ).toBeUndefined();
+test.each([
+  [LIBRARY, BROWSE],
+  [SETTINGS_PAGE, LIBRARY],
+])("switches tabs from %s to %s", (fromRoute, toRoute) => {
+  expect(step({ fromRoute, toRoute })).toBe("across");
+});
+
+test("switches tabs from one tab straight to another, which takes the first one's place in history", () => {
+  expect(step({ depthChange: 0, fromRoute: BROWSE, toRoute: SETTINGS })).toBe(
+    "across",
+  );
+});
+
+test.each([
+  [BROWSE, LIBRARY],
+  [LIBRARY, SERIES],
+])("switches tabs going back from %s to %s", (fromRoute, toRoute) => {
+  expect(step({ depthChange: -1, fromRoute, toRoute })).toBe("across");
 });
 
 test("leaves a jump of more than one step as it is", () => {
