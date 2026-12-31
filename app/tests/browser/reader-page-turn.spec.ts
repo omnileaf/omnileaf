@@ -1940,6 +1940,33 @@ test("chooses Fast in the Page turn menu and saves the selection", async ({
   ).toBeVisible();
 });
 
+for (const { drift, way } of [
+  { drift: 10, way: "with the turn" },
+  { drift: -14, way: "against the turn" },
+  { drift: 30, way: "with the turn" },
+]) {
+  test(`turns the page for a mouse press that drifts ${String(Math.abs(drift))} px ${way}`, async ({
+    page,
+  }) => {
+    test.skip(viewportOf(page).width < EXPANDED_MIN_WIDTH, "a mouse's window");
+    await openBookWith(page, { pageTurn: "slide" });
+    const { x, y, width, height } = await boxOf(
+      page.locator("[data-tap-zones]"),
+    );
+    const from = x + width * TAPPED_ACROSS;
+    const down = y + height * TAPPED_DOWN;
+
+    await page.mouse.move(from, down);
+    await page.mouse.down();
+    await page.mouse.move(from + drift, down, { steps: 3 });
+    await page.mouse.up();
+
+    await expect(shownPage(page, 15)).toBeVisible();
+    await finishSlides(page);
+    await expect(shownPage(page, 15)).toBeVisible();
+  });
+}
+
 test.describe("turning between books", () => {
   const UP_NEXT = "[data-up-next]";
   const UP_NEXT_TITLE = "[data-up-next] h2";

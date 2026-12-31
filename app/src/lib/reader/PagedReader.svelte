@@ -242,9 +242,9 @@
     readonly y: number;
   }
 
-  interface MousePress {
-    /** Where the control under it stood, before the page followed the mouse. */
-    readonly control: DOMRect | undefined;
+  interface ControlPress {
+    /** Where the control stood, before the page followed the mouse. */
+    readonly stood: DOMRect;
     readonly pageFollowed: number;
   }
 
@@ -253,6 +253,7 @@
   const LATE_TIMER_MS = 16;
   /** Browsers can run an overdue timer before a touch that already waits, so a page that was busy leaves the touch this long to arrive. */
   const WAITING_TOUCH_MS = 50;
+  const UP_NEXT = "[data-up-next]";
   const UP_NEXT_CONTROLS = [
     "a[href]",
     "button",
@@ -361,7 +362,7 @@
   let slide = $state(untrack(() => caught?.shift ?? 0));
   let screenLeft = $state.raw(untrack(() => caught?.screenLeft));
   let dragFrom = 0;
-  let mousePress: MousePress | undefined;
+  let controlPress: ControlPress | undefined;
   let isSettling = $state(false);
   let isSliderHeld = $state(false);
   let leaving: "previous" | "next" | undefined = $state();
@@ -2590,6 +2591,11 @@
       : null;
   }
 
+  /** The zones that turn an ordinary page are buttons too, and one is pressed wherever the mouse is let go. */
+  function isOnUpNext(control: Element | null): control is Element {
+    return control !== null && control.closest(UP_NEXT) !== null;
+  }
+
   function isOnUpNextControl(event: Event): boolean {
     return upNextControlOf(event) !== null;
   }
@@ -2687,13 +2693,11 @@
     swipe.started(event);
     isSwipingAcross = false;
     tappedWith = event.pointerType;
-    mousePress =
-      event.pointerType === "mouse"
-        ? {
-            control: upNextControlOf(event)?.getBoundingClientRect(),
-            pageFollowed: 0,
-          }
-        : undefined;
+    const control =
+      event.pointerType === "mouse" ? upNextControlOf(event) : null;
+    controlPress = isOnUpNext(control)
+      ? { stood: control.getBoundingClientRect(), pageFollowed: 0 }
+      : undefined;
     dragFrom = 0;
     const isInWindow = tapWindow.isSecondTap(notePress(event)) && !isOffPages;
     const isSecondTap = isInWindow && waitingTap !== undefined;
@@ -2749,10 +2753,10 @@
       isSettling = false;
     }
     slide = dragFrom + across;
-    if (mousePress !== undefined) {
-      mousePress = {
-        ...mousePress,
-        pageFollowed: Math.max(mousePress.pageFollowed, Math.abs(across)),
+    if (controlPress !== undefined) {
+      controlPress = {
+        ...controlPress,
+        pageFollowed: Math.max(controlPress.pageFollowed, Math.abs(across)),
       };
     }
   }
@@ -2814,13 +2818,13 @@
 
   /** A page that follows the mouse keeps the control pressed under it, so the browser still clicks it wherever the button is let go. */
   function isClickOfADrag(event: MouseEvent): boolean {
-    if (mousePress === undefined || !isPointerClick(event)) {
+    if (controlPress === undefined || !isPointerClick(event)) {
       return false;
     }
-    const { control, pageFollowed } = mousePress;
+    const { stood, pageFollowed } = controlPress;
     return (
       pageFollowed > TOUCH_SLOP_PX ||
-      (control !== undefined && pageFollowed > 0 && !isPointIn(control, event))
+      (pageFollowed > 0 && !isPointIn(stood, event))
     );
   }
 
