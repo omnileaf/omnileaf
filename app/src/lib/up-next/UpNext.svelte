@@ -44,7 +44,7 @@
     type ActionGroupLook,
     actionGroupLook,
   } from "#lib/page/action-group.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { type WidthClass, WindowWidth } from "#lib/page/breakpoints.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { drawForWidth } from "#lib/page/look-width.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
@@ -80,6 +80,8 @@
   const ANDROID_BUTTON_ICON_SIZE = 20;
   const TODAYS_NAV =
     "flex items-center gap-xs self-start ps-reader-bar-start pe-reader-bar-end pbs-reader-bar-top min-inline-none expanded:ps-reader-side-start expanded:pe-reader-side-end expanded:pbs-md android:expanded:pbs-reader-bar-top-wide iphone-side:pe-none";
+  const IPAD_NAV =
+    "flex items-center self-start ps-reader-side-start pbs-reader-bar-top";
   const ANDROID_TOP_BAR =
     "box-content flex items-center self-start ps-reader-span-start pe-reader-span-end pbs-safe-top min-block-native-top-bar";
   const TODAYS_ROOM =
@@ -88,6 +90,10 @@
   const ANDROID_CARD = {
     card: cn("flex flex-col gap-lg py-series-card", ANDROID_FILLED_CARD),
     inset: "px-series-card",
+  };
+  const IOS_CARD = {
+    card: "flex flex-col gap-lg py-lg",
+    inset: "px-lg",
   };
   const TODAYS_CARD = {
     card: "flex flex-col gap-lg py-lg expanded:gap-xl expanded:py-xl",
@@ -176,10 +182,18 @@
   const skipUpNext = getSkipUpNextSetting();
   const platform = currentPlatform();
   const isWindows = platform === "windows";
-  const width = new WindowWidth();
+  const windowWidth = new WindowWidth();
+  /** The width the screen is drawn for, which on an iPad is a phone's. */
+  const width = {
+    get current(): WidthClass {
+      return platform === "ios" ? "compact" : windowWidth.current;
+    },
+  };
   drawForWidth(width);
   const isOnPhone = $derived(isPhone(platform, width.current));
   const centresHead = $derived(isOnPhone && platform === "ios");
+  const isOnIpad = $derived(centresHead && windowWidth.current !== "compact");
+  const nav = $derived(isOnIpad ? IPAD_NAV : TODAYS_NAV);
   const isOnAndroidPhone = $derived(isOnPhone && platform === "android");
   const actions = $derived(
     acrossTheCard(
@@ -196,7 +210,12 @@
   const stacksOnTablet = $derived(
     platform === "android" && !isOnPhone ? stacksCutActions : undefined,
   );
-  const cardLook = $derived(isOnAndroidPhone ? ANDROID_CARD : TODAYS_CARD);
+  const cardLook = $derived.by(() => {
+    if (isOnAndroidPhone) {
+      return ANDROID_CARD;
+    }
+    return centresHead ? IOS_CARD : TODAYS_CARD;
+  });
   const smartFeatures = getSmartFeatures();
   const id = $props.id();
   const motion = new AndroidMotion("reader");
@@ -312,10 +331,7 @@
 >
   <nav
     aria-label={m.reader_breadcrumb()}
-    class={[
-      "pointer-events-auto",
-      isOnAndroidPhone ? ANDROID_TOP_BAR : TODAYS_NAV,
-    ]}
+    class={["pointer-events-auto", isOnAndroidPhone ? ANDROID_TOP_BAR : nav]}
   >
     <a
       href={backHref}
@@ -340,7 +356,7 @@
         />
       {/if}
     </a>
-    <Breadcrumb class="hidden text-small expanded:block">
+    <Breadcrumb class={["hidden text-small", !centresHead && "expanded:block"]}>
       <BreadcrumbItem class="min-inline-none">
         <a
           href={seriesHref}
@@ -428,7 +444,8 @@
                 <p
                   class={[
                     isOnPhone ? ROW_SUBTITLE_TYPE : "text-small",
-                    "text-muted expanded:hidden",
+                    "text-muted",
+                    !centresHead && "expanded:hidden",
                   ]}
                 >
                   {time === undefined
@@ -438,7 +455,12 @@
                         time,
                       })}
                 </p>
-                <p class="hidden text-small text-muted expanded:block">
+                <p
+                  class={[
+                    "hidden text-small text-muted",
+                    !centresHead && "expanded:block",
+                  ]}
+                >
                   {time === undefined
                     ? m.reader_marked_read()
                     : m.reader_marked_read_after({ time })}
