@@ -84,7 +84,10 @@ const WINDOWS_BLUE = {
 const LANGUAGE_BADGE_ON_A_PHONE = {
   android: { fill: "rgb(247, 250, 245)", label: "rgb(44, 53, 46)" },
   ios: { fill: "rgba(255, 255, 255, 0.78)", label: "rgb(0, 0, 0)" },
-  linux: { fill: "oklch(1 0 0)", label: "oklch(0.148 0.004 228.8)" },
+  linux: {
+    fill: "oklch(0.963 0.002 197.1)",
+    label: "oklch(0.218 0.008 223.9)",
+  },
   macos: { fill: "oklch(1 0 0)", label: "oklch(0.145 0 0)" },
   windows: { fill: "oklch(1 0 0)", label: "oklch(0.145 0 0)" },
 } satisfies Record<Platform, { fill: string; label: string }>;
@@ -92,7 +95,10 @@ const LANGUAGE_BADGE_ON_A_PHONE = {
 const LANGUAGE_BADGE_ON_A_TABLET = {
   android: { fill: "rgb(239, 245, 238)", label: "rgb(44, 53, 46)" },
   ios: { fill: "rgba(255, 255, 255, 0.78)", label: "rgb(0, 0, 0)" },
-  linux: { fill: "oklch(1 0 0)", label: "oklch(0.148 0.004 228.8)" },
+  linux: {
+    fill: "oklch(0.963 0.002 197.1)",
+    label: "oklch(0.218 0.008 223.9)",
+  },
   macos: { fill: "oklch(1 0 0)", label: "oklch(0.145 0 0)" },
   windows: { fill: "oklch(1 0 0)", label: "oklch(0.145 0 0)" },
 } satisfies Record<Platform, { fill: string; label: string }>;
@@ -107,8 +113,8 @@ const UNREAD_BOX = {
     tablet: { top: 7, start: 7, height: 24, outline: "none" },
   },
   linux: {
-    phone: { top: 5, start: 5, height: 22, outline: "none" },
-    tablet: { top: 7, start: 7, height: 22, outline: "none" },
+    phone: { top: 6, start: 6, height: 24, outline: "none" },
+    tablet: { top: 6, start: 6, height: 24, outline: "none" },
   },
   macos: {
     phone: { top: 5, start: 5, height: 24, outline: "none" },

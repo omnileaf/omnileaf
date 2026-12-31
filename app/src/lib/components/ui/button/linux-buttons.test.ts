@@ -68,7 +68,7 @@ test.each<ButtonLook>([
     corner: "9999px",
     height: 36,
     inset: "12px",
-    shadow: expect.stringMatching(NO_SHADOW),
+    shadow: expect.stringMatching(NO_SHADOW) as unknown,
     weight: "500",
   });
 });

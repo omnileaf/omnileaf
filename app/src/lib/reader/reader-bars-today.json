@@ -406,7 +406,7 @@
       "44 span color oklch(0.987 0.002 197.1) fill rgba(0, 0, 0, 0) line 0px oklch(0.987 0.002 197.1) opacity 1 blur none",
       "47 div color oklch(0.987 0.002 197.1) fill oklch(0.275 0.011 216.9) line 0px oklch(0.987 0.002 197.1) opacity 1 blur none",
       "48 div color oklch(0.987 0.002 197.1) fill oklch(0.78 0.101 156.6) line 0px oklch(0.987 0.002 197.1) opacity 1 blur none",
-      "49 div color oklch(0.987 0.002 197.1) fill oklch(0.148 0.004 228.8) line 1px oklch(0.78 0.101 156.6) opacity 1 blur none",
+      "49 div color oklch(0.987 0.002 197.1) fill oklch(1 0 0) line 1px oklch(0.78 0.101 156.6) opacity 1 blur none",
       "50 input color oklch(0.987 0.002 197.1) fill rgba(0, 0, 0, 0) line 0px oklch(0.987 0.002 197.1) opacity 0 blur none",
       "51 button color oklch(0.987 0.002 197.1) fill rgba(0, 0, 0, 0) line 0px oklch(0.987 0.002 197.1) opacity 0.4 blur none",
       "52 svg color oklch(0.987 0.002 197.1) fill rgba(0, 0, 0, 0) line 0px oklch(0.987 0.002 197.1) opacity 1 blur none",
