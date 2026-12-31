@@ -267,6 +267,17 @@ for (const { held, viewport } of [SIDEWAYS, WIDE_PHONE]) {
       );
     });
 
+    test("says what the phone's page says, and names the series to a screen reader", async ({
+      page,
+    }) => {
+      const dialog = await openEditDialog(page);
+
+      await expect(dialog.getByText(english.edit_details_intro)).toBeVisible();
+      await expect(dialog).toHaveAccessibleDescription(
+        `${sampleTitleOf(4)}. ${english.edit_details_intro}`,
+      );
+    });
+
     test("draws each detail as the phone's page does", async ({ page }) => {
       const dialog = await openEditDialog(page);
       const surface = await boxOf(dialog);

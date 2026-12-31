@@ -232,6 +232,11 @@
   {/if}
 {/snippet}
 
+{#snippet introNamingSeries()}
+  <span class="sr-only">{shown.current?.title ?? ""}. </span>
+  {m.edit_details_intro()}
+{/snippet}
+
 {#snippet head(look: EditDetailsLook)}
   <div class={look.header}>
     <div class="flex items-center gap-md">
@@ -243,7 +248,11 @@
       </DialogTitle>
     </div>
     <Dialog.Description class={look.subtitle}>
-      {m.edit_details_for({ series: shown.current?.title ?? "" })}
+      {#if platform === "android"}
+        {@render introNamingSeries()}
+      {:else}
+        {m.edit_details_for({ series: shown.current?.title ?? "" })}
+      {/if}
     </Dialog.Description>
   </div>
 {/snippet}
@@ -302,8 +311,7 @@
           >
             <div class="flex flex-col gap-xl">
               <Dialog.Description class={["ps-lg", GROUPED_FOOTNOTE_TYPE]}>
-                <span class="sr-only">{shown.current?.title ?? ""}. </span>
-                {m.edit_details_intro()}
+                {@render introNamingSeries()}
               </Dialog.Description>
               {#if problem !== undefined}
                 <InlineProblem message={problem.message} class="ps-lg" />
