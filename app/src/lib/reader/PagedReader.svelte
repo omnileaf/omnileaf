@@ -1998,12 +1998,13 @@
     }
   }
 
-  /** Hands the turn into the next book over to that book's own reader, unless it has already landed. */
+  /** Hands the turn into the next book over to that book's own reader, unless it has already landed or this book is itself still sliding in, as only one screen left is drawn. */
   export function catchTurn(): CaughtTurn | undefined {
     const turned = paged?.screenBeingLeft();
     if (
       paged === undefined ||
       turned === undefined ||
+      screenLeft !== undefined ||
       leaving !== "next" ||
       !isSettling
     ) {
@@ -2216,6 +2217,7 @@
     }
     dropWaitingTap();
     isSettling = false;
+    endCarriedTurn();
     leaving = undefined;
     soughtPage = index;
     turner.goTo(index);
