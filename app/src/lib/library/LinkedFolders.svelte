@@ -19,8 +19,8 @@
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
+    FLUSH_BLEED,
     FLUSH_HEADING,
-    FLUSH_LIST,
   } from "#lib/settings/android-flush-look.ts";
   import {
     folderStandIn,
@@ -135,6 +135,7 @@
       : [],
   );
 
+  const isFlush = $derived(android.isOn && isInCard);
   const isCountedFirst = $derived(android.isOn && !isInCard);
   const isCountedBesidePath = $derived(android.isOn && isInCard);
 
@@ -534,12 +535,12 @@
 <section
   data-settings-group
   aria-labelledby={headingId}
-  class={[!isInCard && "flex flex-col gap-lg"]}
+  class={isFlush ? FLUSH_BLEED : [!isInCard && "flex flex-col gap-lg"]}
 >
   <div
     class={isInCard
       ? android.isOn
-        ? `${FLUSH_LIST} overflow-hidden`
+        ? "flex flex-col overflow-hidden"
         : isHeadedAbove
           ? IOS_GROUP
           : [
@@ -573,64 +574,66 @@
       {@render cardRows()}
     {/if}
   </div>
-  {#if folders.list.kind === "failed"}
-    <p class="mbs-sm px-xs">{m.library_folders_failed()}</p>
-  {/if}
-  {@render status?.()}
-  {#if notRemoved !== undefined}
-    <p role="alert" class="mbs-sm px-xs">
-      {m.library_remove_folder_failed({
-        name: removalLabel(notRemoved).name,
-      })}
-    </p>
-  {/if}
-  {#if addArea !== undefined}
-    {@render addArea((element) => {
-      addButton = element;
-    })}
-  {:else if addPlacement === "below-list"}
-    {@render aboveAdd?.()}
-    <AddFolderButton bind:element={addButton} {adding} placement="below-list" />
-    {#if hint !== undefined}
-      <p
-        class="text-footnote text-muted android:text-native-first-launch-note/native-first-launch-note android:font-native-first-launch-note android:tracking-native-first-launch-note"
-      >
-        {@render hint()}
+  <div class={isFlush ? "ps-page-start pe-page-end" : "contents"}>
+    {#if folders.list.kind === "failed"}
+      <p class="mbs-sm px-xs">{m.library_folders_failed()}</p>
+    {/if}
+    {@render status?.()}
+    {#if notRemoved !== undefined}
+      <p role="alert" class="mbs-sm px-xs">
+        {m.library_remove_folder_failed({
+          name: removalLabel(notRemoved).name,
+        })}
       </p>
     {/if}
-  {/if}
-  <FolderReadingOrderOffers
-    {adding}
-    {usesStandIns}
-    focusAfter={() => (addButton ?? foldersHeading)?.focus()}
-  />
-  <div
-    class={isInCard
-      ? "mbs-sm android:max-medium:status-empty:mbs-none"
-      : "contents"}
-  >
-    <FolderNotice
+    {#if addArea !== undefined}
+      {@render addArea((element) => {
+        addButton = element;
+      })}
+    {:else if addPlacement === "below-list"}
+      {@render aboveAdd?.()}
+      <AddFolderButton
+        bind:element={addButton}
+        {adding}
+        placement="below-list"
+      />
+      {#if hint !== undefined}
+        <p
+          class="text-footnote text-muted android:text-native-first-launch-note/native-first-launch-note android:font-native-first-launch-note android:tracking-native-first-launch-note"
+        >
+          {@render hint()}
+        </p>
+      {/if}
+    {/if}
+    <FolderReadingOrderOffers
       {adding}
       {usesStandIns}
-      outcome={adding.legacyOutcome}
-      dismissOutcome={() => {
-        adding.dismissLegacy();
-      }}
-      onDismissed={() => {
-        addButton?.focus();
-      }}
+      focusAfter={() => (addButton ?? foldersHeading)?.focus()}
     />
-    {#each adding.importResults.filter(({ scan }) => !removals.hasImport(scan)) as { scan, result } (scan)}
+    <div class={isInCard ? "mbs-sm android:status-empty:mbs-none" : "contents"}>
       <FolderNotice
+        {adding}
         {usesStandIns}
-        outcome={{ kind: "scanned", scan: result }}
+        outcome={adding.legacyOutcome}
         dismissOutcome={() => {
-          adding.dismissImport(scan);
+          adding.dismissLegacy();
         }}
         onDismissed={() => {
           addButton?.focus();
         }}
       />
-    {/each}
+      {#each adding.importResults.filter(({ scan }) => !removals.hasImport(scan)) as { scan, result } (scan)}
+        <FolderNotice
+          {usesStandIns}
+          outcome={{ kind: "scanned", scan: result }}
+          dismissOutcome={() => {
+            adding.dismissImport(scan);
+          }}
+          onDismissed={() => {
+            addButton?.focus();
+          }}
+        />
+      {/each}
+    </div>
   </div>
 </section>

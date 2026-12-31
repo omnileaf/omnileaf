@@ -11,6 +11,7 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
+    ROW_SUBTITLE_MUTED_TYPE,
     ROW_SUBTITLE_TYPE,
     ROW_TITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
@@ -80,7 +81,7 @@
   const CHECK_SIZE = 18;
   const CHOICE_ICON_SIZE = 24;
   const PANEL =
-    "inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
+    "inset-none m-auto flex flex-col overflow-hidden rounded-panel text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
   const androidPhone = new AndroidPhone();
   const isAndroid = currentPlatform() === "android";
   let choice: FolderReadingOrder = $derived(
@@ -103,8 +104,8 @@
 >
   <ModalContent
     wideClass={isAndroid
-      ? `${PANEL} bg-dialog`
-      : `${PANEL} gap-lg bg-card p-sheet-inline`}
+      ? `${PANEL} border-none bg-dialog`
+      : `${PANEL} gap-lg border border-dialog-edge bg-card p-sheet-inline`}
     phoneLook={androidPhone.isOn ? "dialog" : "drawer"}
     phoneClass={androidPhone.isOn
       ? CONTENT_DIALOG_PAGE
@@ -128,7 +129,7 @@
           </DialogTitle>
         {/if}
         <FolderWell title={name} />
-        <Dialog.Description class="text-dialog-body text-muted">
+        <Dialog.Description class={ROW_SUBTITLE_MUTED_TYPE}>
           {m.folder_order_intro()}
         </Dialog.Description>
         {@render choiceList(

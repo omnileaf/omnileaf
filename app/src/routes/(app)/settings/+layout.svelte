@@ -21,6 +21,7 @@
   let { children }: LayoutProps = $props();
 
   const ICON_SIZE = 18;
+  const FILLED = { fill: "currentColor" };
 
   const look = pagesListLook(currentPlatform());
   const androidLists = { isOn: currentPlatform() === "android" };
@@ -71,6 +72,7 @@
             >
               <section.icon
                 size={ICON_SIZE}
+                {...androidLists.isOn && current !== undefined ? FILLED : {}}
                 class={[look.icon, current === undefined && look.iconIdle]}
               />
               <span

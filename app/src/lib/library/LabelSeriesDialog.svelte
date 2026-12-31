@@ -104,6 +104,8 @@
   const SHARED_FIELD =
     "gap-sm rounded-control border border-border bg-background px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
 
+  const PANEL =
+    "inset-none m-auto flex flex-col overflow-hidden rounded-panel bg-dialog text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
   const PHONE_SHEET = {
     ios: "",
     android: "inset-bs-large-sheet-top block-auto",
@@ -290,7 +292,9 @@
   <ModalContent
     bind:ref={sheet}
     onOpenAutoFocus={focusSheet}
-    wideClass="inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge bg-dialog text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
+    wideClass={isAndroid
+      ? `${PANEL} border-none`
+      : `${PANEL} border border-dialog-edge`}
     phoneHeight={isIos ? "large" : "fit"}
     phoneGround={isIos ? "grouped" : "plain"}
     phoneClass={PHONE_SHEET[isIos ? "ios" : isAndroid ? "android" : "other"]}

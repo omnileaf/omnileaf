@@ -161,13 +161,11 @@ const WRAPPED_ANDROID_HOME: WireFolder = {
   ...ANDROID_HOME,
   location: "/storage/emulated/0/Documents/Omnileaf",
 };
-/** Material's two-line and three-line list rows, as the Android phone's design measures them. */
+/** Material's two-line and three-line list rows, as Android's designs measure them. */
 const TWO_LINE_ROW = 72;
 const THREE_LINE_ROW = 88;
-const TABLET_ROW_PADDING = 8;
 const HINT_BOTTOM_PADDING = 8;
 const HINT_LINE_HEIGHT = 20;
-const TABLET_HINT_GAP = 16;
 
 /** A rescan of the home folder that found it empty, which its status leaves wordless. */
 function homeFoundEmpty(home: WireFolder) {
@@ -191,7 +189,6 @@ function homeFoundEmpty(home: WireFolder) {
 
 interface HomeRowSpacing {
   readonly row: number;
-  readonly words: number;
   readonly gap: number;
   readonly hint: number;
   readonly hintLines: number;
@@ -207,11 +204,9 @@ async function homeRowSpacing(page: Page): Promise<HomeRowSpacing> {
   ).toBeVisible();
   const drawn = await home.evaluate((section) => {
     const row = section.firstElementChild?.getBoundingClientRect();
-    const words = section.querySelector("h2")?.parentElement;
     const hint = section.querySelector(":scope > p")?.getBoundingClientRect();
     return {
       row: row?.height ?? 0,
-      words: words?.getBoundingClientRect().height ?? 0,
       gap: (hint?.top ?? 0) - (row?.bottom ?? 0),
       hint: hint?.height ?? 0,
       statusWords: section.querySelectorAll("[role='status'] > p").length,
@@ -253,16 +248,16 @@ for (const [place, home, rowHeight] of [
       });
     });
 
-    test("keeps its height to its words and its hint 16px below on a tablet, which has no design for it", async ({
+    test(`is ${String(TWO_LINE_ROW)}px tall with its hint right under it on a tablet, where either place fits on one line`, async ({
       page,
     }) => {
       test.skip(viewportOf(page).width < MEDIUM_MIN_WIDTH, "a tablet's row");
 
-      const { row, words, gap, hint, hintLines } = await homeRowSpacing(page);
+      const { row, gap, hint, hintLines } = await homeRowSpacing(page);
 
       expect({ row, gap, hint }).toEqual({
-        row: words + 2 * TABLET_ROW_PADDING,
-        gap: TABLET_HINT_GAP,
+        row: TWO_LINE_ROW,
+        gap: 0,
         hint: hintLines,
       });
     });

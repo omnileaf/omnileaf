@@ -50,7 +50,7 @@ const OTHER_LOOKS: readonly {
     name: "the Android tablet",
     platform: "android",
     screen: TABLET,
-    drawn: [LARGE, SMALL, LARGE, MEDIUM, LARGE],
+    drawn: [LARGE, SMALL, LARGE, MEDIUM, LEVEL[3]],
   },
   {
     name: "the iPhone",
@@ -142,7 +142,7 @@ test.each(SURFACES)(
 );
 
 test.each(OTHER_LOOKS)(
-  "leaves every lifted surface's shadow as it was on $name",
+  "draws each lifted surface's own shadow on $name",
   async ({ platform, screen, drawn }) => {
     document.documentElement.dataset.theme = "light";
     const shadows = [];

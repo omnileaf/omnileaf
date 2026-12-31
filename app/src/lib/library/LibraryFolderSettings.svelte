@@ -507,12 +507,12 @@
     <RescanStatus status={rescans.status} {usesStandIns} kind="home" />
     <p
       class={[
-        "mbs-sm text-muted",
+        "text-muted",
         android.isOn
-          ? `${FLUSH_NOTE} max-medium:mbs-none max-medium:after-worded-status:mbs-sm`
+          ? `${FLUSH_NOTE} after-worded-status:mbs-sm`
           : isNative
-            ? "px-lg text-native-notice-body/native-notice-body"
-            : "px-xs text-caption",
+            ? "mbs-sm px-lg text-native-notice-body/native-notice-body"
+            : "mbs-sm px-xs text-caption",
       ]}
     >
       {homeHint()}

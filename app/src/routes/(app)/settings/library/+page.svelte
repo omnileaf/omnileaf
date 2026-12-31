@@ -25,7 +25,8 @@
   import { hiddenTypesSummary } from "#lib/settings/hidden-file-types.ts";
   import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
   import {
-    FLUSH_FOOTER,
+    ANDROID_LIST_FOOTER,
+    FLUSH_BLEED,
     FLUSH_LIST,
   } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
@@ -171,18 +172,17 @@
     platform={data.appInfo.platform}
   />
   {#if android.isOn}
-    <div data-settings-group>
-      <div class={FLUSH_LIST}>
-        <RescanSchedule
-          schedule={scheduledRescans}
-          platform={data.appInfo.platform}
-        />
-      </div>
-      <p class={FLUSH_FOOTER}>{m.advanced_scheduled_rescans_help()}</p>
+    <div data-settings-group class={FLUSH_LIST}>
+      <RescanSchedule
+        schedule={scheduledRescans}
+        platform={data.appInfo.platform}
+      />
+      <p class={ANDROID_LIST_FOOTER}>{m.advanced_scheduled_rescans_help()}</p>
     </div>
   {/if}
-  <div data-settings-group class="mbs-xl">
+  <div data-settings-group class={android.isOn ? FLUSH_BLEED : "mbs-xl"}>
     <SettingsEntries
+      bleeds={false}
       entries={[
         {
           route: "/(app)/settings/library/tabs",

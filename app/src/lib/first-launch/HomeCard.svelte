@@ -14,6 +14,7 @@
   import { PLACE_SEPARATOR } from "#lib/library/folder-location.ts";
   import { ICON_SIZE } from "#lib/library/icon-size.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { watchLineCount } from "#lib/settings/line-count.ts";
   import {
     DISABLED_ICON,
     DISABLED_ROW,
@@ -44,6 +45,14 @@
   const isSetupPage = usesSetupPages(currentPlatform());
   const isAndroid = currentPlatform() === "android";
   const places = $derived(location.split(PLACE_SEPARATOR));
+  const ROW_LINES = 2;
+  let lineCount = $state(ROW_LINES);
+
+  function countLines(words: HTMLElement): () => void {
+    return watchLineCount(words, (lines) => {
+      lineCount = lines;
+    });
+  }
 </script>
 
 {#if isSetupPage}
@@ -87,6 +96,7 @@
           <span
             class={[
               "flex shrink-0 items-center text-muted block-lh",
+              lineCount <= ROW_LINES && "self-center",
               ROW_TITLE_TYPE,
               isChangeOff && DISABLED_ICON,
             ]}
@@ -94,6 +104,7 @@
             <Icon name="folder" />
           </span>
           <div
+            {@attach countLines}
             class={[
               "flex flex-1 flex-col min-inline-none",
               isChangeOff && DISABLED_ROW,

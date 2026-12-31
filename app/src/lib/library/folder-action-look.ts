@@ -1,2 +1,2 @@
 export const FOLDER_ACTION =
-  "android:max-medium:relative android:max-medium:text-muted android:max-medium:block-native-button android:max-medium:inline-native-button android:max-medium:after:absolute android:max-medium:after:-inset-xs";
+  "android:relative android:text-muted android:block-native-button android:inline-native-button android:after:absolute android:after:-inset-xs";
