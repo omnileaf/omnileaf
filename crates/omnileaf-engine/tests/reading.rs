@@ -47,7 +47,7 @@ const REFUSE_SAVES: &str = "CREATE TRIGGER refuse_saves BEFORE INSERT ON sync_re
     BEGIN SELECT RAISE(ABORT, 'saves refused'); END";
 
 #[tokio::test(start_paused = true)]
-async fn rejects_the_whole_undo_if_reading_finished_one_marked_book_whether_saved_or_pending() {
+async fn undo_leaves_a_book_finished_since_and_puts_the_other_back_whether_saved_or_pending() {
     use omnileaf_engine::LibraryUndoOutcome;
 
     for save_first in [false, true] {
@@ -69,11 +69,11 @@ async fn rejects_the_whole_undo_if_reading_finished_one_marked_book_whether_save
 
         assert_eq!(
             outcome,
-            LibraryUndoOutcome::Unavailable,
+            LibraryUndoOutcome::Restored,
             "save first: {save_first}"
         );
         assert_eq!(shelf.reading(0).await, BookReading::Read);
-        assert_eq!(shelf.reading(1).await, BookReading::Read);
+        assert_eq!(shelf.reading(1).await, BookReading::NotStarted);
     }
 }
 

@@ -13,15 +13,22 @@ impl Writer<'_> {
     /// Marks the book read, or unread and on no page, which is written even where no page is known so that it outdates one another device kept earlier.
     #[tracing::instrument(skip_all, fields(%book, is_read))]
     pub fn mark_book(&mut self, book: BookId, is_read: bool) -> Result<(), Error> {
-        self.set_read(book, is_read)?;
         if is_read {
-            Ok(())
+            self.set_read(book, true)
         } else {
-            self.clear(LatestKey::BookPosition(book))
+            self.mark_unread(book).map(drop)
         }
     }
 
-    pub(super) fn is_started(&self, book: BookId) -> Result<bool, Error> {
+    /// Marks the book unread and tells whether it was started.
+    pub(super) fn mark_unread(&mut self, book: BookId) -> Result<bool, Error> {
+        let was_started = self.is_started(book)?;
+        self.set_read(book, false)?;
+        self.clear(LatestKey::BookPosition(book))?;
+        Ok(was_started)
+    }
+
+    fn is_started(&self, book: BookId) -> Result<bool, Error> {
         Ok(reading_state(self.connection, book)?.is_some_and(ReadingState::is_started))
     }
 }
