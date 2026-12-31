@@ -267,16 +267,21 @@ test.describe(
         };
         note();
       });
+      await page.addStyleTag({
+        content: `:root { --delay-press: ${String(BEFORE_ANY_LONG_PRESS_MS)}ms !important; }`,
+      });
 
       const finger = await devToolsFinger(
         page,
         { x: box.x + box.width / 2, y: box.y + box.height / 2 },
         { steps: 4 },
       );
+      await expect(link).toHaveAttribute("data-pressed");
       await finger.to(0, -box.height);
+
+      expect(await link.getAttribute("data-pressed")).toBeNull();
       await finger.release();
       await settle(page.getByRole("main"));
-
       await expect(link).not.toHaveAttribute("data-sank");
     });
 
