@@ -78,6 +78,40 @@ async fn undo_leaves_a_book_finished_since_and_puts_the_other_back_whether_saved
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_older_undo_leaves_a_book_read_and_marked_again_to_the_newer_one() {
+    use omnileaf_engine::LibraryUndoOutcome;
+
+    let shelf = Shelf::with_two_books("undo-older-then-newer").await;
+    let book = shelf.book(0).await;
+    let mut undos = Vec::new();
+    for page in [2, 4] {
+        let opened = shelf.restore(0).await;
+        shelf.show(&opened, page).await;
+        shelf.close(&opened).await;
+        let undo = shelf
+            .library
+            .mark_books_undoable(vec![book], ReadMark::Unread)
+            .await
+            .unwrap();
+        undos.push(undo.unwrap());
+    }
+
+    let mut undone = Vec::new();
+    for undo in undos {
+        let outcome = shelf.library.undo_library_change(undo).await.unwrap();
+        undone.push((outcome, shelf.reading(0).await));
+    }
+
+    assert_eq!(
+        undone,
+        [
+            (LibraryUndoOutcome::Unavailable, BookReading::NotStarted),
+            (LibraryUndoOutcome::Restored, started_on(5)),
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn undo_does_not_flush_pages_into_the_profile_that_replaced_its_own() {
     use omnileaf_engine::LibraryUndoOutcome;
     use omnileaf_sync_proto::ProfileId;

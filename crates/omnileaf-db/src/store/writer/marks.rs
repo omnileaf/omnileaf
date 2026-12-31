@@ -1,4 +1,4 @@
-use omnileaf_sync_proto::BookId;
+use omnileaf_sync_proto::{BookId, Value};
 
 use super::Writer;
 use crate::{
@@ -20,11 +20,15 @@ impl Writer<'_> {
         }
     }
 
-    /// Marks the book unread and tells whether it was started.
+    /// Marks the book unread, writing a started one's mark again so that an older Undo leaves it alone, and tells whether it was started.
     pub(super) fn mark_unread(&mut self, book: BookId) -> Result<bool, Error> {
         let was_started = self.is_started(book)?;
-        self.set_read(book, false)?;
-        self.clear(LatestKey::BookPosition(book))?;
+        if was_started {
+            self.renew(LatestKey::BookRead(book), &Value::Bool(false))?;
+        } else {
+            self.set_read(book, false)?;
+        }
+        self.renew(LatestKey::BookPosition(book), &Value::Null)?;
         Ok(was_started)
     }
 

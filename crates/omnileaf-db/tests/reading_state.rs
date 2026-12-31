@@ -275,6 +275,64 @@ async fn refuses_an_undo_that_would_change_only_books_never_opened() {
 }
 
 #[tokio::test]
+async fn a_newer_mark_takes_only_its_own_books_out_of_an_older_undo() {
+    let folder = ScratchFolder::new("undo-older-of-two");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let (read_on_since, left_alone) = (book(1), book(2));
+    read_partly(&store, read_on_since).await;
+    read_partly(&store, left_alone).await;
+    let older = mark(&store, [read_on_since, left_alone], false).await;
+    read_on(&store, read_on_since, 8).await;
+    let newer = mark(&store, [read_on_since], false).await;
+
+    let undone_older = undo(&store, &older).await;
+    let after_older = states_of(&store, [read_on_since, left_alone]).await;
+    let undone_newer = undo(&store, &newer).await;
+
+    assert_eq!(undone_older, RestoredChange::Restored);
+    assert_eq!(after_older, [Some(LEFT_BEHIND), Some(PARTLY_READ)]);
+    assert_eq!(undone_newer, RestoredChange::Restored);
+    assert_eq!(
+        state_of(&store, read_on_since).await,
+        Some(ReadingState {
+            position_page: Some(8),
+            ..PARTLY_READ
+        })
+    );
+}
+
+#[tokio::test]
+async fn an_older_undo_never_puts_back_a_page_read_past_since() {
+    let folder = ScratchFolder::new("undo-older-page");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let started = book(1);
+    read_partly(&store, started).await;
+    let older = mark(&store, [started], false).await;
+    read_on(&store, started, 8).await;
+    mark(&store, [started], false).await;
+
+    let undone = undo(&store, &older).await;
+
+    assert_eq!(undone, RestoredChange::Unavailable);
+    assert_eq!(state_of(&store, started).await, Some(LEFT_BEHIND));
+}
+
+#[tokio::test]
+async fn marking_an_unread_book_unread_again_leaves_the_first_undo_working() {
+    let folder = ScratchFolder::new("undo-after-marking-again");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let started = book(1);
+    read_partly(&store, started).await;
+    let first = mark(&store, [started], false).await;
+    mark(&store, [started], false).await;
+
+    let undone = undo(&store, &first).await;
+
+    assert_eq!(undone, RestoredChange::Restored);
+    assert_eq!(state_of(&store, started).await, Some(PARTLY_READ));
+}
+
+#[tokio::test]
 async fn reads_no_state_for_a_book_nothing_was_read_in() {
     let folder = ScratchFolder::new("state-unread");
     let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));

@@ -252,18 +252,35 @@ impl<'t> Writer<'t> {
     }
 
     fn merge(&mut self, key: Key, class: MergeClass, value: &Value) -> Result<(), Error> {
-        let before = if self.captured.is_some() {
-            let before = self.value_before(key)?;
-            let is_place = matches!(key, Key::Latest(LatestKey::BookPosition(_)));
-            if !is_place
-                && matches!(&before, undo::PriorValue::Written(written) if written == value)
-            {
-                return Ok(());
-            }
-            Some(before)
-        } else {
-            None
-        };
+        let before = self.captured_before(key)?;
+        if matches!(&before, Some(undo::PriorValue::Written(written)) if written == value) {
+            return Ok(());
+        }
+        self.merge_over(before, key, class, value)
+    }
+
+    /// Writes the value under a new stamp even where it is held already, which a captured write leaves out.
+    fn renew(&mut self, key: LatestKey, value: &Value) -> Result<(), Error> {
+        self.guarded(|writer| {
+            let before = writer.captured_before(key.into())?;
+            writer.merge_over(before, key.into(), MergeClass::LastWriterWins, value)
+        })
+    }
+
+    fn captured_before(&self, key: Key) -> Result<Option<undo::PriorValue>, Error> {
+        self.captured
+            .is_some()
+            .then(|| self.value_before(key))
+            .transpose()
+    }
+
+    fn merge_over(
+        &mut self,
+        before: Option<undo::PriorValue>,
+        key: Key,
+        class: MergeClass,
+        value: &Value,
+    ) -> Result<(), Error> {
         let register = Register {
             class,
             stamp: self.local.stamp(self.now_unix_ms)?,
