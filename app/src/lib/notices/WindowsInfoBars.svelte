@@ -10,6 +10,7 @@
   import { MARKS_NOTICE_REGION } from "./notice-taps";
   import type { Notices, Politeness, ShownNotice } from "./notices";
   import { pageNoticeSlot } from "./page-notice-slot.svelte";
+  import { scrollsWhenTall } from "./tall-notice";
 
   const SHOWN_AT_ONCE = 3;
   const JUMP_KEY = "F6";
@@ -45,12 +46,13 @@
 <Portal to={slot ?? "body"} disabled={slot === undefined}>
   <section
     {@attach region.watches}
+    {@attach slot === undefined && scrollsWhenTall}
     aria-label={m.notice_region()}
     aria-keyshortcuts={JUMP_KEY}
     tabindex="-1"
     data-floating={slot === undefined || undefined}
     {...MARKS_NOTICE_REGION}
-    class="group/info-bars flex flex-col focus-visible:focus-ring data-floating:pointer-events-auto data-floating:fixed data-floating:inset-x-sm data-floating:inset-bs-floating-info-bars data-floating:z-notice"
+    class="group/info-bars flex flex-col focus-visible:focus-ring data-floating:pointer-events-auto data-floating:fixed data-floating:inset-x-sm data-floating:inset-bs-floating-info-bars data-floating:z-notice data-floating:max-block-floating-info-bars data-floating:data-scrolls:overflow-y-auto data-floating:data-scrolls:overscroll-contain"
   >
     {#each POLITENESS_ORDER as politeness (politeness)}
       <div

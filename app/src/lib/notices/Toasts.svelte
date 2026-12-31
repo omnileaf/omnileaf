@@ -50,6 +50,7 @@
   const ABOVE_EVERY_BAR = `max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), var(${NAVIGATION_TOAST_ROOM}, 0px), ${SHEET_FOOT}, var(--spacing-safe-bottom))`;
   const BELOW_A_SHEET_BAR = `max(var(--spacing-safe-top), var(${SHEET_BAR_TOAST_ROOM}, 0px))`;
   const FROM_THE_TOP = `max(calc(${BELOW_A_SHEET_BAR} + var(--native-spacing-notice-top)), calc(var(${TOP_BAR_TOAST_ROOM}, 0px) + var(--spacing-xs)))`;
+  const CLEAR_OF_TOP = `max(var(--spacing-safe-top), var(${TOP_BAR_TOAST_ROOM}, 0px))`;
   const SNACKBAR_BOTTOM = `calc(${ABOVE_EVERY_BAR} - var(${NAVIGATION_TOAST_ROOM}, 0px) + var(--spacing-lg))`;
 
   const PHONE_BOTTOM = {
@@ -93,13 +94,22 @@
       (keepsPhoneForm() ? CORNER_BOTTOM_OVER_DOCKED_BAR : CORNER_BOTTOM),
   });
 
+  const width = new WindowWidth();
+  const isNarrow = $derived(width.current === "compact");
+  const isBannerFromTop = $derived(isNarrow && PHONE_EDGE[platform] === "top");
+  const reach = $derived(
+    isBannerFromTop
+      ? `${phoneOffset.top} + max(var(--spacing-safe-bottom), var(${NAVIGATION_TOAST_ROOM}, 0px))`
+      : isNarrow
+        ? `${phoneOffset.bottom} + var(${NAVIGATION_TOAST_ROOM}, 0px) + ${CLEAR_OF_TOP}`
+        : `${cornerOffset.bottom} + ${CLEAR_OF_TOP}`,
+  );
+  const noticeRoom = $derived(`calc(100dvh - (${reach}) - var(--spacing-xs))`);
+
   const ownForm = keepOwnForm();
   setUndoShortcut(untrack(() => undoShortcutOn(platform)));
 
   const endSide: Side = document.dir === "rtl" ? "left" : "right";
-  const width = new WindowWidth();
-  const isNarrow = $derived(width.current === "compact");
-  const isBannerFromTop = $derived(isNarrow && PHONE_EDGE[platform] === "top");
   const position: ToasterProps["position"] = $derived(
     isBannerFromTop ? "top-center" : (`bottom-${endSide}` as const),
   );
@@ -153,6 +163,7 @@
   <div
     bind:this={region.element}
     role="presentation"
+    style:--notice-room={noticeRoom}
     {...ownForm}
     {...MARKS_NOTICE_REGION}
     onfocusin={region.noteFocusArriving}

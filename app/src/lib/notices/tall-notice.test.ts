@@ -1,0 +1,102 @@
+import { TriangleAlert } from "@lucide/svelte";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-svelte";
+
+import type { Platform } from "#lib/ipc/bindings.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
+
+import { clearToasts } from "../../../tests/components/clear-toasts";
+import "../../app.css";
+
+import { type Notice, Notices } from "./notices";
+import Toasts from "./Toasts.svelte";
+
+const LOW = { width: 800, height: 240 };
+const ROOMY = { width: 800, height: 900 };
+const TOUCH = { pointerId: 3, pointerType: "touch", bubbles: true } as const;
+const DRAG_PX = 12;
+
+const LONG: Notice = {
+  tone: "warning",
+  icon: TriangleAlert,
+  title: "Sample Library isn’t available",
+  body: "Its folder or drive may be disconnected. ".repeat(10),
+  action: { label: "Find the folder", run: () => undefined },
+};
+
+beforeEach(async () => {
+  await page.viewport(LOW.width, LOW.height);
+});
+
+afterEach(async () => {
+  await clearToasts();
+  delete document.documentElement.dataset.platform;
+});
+
+async function show(platform: Platform, notice: Notice): Promise<HTMLElement> {
+  followCorePlatform(platform);
+  const notices = new Notices();
+  await render(Toasts, { notices, platform, theme: "light" });
+  notices.show(notice);
+  const words = page.getByText(notice.title, { exact: true });
+  await expect.element(words).toBeInTheDocument();
+  const box = words
+    .element()
+    .closest<HTMLElement>("[data-sonner-toast] > div, section");
+  if (box === null) {
+    throw new Error("the notice drew no card");
+  }
+  return box;
+}
+
+test.each(["android", "ios", "linux", "macos", "windows"] as const)(
+  "keeps a tall notice on %s inside a low window and scrolls the rest of it",
+  async (platform) => {
+    const box = await show(platform, LONG);
+
+    await expect.element(box).toHaveAttribute("data-scrolls");
+    expect(box.getBoundingClientRect().height).toBeLessThan(LOW.height);
+    expect(box.scrollHeight).toBeGreaterThan(box.clientHeight);
+    expect(getComputedStyle(box).overflowY).toBe("auto");
+    expect(getComputedStyle(box).overscrollBehaviorY).toBe("contain");
+  },
+);
+
+test.each(["android", "linux", "windows"] as const)(
+  "stops scrolling a notice on %s once the window has room for all of it",
+  async (platform) => {
+    const box = await show(platform, LONG);
+    await expect.element(box).toHaveAttribute("data-scrolls");
+
+    await page.viewport(ROOMY.width, ROOMY.height);
+
+    await expect.element(box).not.toHaveAttribute("data-scrolls");
+    expect(getComputedStyle(box).overflowY).toBe("visible");
+  },
+);
+
+test("lets go of a notice once the browser takes the touch on it over to scroll", async () => {
+  const box = await show("android", LONG);
+  const toast = box.parentElement;
+  const { left, top } = box.getBoundingClientRect();
+  const at = { clientX: left + DRAG_PX, clientY: top + DRAG_PX };
+  await expect.element(toast).toHaveAttribute("data-mounted", "true");
+  const words = page.getByText(LONG.title, { exact: true }).element();
+  words.setPointerCapture = () => undefined;
+  words.dispatchEvent(new PointerEvent("pointerdown", { ...TOUCH, ...at }));
+  words.dispatchEvent(
+    new PointerEvent("pointermove", {
+      ...TOUCH,
+      ...at,
+      clientX: at.clientX + DRAG_PX,
+    }),
+  );
+  await expect.element(toast).toHaveAttribute("data-swiping", "true");
+
+  words.dispatchEvent(new PointerEvent("pointercancel", { ...TOUCH, ...at }));
+
+  await expect.element(toast).toHaveAttribute("data-swiping", "false");
+  expect(toast?.style.getPropertyValue("--swipe-amount-x")).toBe("0px");
+  await expect.element(toast).toHaveAttribute("data-removed", "false");
+});
