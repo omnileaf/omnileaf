@@ -301,14 +301,14 @@ test.describe("a linked folder's row on an iPhone", { tag: "@native" }, () => {
     await expectNothingRemovedBefore(page, hand, THIRD);
   });
 
-  test("stays on a short swipe while another finger rests on another row", async ({
+  test("stays on a short swipe while another finger rests on the next row", async ({
     page,
     browserName,
   }) => {
     await openFolders(page);
     const hand = await handOn(page, browserName);
     const row = await rowOf(page, FIRST);
-    const resting = await rowOf(page, THIRD);
+    const resting = await rowOf(page, SECOND);
     const start = { x: row.left + row.width / 2, y: row.middle };
 
     await hand.down(FOREFINGER, start);
@@ -318,7 +318,7 @@ test.describe("a linked folder's row on an iPhone", { tag: "@native" }, () => {
     await hand.up(THUMB);
     await hand.up(FOREFINGER);
 
-    await expectNothingRemovedBefore(page, hand, SECOND);
+    await expectNothingRemovedBefore(page, hand, THIRD);
   });
 
   test("follows the finger that began the swipe when another one leaves", async ({
