@@ -44,6 +44,7 @@ const SECTION_TITLE = "h1";
 const WORDS_UNDER_COVERS = '[data-slot="list-cover"] + *';
 const SCHEMES = ["light", "dark"] as const;
 const LEAST_TARGET = 48;
+const NAVIGATION_BAR = 48;
 const LARGEST_ANDROID_FONT = 200;
 
 function screenNamed(name: string): Screen {
@@ -143,6 +144,60 @@ for (const { held, viewport } of FORMS) {
         });
       });
     }
+
+    test.describe("the foot of Search", () => {
+      const screen = screenNamed("search results");
+      test.use({ backend: screen.backend("android") });
+
+      test("names no keys and ends clear of the navigation bar", async ({
+        page,
+      }) => {
+        await visit(page, screen, "android");
+        await page.evaluate((height) => {
+          document.documentElement.style.setProperty(
+            "--spacing-safe-bottom",
+            `${String(height)}px`,
+          );
+        }, NAVIGATION_BAR);
+        const results = page.getByRole("list", { name: "Series found" });
+        const lastResult = results.getByRole("listitem").last();
+
+        await expect(page.locator("main footer")).toHaveCount(0);
+        await expect
+          .poll(async () => {
+            await page.locator("main").evaluate((main) => {
+              main.scrollTop = main.scrollHeight;
+            });
+            const box = await lastResult.boundingBox();
+            return box === null ? undefined : box.y + box.height;
+          })
+          .toBeLessThanOrEqual(viewport.height - NAVIGATION_BAR);
+      });
+
+      test("still moves with the arrows, opens with Enter and answers Ctrl K", async ({
+        page,
+      }) => {
+        await visit(page, screen, "android");
+        const field = page.getByRole("searchbox", {
+          name: "Search your library",
+        });
+        const quickOpen = page.getByRole("dialog", { name: "Quick open" });
+        const first = page
+          .getByRole("list", { name: "Series found" })
+          .getByRole("link")
+          .first();
+
+        await field.press("Control+k");
+        await expect(quickOpen).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(quickOpen).toBeHidden();
+        await field.press("ArrowDown");
+        await expect(first).toBeFocused();
+        await page.keyboard.press("Enter");
+
+        await expect(page).toHaveURL(/\/series\//u);
+      });
+    });
 
     test.describe("a warning", () => {
       const screen = screenNamed("warning toast");

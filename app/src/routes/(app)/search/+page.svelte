@@ -1159,7 +1159,7 @@
   data-ground={isGroupedStart ? "grouped" : undefined}
   data-search-view={isAndroidPhone || undefined}
   class={[
-    "flex flex-col",
+    "flex flex-col android:shrink-0",
     !isGroupedStart && "min-block-full ios:max-medium:flex-none",
     isAndroidPhone ? "gap-xs" : "gap-search-gap",
     isAndroidPhone && ANDROID_SEARCH_VIEW.ground,
