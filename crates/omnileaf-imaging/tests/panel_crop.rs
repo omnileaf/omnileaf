@@ -900,3 +900,34 @@ fn refuses_a_lossless_jpeg_that_takes_more_memory_than_its_pixels() {
         assert!(crop_panel_png(&small, everything_on((40, 60))).is_ok());
     }
 }
+
+#[test]
+fn tells_a_picture_too_large_to_make_from_a_page_too_large_to_read() {
+    let (width, height) = LARGEST_PAGE;
+    let mut state = 0x9e37_79b9_u32;
+    let noise: Vec<u8> = iter::repeat_with(|| {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state.to_le_bytes()
+    })
+    .take(usize::from(width) * usize::from(height))
+    .flatten()
+    .collect();
+    let mut source = Vec::new();
+    let mut encoder = png::Encoder::new(&mut source, width.into(), height.into());
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_compression(png::Compression::NoCompression);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&noise).unwrap();
+    writer.finish().unwrap();
+    drop(noise);
+    let everything = everything_on(LARGEST_PAGE);
+    let corner = crop_of(everything.page_size, [0, 0, 2500, 4000]);
+
+    let refused = crop_panel_png(&source, everything).unwrap_err();
+
+    assert!(matches!(refused, PanelCropError::PictureTooLarge));
+    assert!(refused.is_too_large());
+    assert!(crop_panel_png(&source, corner).is_ok());
+}

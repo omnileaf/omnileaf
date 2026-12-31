@@ -1399,6 +1399,8 @@ export type PanelPreview =
 { kind: "ready"; token: string; pngBase64: string } | 
 /**  The page takes more memory than the app gives one picture, whichever part of it is chosen. */
 { kind: "tooLarge" } | 
+/**  The picture of the chosen area takes more memory than that, which one of a smaller area may not. */
+{ kind: "areaTooLarge" } | 
 /**  The page is stored in a way whose shown pixels cannot be cropped. */
 { kind: "unsupported" } | 
 /**  The page was hidden, turned into another book's or closed meanwhile. */

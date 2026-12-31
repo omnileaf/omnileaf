@@ -1250,6 +1250,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
 
   for (const [kind, message] of [
     ["tooLarge", "This page is too large to save."],
+    ["areaTooLarge", "This area is too large to save. Try a smaller one."],
     ["unsupported", "This page can't be cropped."],
     ["expired", "The crop couldn't be prepared. Try again."],
   ] as const) {

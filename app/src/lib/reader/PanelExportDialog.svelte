@@ -233,6 +233,8 @@
     switch (preview.kind) {
       case "tooLarge":
         return m.reader_crop_too_large();
+      case "areaTooLarge":
+        return m.reader_crop_area_too_large();
       case "unsupported":
         return m.reader_crop_unsupported();
       case "expired":

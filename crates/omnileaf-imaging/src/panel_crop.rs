@@ -32,6 +32,9 @@ pub enum PanelCropError {
     SourceMismatch,
     #[error("crop a page whose shown pixels cannot be told")]
     Unsupported,
+    /// The page can be read, but the finished picture of this much of it takes more memory than one decode may.
+    #[error("hold the finished picture of the panel crop")]
+    PictureTooLarge,
     #[error("decode or encode the panel crop")]
     Imaging(#[from] ImagingError),
 }
@@ -40,7 +43,10 @@ impl PanelCropError {
     /// Whether the crop needs more memory than one decode may take.
     #[must_use]
     pub const fn is_too_large(&self) -> bool {
-        matches!(self, Self::Imaging(ImagingError::TooLarge { .. }))
+        matches!(
+            self,
+            Self::PictureTooLarge | Self::Imaging(ImagingError::TooLarge { .. })
+        )
     }
 }
 
@@ -111,6 +117,12 @@ impl PanelCrop {
             u64::from(self.page_size.width) == drawn(picture.width)
                 && u64::from(self.page_size.height) == drawn(picture.height)
         })
+    }
+
+    /// Whether the crop takes in the page from edge to edge.
+    #[must_use]
+    pub fn is_whole_page(self) -> bool {
+        self.rect.width == self.page_size.width && self.rect.height == self.page_size.height
     }
 
     fn output_size(self) -> Result<Size, PanelCropError> {

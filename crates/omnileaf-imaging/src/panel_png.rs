@@ -55,12 +55,7 @@ pub(crate) fn encode_rows<'source>(
     };
     let written = write();
     if output.is_full {
-        return Err(ImagingError::TooLarge {
-            size,
-            bytes: MAX_DECODED_BYTES.saturating_add(1),
-            limit: MAX_DECODED_BYTES,
-        }
-        .into());
+        return Err(PanelCropError::PictureTooLarge);
     }
     written
         .map_err(ImagingError::EncodePng)?

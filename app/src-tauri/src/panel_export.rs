@@ -107,6 +107,8 @@ pub(crate) enum PanelPreview {
     Ready { token: String, png_base64: String },
     /// The page takes more memory than the app gives one picture, whichever part of it is chosen.
     TooLarge,
+    /// The picture of the chosen area takes more memory than that, which one of a smaller area may not.
+    AreaTooLarge,
     /// The page is stored in a way whose shown pixels cannot be cropped.
     Unsupported,
     /// The page was hidden, turned into another book's or closed meanwhile.
@@ -236,13 +238,9 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     } = match router.crop_panel(&library, source).await {
         Ok(Some(panel)) => panel,
         Ok(None) => return Ok(PanelPreview::Expired),
-        Err(PagePanelCropError::Crop(PanelCropError::Unsupported)) => {
-            return Ok(PanelPreview::Unsupported);
+        Err(error) => {
+            return refusal(&error, source.crop).ok_or_else(|| IpcError::internal(&error));
         }
-        Err(PagePanelCropError::Crop(error)) if error.is_too_large() => {
-            return Ok(PanelPreview::TooLarge);
-        }
-        Err(error) => return Err(IpcError::internal(&error)),
     };
     let mut random = [0; 16];
     getrandom::fill(&mut random).map_err(|error| IpcError::internal(&error))?;
@@ -259,6 +257,18 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
         return Ok(PanelPreview::Expired);
     }
     Ok(PanelPreview::Ready { token, png_base64 })
+}
+
+/// What to tell the reader of a page or area that cannot be cropped, or None for a failure of the app's own.
+fn refusal(error: &PagePanelCropError, crop: PanelCrop) -> Option<PanelPreview> {
+    match error {
+        PagePanelCropError::Crop(PanelCropError::Unsupported) => Some(PanelPreview::Unsupported),
+        PagePanelCropError::Crop(PanelCropError::PictureTooLarge) if !crop.is_whole_page() => {
+            Some(PanelPreview::AreaTooLarge)
+        }
+        PagePanelCropError::Crop(error) if error.is_too_large() => Some(PanelPreview::TooLarge),
+        _ => None,
+    }
 }
 
 fn size_of(preview: &Preview) -> u64 {

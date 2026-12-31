@@ -14,7 +14,8 @@ use std::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use omnileaf_engine::{
     AdultContent, AdultTreatment, BookId, CropTurn, DetailEdits, FileChanges, FileFate, FolderKind,
-    Library, LibraryListing, NoDisposal, PLAIN_PANEL_FILE_NAME, PagePanelCropRequest, PanelPng,
+    ImagingError, Library, LibraryListing, NoDisposal, PLAIN_PANEL_FILE_NAME, PagePanelCropError,
+    PagePanelCropRequest, PanelCrop, PanelCropError, PanelCropSize, PanelPng, PanelRect,
     ReadingArrival, RemovalTarget, RescanOutcome, ResourceRouter, SeriesBookListing, SeriesId,
     SystemClock, UtcOffset, Veil,
 };
@@ -30,7 +31,10 @@ use tauri::{
     webview::InvokeRequest,
 };
 
-use super::{LeftOverShare, PanelExportOutcome, PanelExports, PanelPreviewRequest, desktop};
+use super::{
+    LeftOverShare, PanelExportOutcome, PanelExports, PanelPreview, PanelPreviewRequest, desktop,
+    refusal,
+};
 use crate::commands;
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -1392,4 +1396,39 @@ fn a_panel_saved_into_the_library_folder_adds_no_book_to_it() {
         scanned.iter().all(|outcome| *outcome == unchanged),
         "{scanned:?}"
     );
+}
+
+#[test]
+fn a_smaller_area_is_asked_for_only_where_one_can_be_chosen_and_helps() {
+    let page = PanelCropSize {
+        width: 40,
+        height: 60,
+    };
+    let crop = |height| PanelCrop {
+        rect: PanelRect {
+            x: 0,
+            y: 0,
+            width: 40,
+            height,
+        },
+        page_size: page,
+        turn: CropTurn::Upright,
+    };
+    let picture = PagePanelCropError::Crop(PanelCropError::PictureTooLarge);
+    let stored = PagePanelCropError::Crop(PanelCropError::Imaging(ImagingError::TooLarge {
+        size: page,
+        bytes: 2,
+        limit: 1,
+    }));
+
+    assert!(matches!(
+        refusal(&picture, crop(30)),
+        Some(PanelPreview::AreaTooLarge)
+    ));
+    for (error, height) in [(&picture, 60), (&stored, 30), (&stored, 60)] {
+        assert!(matches!(
+            refusal(error, crop(height)),
+            Some(PanelPreview::TooLarge)
+        ));
+    }
 }
