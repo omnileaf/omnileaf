@@ -4,6 +4,7 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { cn } from "#lib/components/cn.ts";
+  import { STACKS_CONFIRM_ON_TOP } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
   import type { ChangeKind, VersionNotes } from "#lib/ipc/bindings.ts";
@@ -99,7 +100,10 @@
     </div>
     <div
       {@attach marksActionRow}
-      class="flex justify-end gap-sm px-lg pbs-sm pbe-native-sheet-foot-bottom"
+      class={[
+        "flex justify-end gap-sm px-lg pbs-sm pbe-native-sheet-foot-bottom",
+        STACKS_CONFIRM_ON_TOP,
+      ]}
     >
       <Button type="button" variant="plain" onclick={onSeeAll}>
         {m.whats_new_see_all()}

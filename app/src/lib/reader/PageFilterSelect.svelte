@@ -2,6 +2,7 @@
   import { SETTING_LABEL } from "./sheet-row-look.ts";
   import { tick } from "svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { STACKS_CONFIRM_ON_TOP } from "#lib/components/ui/dialog/alert-look.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -88,7 +89,11 @@
   {#if settings.hasPageFilterPreview}
     <div
       bind:this={actions}
-      class={["flex scroll-mbe-xs flex-wrap justify-end gap-sm", rowClass]}
+      class={[
+        "flex scroll-mbe-xs flex-wrap justify-end gap-sm",
+        STACKS_CONFIRM_ON_TOP,
+        rowClass,
+      ]}
     >
       <Button type="button" onclick={cancel} class={targetClass}>
         {m.reader_page_filter_cancel()}

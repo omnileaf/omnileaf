@@ -135,6 +135,9 @@ const WINDOWS_LOOK: AlertLook = {
   defaultAction: WINDOWS_DEFAULT_BUTTON,
 };
 
+/** On an Android phone, buttons that do not fit side by side stack with the last one, which confirms, on top. */
+export const STACKS_CONFIRM_ON_TOP = "android:max-medium:flex-wrap-reverse";
+
 const ANDROID_TEXT_BUTTON =
   "max-medium:shrink-0 max-medium:bg-transparent max-medium:px-md max-medium:text-native-button/native-button max-medium:font-native-button max-medium:tracking-native-button max-medium:text-native-on-button-plain max-medium:wrap-anywhere max-medium:whitespace-normal max-medium:shadow-none max-medium:min-block-native-button max-medium:max-inline-full max-medium:native-target max-medium:hover:bg-native-button-plain-hover max-medium:active:bg-native-button-plain-pressed";
 
@@ -150,7 +153,7 @@ const ANDROID_LOOK: AlertLook = {
   body: "-mx-md px-md max-medium:gap-xl",
   description: "max-medium:text-muted max-medium:text-native-row-subtitle",
   actions:
-    "max-medium:mbs-none max-medium:flex max-medium:flex-wrap max-medium:justify-end max-medium:gap-sm",
+    "max-medium:mbs-none max-medium:flex max-medium:flex-wrap-reverse max-medium:justify-end max-medium:gap-sm",
   cancel: ANDROID_TEXT_BUTTON,
   confirm: ANDROID_TEXT_BUTTON,
   busyConfirm:
