@@ -23,6 +23,7 @@ import {
   listedInPicker,
   openFolderInPicker,
   saveInPicker,
+  saveInRoot,
   saveOverInPicker,
 } from "./documents-picker.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
@@ -30,6 +31,13 @@ import { openFromTheLauncher } from "./icon-action-intent.ts";
 import { pushFlatPage, pushNoisyPage } from "./made-pages.ts";
 import { isPageCovered, waitForAppFocus } from "./recents.ts";
 import { FIRST_SERIES_COVER } from "./sample-book.ts";
+import {
+  CLOUD,
+  copyFrom,
+  putInMood,
+  removeFrom,
+  showTheClouds,
+} from "./test-cloud.ts";
 import {
   type Locator,
   pollUntil,
@@ -59,6 +67,11 @@ const LARGE_PAGE = { width: 2600, height: 3400 };
 const HUGE_SERIES = "Sample Series 91";
 /** More than the webview of a small phone draws at its own size. */
 const HUGE_PAGE = { width: 5000, height: 7500 };
+const CLOUD_SERIES = "Sample Series 92";
+const CLOUD_PANEL = `${CLOUD_SERIES} Volume 1 p1.png`;
+const CLOUD_PAGE = { width: 300, height: 450 };
+/** Longer than the app takes to write down a name it is given. */
+const NAME_NOTED_MS = 1_000;
 const PNG_WIDTH_AT = 16;
 /** How much of the page is chosen across when Save a panel opens. */
 const CHOSEN_FIRST = 3 / 4;
@@ -237,6 +250,13 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     return JSON.parse(String(await appSession().run(asksFor(command, args))));
   }
 
+  async function addedByAScan(): Promise<number> {
+    const folders = (await call("rescan_library_folders", {})) as {
+      outcome: { added: number };
+    }[];
+    return folders.reduce((sum, { outcome }) => sum + outcome.added, 0);
+  }
+
   async function openReview(cover = FIRST_SERIES_COVER): Promise<void> {
     await read(cover);
     await reviewAPanel();
@@ -390,20 +410,45 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
           basename(library),
         );
         await appSession().waitUntil(IS_SAVED, "the crop saved");
-        const added = async (): Promise<number> =>
-          (
-            (await call("rescan_library_folders", {})) as {
-              outcome: { added: number };
-            }[]
-          ).reduce((sum, { outcome }) => sum + outcome.added, 0);
         expect(await adbShell(`ls '${first}'`)).toBe(first);
-        expect(await added()).toBe(0);
+        expect(await addedByAScan()).toBe(0);
 
         await adbShell(`cp '${first}' '${second}'`);
 
-        expect(await added()).toBe(1);
+        expect(await addedByAScan()).toBe(1);
       } finally {
         await adbShell(`rm -f '${first}' '${second}'`);
+        await call("rescan_library_folders", {});
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "adds no book to the Library for a panel whose name comes after it is saved",
+    async () => {
+      const series = `${library}/${CLOUD_SERIES}`;
+      const copied = `${library}/${CLOUD_PANEL}`;
+      await showTheClouds(true);
+      try {
+        await pushNoisyPage(`${series}/${CLOUD_SERIES} v01`, CLOUD_PAGE);
+        expect(await addedByAScan()).toBe(1);
+        await openLibraryPage(appSession());
+        await openReview(coverOf(CLOUD_SERIES));
+        await putInMood(CLOUD, "NAMES_LATE");
+        await press(SAVE);
+        await saveInRoot(appSession(), CLOUD.name);
+        await appSession().waitUntil(IS_SAVED, "the crop saved");
+        await delay(NAME_NOTED_MS);
+        await copyFrom(CLOUD, CLOUD_PANEL, copied);
+
+        expect(await addedByAScan()).toBe(0);
+      } finally {
+        await putInMood(CLOUD, "ANSWERS");
+        await removeFrom(CLOUD, CLOUD_PANEL);
+        await showTheClouds(false);
+        await leaveTheReader();
+        await adbShell(`rm -rf '${series}' '${copied}'`);
         await call("rescan_library_folders", {});
       }
     },

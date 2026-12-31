@@ -10,7 +10,12 @@ const USE_THIS_FOLDER = xpath(
 const ALLOW_ACCESS = xpath("//*[@resource-id='android:id/button1']");
 
 type Mood =
-  "ANSWERS" | "SILENT" | "CANNOT_SYNC" | "CHANGES_BYTES" | "TAKES_NAMES";
+  | "ANSWERS"
+  | "SILENT"
+  | "CANNOT_SYNC"
+  | "CHANGES_BYTES"
+  | "TAKES_NAMES"
+  | "NAMES_LATE";
 
 /** One of the two cloud apps only the test build holds, whose name is what the picker calls it. */
 export interface TestCloud {
@@ -55,6 +60,27 @@ export async function filesIn(cloud: TestCloud): Promise<string[]> {
     `files/${cloud.id}.cloud`,
   );
   return names === "" ? [] : names.split(/\r?\n/u).sort();
+}
+
+/** Copies a file a cloud app keeps onto the device's storage, without asking it, through a pipe since Android lets no app's own command write there. */
+export async function copyFrom(
+  cloud: TestCloud,
+  name: string,
+  to: string,
+): Promise<void> {
+  await adbShell(
+    `run-as ${ANDROID_TEST_APP_ID} cat 'files/${cloud.id}.cloud/${name}' | cat > '${to}'`,
+  );
+}
+
+/** Removes a file a cloud app keeps, without asking it. */
+export async function removeFrom(
+  cloud: TestCloud,
+  name: string,
+): Promise<void> {
+  await adbShell(
+    `run-as ${ANDROID_TEST_APP_ID} rm -f 'files/${cloud.id}.cloud/${name}'`,
+  );
 }
 
 /** Renames a file a cloud app keeps, without asking it. */

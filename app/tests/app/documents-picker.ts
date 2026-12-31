@@ -131,6 +131,17 @@ export async function saveInPicker(
   });
 }
 
+/** Saves the document the Save picker names at the top of one of its roots. */
+export async function saveInRoot(
+  session: Session,
+  root: string,
+): Promise<void> {
+  await session.inNativeContext(async () => {
+    await openRootInPicker(session, root);
+    await (await session.waitFor(SAVE)).click();
+  });
+}
+
 /** Saves over a file already in a folder of the shared Documents folder, acting just before the picker's own Overwrite is accepted. */
 export async function saveOverInPicker(
   session: Session,
