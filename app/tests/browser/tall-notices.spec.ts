@@ -81,11 +81,12 @@ function missingNotice(page: Page): Locator {
     .filter({ has: page.getByText(TITLE, { exact: true }) });
 }
 
+/** Opens the Library and waits for its notice to stand still, whose rise is played on the slot around the card. */
 async function openNotice(page: Page): Promise<Locator> {
   await page.goto("/");
   const card = missingNotice(page);
   await expect(card).toBeAttached();
-  await settle(card);
+  await settle(card.locator(".."));
   return card;
 }
 
