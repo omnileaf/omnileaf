@@ -13,6 +13,7 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -100,6 +101,7 @@ interface Opening {
   readonly pageFails?: (index: number) => boolean;
 }
 
+/** Opens the book for a reader who chose Instant, unless `look` names another page turn. */
 async function openBookWith(
   page: Page,
   look: object,
@@ -117,7 +119,7 @@ async function openBookWith(
     },
     {
       key: LOOK_KEY,
-      value: JSON.stringify(look),
+      value: JSON.stringify({ ...INSTANT_TURNS, ...look }),
       guides: GUIDES_SEEN,
       entries: stored,
     },
@@ -1817,10 +1819,45 @@ test("keeps sliding when a scrollbar takes room from the page area", async ({
   expect(moving).toBeGreaterThan(0);
 });
 
+test("slides pages after an update that found Instant left in the settings, until it is chosen again", async ({
+  page,
+}) => {
+  await openBookWith(
+    page,
+    {},
+    {
+      stored: {
+        [LOOK_KEY]: JSON.stringify({ fit: "screen", pageTurn: "instant" }),
+      },
+    },
+  );
+
+  await expectDecoded(page, 15);
+  await recordFirstSlide(page);
+  await page.keyboard.press("ArrowRight");
+  await expectOnPage(page, 15);
+  expect(await hasSlid(page)).toBe(true);
+
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+  );
+  const pageTurn = page.getByRole("combobox", { name: "Page turn" });
+  await expect(pageTurn).toHaveText("Normal · 350 ms");
+  await pageTurn.click();
+  await page.getByRole("option", { name: "Instant" }).click();
+  await expect(pageTurn).toHaveText("Instant");
+  expect(
+    JSON.parse(
+      (await page.evaluate((key) => localStorage.getItem(key), LOOK_KEY)) ??
+        "{}",
+    ),
+  ).toMatchObject(INSTANT_TURNS);
+});
+
 test("chooses Fast in the Page turn menu and saves the selection", async ({
   page,
 }) => {
-  await openBookWith(page, {});
+  await openBookWith(page, { pageTurn: "normal" });
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
@@ -1841,7 +1878,7 @@ test("chooses Fast in the Page turn menu and saves the selection", async ({
       : PAGE_TURN_HELP;
   await expect(pages.getByText(help, { exact: true })).toBeVisible();
   await expect(pageTurn).toHaveAccessibleDescription(help);
-  await expect(pageTurn).toHaveText("Instant");
+  await expect(pageTurn).toHaveText("Normal · 350 ms");
   await pageTurn.click();
   const speeds = page.getByRole("listbox", { name: "Page turn" });
   await expect(speeds.getByRole("option")).toHaveText([
@@ -1851,7 +1888,7 @@ test("chooses Fast in the Page turn menu and saves the selection", async ({
     "Slow · 500 ms",
   ]);
   await expect(speeds.getByRole("option", { selected: true })).toHaveText(
-    "Instant",
+    "Normal · 350 ms",
   );
   await speeds.getByRole("option", { name: "Fast · 220 ms" }).click();
   await expect(pageTurn).toHaveText("Fast · 220 ms");
@@ -2319,7 +2356,7 @@ test.describe("turning between books", () => {
   test("never draws the bars while paging on into the next book", async ({
     page,
   }) => {
-    await onUpNext(page, { pageTurn: "instant" });
+    await onUpNext(page, {});
     await expectBarsHidden(page);
     await page.evaluate(() => {
       document.addEventListener("transitionrun", ({ target, propertyName }) => {

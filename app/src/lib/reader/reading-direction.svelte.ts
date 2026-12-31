@@ -6,7 +6,6 @@ import {
 } from "#lib/preferences/stored-preference.ts";
 
 import { OUTSIDE_LIBRARY_KEY } from "./opened-book.ts";
-import { rememberPageTurnBeforeReaderHistory } from "./reader-settings.svelte.ts";
 
 export type { ReadingDirection };
 
@@ -90,17 +89,14 @@ function detectStrip(stored: StoredPreference, seen: boolean | null): boolean {
 export class NewSeriesReadingMode {
   choice: ReadingModeChoice = $state("automatic");
 
-  readonly #store: PreferenceStore | undefined;
   readonly #stored: StoredPreference;
 
   constructor(store: PreferenceStore | undefined) {
-    this.#store = store;
     this.#stored = new StoredPreference(store, NEW_SERIES_KEY);
     this.choice = parseReadingModeChoice(this.#stored.read()) ?? "automatic";
   }
 
   choose(choice: ReadingModeChoice): void {
-    rememberPageTurnBeforeReaderHistory(this.#store, [this.#stored.read()]);
     this.choice = choice;
     this.#stored.writeIfPossible(choice);
   }
@@ -111,7 +107,6 @@ export class SeriesReadingDirection {
   #chosen: ReadingModeChoice | undefined = $state();
   #triedChoice: ReadingModeChoice | undefined = $state();
 
-  readonly #store: PreferenceStore | undefined;
   readonly #stored: StoredPreference;
   readonly #detected: ReadingDirection | undefined;
   readonly #looksLikeStrip: boolean;
@@ -126,7 +121,6 @@ export class SeriesReadingDirection {
     seenAsStrip: boolean | null,
     folderChoice?: ReadingModeChoice,
   ) {
-    this.#store = store;
     this.newSeries = new NewSeriesReadingMode(store);
     this.#stored = new StoredPreference(store, `${KEY_PREFIX}${series}`);
     const seenStore = series === OUTSIDE_LIBRARY_KEY ? undefined : store;
@@ -253,7 +247,6 @@ export class SeriesReadingDirection {
   }
 
   choose(choice: ReadingModeChoice): void {
-    rememberPageTurnBeforeReaderHistory(this.#store, [this.#stored.read()]);
     this.#chosen = choice;
     this.#stored.writeIfPossible(choice);
   }

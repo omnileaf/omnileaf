@@ -10,6 +10,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -65,7 +66,7 @@ async function openReader(
     "omnileaf.readerGuide.rightToLeft": "seen",
     "omnileaf.readerSettings.all": JSON.stringify({
       layout: "one",
-      pageTurn: "instant",
+      ...INSTANT_TURNS,
       ...look,
     }),
   });

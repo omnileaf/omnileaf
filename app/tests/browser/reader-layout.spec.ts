@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
@@ -39,7 +40,7 @@ function scroller(page: Page): Locator {
 test("keeps the cover alone, then shows pages two at a time", async ({
   page,
 }) => {
-  await openBookWith(page, { layout: "two" });
+  await openBookWith(page, { layout: "two", ...INSTANT_TURNS });
   await expect(shownPage(page, 1)).toBeVisible();
 
   await page.keyboard.press("ArrowRight");

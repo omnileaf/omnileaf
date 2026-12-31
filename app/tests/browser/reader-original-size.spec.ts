@@ -10,6 +10,7 @@ import {
   expect,
   test,
 } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -166,7 +167,7 @@ for (const [direction, next, sign] of [
   }) => {
     await openBook(
       page,
-      { fit: "original", layout: "two" },
+      { fit: "original", layout: "two", ...INSTANT_TURNS },
       {
         preferences: {
           [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: direction,
@@ -222,7 +223,7 @@ for (const [direction, next, sign] of [
 test("swipes back and forward from Up next after a wide original-size page", async ({
   page,
 }) => {
-  await openBook(page, { fit: "original", pageTurn: "instant" });
+  await openBook(page, { fit: "original", ...INSTANT_TURNS });
   await expect(image(page, 1)).toBeVisible();
   const lastPage = MIXED_SPREAD.length;
   const upNext = page.getByRole("heading", { name: `${BOOK_TITLE} finished` });
@@ -540,7 +541,7 @@ test(
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openBook(
       page,
-      { fit: "original", pageTurn: "instant" },
+      { fit: "original", ...INSTANT_TURNS },
       {
         preferences: { "omnileaf.textSize": "largest" },
       },
@@ -593,7 +594,7 @@ test("fits both pages of a right-to-left spread and resets when layout changes",
     {
       fit: "screen",
       layout: "two",
-      pageTurn: "instant",
+      ...INSTANT_TURNS,
       pageFilter: "greyscale",
     },
     {
@@ -651,7 +652,7 @@ test("fits both pages of a right-to-left spread and resets when layout changes",
 test("keeps the source point at the viewport centre when rotating a panned spread", async ({
   page,
 }) => {
-  await openBook(page, { fit: "original", layout: "two", pageTurn: "instant" });
+  await openBook(page, { fit: "original", layout: "two", ...INSTANT_TURNS });
   await expect(image(page, 1)).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(image(page, 2)).toBeVisible();

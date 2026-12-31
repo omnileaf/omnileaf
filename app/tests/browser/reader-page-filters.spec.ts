@@ -9,6 +9,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -445,19 +446,16 @@ test.describe("page filters", { tag: "@native" }, () => {
     });
   }
 
-  for (const pageTurn of ["slide", "instant"] as const) {
-    test(`filters both pages of a spread and keeps its position with ${pageTurn}`, async ({
+  for (const turns of [{ pageTurn: "slide" }, INSTANT_TURNS] as const) {
+    test(`filters both pages of a spread and keeps its position with ${turns.pageTurn}`, async ({
       page,
     }) => {
       await page.addInitScript(
-        ({ key, turn }) => {
-          localStorage.setItem(
-            key,
-            JSON.stringify({ layout: "two", pageTurn: turn }),
-          );
+        ({ key, look }) => {
+          localStorage.setItem(key, look);
           localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
         },
-        { key: SHARED, turn: pageTurn },
+        { key: SHARED, look: JSON.stringify({ layout: "two", ...turns }) },
       );
       await servePages(page);
       await page.goto(`/read/${BOOK_ID}`);

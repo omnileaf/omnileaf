@@ -440,6 +440,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     await expect(pageImage(page, 1)).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await expect(pageImage(page, 2)).toBeVisible();
+    await settle(page.getByRole("main"));
     const unzoomed = await boxOf(pageImage(page, 2));
     await page.keyboard.press(`${commandKey(platform)}+=`);
     await expect

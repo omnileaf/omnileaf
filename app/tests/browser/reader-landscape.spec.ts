@@ -15,6 +15,7 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   markStripSeen,
@@ -148,7 +149,7 @@ async function openReader(page: Page, look: object = {}): Promise<void> {
   await markStripSeen(page, {
     "omnileaf.readerSettings.all": JSON.stringify({
       layout: "one",
-      pageTurn: "instant",
+      ...INSTANT_TURNS,
       ...look,
     }),
   });

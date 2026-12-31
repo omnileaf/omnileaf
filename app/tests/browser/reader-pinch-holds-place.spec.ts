@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { DEFAULT_BACKEND, expect, framesPassed, test } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -106,7 +107,7 @@ async function openReader(
       : { [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "leftToRight" }),
     "omnileaf.readerGuide.leftToRight": "seen",
     "omnileaf.readerSettings.all": JSON.stringify({
-      pageTurn: "instant",
+      ...INSTANT_TURNS,
       ...reading.look,
     }),
   });

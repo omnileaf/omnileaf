@@ -163,11 +163,8 @@ test("puts each label of Pages and Light beside its control, on phones as on des
 test.describe("before the first book opens", () => {
   test.use({ hasSeenReaderGuide: false });
 
-  for (const [profile, expectedSpeed] of [
-    ["fresh", "Normal · 350 ms"],
-    ["upgrading", "Instant"],
-  ] as const) {
-    test(`keeps the ${profile} reader's page turn when disabling the tap guide before opening a book`, async ({
+  for (const profile of ["fresh", "upgrading"] as const) {
+    test(`starts the ${profile} reader's page turns at Normal when disabling the tap guide before opening a book`, async ({
       page,
     }) => {
       if (profile === "upgrading") {
@@ -187,7 +184,7 @@ test.describe("before the first book opens", () => {
       const settings = await openSettings(page);
       await expect(
         settings.getByRole("combobox", { name: "Page turn" }),
-      ).toHaveText(expectedSpeed);
+      ).toHaveText("Normal · 350 ms");
     });
   }
 });

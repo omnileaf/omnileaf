@@ -9,6 +9,7 @@ import {
   framesPassed,
   test,
 } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   NOT_STARTED,
@@ -351,12 +352,12 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     platform,
   }) => {
     test.skip(platform !== "ios", "the edge swipe is the iPhone's");
-    await page.addInitScript(() => {
-      localStorage.setItem(
-        "omnileaf.readerSettings.all",
-        JSON.stringify({ fit: "original", pageTurn: "instant" }),
-      );
-    });
+    await page.addInitScript(
+      (look) => {
+        localStorage.setItem("omnileaf.readerSettings.all", look);
+      },
+      JSON.stringify({ fit: "original", ...INSTANT_TURNS }),
+    );
     await openBookFromItsSeries(page);
     await page.keyboard.press("End");
     await expect(

@@ -5,6 +5,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  settle,
   tabTo,
   test,
   testOnlyInItsWebview,
@@ -61,6 +62,7 @@ async function turnPastTheEnd(page: Page): Promise<void> {
   await expect(
     page.getByRole("heading", { level: 2, name: FINISHED }),
   ).toBeVisible();
+  await settle(page.getByRole("main"));
 }
 
 function upNextCard(page: Page): Locator {

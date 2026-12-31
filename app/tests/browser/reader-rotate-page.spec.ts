@@ -11,6 +11,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -137,7 +138,7 @@ async function openBook(
     [PRESETS]: JSON.stringify(
       Object.entries(presets).map(([name, preset]) => ({ name, preset })),
     ),
-    [ALL]: JSON.stringify({ layout: "one", pageTurn: "instant", ...look }),
+    [ALL]: JSON.stringify({ layout: "one", ...INSTANT_TURNS, ...look }),
     ...(stripShapes === undefined ? {} : { [MODE]: "longStrip" }),
   });
   if (isStrip) {

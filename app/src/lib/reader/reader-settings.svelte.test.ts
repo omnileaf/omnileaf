@@ -3,12 +3,7 @@ import { page } from "vitest/browser";
 
 import { followCorePlatform } from "#lib/page/platform.ts";
 
-import {
-  newSeriesReadingMode,
-  SeriesReadingDirection,
-  seriesReadingDirection,
-} from "./reading-direction.svelte";
-import { readerHints } from "./reader-hints.svelte";
+import { SeriesReadingDirection } from "./reading-direction.svelte";
 import {
   DEFAULT_LOOK,
   ReaderDefaults,
@@ -23,10 +18,6 @@ function memoryStore() {
   const values = new Map<string, string>();
   return {
     values,
-    get length() {
-      return values.size;
-    },
-    key: (index: number) => [...values.keys()][index] ?? null,
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => {
       values.set(key, value);
@@ -80,7 +71,7 @@ test("defaults existing settings to Original when no valid page filter was saved
 
   expect(settings.look).toMatchObject({
     pageFilter: "original",
-    pageTurn: "instant",
+    pageTurn: "normal",
   });
 });
 
@@ -149,7 +140,7 @@ test("follows the shared settings again once they apply to all series", () => {
   expect(settings.look.layout).toBe("automatic");
 });
 
-test("keeps the upgrade default while ignoring invalid settings", () => {
+test("reads settings it can't make sense of as the defaults", () => {
   const store = memoryStore();
   store.values.set("omnileaf.readerSettings.all", "{not json");
   store.values.set(
@@ -160,7 +151,7 @@ test("keeps the upgrade default while ignoring invalid settings", () => {
 
   const settings = new ReaderSettings(store, SERIES);
 
-  expect(settings.look).toEqual({ ...DEFAULT_LOOK, pageTurn: "instant" });
+  expect(settings.look).toEqual(DEFAULT_LOOK);
 });
 
 test("remembers original size separately from the shared and series fits", () => {
@@ -194,25 +185,146 @@ test("starts new readers at Normal and remembers an explicit speed", () => {
   expect(new ReaderSettings(store, OTHER_SERIES).look.pageTurn).toBe("fast");
 });
 
-test("preserves Instant for a partial shared look and an explicit series Slide", () => {
+const ALL = "omnileaf.readerSettings.all";
+const OWN = `omnileaf.readerSettings.series.${SERIES}`;
+const LOOK_FROM_BEFORE_SPEEDS = {
+  layout: "automatic",
+  fit: "width",
+  background: "black",
+  controls: "dark",
+  light: { isOn: false, brightness: 80, warmth: 20 },
+  keepsScreenOn: true,
+  cropsBorders: false,
+  turnsPagesWithVolumeKeys: false,
+  tapZones: "edges",
+  pageTurn: "instant",
+  tapToScroll: "topAndBottom",
+  autoScrollSpeed: "myPace",
+  screensPerMinute: 3,
+  pausesAtEnd: true,
+};
+const LOOK_SINCE_SPEEDS = {
+  ...DEFAULT_LOOK,
+  fit: "width",
+  pageTurn: "instant",
+};
+
+const LEFT_ON_INSTANT: readonly {
+  readonly form: string;
+  readonly stored: Readonly<Record<string, string>>;
+}[] = [
+  {
+    form: "a guide seen and nothing set",
+    stored: { "omnileaf.readerGuide.leftToRight": "seen" },
+  },
+  {
+    form: "only the tap guide turned off",
+    stored: { "omnileaf.readerHints.tapGuide": "off" },
+  },
+  {
+    form: "only a reading mode for new series",
+    stored: { "omnileaf.readingMode.newSeries": "rightToLeft" },
+  },
+  {
+    form: "only another series' settings",
+    stored: {
+      [`omnileaf.readerSettings.series.${OTHER_SERIES}`]: JSON.stringify({
+        fit: "height",
+        pageTurn: "instant",
+      }),
+    },
+  },
+  {
+    form: "shared settings from before page turns could be set",
+    stored: { [ALL]: JSON.stringify({ fit: "width" }) },
+  },
+  {
+    form: "shared settings from before the speeds",
+    stored: { [ALL]: JSON.stringify(LOOK_FROM_BEFORE_SPEEDS) },
+  },
+  {
+    form: "shared settings since the speeds",
+    stored: { [ALL]: JSON.stringify(LOOK_SINCE_SPEEDS) },
+  },
+];
+
+function updatedStore(stored: Readonly<Record<string, string>>) {
+  for (const [key, value] of Object.entries(stored)) {
+    localStorage.setItem(key, value);
+  }
+  return localStorage;
+}
+
+for (const { form, stored } of LEFT_ON_INSTANT) {
+  test(`moves to Normal after an update from ${form}`, () => {
+    const store = updatedStore(stored);
+
+    expect(new ReaderSettings(store, SERIES).look.pageTurn).toBe("normal");
+    expect(new ReaderDefaults(store).look.pageTurn).toBe("normal");
+  });
+
+  test(`keeps Instant set again in the reader after an update from ${form}`, () => {
+    const store = updatedStore(stored);
+    new ReaderSettings(store, SERIES).change("pageTurn", "instant");
+    new ReaderSettings(store, SERIES).change("background", "white");
+
+    expect(new ReaderSettings(store, OTHER_SERIES).look.pageTurn).toBe(
+      "instant",
+    );
+    expect(new ReaderDefaults(store).look.pageTurn).toBe("instant");
+  });
+
+  test(`keeps Instant set again in Settings after an update from ${form}`, () => {
+    const store = updatedStore(stored);
+    new ReaderDefaults(store).change("pageTurn", "instant");
+    new ReaderDefaults(store).change("fit", "height");
+
+    expect(new ReaderSettings(store, SERIES).look.pageTurn).toBe("instant");
+    expect(new ReaderDefaults(store).look.pageTurn).toBe("instant");
+  });
+}
+
+test("stays at Normal once another setting is changed after the update", () => {
+  const store = updatedStore({ [ALL]: JSON.stringify(LOOK_SINCE_SPEEDS) });
+  new ReaderDefaults(store).change("background", "white");
+
+  expect(new ReaderDefaults(store).look).toEqual({
+    ...DEFAULT_LOOK,
+    fit: "width",
+    background: "white",
+  });
+});
+
+test("keeps Instant set by a new reader", () => {
   const store = memoryStore();
-  store.setItem(
-    "omnileaf.readerSettings.all",
-    JSON.stringify({ fit: "width" }),
-  );
-  store.setItem(
-    `omnileaf.readerSettings.series.${SERIES}`,
-    JSON.stringify({ pageTurn: "slide" }),
-  );
-  store.setItem(`omnileaf.readerSettings.scope.${SERIES}`, "series");
+  new ReaderSettings(store, SERIES).change("pageTurn", "instant");
+
+  expect(new ReaderSettings(store, OTHER_SERIES).look.pageTurn).toBe("instant");
+});
+
+test("keeps Instant chosen for one series before the update", () => {
+  const store = updatedStore({
+    [ALL]: JSON.stringify(LOOK_SINCE_SPEEDS),
+    [OWN]: JSON.stringify({ pageTurn: "instant" }),
+    [`omnileaf.readerSettings.scope.${SERIES}`]: "series",
+  });
 
   const settings = new ReaderSettings(store, SERIES);
 
-  expect(settings.look.pageTurn).toBe("slide");
-  expect(new ReaderDefaults(store).look.pageTurn).toBe("instant");
-  settings.applyTo("all");
   expect(settings.look.pageTurn).toBe("instant");
+  settings.applyTo("all");
+  expect(settings.look.pageTurn).toBe("normal");
 });
+
+for (const pageTurn of ["fast", "normal", "slow", "slide"] as const) {
+  test(`keeps ${pageTurn} chosen before the update`, () => {
+    const store = updatedStore({
+      [ALL]: JSON.stringify({ ...LOOK_SINCE_SPEEDS, pageTurn }),
+    });
+
+    expect(new ReaderDefaults(store).look.pageTurn).toBe(pageTurn);
+  });
+}
 
 test("inherits the shared speed for a partial series look", () => {
   const store = memoryStore();
@@ -228,76 +340,6 @@ test("inherits the shared speed for a partial series look", () => {
   const settings = new ReaderSettings(store, SERIES, "series");
 
   expect(settings.look.pageTurn).toBe("slow");
-});
-
-test("keeps the old shared default when only another series has stored preferences", () => {
-  const store = memoryStore();
-  store.setItem(
-    `omnileaf.readerSettings.series.${OTHER_SERIES}`,
-    JSON.stringify({ fit: "height" }),
-  );
-
-  expect(new ReaderSettings(store, SERIES).look.pageTurn).toBe("instant");
-  expect(new ReaderDefaults(store).look.pageTurn).toBe("instant");
-});
-
-test("keeps Instant for an existing partial series in a store without key listing", () => {
-  const { getItem, setItem } = memoryStore();
-  setItem(
-    `omnileaf.readerSettings.series.${SERIES}`,
-    JSON.stringify({ fit: "height" }),
-  );
-
-  const settings = new ReaderSettings({ getItem, setItem }, SERIES, "series");
-
-  expect(settings.look).toMatchObject({ fit: "height", pageTurn: "instant" });
-});
-
-test("keeps Normal after a new reader stores only a series preference", () => {
-  const store = memoryStore();
-  new ReaderSettings(store, SERIES, "series").change("fit", "height");
-
-  expect(new ReaderSettings(store, OTHER_SERIES).look.pageTurn).toBe("normal");
-});
-
-test("keeps the previous default when a guide was seen before upgrading", () => {
-  localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
-
-  expect(readerSettings(SERIES).look.pageTurn).toBe("instant");
-});
-
-test("keeps Instant on upgrade with only a saved reading mode for new series", () => {
-  localStorage.setItem("omnileaf.readingMode.newSeries", "rightToLeft");
-
-  expect(readerSettings(SERIES).look.pageTurn).toBe("instant");
-  newSeriesReadingMode().choose("longStrip");
-  expect(readerSettings(OTHER_SERIES).look.pageTurn).toBe("instant");
-});
-
-test("keeps Normal when a fresh reader chooses a default reading mode first", () => {
-  newSeriesReadingMode().choose("rightToLeft");
-
-  expect(readerSettings(SERIES).look.pageTurn).toBe("normal");
-});
-
-test("keeps Normal when a fresh reader turns off the tap guide before opening a book", () => {
-  readerHints().turnTapGuide(false);
-
-  expect(readerSettings(SERIES).look.pageTurn).toBe("normal");
-});
-
-test("keeps Instant when a reader with legacy hints changes the tap guide", () => {
-  localStorage.setItem("omnileaf.readerHints.tapGuide", "on");
-
-  readerHints().turnTapGuide(false);
-
-  expect(readerSettings(SERIES).look.pageTurn).toBe("instant");
-});
-
-test("keeps Normal after a fresh reader chooses a series reading direction", () => {
-  seriesReadingDirection(SERIES, null, null).choose("rightToLeft");
-
-  expect(readerSettings(SERIES).look.pageTurn).toBe("normal");
 });
 
 test("leaves a fresh profile unwritten when reader settings are only read", () => {
@@ -575,7 +617,7 @@ test("shows page counts for new readers and older stored looks", () => {
   expect({ showsPageCount, fit, pageTurn }).toEqual({
     showsPageCount: true,
     fit: "width",
-    pageTurn: "instant",
+    pageTurn: "normal",
   });
 });
 
@@ -731,19 +773,4 @@ test("keeps the global fallback on a series opened before its folder had a prese
   );
 
   expect(reading.direction).toBe("rightToLeft");
-});
-
-test("uses Normal when the first book inherits a preset saved during setup", () => {
-  const store = memoryStore();
-  store.setItem("omnileaf.readingMode.folder.24", "rightToLeft");
-  const reading = new SeriesReadingDirection(
-    store,
-    SERIES,
-    null,
-    false,
-    "rightToLeft",
-  );
-
-  expect(reading.direction).toBe("rightToLeft");
-  expect(new ReaderSettings(store, SERIES).look.pageTurn).toBe("normal");
 });

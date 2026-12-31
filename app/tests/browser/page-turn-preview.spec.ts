@@ -9,6 +9,7 @@ import {
   settle,
   test as base,
 } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   pressControl,
@@ -135,7 +136,11 @@ for (const example of cases) {
         {
           keys: [LOOK_KEY, DIRECTION_KEY, STILL_KEY],
           values: [
-            JSON.stringify({ pageTurn: speed === "fast" ? "instant" : speed }),
+            JSON.stringify(
+              speed === "fast" || speed === "instant"
+                ? INSTANT_TURNS
+                : { pageTurn: speed },
+            ),
             direction,
             still ? "reader" : "",
           ],
@@ -209,6 +214,12 @@ test(
   { tag: "@native" },
   async ({ page, platform }, info) => {
     await setTextScale(page, LARGEST_TEXT_SCALE);
+    await page.addInitScript(
+      ({ key, look }) => {
+        localStorage.setItem(key, look);
+      },
+      { key: LOOK_KEY, look: JSON.stringify(INSTANT_TURNS) },
+    );
     await servePages(page);
     await page.goto(`/read/${BOOK_ID}`);
     const settings = await openSettings(page);

@@ -1,6 +1,7 @@
 import type { CDPSession, Page } from "@playwright/test";
 
 import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   PAGE_COUNT,
@@ -83,15 +84,12 @@ function handOf(session: CDPSession): Hand {
   };
 }
 
-async function openBook(page: Page, pageTurn: string): Promise<Hand> {
+async function openBook(page: Page, look: object): Promise<Hand> {
   await servePages(page);
-  await page.addInitScript((turn) => {
-    localStorage.setItem(
-      "omnileaf.readerSettings.all",
-      JSON.stringify({ pageTurn: turn }),
-    );
+  await page.addInitScript((stored) => {
+    localStorage.setItem("omnileaf.readerSettings.all", stored);
     localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
-  }, pageTurn);
+  }, JSON.stringify(look));
   await page.goto(`/read/${BOOK_ID}`);
   await expect(
     page.getByRole("main").getByRole("img", {
@@ -124,13 +122,13 @@ async function expectOnPage(page: Page, number: number): Promise<void> {
   );
 }
 
-for (const pageTurn of ["slide", "instant"]) {
+for (const turns of [{ pageTurn: "slide" }, INSTANT_TURNS]) {
   for (const afterMs of SOON_AFTER_MS) {
     test(
-      `zooms on a double tap ${String(afterMs)} ms after a swipe turned the page with ${pageTurn}`,
+      `zooms on a double tap ${String(afterMs)} ms after a swipe turned the page with ${turns.pageTurn}`,
       { tag: "@native" },
       async ({ page }) => {
-        const hand = await openBook(page, pageTurn);
+        const hand = await openBook(page, turns);
         const middle = await middleOf(page);
 
         await hand.swipe({ x: middle.x - SWIPE_PX / 2, y: middle.y });
@@ -151,7 +149,7 @@ for (const afterMs of SOON_AFTER_MS) {
     `turns the page once more for a tap at its side ${String(afterMs)} ms after a swipe`,
     { tag: "@native" },
     async ({ page }) => {
-      const hand = await openBook(page, "slide");
+      const hand = await openBook(page, { pageTurn: "slide" });
       const middle = await middleOf(page);
       const side = await nextPageZoneOf(page);
 
@@ -170,7 +168,7 @@ test(
   "turns three pages without zooming for three quick swipes",
   { tag: "@native" },
   async ({ page }) => {
-    const hand = await openBook(page, "slide");
+    const hand = await openBook(page, { pageTurn: "slide" });
     const middle = await middleOf(page);
     const from = { x: middle.x - SWIPE_PX / 2, y: middle.y };
 

@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -243,6 +244,9 @@ test.describe("readying the next book", { tag: "@native" }, () => {
   test("opens the next book with no loading notice for it when the core had it ready", async ({
     page,
   }) => {
+    await page.addInitScript((look) => {
+      localStorage.setItem("omnileaf.readerSettings.all", JSON.stringify(look));
+    }, INSTANT_TURNS);
     await noteLoadingNotices(page);
     await page.clock.install();
     await openTheBook(page);
