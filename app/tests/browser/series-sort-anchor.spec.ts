@@ -9,7 +9,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { readerBook, servePages } from "./reader-book.ts";
-import { SectionShelf, volumes } from "./series-sections-shelf.ts";
+import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
 import {
   BOOKS_PER_PAGE,
   FakeShelf,
@@ -606,7 +606,10 @@ test.describe(
   { tag: "@native" },
   () => {
     const covers = new SectionShelf(
-      volumes(...Array.from({ length: BOOKS }, (_, index) => index + 1)),
+      [
+        ...volumes(...Array.from({ length: BOOKS }, (_, index) => index + 1)),
+        ...chapters(999),
+      ],
       [{ first: 90, last: 92 }],
     );
 

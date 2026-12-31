@@ -56,7 +56,9 @@ async function showDetails(page: Page): Promise<void> {
 }
 
 async function openSeriesMenu(page: Page): Promise<boolean> {
-  const more = page.getByRole("button", { name: /^More for / });
+  const more = page.getByRole("button", {
+    name: /^More for (?:Sample )?Series \d+$/,
+  });
   if ((await more.count()) === 0) {
     return false;
   }

@@ -221,7 +221,10 @@ test.describe("picking a series' covers", () => {
 
 test.describe("picking every cover while the rest still load", () => {
   const FIRST_COVERS = 3;
-  const covers = new SectionShelf([...volumes(1, 2, 3, 4, 5)]).backend();
+  const covers = new SectionShelf([
+    ...volumes(1, 2, 3, 4, 5),
+    ...chapters(99),
+  ]).backend();
   let laterCovers = Promise.withResolvers<undefined>();
   let laterAsked = 0;
   test.use({
@@ -267,7 +270,7 @@ test.describe("picking every cover while the rest still load", () => {
 
 test.describe("picking every cover and letting them go", () => {
   const shelf = new SectionShelf(
-    [...volumes(1), READ_VOLUME_TWO, ...volumes(3, 4, 7)],
+    [...volumes(1), READ_VOLUME_TWO, ...volumes(3, 4, 7), ...chapters(99)],
     [{ first: 5, last: 6 }],
   );
   test.use({ backend: shelf.backend() });
@@ -328,6 +331,7 @@ test.describe("marking the picked covers", () => {
     ...volumes(1),
     READ_VOLUME_TWO,
     ...volumes(3),
+    ...chapters(99),
   ]);
   let bookmarked: string[] = [];
   const removal = new FakeRemoval();
@@ -454,7 +458,7 @@ test.describe("going back while picking", () => {
   };
   test.use({
     backend: {
-      ...new SectionShelf(volumes(1, 2)).backend(),
+      ...new SectionShelf([...volumes(1, 2), ...chapters(99)]).backend(),
       librarySeries: () => ({ series: [shelved], next: null }),
       librarySeriesCount: () => 1,
     },
@@ -479,7 +483,10 @@ test.describe("going back while picking", () => {
 
 test.describe("dragging a box over the covers", () => {
   const INTO_THE_ROW_PX = 10;
-  const shelf = new SectionShelf(volumes(1, 4, 5), [{ first: 2, last: 3 }]);
+  const shelf = new SectionShelf(
+    [...volumes(1, 4, 5), ...chapters(99)],
+    [{ first: 2, last: 3 }],
+  );
   test.use({ backend: shelf.backend() });
 
   function itemOf(page: Page, index: number) {

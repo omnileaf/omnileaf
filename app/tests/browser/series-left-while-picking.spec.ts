@@ -11,7 +11,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { followInApp } from "./follow-in-app.ts";
-import { SectionShelf, volumes } from "./series-sections-shelf.ts";
+import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const DESTINATIONS = [
@@ -34,7 +34,7 @@ test.beforeEach(() => {
 
 test.use({
   backend: {
-    ...new SectionShelf(volumes(1, 2, 3)).backend(),
+    ...new SectionShelf([...volumes(1, 2, 3), ...chapters(99)]).backend(),
     markBooksUndoable: async () => {
       await marking.promise;
       throw new CommandFailure({

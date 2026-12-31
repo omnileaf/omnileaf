@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures.ts";
-import { SectionShelf, volumes } from "./series-sections-shelf.ts";
+import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { dropNativeContextMenus, holdStill } from "./still-hold.ts";
 
@@ -16,7 +16,10 @@ const ITEMS = [
 
 let shownInFolder: string[] = [];
 let removed: string[] = [];
-const shelf = new SectionShelf(volumes(1, 2, 5), [{ first: 3, last: 4 }]);
+const shelf = new SectionShelf(
+  [...volumes(1, 2, 5), ...chapters(99)],
+  [{ first: 3, last: 4 }],
+);
 
 test.beforeEach(() => {
   shownInFolder = [];
