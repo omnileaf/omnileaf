@@ -259,7 +259,7 @@
         onFind(one, event.currentTarget);
       }}
     >
-      <Icon name="folder-search" />
+      <Icon name="folder-search" size={away.findIconSize} />
     </RowActionButton>
   {/if}
 {/snippet}

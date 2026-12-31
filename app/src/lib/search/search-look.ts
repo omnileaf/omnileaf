@@ -29,6 +29,7 @@ export interface NotConnectedResultLook {
   readonly line: string;
   readonly tag: string;
   readonly findButton: string;
+  readonly findIconSize: number | undefined;
   readonly chapterItem: string;
   readonly chapterFind: string;
 }
@@ -101,7 +102,7 @@ const IOS_PHONE_SEARCH_LOOK: SearchLook = {
   grid: `row-rules grid-cols-1 overflow-hidden [--native-spacing-row-rule-start:var(--spacing-result-text-start)] ${GROUP_PLATE}`,
   cover: "box-border! shrink-0 rounded-result-cover inline-result-cover-phone",
   result:
-    "flex cursor-default items-center min-inline-none has-data-picked:bg-native-row-selected has-data-picked:[--secondary-text:var(--native-color-on-row-selected-muted)]",
+    "flex cursor-default items-center min-inline-none has-data-picked:bg-native-row-selected has-data-picked:[--secondary-text:var(--native-color-on-row-selected-muted)] has-data-picked:[--accent-ink:color-mix(in_oklab,var(--native-color-on-button-link)_75%,var(--foreground))]",
   words: "",
 };
 
@@ -119,6 +120,7 @@ const NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   line: "flex flex-wrap items-center gap-sm",
   tag: "ms-auto max-inline-full shrink whitespace-normal",
   findButton: "text-muted",
+  findIconSize: undefined,
   chapterItem: "",
   chapterFind: "",
 };
@@ -183,12 +185,20 @@ const ANDROID_COVERS_LOOK: SearchLook = {
 
 const APPLE_OPENS = `${LISTED_OPENS} data-picked:bg-accent-soft large:data-picked:bg-transparent large:data-picked:outline-2 large:data-picked:outline-offset-4 large:data-picked:outline-accent`;
 
+const APPLE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
+  ...NOT_CONNECTED_RESULT,
+  opens: APPLE_OPENS,
+  title: "",
+  findButton: "text-accent block-native-target inline-native-target",
+  findIconSize: 17,
+};
+
 const APPLE_RESULTS = {
   isListbox: false,
   focusesResults: true,
   keepsPick: true,
   opens: APPLE_OPENS,
-  notConnected: { ...NOT_CONNECTED_RESULT, opens: APPLE_OPENS },
+  notConnected: APPLE_NOT_CONNECTED_RESULT,
 } as const;
 
 export const IPHONE_SEARCH_LOOK: SearchLook = {
@@ -196,8 +206,9 @@ export const IPHONE_SEARCH_LOOK: SearchLook = {
   ...APPLE_RESULTS,
   opens: `${IOS_PHONE_OPENS} pe-native-row-end`,
   notConnected: {
-    ...NOT_CONNECTED_RESULT,
-    opens: `${IOS_PHONE_OPENS} pe-xs`,
+    ...APPLE_NOT_CONNECTED_RESULT,
+    opens: `${IOS_PHONE_OPENS} pe-[calc(var(--native-spacing-row-end)/var(--text-scale))]`,
+    findButton: `${APPLE_NOT_CONNECTED_RESULT.findButton} transition-none ps-[calc(var(--native-spacing-target)-var(--native-spacing-button))] before:block-native-button before:inline-native-button`,
     tag: `${NOT_CONNECTED_RESULT.tag} [--background:var(--native-color-group)]`,
   },
 };

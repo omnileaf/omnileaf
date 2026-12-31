@@ -5,6 +5,7 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { compositedContrast } from "../../../tests/components/contrast-ratio";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import {
@@ -445,7 +446,7 @@ test("dims, mutes and tags a series that isn't connected on an Android phone", a
 });
 
 test.each(["light", "dark"] as const)(
-  "dims, mutes and tags a series that isn't connected on the iPhone's group, its folder button ending the row, in the %s theme",
+  "dims the cover of, tags and keeps in full ink a series that isn't connected on the iPhone's group, its folder button ending the row, in the %s theme",
   async (theme) => {
     const screen = await renderAway("ios", {}, 390, { theme });
 
@@ -474,7 +475,7 @@ test.each(["light", "dark"] as const)(
       findTarget: find.width >= 44 && find.height >= 44,
     }).toEqual({
       cover: "0.45",
-      title: resolvedColour("--color-muted", "color"),
+      title: resolvedColour("--color-foreground", "color"),
       tagGround: resolvedColour(
         "color-mix(in oklab, var(--color-danger) 10%, var(--native-color-group))",
         "backgroundColor",
@@ -483,6 +484,34 @@ test.each(["light", "dark"] as const)(
       startsRow: true,
       findBesideIt: true,
       findTarget: true,
+    });
+  },
+);
+
+test.each([
+  ["iPhone", 390, 17],
+  ["iPad", 900, 22],
+] as const)(
+  "ends an away result on an %s with a green 17 point folder icon in a 44 point button",
+  async (_device, width, iconFromEnd) => {
+    const screen = await renderAway("ios", {}, width);
+
+    const find = screen
+      .getByRole("button", { name: "Find the folder for The Harbour Letters" })
+      .element();
+    const button = find.getBoundingClientRect();
+    const icon = find.querySelector("[data-icon]")?.getBoundingClientRect();
+
+    expect({
+      ink: getComputedStyle(find).color,
+      button: [button.width, button.height],
+      icon: [icon?.width, icon?.height],
+      iconFromEnd: button.right - (icon?.x ?? 0) - (icon?.width ?? 0) / 2,
+    }).toEqual({
+      ink: resolvedColour("var(--text-color-accent, var(--primary))", "color"),
+      button: [44, 44],
+      icon: [17, 17],
+      iconFromEnd,
     });
   },
 );
@@ -501,7 +530,7 @@ test("opens an iPhone's result from anywhere in its row", async () => {
 });
 
 test.each(["light", "dark"] as const)(
-  "fills an iPhone's whole picked row, its folder button included, and deepens its muted words, in the %s theme",
+  "fills an iPhone's whole picked row, its folder button included, and keeps every word and the icon readable on it, in the %s theme",
   async (theme) => {
     const screen = await renderAway("ios", {}, 390, {
       activeKey: AWAY.id,
@@ -512,19 +541,38 @@ test.each(["light", "dark"] as const)(
       .getByRole("listitem")
       .elements()
       .map((row) => getComputedStyle(row).backgroundColor);
-    const title = screen
-      .getByRole("button", { name: /^The Harbour Letters/ })
-      .getByText("The Harbour Letters")
-      .element();
+    const away = screen.getByRole("button", { name: /^The Harbour Letters/ });
+    const find = screen.getByRole("button", {
+      name: "Find the folder for The Harbour Letters",
+    });
+    const contrasts = [
+      away.getByText("The Harbour Letters"),
+      away.getByText("Title", { exact: true }),
+      away.getByText("Not connected"),
+      find,
+    ].map((part) =>
+      compositedContrast(part.element(), [
+        picked ?? "",
+        getComputedStyle(part.element()).backgroundColor,
+      ]),
+    );
 
     expect({
       picked,
       isOtherPlain: other !== picked,
-      titleInk: getComputedStyle(title).color,
+      isReadable: contrasts.map((contrast) => contrast >= 4.5),
+      findInk: getComputedStyle(find.element()).color,
+      isFindInkInstant:
+        getComputedStyle(find.element()).transitionProperty === "none",
     }).toEqual({
       picked: resolvedColour("--native-color-row-selected", "backgroundColor"),
       isOtherPlain: true,
-      titleInk: resolvedColour("--native-color-on-row-selected-muted", "color"),
+      isReadable: [true, true, true, true],
+      isFindInkInstant: true,
+      findInk: resolvedColour(
+        "color-mix(in oklab, var(--native-color-cover-accent) 75%, var(--foreground))",
+        "color",
+      ),
     });
   },
 );
@@ -854,7 +902,7 @@ test.each([
     }).toEqual({
       options: 0,
       opacity: "0.45",
-      ink: resolvedColour("--color-muted", "color"),
+      ink: resolvedColour("--color-foreground", "color"),
       opened: [REAL_TITLE, "The Harbour Letters"],
       found: ["The Harbour Letters"],
     });

@@ -23,6 +23,7 @@ import { sampleSeries } from "./series-catalog.ts";
 
 const TOUCH_TARGET = 44;
 const CORNER_INSET = 2;
+const TAG_END = 8;
 const WORDS = "sample";
 const NEXT_WORDS = "samples";
 const MATCHED_CHAPTER = "Sample of Salt";
@@ -179,6 +180,16 @@ async function cornersAndMiddle(
   };
 }
 
+function wordsRoomAtTheEnd(row: Locator): Promise<number> {
+  return row.locator('[data-slot="not-connected-tag"]').evaluate((tag) => {
+    const words = document.createRange();
+    words.selectNodeContents(tag);
+    return (
+      tag.getBoundingClientRect().right - words.getBoundingClientRect().right
+    );
+  });
+}
+
 function pastTheGroup(list: Locator): Promise<string[]> {
   return list.evaluate((element) => {
     const group = element.getBoundingClientRect();
@@ -319,6 +330,9 @@ function describeGroup(): void {
       await search(page);
 
       expect(await pastTheGroup(results(page))).toEqual([]);
+      expect(await wordsRoomAtTheEnd(awayRow(page))).toBeGreaterThanOrEqual(
+        TAG_END,
+      );
       expect(await sidewaysOverflow(page)).toEqual([]);
     });
   });
