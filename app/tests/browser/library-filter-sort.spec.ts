@@ -25,6 +25,7 @@ import {
 } from "./fixtures.ts";
 import { openSortAndFilter } from "./library-controls.ts";
 import type { WireSeries } from "./series-catalog.ts";
+import { drawTestBracketsInOneWeight } from "./stand-in-font.ts";
 import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
 
 type Box = Awaited<ReturnType<typeof boxOf>>;
@@ -703,6 +704,7 @@ for (const language of ["en", "en-XA"] as const) {
       .click();
     const panel = page.getByRole(panelRole(page));
     await expect(panel).toBeVisible();
+    await drawTestBracketsInOneWeight(page);
     await settle(panel);
     const segments = panel
       .getByRole("group", { name: text("Read state") })

@@ -451,6 +451,7 @@ for (const [place, platform] of PLACEMENTS) {
       }) => {
         await holdMovement(page);
         await setTextScale(page, LARGEST_TEXT_SCALE);
+        await page.setViewportSize({ ...PHONE, width: 360 });
         const field = await openSearch(page);
         await field.fill("unread started finished harbour");
         const row = page.getByRole("list", { name: "Filters", exact: true });
