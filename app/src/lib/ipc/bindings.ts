@@ -697,6 +697,7 @@ export type ClearedBookmarksUndo = {
 export type ColourRoles = {
 	primary: number,
 	onPrimary: number,
+	primaryContainer: number,
 	secondary: number,
 	secondaryContainer: number,
 	onSecondaryContainer: number,

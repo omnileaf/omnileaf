@@ -36,10 +36,8 @@
 
   const ICON_SIZE = 20;
   const ANDROID_BAR = `${ANDROID_PINNED_BAR} gap-none bg-native-top-bar-scrolled px-xs`;
-  const ANDROID_BAR_BUTTON =
-    "native-target mx-xs shrink-0 block-native-button inline-native-button";
-  const ANDROID_NAVIGATION_ICON = `${ANDROID_BAR_BUTTON} text-native-on-top-bar`;
-  const ANDROID_ACTION_ICON = `${ANDROID_BAR_BUTTON} text-muted`;
+  const ANDROID_NAVIGATION_ICON = "mx-xs text-native-on-top-bar";
+  const ANDROID_ACTION_ICON = "mx-xs text-muted";
 
   let {
     platform,

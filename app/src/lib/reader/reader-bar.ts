@@ -110,8 +110,7 @@ export function readerBackLook(platform: Platform, width: WidthClass): string {
     : READER_BUTTON;
 }
 
-const ANDROID_PHONE_FOREGROUND_BACK =
-  "relative my-md text-foreground block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target";
+const ANDROID_PHONE_FOREGROUND_BACK = "my-md text-foreground";
 
 export function foregroundBackLook(
   platform: Platform,

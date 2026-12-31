@@ -254,8 +254,15 @@ test.each(THEMES)(
   async (theme) => {
     await showWallpaper(theme, BLUE_WALLPAPER);
 
-    expect(resolvedColour("--native-color-switch-thumb-pressed", "color")).toBe(
-      resolvedColour(`--android-wallpaper-${theme}-inverse-primary`, "color"),
-    );
+    const { primaryContainer } = BLUE_WALLPAPER[theme];
+    expect(
+      opaqueChannels([
+        resolvedColour("--native-color-switch-thumb-pressed", "color"),
+      ]),
+    ).toEqual([
+      primaryContainer >> 16,
+      (primaryContainer >> 8) & 0xff,
+      primaryContainer & 0xff,
+    ]);
   },
 );

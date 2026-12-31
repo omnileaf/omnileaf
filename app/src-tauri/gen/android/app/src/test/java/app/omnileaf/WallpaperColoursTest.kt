@@ -30,6 +30,10 @@ class WallpaperColoursTest {
             shown(system.system_secondary_light, system.system_secondary_dark),
             scheme?.roles?.get(SchemeRole.SECONDARY),
         )
+        assertEquals(
+            shown(system.system_primary_container_light, system.system_primary_container_dark),
+            scheme?.roles?.get(SchemeRole.PRIMARY_CONTAINER),
+        )
     }
 
     @Test
@@ -47,6 +51,10 @@ class WallpaperColoursTest {
         assertEquals(
             shown(system.system_accent2_600, system.system_accent2_200),
             scheme?.roles?.get(SchemeRole.SECONDARY),
+        )
+        assertEquals(
+            shown(system.system_accent1_100, system.system_accent1_700),
+            scheme?.roles?.get(SchemeRole.PRIMARY_CONTAINER),
         )
     }
 

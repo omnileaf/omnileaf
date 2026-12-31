@@ -21,6 +21,7 @@ const THEMES: readonly Theme[] = ["light", "dark"];
 const ROLE_NAMES = {
   primary: "primary",
   onPrimary: "on-primary",
+  primaryContainer: "primary-container",
   secondary: "secondary",
   secondaryContainer: "secondary-container",
   onSecondaryContainer: "on-secondary-container",

@@ -197,9 +197,10 @@
         href={back.href}
         data-back-link
         aria-label={back.label}
-        class={buttonClasses("header-control", platform, {
-          width: width.current,
-        })}
+        class={cn(
+          buttonClasses("header-control", platform, { width: width.current }),
+          "android:m-xs",
+        )}
       >
         <Icon name={backIcon(platform)} />
       </a>

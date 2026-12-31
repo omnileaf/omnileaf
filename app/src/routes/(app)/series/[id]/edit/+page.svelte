@@ -23,7 +23,11 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
-  import { ANDROID_BAR_TITLE_INSET, TOP_BAR_FADE } from "#lib/page/top-bar.ts";
+  import {
+    ANDROID_BAR_BUTTON,
+    ANDROID_BAR_TITLE_INSET,
+    TOP_BAR_FADE,
+  } from "#lib/page/top-bar.ts";
   import {
     MAY_LAPSE,
     noticeFailure,
@@ -300,7 +304,7 @@
             ? "ios:backdrop-blur-none"
             : isAndroidPhone
               ? "relative block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target hover:bg-hover active:bg-pressed"
-              : "relative block-touch-target inline-touch-target hover:bg-hover active:bg-pressed"}
+              : `relative block-touch-target inline-touch-target hover:bg-hover active:bg-pressed android:m-xs ${ANDROID_BAR_BUTTON}`}
           onclick={requestClose}
         >
           {#if isAndroidPhone}

@@ -9,10 +9,8 @@ export const SERIES_CHIP =
 
 const WINDOWS_BAR_BUTTON = variantClasses("plain", "regular", true, "windows");
 
-const ANDROID_BAR_BUTTON =
-  "android:native-target android:block-native-button android:inline-native-button";
-
-const ANDROID_BAND_CHIP = `android:bg-native-button-secondary android:text-native-on-button-secondary ${ANDROID_BAR_BUTTON}`;
+const ANDROID_BAND_CHIP =
+  "android:bg-native-button-secondary android:text-native-on-button-secondary";
 
 export type BarPlacement = "band" | "folded";
 
@@ -28,12 +26,12 @@ export const ANDROID_TOP_BAR_PRESS = {
 
 const ANDROID_BACK_CHIP = {
   band: ANDROID_BAND_CHIP,
-  folded: `android:text-native-on-top-bar ${ANDROID_BAR_BUTTON}`,
+  folded: "android:text-native-on-top-bar",
 } satisfies AndroidChips;
 
 const ANDROID_MENU_CHIP = {
   band: ANDROID_BAND_CHIP,
-  folded: ANDROID_BAR_BUTTON,
+  folded: "",
 } satisfies AndroidChips;
 
 export function barChip(platform: Platform, width: WidthClass): string {

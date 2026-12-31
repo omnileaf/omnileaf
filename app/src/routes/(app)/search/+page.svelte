@@ -59,7 +59,7 @@
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
-  import { backIcon } from "#lib/page/top-bar.ts";
+  import { ANDROID_BAR_BUTTON, backIcon } from "#lib/page/top-bar.ts";
   import { hasTopTabBar, phoneOf } from "#lib/page/platform.ts";
   import { GROUPED_GROUND } from "#lib/page/plates.ts";
   import { choiceFailures } from "#lib/library/choice-failures.ts";
@@ -1188,7 +1188,10 @@
                 "flex shrink-0 items-center justify-center rounded-full transition-control hover:tint-hover active:tint-pressed ios:max-medium:hidden",
                 isAndroidPhone
                   ? ANDROID_SEARCH_VIEW.back
-                  : "block-touch-target inline-touch-target",
+                  : [
+                      "block-touch-target inline-touch-target android:m-xs",
+                      ANDROID_BAR_BUTTON,
+                    ],
               ]}
             >
               {#if isAndroidPhone}
