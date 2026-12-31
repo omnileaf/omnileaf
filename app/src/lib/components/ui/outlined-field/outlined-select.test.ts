@@ -198,6 +198,51 @@ test.each([
   },
 );
 
+test("grows with a value that needs a second line, and rests as tall as a typed field", async () => {
+  const select = await renderSelect("android", 400);
+  const field = select.element();
+  const value = select.getByText("Paged").element();
+  expect(field.getBoundingClientRect().height).toBe(56);
+
+  value.textContent = "Paged, then one long strip for every other chapter";
+
+  const words = value.getBoundingClientRect();
+  const box = field.getBoundingClientRect();
+  expect(box.height).toBe(80);
+  expect(words.top).toBeGreaterThanOrEqual(box.top);
+  expect(words.bottom).toBeLessThanOrEqual(box.bottom);
+  expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth);
+});
+
+test.each([
+  ["an Android phone", "android", 400, 2],
+  ["an Android tablet", "android", 800, 2],
+  ["an iPhone", "ios", 400, 1],
+  ["Linux", "linux", 1024, 1],
+] as const)(
+  "gives a long name in the menu its lines on %s and ends the rest in an ellipsis",
+  async (_, platform, width, lines) => {
+    const select = await renderSelect(platform, width);
+    await select.click();
+    const row = page.getByRole("option", { name: "Long strip" }).element();
+    const name = page.getByRole("listbox").getByText("Long strip").element();
+    const oneLine = row.getBoundingClientRect().height;
+    const lineHeight = Number.parseFloat(getComputedStyle(name).lineHeight);
+
+    name.textContent = "Every chapter in one long strip ".repeat(12);
+
+    const spare = name.clientHeight - lines * lineHeight;
+    expect(spare).toBeGreaterThanOrEqual(-1);
+    expect(spare).toBeLessThan(lineHeight / 2);
+    expect(getComputedStyle(name).textOverflow === "ellipsis").toBe(
+      lines === 1,
+    );
+    if (lines === 1) {
+      expect(row.getBoundingClientRect().height).toBe(oneLine);
+    }
+  },
+);
+
 async function pickAndHear(option: string): Promise<string[]> {
   followCorePlatform("android");
   await page.viewport(400, 800);

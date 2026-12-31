@@ -180,11 +180,24 @@
               ]
             : undefined}
       >
-        {#if isAndroidPhone}
+        {#if isAndroid}
           <IconCount
             count={filtersCount > 0 ? numbers.format(filtersCount) : undefined}
+            countClass={isAndroidPhone ? "" : "large:hidden"}
           >
-            <Icon name="list-filter" />
+            {#if isAndroidPhone}
+              <Icon name="list-filter" />
+            {:else}
+              <span
+                class="flex items-center justify-center block-xl inline-xl large:block-lg large:inline-lg"
+              >
+                <ListFilter
+                  size={ICON_SIZE}
+                  aria-hidden="true"
+                  class="large:block-lg large:inline-lg"
+                />
+              </span>
+            {/if}
           </IconCount>
         {:else}
           <ListFilter
@@ -199,15 +212,17 @@
           </span>
         {/if}
         {#if filtersCount > 0 && !isMac && !isAndroidPhone}
-          <span
-            aria-hidden="true"
-            class={[
-              "absolute inset-e-2xs inset-bs-2xs flex items-center justify-center rounded-full border-2 border-background bg-accent px-2xs text-caption font-bold text-on-accent min-inline-filter-badge",
-              bar === undefined && "large:hidden",
-            ]}
-          >
-            {numbers.format(filtersCount)}
-          </span>
+          {#if !isAndroid}
+            <span
+              aria-hidden="true"
+              class={[
+                "absolute inset-e-2xs inset-bs-2xs flex items-center justify-center rounded-full border-2 border-background bg-accent px-2xs text-caption font-bold text-on-accent min-inline-filter-badge",
+                bar === undefined && "large:hidden",
+              ]}
+            >
+              {numbers.format(filtersCount)}
+            </span>
+          {/if}
           {#if bar === undefined}
             <span
               aria-hidden="true"

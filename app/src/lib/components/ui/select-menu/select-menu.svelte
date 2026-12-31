@@ -164,11 +164,12 @@
               class={cn(
                 "flex cursor-default items-center gap-sm rounded-menu-item px-menu-item-inline text-label outline-none select-none min-block-menu-item data-highlighted:bg-menu-highlight data-highlighted:text-on-menu-highlight",
                 look.item,
+                look.dropDownItem,
                 look.chosenItem,
                 optionClass,
               )}
             >
-              <span class="flex-1 truncate">{choice.label}</span>
+              <span class={["flex-1", look.dropDownName]}>{choice.label}</span>
               <Check
                 size={CHECK_SIZE}
                 aria-hidden="true"
@@ -182,19 +183,19 @@
           {/snippet}
         </SelectPrimitive.Item>
       {/each}
+      {#if note !== undefined}
+        <div
+          role="none"
+          class="mx-native-menu-rule-inline my-native-menu-rule-block shrink-0 border-bs border-native-menu-rule"
+        ></div>
+        <div
+          id={noteId}
+          role="none"
+          class="shrink-0 px-native-menu-item-inline pbs-sm pbe-xs text-native-bar-subtitle/native-bar-subtitle font-native-bar-subtitle tracking-native-bar-subtitle text-muted"
+        >
+          {note}
+        </div>
+      {/if}
     </SelectPrimitive.Viewport>
-    {#if note !== undefined}
-      <div
-        role="none"
-        class="mx-native-menu-rule-inline my-native-menu-rule-block shrink-0 border-bs border-native-menu-rule"
-      ></div>
-      <div
-        id={noteId}
-        role="none"
-        class="shrink-0 px-native-menu-item-inline pbs-sm pbe-xs text-native-bar-subtitle/native-bar-subtitle font-native-bar-subtitle tracking-native-bar-subtitle text-muted"
-      >
-        {note}
-      </div>
-    {/if}
   </SelectPrimitive.Content>
 </SelectPrimitive.Portal>

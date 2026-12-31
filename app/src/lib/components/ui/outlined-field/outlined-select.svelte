@@ -146,13 +146,15 @@
     <SelectPrimitive.Trigger
       {id}
       bind:ref={trigger}
-      class="flex items-center rounded-native-outlined-field border border-native-button-outline-edge bg-transparent ps-lg pe-select-end text-start text-body outline-none block-native-outlined-field inline-full focus-visible:border-accent aria-expanded:border-accent android:tracking-native-row-title android:aria-expanded:inset-ring android:aria-expanded:inset-ring-accent"
+      class="flex items-center rounded-native-outlined-field border border-native-button-outline-edge bg-transparent py-md ps-lg pe-select-end text-start text-body outline-none block-auto inline-full min-block-native-outlined-field focus-visible:border-accent aria-expanded:border-accent android:py-android-field-lines android:tracking-native-row-title android:aria-expanded:inset-ring android:aria-expanded:inset-ring-accent"
       {...triggerProps}
     >
       {#if chosenLabel === "" && placeholder !== undefined}
-        <span class="truncate text-muted">{placeholder}</span>
+        <span class="wrap-break-word text-muted min-inline-none">
+          {placeholder}
+        </span>
       {:else}
-        <span class="truncate">{chosenLabel}</span>
+        <span class="wrap-break-word min-inline-none">{chosenLabel}</span>
       {/if}
     </SelectPrimitive.Trigger>
     <SelectMenu

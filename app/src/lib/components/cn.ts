@@ -1074,6 +1074,7 @@ export const TOKEN_THEME = {
   ],
   leading: [
     "band",
+    "drop-down-name",
     "native-bar-subtitle",
     "native-bar-title",
     "native-books-heading",
