@@ -73,10 +73,16 @@ export const TOP_BAR_FADE = {
 
 export const ANDROID_PINNED_BAR = `sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center ${ANDROID_TOP_APP_BAR}`;
 
+/** Where a row stands that a large title's bar pins under itself: on its own below the bar, or up against it. */
+export type PinnedRow = "apart" | "joined";
+
 export const ANDROID_PINNED_HEAD = {
-  row: `sticky inset-bs-under-folding-bar z-series-bar -ms-page-start -me-page-end ps-page-start pe-page-end ${TOP_BAR_FADE.colors}`,
-  folded: "bg-native-top-bar-scrolled",
-  unfolded: "bg-background",
+  row: "sticky inset-bs-under-folding-bar z-series-bar -ms-page-start -me-page-end ps-page-start pe-page-end",
+  /** What the bar and its row both wear, so they lift as one bar; only the lift fades, since a row leaving a bar still coloured would show the page between them. */
+  surface: {
+    apart: "bg-background",
+    joined: `bg-native-top-bar-scrolled ${TOP_BAR_FADE.colors}`,
+  } satisfies Record<PinnedRow, string>,
   clearedBelow: "**:scroll-mbs-(--pinned-head-bottom)",
 };
 
