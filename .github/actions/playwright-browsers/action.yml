@@ -9,6 +9,13 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Give up on a package mirror that hangs
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' |
+          sudo tee /etc/apt/apt.conf.d/99-omnileaf-fetch > /dev/null
+
     - name: Name the browser cache
       id: browsers
       shell: bash
@@ -38,7 +45,10 @@ runs:
       shell: bash
       env:
         BROWSERS: ${{ inputs.browsers }}
-      run: pnpm --dir app exec playwright install-deps $BROWSERS
+      run: |
+        deps="app/node_modules/.bin/playwright install-deps $BROWSERS"
+        limit="sudo env PATH=$PATH timeout --kill-after=10"
+        $limit 180 $deps || $limit 180 $deps || $limit 480 $deps
 
     - name: Keep the browsers for later runs
       if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
