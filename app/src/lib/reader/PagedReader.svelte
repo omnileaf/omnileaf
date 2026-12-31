@@ -933,6 +933,8 @@
   );
   const isPinched = $derived(isZoomedIn(viewportScale));
   const isPagePanning = $derived(isPinched || zoom > 1);
+  /** A touch browser's pinch carries the bars off the glass with everything else, and only the ends of a strip bring them back. */
+  const hasBarsOffTheGlass = $derived(isPinched && !isPointer(platform));
   /** The zoom the page is drawn at under two fingers, until they lift. */
   let pinchedZoom: number | undefined = $state();
   let isHeldByFingers = $state(false);
@@ -1785,6 +1787,13 @@
       autoScroll = "paused";
       return;
     }
+    if (isPinched && isPointerClick(event) && tappedWith !== "mouse") {
+      onWaitedTap(
+        event,
+        zone === "toggleControls" ? toggleOnWaitingTap : dropWaitingTap,
+      );
+      return;
+    }
     onZone(event, zone);
   }
 
@@ -1846,6 +1855,9 @@
         turnTo(pageCount - 1);
         return;
       case "toggleControls":
+        if (hasBarsOffTheGlass && !controls.isShown) {
+          fitPinch();
+        }
         controls.toggle();
         return;
       case "fullScreen":
@@ -2974,21 +2986,42 @@
       ? { stood: control.getBoundingClientRect(), pageFollowed: 0 }
       : undefined;
     dragFrom = 0;
-    const isInWindow = tapWindow.isSecondTap(notePress(event)) && !isOffPages;
-    const isSecondTap = isInWindow && waitingTap !== undefined;
+    const press = readerPressOf(event);
     const { pointerId, clientX: x, clientY: y } = event;
     glideStopper = glide.isStoppedBy(event) ? pointerId : undefined;
     if (glideStopper === undefined) {
-      presses = [{ pointerId, isInWindow, isSecondTap }, ...presses];
+      presses = [press, ...presses];
     }
     fingerPan = zoomLanding === undefined ? undefined : { pointerId, x, y };
     fingerSpeed.landed(tapPointOf(event));
     if (zoomLanding === "moving") {
       paged?.catchZoom({ x, y });
     }
-    if (isSecondTap) {
+    if (press.isSecondTap) {
       dropWaitingTap();
     }
+  }
+
+  function onStripPress(event: PointerEvent): void {
+    if (showsStripGuide) {
+      return;
+    }
+    tappedWith = event.pointerType;
+    const press = readerPressOf(event);
+    presses = isPinched ? [press, ...presses] : [];
+    if (press.isSecondTap) {
+      dropWaitingTap();
+    }
+    pauseOnTouch();
+  }
+
+  function readerPressOf(event: PointerEvent): ReaderPress {
+    const isInWindow = tapWindow.isSecondTap(notePress(event)) && !isOffPages;
+    return {
+      pointerId: event.pointerId,
+      isInWindow,
+      isSecondTap: isInWindow && waitingTap !== undefined,
+    };
   }
 
   /** Times a tap by when the finger moved, since a busy page can handle it long after. */
@@ -3466,14 +3499,9 @@
       !showsStripGuide && !isPinched && "touch-pan-y touch-pinch-zoom",
     ]}
     onclickcapture={closeStripGuideOnClick}
-    onpointerdown={(event) => {
-      if (showsStripGuide) {
-        return;
-      }
-      notePress(event);
-      pauseOnTouch();
-    }}
+    onpointerdown={onStripPress}
     onpointerup={noteLift}
+    onpointercancel={dropPress}
     ontouchstart={onStripTouchStart}
     ontouchmove={(event) => {
       stripEndSwipe.moved(event);

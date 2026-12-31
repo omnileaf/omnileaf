@@ -34,7 +34,12 @@ import {
   servePages,
   waitForTheBook,
 } from "./reader-book.ts";
-import { fingerOn, type Point, twoFingersOn } from "./touch-finger.ts";
+import {
+  dispatchTaps,
+  fingerOn,
+  type Point,
+  twoFingersOn,
+} from "./touch-finger.ts";
 
 const PAGE_REFRAME = "reader-page-reframe";
 const PAGES_ARRIVE = "reader-pages-arrive";
@@ -48,7 +53,6 @@ const NEAR_SHARE = 0.005;
 const CPU_SLOWDOWN = 4;
 const DRAG = { x: -40, y: -60 };
 const DRAG_STEPS = 6;
-const TAPPING_FINGERS = [11, 12];
 const SWIPE_PX = -160;
 const PAST_DOUBLE_TAP_MS = 400;
 const SIDEWAYS = { width: 844, height: 390 };
@@ -157,41 +161,6 @@ async function doubleTap(page: Page, { x, y }: Point): Promise<void> {
     return;
   }
   await dispatchTaps(page, { x, y });
-}
-
-/** Taps twice with a finger's events in one task, and has another finger land right after when told where, before any frame is drawn. */
-async function dispatchTaps(
-  page: Page,
-  at: Point,
-  { landing }: { readonly landing?: Point } = {},
-): Promise<void> {
-  await page.evaluate(
-    ({ at, landing, ids }) => {
-      const send = (type: string, { x, y }: Point, pointerId: number): void => {
-        document.elementFromPoint(x, y)?.dispatchEvent(
-          new PointerEvent(type, {
-            bubbles: true,
-            cancelable: true,
-            clientX: x,
-            clientY: y,
-            pointerType: "touch",
-            isPrimary: true,
-            pointerId,
-            detail: type === "click" ? 1 : 0,
-          }),
-        );
-      };
-      for (const pointerId of ids) {
-        for (const type of ["pointerdown", "pointerup", "click"]) {
-          send(type, at, pointerId);
-        }
-      }
-      if (landing !== undefined) {
-        send("pointerdown", landing, Math.max(...ids) + 1);
-      }
-    },
-    { at, landing, ids: TAPPING_FINGERS },
-  );
 }
 
 async function openSettings(page: Page): Promise<Locator> {

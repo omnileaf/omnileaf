@@ -16,6 +16,7 @@ import {
   markStripSeen,
   NOT_STARTED,
   PAGE_COUNT,
+  pinchTo,
   pressControl,
   readerBook,
   READER_MORE,
@@ -24,20 +25,127 @@ import {
   waitForTheBook,
 } from "./reader-book.ts";
 import { upNext } from "./reader-up-next-turn.ts";
-import { type Point, twoFingersOn } from "./touch-finger.ts";
+import { dispatchTaps, type Point, twoFingersOn } from "./touch-finger.ts";
 
 const CLOSE_GAP = 12;
 const OPEN_GAP = 150;
 const LARGER = 1.5;
 const LOCKED = { "maximum-scale": "1", "user-scalable": "no" };
-const REAL_TOUCHES_ONLY =
+const PINCHED = 2;
+const FINGERS_ONLY = "only a phone or tablet takes two fingers";
+const ANDROID_ONLY =
   "real touches go through Chromium's DevTools protocol, and only Android's own pinch is held to the pages";
 
-test.describe("the browser's pinch in the reader", { tag: "@native" }, () => {
+async function openStrip(page: Page): Promise<void> {
+  await page.goto(`/read/${BOOK_ID}`);
+  await expect(page.locator("[data-strip]")).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "Page 1", exact: true }),
+  ).toBeInViewport();
+}
+
+function scaleOf(page: Page): Promise<number | undefined> {
+  return page.evaluate(() => window.visualViewport?.scale);
+}
+
+async function pinchAt(page: Page, at: Point): Promise<void> {
+  const fingers = await twoFingersOn(page, at, CLOSE_GAP);
+  await fingers.spreadTo(OPEN_GAP);
+  await fingers.release();
+}
+
+async function pinchOn(target: Locator): Promise<void> {
+  const box = await boxOf(target);
+  await pinchAt(target.page(), {
+    x: box.x + box.width / 2,
+    y: box.y + box.height / 2,
+  });
+}
+
+async function pinchMiddle(page: Page): Promise<void> {
+  await pinchAt(
+    page,
+    await page.evaluate(() => ({ x: innerWidth / 2, y: innerHeight / 2 })),
+  );
+}
+
+/** WebKit takes no pinch from a test, so there the page is told of one, and that it ended once the page locks its scale, as an iPhone's browser does. */
+async function pinchTheStrip(page: Page, browserName: string): Promise<void> {
+  if (browserName === "chromium") {
+    await pinchMiddle(page);
+    return;
+  }
+  await pinchTo(page, PINCHED);
+  await page.locator('meta[name="viewport"]').evaluate((meta) => {
+    const lock = new MutationObserver(() => {
+      if (meta.getAttribute("content")?.includes("maximum-scale=1") === true) {
+        lock.disconnect();
+        const viewport = window.visualViewport;
+        if (viewport !== null) {
+          Reflect.deleteProperty(viewport, "scale");
+          viewport.dispatchEvent(new Event("resize"));
+        }
+      }
+    });
+    lock.observe(meta, { attributes: true });
+  });
+}
+
+async function hideControls(page: Page): Promise<void> {
+  await holdControls(settingsButton(page));
+  await page
+    .getByRole("button", { name: "Hide the controls", exact: true })
+    .tap({ position: { x: 20, y: 20 } });
+  await expect(
+    page.getByRole("button", { name: "Show the controls", exact: true }),
+  ).toBeAttached();
+}
+
+/** A place halfway across what is on the glass, at a share of its height. */
+function onTheGlass(page: Page, down: number): Promise<Point> {
+  return page.evaluate((share) => {
+    const { width = innerWidth, height = innerHeight } =
+      window.visualViewport ?? {};
+    return { x: width / 2, y: height * share };
+  }, down);
+}
+
+/** Taps twice with real touches in Chromium, and with a finger's events in WebKit, whose clicks from Playwright name no finger. */
+async function doubleTap(
+  page: Page,
+  browserName: string,
+  at: Point,
+): Promise<void> {
+  if (browserName !== "chromium") {
+    await dispatchTaps(page, at);
+    return;
+  }
+  await page.touchscreen.tap(at.x, at.y);
+  await page.touchscreen.tap(at.x, at.y);
+}
+
+function viewportSettings(page: Page): Promise<Record<string, string>> {
+  return page
+    .locator('meta[name="viewport"]')
+    .evaluate((meta: HTMLMetaElement) =>
+      Object.fromEntries(
+        meta.content.split(",").map((setting) => {
+          const [key = "", value = ""] = setting.split("=");
+          return [key.trim(), value.trim()];
+        }),
+      ),
+    );
+}
+
+function settingsButton(page: Page): Locator {
+  return page.getByRole("button", { name: "Reading settings", exact: true });
+}
+
+test.describe("a long strip under two fingers", { tag: "@native" }, () => {
   test.skip(
-    ({ browserName, isMobile, platform }) =>
-      browserName !== "chromium" || !isMobile || platform !== "android",
-    REAL_TOUCHES_ONLY,
+    ({ hasTouch, platform }) =>
+      !hasTouch || (platform !== "android" && platform !== "ios"),
+    FINGERS_ONLY,
   );
   test.use({
     reducedMotion: "reduce",
@@ -52,55 +160,61 @@ test.describe("the browser's pinch in the reader", { tag: "@native" }, () => {
     await servePages(page);
   });
 
-  async function openStrip(page: Page): Promise<void> {
-    await page.goto(`/read/${BOOK_ID}`);
-    await expect(page.locator("[data-strip]")).toBeVisible();
-    await expect(
-      page.getByRole("img", { name: "Page 1", exact: true }),
-    ).toBeInViewport();
-  }
+  for (const [place, down] of [
+    ["middle", 0.5],
+    ["foot", 0.75],
+  ] as const) {
+    test(`fits a pinched strip on a double tap at its ${place}`, async ({
+      page,
+      browserName,
+    }) => {
+      await openStrip(page);
+      await pinchTheStrip(page, browserName);
+      expect(await scaleOf(page)).toBeGreaterThan(LARGER);
 
-  function scaleOf(page: Page): Promise<number | undefined> {
-    return page.evaluate(() => window.visualViewport?.scale);
-  }
+      await doubleTap(page, browserName, await onTheGlass(page, down));
 
-  async function pinchAt(page: Page, at: Point): Promise<void> {
-    const fingers = await twoFingersOn(page, at, CLOSE_GAP);
-    await fingers.spreadTo(OPEN_GAP);
-    await fingers.release();
-  }
-
-  async function pinchOn(target: Locator): Promise<void> {
-    const box = await boxOf(target);
-    await pinchAt(target.page(), {
-      x: box.x + box.width / 2,
-      y: box.y + box.height / 2,
+      await expect.poll(() => scaleOf(page)).toBe(1);
+      await pinchTheStrip(page, browserName);
+      expect(await scaleOf(page)).toBeGreaterThan(LARGER);
     });
   }
 
-  async function pinchMiddle(page: Page): Promise<void> {
-    await pinchAt(
-      page,
-      await page.evaluate(() => ({ x: innerWidth / 2, y: innerHeight / 2 })),
-    );
-  }
+  test("brings the controls up at their own size on a tap in a pinched strip", async ({
+    page,
+    browserName,
+  }) => {
+    await openStrip(page);
+    await hideControls(page);
+    await pinchTheStrip(page, browserName);
+    expect(await scaleOf(page)).toBeGreaterThan(LARGER);
 
-  function viewportSettings(page: Page): Promise<Record<string, string>> {
-    return page
-      .locator('meta[name="viewport"]')
-      .evaluate((meta: HTMLMetaElement) =>
-        Object.fromEntries(
-          meta.content.split(",").map((setting) => {
-            const [key = "", value = ""] = setting.split("=");
-            return [key.trim(), value.trim()];
-          }),
-        ),
-      );
-  }
+    const { x, y } = await onTheGlass(page, 0.5);
+    await page.touchscreen.tap(x, y);
 
-  function settingsButton(page: Page): Locator {
-    return page.getByRole("button", { name: "Reading settings", exact: true });
-  }
+    await expect(settingsButton(page)).toBeVisible();
+    await expect.poll(() => scaleOf(page)).toBe(1);
+  });
+});
+
+test.describe("the browser's pinch in the reader", { tag: "@native" }, () => {
+  test.skip(
+    ({ browserName, isMobile, platform }) =>
+      browserName !== "chromium" || !isMobile || platform !== "android",
+    ANDROID_ONLY,
+  );
+  test.use({
+    reducedMotion: "reduce",
+    backend: {
+      ...DEFAULT_BACKEND,
+      openBook: () => tallStripBook(),
+    } satisfies FakeBackend,
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await markStripSeen(page);
+    await servePages(page);
+  });
 
   test("makes the pages of a long strip larger", async ({ page }) => {
     await openStrip(page);

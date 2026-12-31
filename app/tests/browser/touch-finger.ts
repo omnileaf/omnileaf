@@ -27,6 +27,7 @@ export const POINTER_TOUCH = {
 } as const;
 
 const FINGER_ID = 1;
+const TAPPING_FINGERS = [11, 12];
 
 type Touching = "down" | "move" | "up";
 
@@ -324,4 +325,39 @@ function dispatchedHand(page: Page): Hand {
       touching.delete(finger);
     },
   };
+}
+
+/** Taps twice with a finger's events in one task, and has another finger land right after when told where, before any frame is drawn. */
+export async function dispatchTaps(
+  page: Page,
+  at: Point,
+  { landing }: { readonly landing?: Point } = {},
+): Promise<void> {
+  await page.evaluate(
+    ({ at, landing, ids }) => {
+      const send = (type: string, { x, y }: Point, pointerId: number): void => {
+        document.elementFromPoint(x, y)?.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX: x,
+            clientY: y,
+            pointerType: "touch",
+            isPrimary: true,
+            pointerId,
+            detail: type === "click" ? 1 : 0,
+          }),
+        );
+      };
+      for (const pointerId of ids) {
+        for (const type of ["pointerdown", "pointerup", "click"]) {
+          send(type, at, pointerId);
+        }
+      }
+      if (landing !== undefined) {
+        send("pointerdown", landing, Math.max(...ids) + 1);
+      }
+    },
+    { at, landing, ids: TAPPING_FINGERS },
+  );
 }
