@@ -856,9 +856,9 @@ jobs:
           if compgen -G "$RUNNER_TEMP/browser-packages/*.deb" > /dev/null; then
             sudo cp "$RUNNER_TEMP"/browser-packages/*.deb /var/cache/apt/archives/
           fi
-          deps="app/node_modules/.bin/playwright install-deps $BROWSERS"
-          limit="sudo env PATH=$PATH timeout --kill-after=10"
-          $limit 180 $deps || $limit 180 $deps || $limit 480 $deps
+          refresh="sudo timeout --kill-after=10 120 apt-get update"
+          $refresh || $refresh || $refresh || true
+          pnpm --dir app exec playwright install-deps $BROWSERS
           sudo apt-get autoclean
           rm -rf "$RUNNER_TEMP/browser-packages"
           mkdir -p "$RUNNER_TEMP/browser-packages"

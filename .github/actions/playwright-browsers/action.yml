@@ -46,9 +46,9 @@ runs:
       env:
         BROWSERS: ${{ inputs.browsers }}
       run: |
-        deps="app/node_modules/.bin/playwright install-deps $BROWSERS"
-        limit="sudo env PATH=$PATH timeout --kill-after=10"
-        $limit 180 $deps || $limit 180 $deps || $limit 480 $deps
+        refresh="sudo timeout --kill-after=10 120 apt-get update"
+        $refresh || $refresh || $refresh || true
+        pnpm --dir app exec playwright install-deps $BROWSERS
 
     - name: Keep the browsers for later runs
       if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
