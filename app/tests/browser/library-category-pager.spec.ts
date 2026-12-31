@@ -133,7 +133,7 @@ async function openEmptyTab(
   emptyState: Locator,
 ): Promise<void> {
   await openLibrary(page);
-  await chosenTab(page, name).click();
+  await tapTab(page, name);
   await expect(emptyState).toBeVisible();
 }
 
@@ -1037,7 +1037,7 @@ for (const platform of PLATFORMS) {
         await page.evaluate((textDirection) => {
           document.documentElement.dir = textDirection;
         }, dir);
-        await chosenTab(page, "New chapters").click();
+        await tapTab(page, "New chapters");
         await expect(nothingNew(page)).toBeVisible();
         const column = await boxOf(page.getByRole("main"));
         const gap = await lengthOf(page, "--spacing-pager-gap");
