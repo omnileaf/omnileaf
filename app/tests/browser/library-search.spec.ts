@@ -894,8 +894,8 @@ test.describe("a long list of results", () => {
 
 test.describe("on Android", () => {
   const TOUCH_TARGET_PX = 48;
-  const ANDROID_SEARCH_FIELD_PX = 48;
-  const ANDROID_SEARCH_ICON_GAP_PX = 12;
+  const ANDROID_SEARCH_FIELD_PX = 56;
+  const ANDROID_SEARCH_ICON_GAP_PX = 16;
 
   testOnlyInItsWebview("android");
   test.use({
@@ -970,7 +970,7 @@ test.describe("on Android", () => {
     expect(drawn.width).toBe(TOUCH_TARGET_PX);
   });
 
-  test("draws the search field as a 48 dp pill with a muted icon 12 dp from its words", async ({
+  test("draws the search field as a 56 dp pill with an icon in the text's colour 16 dp from its words", async ({
     page,
   }) => {
     test.skip(
@@ -992,7 +992,7 @@ test.describe("on Android", () => {
     expect(words.x - (icon.x + icon.width)).toBe(ANDROID_SEARCH_ICON_GAP_PX);
     await expect(field.locator("[data-icon]").first()).toHaveCSS(
       "color",
-      await tokenColour(page, "--secondary-text"),
+      await tokenColour(page, "--color-foreground"),
     );
   });
 
