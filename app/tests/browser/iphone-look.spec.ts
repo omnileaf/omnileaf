@@ -230,3 +230,17 @@ test("draws the way back to the library with the tab bar's own glyph", async ({
     page.getByRole("main").locator('[data-icon="library"]'),
   ).toHaveCount(1);
 });
+
+test("draws Continue's thin line and the accent's sign for Details", async ({
+  page,
+}) => {
+  await page.goto(`/series/${SERIES_ID}`);
+  const card = page.locator("[data-slot=card]").filter({
+    has: page.getByRole("link", { name: /^Continue/ }),
+  });
+
+  expect((await boxOf(card.getByRole("progressbar"))).height).toBe(4);
+  await expect(
+    page.getByRole("button", { name: "Details" }).locator('[data-icon="info"]'),
+  ).toHaveCSS("color", await tokenColour(page, "--color-accent"));
+});

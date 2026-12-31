@@ -377,7 +377,7 @@
                 {#snippet child({ props })}
                   <CollapsibleTrigger {...props}>
                     <ItemMedia class={detailsRow.lead}>
-                      <Icon name="info" />
+                      <Icon name="info" class="ios:max-medium:text-accent" />
                     </ItemMedia>
                     <ItemContent>
                       <ItemTitle>{m.series_details()}</ItemTitle>

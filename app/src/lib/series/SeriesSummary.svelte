@@ -53,7 +53,7 @@
       look="bar-icon"
       aria-expanded={isOpen}
       aria-controls={summaryId}
-      class="-ms-md px-md font-medium min-block-touch-target expanded:-ms-sm expanded:px-sm expanded:text-small expanded:min-block-pointer-target ios:max-medium:text-native-button/native-button ios:max-medium:font-native-button ios:max-medium:tracking-native-button ios:max-medium:text-native-on-button-plain android:gap-sm android:rounded-full android:text-native-button/native-button android:font-native-button android:tracking-native-button android:text-native-on-button-plain android:block-native-button android:min-block-native-button"
+      class="-ms-md px-md font-medium min-block-touch-target expanded:-ms-sm expanded:px-sm expanded:text-small expanded:min-block-pointer-target ios:max-medium:-mbs-sm ios:max-medium:-mbe-lg ios:max-medium:text-native-button/native-button ios:max-medium:font-native-button ios:max-medium:tracking-native-button ios:max-medium:text-native-on-button-plain android:gap-sm android:rounded-full android:text-native-button/native-button android:font-native-button android:tracking-native-button android:text-native-on-button-plain android:block-native-button android:min-block-native-button"
       onclick={() => {
         view.isSummaryOpen = !isOpen;
       }}
