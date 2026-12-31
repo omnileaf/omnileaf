@@ -3,7 +3,6 @@
   import { Dialog } from "bits-ui";
   import { MediaQuery } from "svelte/reactivity";
 
-  import { IconCount } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { alertLook } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
@@ -29,6 +28,7 @@
     ANDROID_FILTER_SHEET,
     ANDROID_SIDE_SHEET,
   } from "./filter-sheet-look";
+  import AndroidBarButton from "./AndroidBarButton.svelte";
   import FilterChoices from "./FilterChoices.svelte";
   import { GROUPED_GROUP_LOOK } from "./group-look";
   import {
@@ -156,63 +156,50 @@
     onclick={toggle}
   >
     {#snippet child({ props })}
-      <Button
-        {...props}
-        {...isMac
-          ? {
-              variant: "secondary",
-              size: "large",
-              iconOnly: true,
-              label: buttonLabel,
-            }
-          : { look: bar?.look ?? "header-control" }}
-        class={isMac
-          ? [
-              "rounded-native-button",
-              filtersCount > 0 && "text-native-on-button-link",
-            ]
-          : bar === undefined
+      {#if isAndroid}
+        <AndroidBarButton
+          icon="list-filter"
+          words={m.library_filter()}
+          count={filtersCount > 0 ? numbers.format(filtersCount) : undefined}
+          {isOpen}
+          buttonProps={props}
+        />
+      {:else}
+        <Button
+          {...props}
+          {...isMac
+            ? {
+                variant: "secondary",
+                size: "large",
+                iconOnly: true,
+                label: buttonLabel,
+              }
+            : { look: bar?.look ?? "header-control" }}
+          class={isMac
             ? [
-                "relative block-native-target inline-native-target medium:block-touch-target medium:inline-touch-target large:ps-header-control-inline large:pe-md large:inline-auto!",
-                isOpen
-                  ? "large:bg-accent-soft"
-                  : "hover:tint-hover active:tint-pressed",
+                "rounded-native-button",
+                filtersCount > 0 && "text-native-on-button-link",
               ]
-            : undefined}
-      >
-        {#if isAndroid}
-          <IconCount
-            count={filtersCount > 0 ? numbers.format(filtersCount) : undefined}
-            countClass={isAndroidPhone ? "" : "large:hidden"}
-          >
-            {#if isAndroidPhone}
-              <Icon name="list-filter" />
-            {:else}
-              <span
-                class="flex items-center justify-center block-xl inline-xl large:block-lg large:inline-lg"
-              >
-                <ListFilter
-                  size={ICON_SIZE}
-                  aria-hidden="true"
-                  class="large:block-lg large:inline-lg"
-                />
-              </span>
-            {/if}
-          </IconCount>
-        {:else}
+            : bar === undefined
+              ? [
+                  "relative block-native-target inline-native-target medium:block-touch-target medium:inline-touch-target large:ps-header-control-inline large:pe-md large:inline-auto!",
+                  isOpen
+                    ? "large:bg-accent-soft"
+                    : "hover:tint-hover active:tint-pressed",
+                ]
+              : undefined}
+        >
           <ListFilter
             size={ICON_SIZE}
             aria-hidden="true"
             class={bar?.icon ?? "large:block-lg large:inline-lg"}
           />
-        {/if}
-        {#if !isMac}
-          <span class={bar?.label ?? "hidden large:inline"}>
-            {m.library_filter()}
-          </span>
-        {/if}
-        {#if filtersCount > 0 && !isMac && !isAndroidPhone}
-          {#if !isAndroid}
+          {#if !isMac}
+            <span class={bar?.label ?? "hidden large:inline"}>
+              {m.library_filter()}
+            </span>
+          {/if}
+          {#if filtersCount > 0 && !isMac}
             <span
               aria-hidden="true"
               class={[
@@ -222,17 +209,17 @@
             >
               {numbers.format(filtersCount)}
             </span>
+            {#if bar === undefined}
+              <span
+                aria-hidden="true"
+                class="hidden rounded-full bg-accent px-icon-gap text-center text-caption font-bold text-on-accent min-inline-filter-badge large:inline"
+              >
+                {numbers.format(filtersCount)}
+              </span>
+            {/if}
           {/if}
-          {#if bar === undefined}
-            <span
-              aria-hidden="true"
-              class="hidden rounded-full bg-accent px-icon-gap text-center text-caption font-bold text-on-accent min-inline-filter-badge large:inline"
-            >
-              {numbers.format(filtersCount)}
-            </span>
-          {/if}
-        {/if}
-      </Button>
+        </Button>
+      {/if}
     {/snippet}
   </Tooltip>
 {/if}

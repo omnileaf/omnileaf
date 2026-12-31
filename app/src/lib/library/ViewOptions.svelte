@@ -5,7 +5,6 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { DrawerContent, SheetBar } from "#lib/components/ui/drawer/index.ts";
-  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { LibraryView } from "#lib/ipc/bindings.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
@@ -16,6 +15,7 @@
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import AndroidBarButton from "./AndroidBarButton.svelte";
   import { AndroidPhone } from "./android-phone.svelte.ts";
   import { ANDROID_FILTER_SHEET } from "./filter-sheet-look";
   import { groupLook } from "./group-look";
@@ -123,42 +123,47 @@
     onclick={open}
   >
     {#snippet child({ props })}
-      <Button
-        {...props}
-        {...isMac
-          ? {
-              variant: "secondary",
-              size: "large",
-              iconOnly: true,
-              label: m.library_view_options(),
-            }
-          : { look: bar?.look ?? "header-control" }}
-        class={isMac
-          ? "rounded-native-button"
-          : bar === undefined
-            ? [
-                "block-native-target inline-native-target medium:block-touch-target medium:inline-touch-target large:px-header-control-inline large:inline-auto!",
-                isOpen
-                  ? "large:bg-accent-soft"
-                  : "hover:tint-hover active:tint-pressed",
-              ]
-            : undefined}
-      >
-        {#if isAndroidPhone}
-          <Icon name="sliders-horizontal" />
-        {:else}
+      {#if platform === "android"}
+        <AndroidBarButton
+          icon="sliders-horizontal"
+          words={m.library_view()}
+          {isOpen}
+          buttonProps={props}
+        />
+      {:else}
+        <Button
+          {...props}
+          {...isMac
+            ? {
+                variant: "secondary",
+                size: "large",
+                iconOnly: true,
+                label: m.library_view_options(),
+              }
+            : { look: bar?.look ?? "header-control" }}
+          class={isMac
+            ? "rounded-native-button"
+            : bar === undefined
+              ? [
+                  "block-native-target inline-native-target medium:block-touch-target medium:inline-touch-target large:px-header-control-inline large:inline-auto!",
+                  isOpen
+                    ? "large:bg-accent-soft"
+                    : "hover:tint-hover active:tint-pressed",
+                ]
+              : undefined}
+        >
           <SlidersHorizontal
             size={ICON_SIZE}
             aria-hidden="true"
             class={bar?.icon ?? "large:block-lg large:inline-lg"}
           />
-        {/if}
-        {#if !isMac}
-          <span class={bar?.label ?? "hidden large:inline"}>
-            {m.library_view()}
-          </span>
-        {/if}
-      </Button>
+          {#if !isMac}
+            <span class={bar?.label ?? "hidden large:inline"}>
+              {m.library_view()}
+            </span>
+          {/if}
+        </Button>
+      {/if}
     {/snippet}
   </Tooltip>
 {/if}
