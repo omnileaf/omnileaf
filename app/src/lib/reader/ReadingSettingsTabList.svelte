@@ -2,6 +2,7 @@
   import { TabsList, TabsTrigger } from "#lib/components/ui/tabs/index.ts";
   import { TabLine } from "#lib/library/tab-line.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { stepIntoView } from "#lib/page/step-into-view.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -24,7 +25,7 @@
     onPress: (isPressed: boolean) => void;
   } = $props();
 
-  const motion = new AndroidMotion("reader");
+  const motion = new AndroidMotion("reader", new WindowWidth());
   const line = new TabLine();
   let row = $state<HTMLElement | null>(null);
   let followed: ReadingSettingsTab | undefined;

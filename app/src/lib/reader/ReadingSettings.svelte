@@ -22,6 +22,7 @@
   import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
   import { sideOf, TabArrival } from "#lib/library/tab-arrival.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { showsFieldOverKeyboard } from "#lib/page/keyboard-inset.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -111,7 +112,7 @@
   let isTabPressed = $state(false);
   let scroller = $state<HTMLElement>();
 
-  const motion = new AndroidMotion("reader");
+  const motion = new AndroidMotion("reader", new WindowWidth());
   const arrival = new TabArrival();
 
   function showTab(chosen: string): void {

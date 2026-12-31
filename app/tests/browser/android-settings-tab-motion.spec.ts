@@ -8,6 +8,7 @@ import {
   expect,
   hasPhoneForm,
   settle,
+  TABLET_ON_ITS_SIDE,
   test,
 } from "./fixtures.ts";
 import { heldAnimations, holdScriptedAnimations } from "./held-animations.ts";
@@ -35,9 +36,8 @@ const backend = {
 
 test.use({ platform: "android", backend: readerBackend(backend) });
 
-test.beforeEach(({ page }) => {
+test.beforeEach(() => {
   systemMotions = undefined;
-  test.skip(!hasPhoneForm(page, "android"), "the phone's form");
 });
 
 interface Moving {
@@ -106,6 +106,10 @@ test.describe(
     tag: "@native",
   },
   () => {
+    test.beforeEach(({ page }) => {
+      test.skip(!hasPhoneForm(page, "android"), "the phone's form");
+    });
+
     test("bring their panel in from the side they sit on", async ({ page }) => {
       await holdScriptedAnimations(page);
       await openSettings(page);
@@ -231,5 +235,25 @@ test.describe(
         expect(await heldAnimations(page)).toEqual(held);
       });
     }
+  },
+);
+
+test.describe(
+  "the tabs of Reading settings on a tablet on its side",
+  { tag: "@native" },
+  () => {
+    test.use({ viewport: TABLET_ON_ITS_SIDE });
+
+    test("change their panel with no move", async ({ page, hasTouch }) => {
+      test.skip(!hasTouch, "a tablet's touch");
+      await holdScriptedAnimations(page);
+      await openSettings(page);
+      const { x: rests } = await boxOf(panel(page));
+
+      await choose(page, "Session");
+
+      expect(await moving(page)).toEqual([]);
+      expect((await boxOf(panel(page))).x).toBeCloseTo(rests, 0);
+    });
   },
 );

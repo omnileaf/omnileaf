@@ -8,7 +8,7 @@ import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
 import { durationMs } from "#lib/library/settle-row.ts";
 
 import { isAndroidTabletUpright } from "./breakpoints.ts";
-import { lookWidth } from "./look-width.ts";
+import { type LookWidth, lookWidth } from "./look-width.ts";
 
 export type AndroidMotionAllowed = "moves" | "fades" | "still";
 
@@ -68,14 +68,15 @@ export function arriveTiming(element: Element): {
 
 /** What one group of animations may do on an Android phone or a tablet held upright, and nothing anywhere else, where the other platforms keep their own motion. It is made while a component initialises. */
 export class AndroidMotion {
-  readonly #phone = new AndroidPhone(lookWidth());
+  readonly #phone: AndroidPhone;
   readonly #animations: AnimationsSetting | undefined = hasAnimationsSetting()
     ? getAnimationsSetting()
     : undefined;
   readonly #group: AnimationGroup;
 
-  constructor(group: AnimationGroup) {
+  constructor(group: AnimationGroup, width: LookWidth = lookWidth()) {
     this.#group = group;
+    this.#phone = new AndroidPhone(width);
   }
 
   get isInPhoneForm(): boolean {
