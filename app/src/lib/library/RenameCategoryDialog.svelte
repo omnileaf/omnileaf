@@ -36,7 +36,7 @@
   const CONFIRM_LOOK =
     "aria-disabled:opacity-60 ios:max-medium:bg-native-button-primary ios:max-medium:text-native-on-button-primary ios:max-medium:hover:bg-native-button-primary ios:max-medium:active:bg-native-button-primary android:aria-disabled:text-native-on-control-disabled android:aria-disabled:opacity-100";
   const FIELD =
-    "flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-search-view ios:max-medium:px-lg ios:max-medium:shadow-none ios:max-medium:block-native-button-large aria-invalid:border-danger";
+    "flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-button-secondary ios:max-medium:px-lg ios:max-medium:shadow-none ios:max-medium:block-native-button-large aria-invalid:border-danger";
 
   let {
     name,
@@ -146,7 +146,7 @@
       </div>
       <div
         class={cn(
-          "-m-sm flex flex-col gap-lg p-sm min-block-none android:overflow-auto",
+          "-m-sm flex flex-col gap-lg p-sm min-block-none ios:max-medium:mbs-lg android:overflow-auto",
           look.body,
         )}
       >
@@ -204,7 +204,10 @@
           {/if}
         </div>
         <div
-          class={cn("mbs-xs grid grid-cols-2 gap-sm", look.actions)}
+          class={cn(
+            "mbs-xs grid grid-cols-2 gap-sm ios:max-medium:flex ios:max-medium:flex-wrap ios:max-medium:*:flex-dialog-half",
+            look.actions,
+          )}
           {@attach marksActionRow}
         >
           {#each look.actionOrder as action (action)}

@@ -6,7 +6,10 @@ import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
+  setTextScale,
+  settle,
   test,
   testOnlyInItsWebview,
   tokenColour,
@@ -175,4 +178,44 @@ test("keeps a setting's name and value on one line, or sets the value under the 
       }),
     )
     .toBe(1);
+});
+
+test("sets the name to change on its own grey plate, clear of the title", async ({
+  page,
+}) => {
+  await page.goto("/settings/library/tabs");
+  await page.getByRole("button", { name: "More for Reading" }).click();
+  await settle(page.getByRole("menu"));
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename category" });
+  const field = dialog.getByRole("textbox");
+
+  await expect(field).toHaveCSS(
+    "background-color",
+    await tokenColour(page, "--native-color-button-secondary"),
+  );
+  const title = await boxOf(dialog.getByRole("heading"));
+  expect((await boxOf(field)).y - (title.y + title.height)).toBeGreaterThan(
+    PAGE_INSET,
+  );
+});
+
+test("breaks no word on the buttons that rename a category, however long the language makes it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await setTextScale(page, LARGEST_TEXT_SCALE);
+  await page.addInitScript(() => {
+    window.localStorage.setItem("omnileaf.language", "en-XA");
+  });
+  await page.goto("/settings/library/tabs");
+  await page.getByRole("button", { name: /Ṁöŕé .*Reading/u }).click();
+  await settle(page.getByRole("menu"));
+  await page.getByRole("menuitem", { name: /Ŕéñáɱé/u }).click();
+  const actions = page.getByRole("dialog").getByRole("button");
+
+  await expect(actions).toHaveText([/Çáñçéļ/u, /Ŕéñáɱé/u]);
+  for (const action of await actions.all()) {
+    expect(await linesOf(action)).toBe(1);
+  }
 });

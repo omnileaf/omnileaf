@@ -2991,6 +2991,11 @@
   );
 }
 
+@utility flex-dialog-half {
+  flex: 1 0 calc(50% - var(--spacing-xs));
+  min-inline-size: max-content;
+}
+
 @utility scroll-edge-top {
   &::before {
     content: "";
