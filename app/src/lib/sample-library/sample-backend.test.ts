@@ -2264,6 +2264,9 @@ test("removes a tag from every series, naming them so it can go back", async () 
   const { backend } = backendFor();
 
   const held = await backend.removeLibraryTag("Seinen");
+  if (held === null) {
+    throw new Error("expected the tag to be there");
+  }
   await backend.labelSeries(held, {
     categoriesAdded: [],
     categoriesRemoved: [],
@@ -2276,6 +2279,13 @@ test("removes a tag from every series, naming them so it can go back", async () 
     held,
     (await backend.libraryTags()).some((tag) => tag.name === "Seinen"),
   ]).toEqual([[sampleSeriesId(4)], true]);
+});
+
+test("tells that a tag removed a second time is no longer there", async () => {
+  const { backend } = backendFor();
+  await backend.removeLibraryTag("Seinen");
+
+  expect(await backend.removeLibraryTag("Seinen")).toBeNull();
 });
 
 test("refuses an old category Undo after two later renames return to the same name", async () => {

@@ -42,7 +42,14 @@
     if (swipe.isDragging) {
       event.stopPropagation();
     }
-    if (swipe.follows(event) && swipe.released(opensOnRemove).kind === "act") {
+    if (!swipe.follows(event)) {
+      return;
+    }
+    if (!swipe.hasPressOn(key)) {
+      swipe.cancelled();
+      return;
+    }
+    if (swipe.released(opensOnRemove).kind === "act") {
       onRemove();
     }
   }
@@ -53,8 +60,10 @@
     }
   }
 
+  const rowKey = $derived(key);
+
   function letGoWhenGone(): () => void {
-    const row = key;
+    const row = rowKey;
     return () => {
       swipe.rowGone(row);
     };

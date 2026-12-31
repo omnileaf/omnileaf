@@ -593,6 +593,10 @@
           return;
         }
         swipePress = undefined;
+        if (!swipe.hasPressOn(book.id)) {
+          swipe.cancelled();
+          return;
+        }
         const row = event.currentTarget;
         const outcome = swipe.released(
           swipeOpening === "capsule"

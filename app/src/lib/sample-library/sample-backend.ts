@@ -2979,6 +2979,9 @@ export function sampleBackend(
     removeLibraryTag: async (tag) => {
       await libraryReady();
       const carrying = holdersOf(tag);
+      if (carrying.length === 0) {
+        return null;
+      }
       changeTagName(tag);
       for (const series of carrying) {
         setManagedTag(series.number, tag, false);

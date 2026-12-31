@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Pencil, Search, Trash } from "@lucide/svelte";
   import { onMount } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
   import {
     IOS_ROW_SUBTITLE_TYPE,
@@ -75,6 +76,7 @@
   let renaming = $state<string | undefined>();
   let renameFailure = $state<RenameFailure | undefined>();
   let isRenaming = false;
+  const removing = new SvelteSet<string>();
   $effect(() => {
     if (renaming === undefined) {
       renameFailure = undefined;
@@ -151,7 +153,19 @@
     }
   }
 
-  async function remove({ name: tag }: ShownTag): Promise<void> {
+  async function remove(tag: ShownTag): Promise<void> {
+    if (removing.has(tag.name)) {
+      return;
+    }
+    removing.add(tag.name);
+    try {
+      await removeOnce(tag);
+    } finally {
+      removing.delete(tag.name);
+    }
+  }
+
+  async function removeOnce({ name: tag }: ShownTag): Promise<void> {
     const shownTag = () => (screenshotMode.isOn ? tagStandIn(tag) : tag);
     const removed = await commands.removeLibraryTag(tag);
     if (removed.status === "error") {
@@ -166,6 +180,10 @@
       return;
     }
     tags = tags.filter((one) => one.name !== tag);
+    const carrying = removed.data;
+    if (carrying === null) {
+      return;
+    }
     notices.offerUndo({
       title: await standInNumbers.composed(() =>
         m.manage_tags_deleted({ tag: shownTag() }),
@@ -173,7 +191,7 @@
       undo: retryableUndo(
         notices,
         () =>
-          commands.labelSeries(removed.data, {
+          commands.labelSeries(carrying, {
             categoriesAdded: [],
             categoriesRemoved: [],
             categoriesCreated: [],

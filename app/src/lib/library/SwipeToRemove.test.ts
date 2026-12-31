@@ -200,6 +200,31 @@ test("lets go of a swipe whose row goes away under the finger", async () => {
   expect(removed).toEqual([]);
 });
 
+test("goes on with a swipe while the list is read again", async () => {
+  const { swiped, removed, showOnly } = await renderRows();
+  const row = swiped("Row 1");
+  touch(row, "pointerdown", { id: FIRST, across: 150 });
+  touch(row, "pointermove", { id: FIRST, across: -150 });
+
+  await showOnly(["Row 0", ...ROWS]);
+  touch(row, "pointerup", { id: FIRST, across: -150 });
+
+  expect(removed).toEqual(["Row 1"]);
+});
+
+test("removes nothing when the finger lifts on another row than the one it swiped", async () => {
+  const { swiped, removed, showOnly } = await renderRows();
+  const row = swiped("Row 1");
+  touch(row, "pointerdown", { id: FIRST, across: 150 });
+  touch(row, "pointermove", { id: FIRST, across: -150 });
+
+  await showOnly(ROWS.toReversed());
+  touch(swiped("Row 2"), "pointerup", { id: FIRST, across: -150 });
+
+  expect(removed).toEqual([]);
+  expect(offsetOf(row)).toBe(0);
+});
+
 for (const { dir, toward } of [
   { dir: "ltr", toward: -1 },
   { dir: "rtl", toward: 1 },

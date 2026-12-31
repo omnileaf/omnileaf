@@ -647,12 +647,37 @@ async fn removes_a_tag_and_gives_back_the_series_that_carried_it() {
         .await
         .unwrap();
 
-    let mut expected = labelled.ids(2);
-    let mut carried_ids = carried;
-    expected.sort_by_key(|id| String::from(*id));
-    carried_ids.sort_by_key(|id| String::from(*id));
-    assert_eq!(carried_ids, expected);
+    assert_eq!(carried.map(sorted), Some(sorted(labelled.ids(2))));
     assert_eq!(labelled.library.tags().await.unwrap(), Vec::new());
+}
+
+#[tokio::test]
+async fn gives_back_the_series_of_a_tag_once_when_it_is_removed_twice() {
+    let labelled = Labelled::open("labels-tag-twice").await;
+    labelled.label(2, tagging("storms")).await;
+
+    let (first, second) = tokio::join!(
+        labelled.library.remove_library_tag("storms".to_owned()),
+        labelled.library.remove_library_tag("storms".to_owned()),
+    );
+
+    let mut answers = [first.unwrap(), second.unwrap()].map(|carried| carried.map(sorted));
+    answers.sort_by_key(Option::is_some);
+    assert_eq!(answers, [None, Some(sorted(labelled.ids(2)))]);
+}
+
+#[tokio::test]
+async fn tells_a_tag_no_series_carried_from_one_that_is_not_there() {
+    let labelled = Labelled::open("labels-tag-uncarried").await;
+    labelled.label(0, tagging("storms")).await;
+
+    let removed = labelled
+        .library
+        .remove_library_tag("storms".to_owned())
+        .await
+        .unwrap();
+
+    assert_eq!(removed, Some(Vec::new()));
 }
 
 #[tokio::test]
@@ -670,7 +695,7 @@ async fn removes_nothing_for_a_tag_the_library_does_not_keep() {
         .await
         .unwrap();
 
-    assert_eq!(carried, Vec::new());
+    assert_eq!(carried, None);
     assert_eq!(labelled.library.tags().await.unwrap(), Vec::new());
 }
 

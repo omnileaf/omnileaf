@@ -110,7 +110,7 @@ export async function fingerOn(
   return dispatchedFinger(await drawnAt(page, start), start, moves);
 }
 
-async function drawnAt(page: Page, spot: Point): Promise<TouchTarget> {
+async function drawnAt(page: Page, spot: Point): Promise<ElementHandle> {
   const target = (
     await page.evaluateHandle(
       ({ x, y }) => document.elementFromPoint(x, y),
@@ -237,7 +237,7 @@ export interface Hand {
   readonly up: (finger: number) => Promise<void>;
 }
 
-/** Fingers put down and lifted one by one, each keeping the element it landed on as a real touch does. */
+/** Fingers put down and lifted one by one, each keeping the element it landed on while that is on the page, as a real touch does. */
 export async function handOn(page: Page, browserName: string): Promise<Hand> {
   return browserName === "chromium" ? devToolsHand(page) : dispatchedHand(page);
 }
@@ -269,7 +269,7 @@ async function devToolsHand(page: Page): Promise<Hand> {
 
 function dispatchedHand(page: Page): Hand {
   interface Landed {
-    readonly target: TouchTarget;
+    readonly target: ElementHandle;
     readonly isPrimary: boolean;
     readonly at: Point;
   }
@@ -279,7 +279,9 @@ function dispatchedHand(page: Page): Hand {
     if (landed === undefined) {
       throw new Error("the finger is not down");
     }
-    await landed.target.dispatchEvent(type, {
+    const isOnPage = await landed.target.evaluate((node) => node.isConnected);
+    const target = isOnPage ? landed.target : await drawnAt(page, landed.at);
+    await target.dispatchEvent(type, {
       pointerType: "touch",
       pointerId: finger,
       isPrimary: landed.isPrimary,

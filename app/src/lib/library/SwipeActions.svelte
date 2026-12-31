@@ -44,9 +44,19 @@
   };
 
   const isOpen = $derived(swipe.sideOf(key) !== undefined);
+
+  const rowKey = $derived(key);
+
+  function letGoWhenGone(): () => void {
+    const row = rowKey;
+    return () => {
+      swipe.rowGone(row);
+    };
+  }
 </script>
 
 <div
+  {@attach letGoWhenGone}
   role="presentation"
   class="relative isolate touch-pan-y overflow-hidden bg-native-grouped-ground"
   onpointerdown={(event) => {
@@ -59,6 +69,10 @@
   }}
   onpointerup={(event) => {
     if (!swipe.follows(event)) {
+      return;
+    }
+    if (!swipe.hasPressOn(key)) {
+      swipe.cancelled();
       return;
     }
     const outcome = swipe.released(opensOnActions);
