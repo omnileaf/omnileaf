@@ -6,6 +6,7 @@ import {
   DEFAULT_BACKEND,
   FAKE_APP_VERSION,
   MISSING_COMICS,
+  selectByLongPress,
   settle,
 } from "./fixtures.ts";
 import { openJump } from "./jump-to-page.ts";
@@ -104,6 +105,32 @@ export const ANDROID_DIALOGS: readonly AndroidDialog[] = [
     title: english.library_tabs_delete_title.replace("{tab}", TAB),
     actions: [english.library_cancel, english.library_tabs_delete],
     open: choosesFromTab(english.library_tabs_delete),
+  },
+  {
+    what: "removing a series from the library",
+    kind: "question",
+    backend: {
+      ...DEFAULT_BACKEND,
+      librarySeries: pagedSeries(() => LIBRARY),
+      librarySeriesCount: () => LIBRARY.length,
+      previewRemoval: () => ({ books: 3, files: 3, folders: 1 }),
+    },
+    title: english.remove_title,
+    actions: [english.remove_cancel, english.remove_confirm],
+    open: async (page) => {
+      await page.goto("/");
+      await selectByLongPress(
+        page,
+        page
+          .getByRole("list", { name: "Series" })
+          .getByRole("listitem")
+          .first(),
+      );
+      await page
+        .getByRole("group", { name: "Selected series" })
+        .getByRole("button", { name: "Delete", exact: true })
+        .click();
+    },
   },
   {
     what: "removing an emptied folder's books",

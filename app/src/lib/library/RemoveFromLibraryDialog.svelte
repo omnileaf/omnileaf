@@ -58,6 +58,11 @@
       isCurrent = false;
     };
   });
+
+  /** Large text can leave the line below the words in sight, so it is brought up as it appears. */
+  function showLine(line: HTMLElement): void {
+    line.scrollIntoView({ block: "nearest" });
+  }
 </script>
 
 <ConfirmDialog
@@ -67,7 +72,9 @@
   confirmLabel={deleteFiles ? m.remove_confirm_files() : m.remove_confirm()}
   cancelLabel={m.remove_cancel()}
   {isBusy}
+  isForGood={deleteFiles}
   iosPhoneLook="actionSheet"
+  androidPhoneLook="choiceDialog"
   macLook="alert"
   onConfirm={() => {
     onConfirm(deleteFiles);
@@ -98,6 +105,7 @@
     </label>
     {#if deleteFiles && wording.filesLine !== undefined}
       <p
+        {@attach showLine}
         class="text-footnote text-danger max-medium:text-label android:text-label"
       >
         {wording.filesLine}
