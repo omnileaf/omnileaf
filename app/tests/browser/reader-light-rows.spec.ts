@@ -120,7 +120,10 @@ test.describe(
           await open(page);
           await openSettings(page);
           const rows = await lightRows(page);
-          expect(rows.length).toBeGreaterThan(0);
+          expect(rows.map(({ name }) => name)).toEqual([
+            "Brightness",
+            "Warmth",
+          ]);
           expect(rows.flatMap(({ brokenWords }) => brokenWords)).toEqual([]);
           for (const { nameWidth } of rows) {
             expect(nameWidth).toBeCloseTo(rows[0]?.nameWidth ?? 0, 1);
@@ -144,10 +147,6 @@ test.describe(
 
               const rows = await expectWholeNames(page);
 
-              expect(rows.map(({ name }) => name)).toEqual([
-                "Brightness",
-                "Warmth",
-              ]);
               expect(rows[0]?.isSliderBelow).toBe(rows[1]?.isSliderBelow);
             });
 

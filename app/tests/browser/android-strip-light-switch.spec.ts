@@ -23,6 +23,7 @@ import {
 import {
   ReaderChoice,
   showReadingSettingsTab,
+  sliderValue,
 } from "./reading-settings-tabs.ts";
 
 const SHARED_KEY = "omnileaf.readerSettings.all";
@@ -47,15 +48,6 @@ const warmth = (page: Page): Locator =>
   settings(page).getByRole("slider", { name: "Warmth" });
 const lightOnThePage = (page: Page): Locator =>
   page.locator(".bg-reader-warmth");
-
-/** Reads a slider, which is a range input in the sheet and an element of its own beside the page. */
-function valueOf(slider: Locator): Promise<string | null> {
-  return slider.evaluate((element) =>
-    element instanceof HTMLInputElement
-      ? element.value
-      : element.getAttribute("aria-valuenow"),
-  );
-}
 
 async function openSettings(page: Page): Promise<void> {
   await pressControl(
@@ -117,8 +109,8 @@ test.describe(
           await lightSwitch(page).tap();
           await expect(lightSwitch(page)).not.toBeChecked();
           await expect(lightOnThePage(page)).toHaveCount(0);
-          expect(await valueOf(brightness(page))).toBe("50");
-          expect(await valueOf(warmth(page))).toBe("30");
+          expect(await sliderValue(brightness(page))).toBe("50");
+          expect(await sliderValue(warmth(page))).toBe("30");
 
           await lightSwitch(page).tap();
           await expect(lightSwitch(page)).toBeChecked();

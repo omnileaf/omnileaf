@@ -127,3 +127,12 @@ export async function leaveBookmarkNotes(
     await bookmarkNotesButton(page).click();
   }
 }
+
+/** Reads a slider, which is a range input in the sheet and an element of its own beside the page. */
+export function sliderValue(slider: Locator): Promise<string | null> {
+  return slider.evaluate((element) =>
+    element instanceof HTMLInputElement
+      ? element.value
+      : element.getAttribute("aria-valuenow"),
+  );
+}

@@ -8,12 +8,10 @@
   let {
     light,
     layout = "panel",
-    showsWarmth = true,
     onChange,
   }: {
     light: ReaderLight;
     layout?: SliderLayout;
-    showsWarmth?: boolean;
     onChange: (light: ReaderLight) => void;
   } = $props();
 
@@ -21,11 +19,7 @@
 
   const id = $props.id();
   const look = $derived(sliderLayoutLook(layout));
-  const names = $derived(
-    showsWarmth
-      ? `${m.reader_brightness()}\n${m.reader_warmth()}`
-      : m.reader_brightness(),
-  );
+  const names = $derived(`${m.reader_brightness()}\n${m.reader_warmth()}`);
 
   function setBrightness(brightness: number): void {
     onChange({ ...light, isOn: true, brightness });
@@ -49,18 +43,16 @@
       onChange={setBrightness}
     />
   </div>
-  {#if showsWarmth}
-    <div class={look.row}>
-      <p data-label={names} class={look.label}>
-        <span id="{id}-warmth" class="block">{m.reader_warmth()}</span>
-      </p>
-      <SettingSlider
-        {...LIGHT}
-        labelledBy="{id}-warmth"
-        value={light.warmth}
-        class={look.control}
-        onChange={setWarmth}
-      />
-    </div>
-  {/if}
+  <div class={look.row}>
+    <p data-label={names} class={look.label}>
+      <span id="{id}-warmth" class="block">{m.reader_warmth()}</span>
+    </p>
+    <SettingSlider
+      {...LIGHT}
+      labelledBy="{id}-warmth"
+      value={light.warmth}
+      class={look.control}
+      onChange={setWarmth}
+    />
+  </div>
 </div>
