@@ -219,3 +219,14 @@ test("breaks no word on the buttons that rename a category, however long the lan
     expect(await linesOf(action)).toBe(1);
   }
 });
+
+test("draws the way back to the library with the tab bar's own glyph", async ({
+  page,
+}) => {
+  await page.goto("/creator/Nobody");
+  await expect(heading(page)).toBeVisible();
+
+  await expect(
+    page.getByRole("main").locator('[data-icon="library"]'),
+  ).toHaveCount(1);
+});

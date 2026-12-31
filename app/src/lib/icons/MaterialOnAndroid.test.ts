@@ -38,6 +38,7 @@ function glyph(name: string): Component<Lucide.LucideProps> {
   return glyphIn(Lucide, name);
 }
 
+const TAB_GLYPH = "library";
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 768 };
 const PHONE_ON_ITS_SIDE = { width: 844, height: 390 };
@@ -82,6 +83,9 @@ for (const [lucideName, iconName] of Object.entries(ANDROID_GLYPHS)) {
   }
 
   for (const look of LUCIDE_LOOKS) {
+    if (iconName === TAB_GLYPH && look.name === "an iPhone") {
+      continue;
+    }
     test(`keeps Lucide's ${lucideName} on ${look.name}`, async () => {
       await page.viewport(look.viewport.width, look.viewport.height);
       followCorePlatform(look.platform);
@@ -95,6 +99,19 @@ for (const [lucideName, iconName] of Object.entries(ANDROID_GLYPHS)) {
       );
     });
   }
+}
+
+for (const name of ["Library", "LibraryBig"]) {
+  test(`draws ${name} as the tab bar's outlined library on an iPhone`, async () => {
+    followCorePlatform("ios");
+    const { container } = await render(glyph(name), { size: 18 });
+
+    const icon = container.querySelector(`[data-icon="${TAB_GLYPH}"]`);
+
+    expect(icon === null ? "" : getComputedStyle(icon).inlineSize).toBe("18px");
+    expect(icon?.hasAttribute("data-filled")).toBe(false);
+    expect(container.querySelector("svg")).toBeNull();
+  });
 }
 
 test("draws an Android glyph at the size the caller asked for", async () => {
