@@ -481,11 +481,9 @@ function firstResult(page: Page): Locator {
   return page.locator('[aria-label="Series found"] > li').first();
 }
 
-/** A word only a chapter title holds lists that title on the Android phone and macOS, which list chapter titles, and finds nothing elsewhere. */
+/** A word only a chapter title holds lists that title on Android and macOS, which list chapter titles, and finds nothing elsewhere. */
 function chapterTitleOrNothing(page: Page, platform: Platform): Locator {
-  const isPhoneSized = (page.viewportSize()?.width ?? 0) < MEDIUM_MIN_WIDTH;
-  const listsChapterTitles =
-    platform === "macos" || (platform === "android" && isPhoneSized);
+  const listsChapterTitles = platform === "macos" || platform === "android";
   return listsChapterTitles
     ? page.getByRole("link", {
         name: new RegExp(literally(SAMPLE_CHAPTER_TITLE)),
