@@ -27,11 +27,14 @@ const TOUCH = { pointerType: "touch", pointerId: 3, isPrimary: true };
 const DIMMED = 0.38;
 const WHOLE_PX = 0;
 const SMALLEST_MOVE_PX = 0.5;
+const FARTHEST_BELOW_BAR_PX = 24;
 const PHONE = { width: 390, height: 844 };
+const ON_ITS_SIDE = { width: 844, height: 390 };
+const HELD_ON_MS = 500;
 const NARROW_PHONE = { width: 320, height: 640 };
 
+const TOP = (): number => 0;
 const PLACES = {
-  "at the top": () => 0,
   "in the middle": (room: number) => Math.round(room / 2),
   "at the end": (room: number) => room,
 } as const satisfies Record<string, (room: number) => number>;
@@ -147,6 +150,23 @@ async function farthestMove(page: Page): Promise<number> {
   });
 }
 
+async function holdDown(
+  page: Page,
+  title: string,
+): Promise<{ readonly lift: () => Promise<void> }> {
+  const link = tiles(page).filter({ hasText: title }).getByRole("link").first();
+  const finger = await link.elementHandle();
+  await finger.dispatchEvent("touchstart");
+  await finger.dispatchEvent("pointerdown", TOUCH);
+  await expect(page.getByText("1 selected").first()).toBeVisible();
+  return {
+    lift: async () => {
+      await finger.dispatchEvent("pointerup", TOUCH);
+      await finger.dispatchEvent("touchend");
+    },
+  };
+}
+
 async function hold(page: Page, title: string): Promise<void> {
   const tile = tiles(page).filter({ hasText: title });
   await tile.getByRole("link").first().dispatchEvent("pointerdown", TOUCH);
@@ -155,6 +175,11 @@ async function hold(page: Page, title: string): Promise<void> {
   await picked.dispatchEvent("pointerup", TOUCH);
   await picked.dispatchEvent("click", { detail: 1 });
   await expect(page.getByText("1 selected").first()).toBeVisible();
+}
+
+/** The count under the title, drawn as long as the room above the covers is. */
+function headCount(page: Page): Locator {
+  return page.getByText(`${String(LIBRARY.length)} series`);
 }
 
 /** How strongly a part shows, with every ancestor that dims it counted. */
@@ -183,6 +208,7 @@ async function expectNoMoveWhilePicking(
 
   await watchCover(page, title);
   await start(title);
+  await expect(headCount(page)).toHaveCount(0);
   expect(await farthestMove(page), "starting").toBeLessThan(SMALLEST_MOVE_PX);
 
   const done = page.getByRole("button", { name: "Done" });
@@ -250,41 +276,76 @@ test.describe("picking series on an iPhone", { tag: "@native" }, () => {
     ).toBe(true);
   });
 
-  test("dims the title and the tabs in their place and takes no tap on them", async ({
+  test("dims the title and the tabs in their place while the finger is down, and takes them away once it lifts", async ({
     page,
   }) => {
-    await openLibrary(page, PLACES["at the top"]);
+    await openLibrary(page, TOP);
     const title = page
       .getByRole("main")
       .getByText("Library", { exact: true })
       .filter({ visible: true })
       .last();
-    const count = page.getByText(`${String(LIBRARY.length)} series`);
+    const count = headCount(page);
     const tab = page.locator('[data-tab="manga"]');
+    const held = await titleInView(page);
     const before = await Promise.all([title, count, tab].map(boxOf));
 
-    await hold(page, await titleInView(page));
+    await watchCover(page, held);
+    const { lift } = await holdDown(page, held);
+    await page.waitForTimeout(HELD_ON_MS);
 
+    expect(await farthestMove(page), "held").toBeLessThan(SMALLEST_MOVE_PX);
     expect(await Promise.all([title, count, tab].map(boxOf))).toEqual(before);
     for (const part of [title, count, tab]) {
       await expect(part).toBeVisible();
       expect(await shownOpacity(part)).toBeCloseTo(DIMMED, 2);
     }
-    const { x, y, width, height } = await boxOf(tab);
-    await page.touchscreen.tap(x + width / 2, y + height / 2);
-    await expect(page.getByText("1 selected").first()).toBeVisible();
 
-    await page.getByRole("button", { name: "Done" }).click();
-    await expect(
-      page.getByRole("tab", { name: "All", exact: true }),
-    ).toHaveAttribute("aria-selected", "true");
-    expect(await shownOpacity(tab)).toBe(1);
+    await lift();
+    await expect(count).toHaveCount(0);
+    await expect(tab).toHaveCount(0);
+    await expect(page.getByText("1 selected").first()).toBeVisible();
   });
+
+  for (const { name, size, scale } of [
+    { name: "", size: PHONE, scale: 1 },
+    {
+      name: " at the largest text on a narrow phone",
+      size: NARROW_PHONE,
+      scale: LARGEST_TEXT_SCALE,
+    },
+    { name: " on its side", size: ON_ITS_SIDE, scale: 1 },
+  ]) {
+    test(`draws the covers right under the bar from the top of the list${name}, and puts the title back`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await setTextScale(page, scale);
+      await openLibrary(page, TOP);
+      const first = tiles(page).first();
+      const before = await boxOf(first);
+
+      await chooseSelect(page);
+      await expect(headCount(page)).toHaveCount(0);
+      const bar = page.getByRole("main").locator("[data-page-toolbar]");
+      const belowBar = async (): Promise<number> => {
+        const { y, height } = await boxOf(bar);
+        return (await boxOf(first)).y - y - height;
+      };
+      await expect.poll(belowBar).toBeLessThan(FARTHEST_BELOW_BAR_PX);
+      expect(await belowBar()).toBeGreaterThanOrEqual(0);
+
+      const done = page.getByRole("button", { name: "Done" });
+      await done.click();
+      await expect(headCount(page)).toBeVisible();
+      await expect.poll(() => boxOf(first)).toEqual(before);
+    });
+  }
 
   test("offers one heading and none of the library's own buttons while picking", async ({
     page,
   }) => {
-    await openLibrary(page, PLACES["at the top"]);
+    await openLibrary(page, TOP);
     await hold(page, await titleInView(page));
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
@@ -295,11 +356,11 @@ test.describe("picking series on an iPhone", { tag: "@native" }, () => {
   });
 
   for (const colorScheme of ["light", "dark"] as const) {
-    test(`has no accessibility fault with the title and tabs dimmed in ${colorScheme}`, async ({
+    test(`has no accessibility fault while picking in ${colorScheme}`, async ({
       page,
     }) => {
       await page.emulateMedia({ colorScheme });
-      await openLibrary(page, PLACES["at the top"]);
+      await openLibrary(page, TOP);
       await chooseSelect(page);
 
       expect(await accessibilityViolations(page)).toEqual([]);
@@ -320,20 +381,19 @@ test.describe("picking series on an iPhone", { tag: "@native" }, () => {
       },
     });
 
-    test("leaves the held cover where it is, with the filters dimmed in their place", async ({
+    test("takes the filters in use away while picking, and puts them back", async ({
       page,
     }) => {
-      await openLibrary(page, PLACES["at the top"]);
+      await openLibrary(page, TOP);
       const filters = page.getByRole("list", { name: "Filters in use" });
       await expect(filters).toBeVisible();
 
-      await expectNoMoveWhilePicking(page, async (title) => {
-        await hold(page, title);
-        expect(
-          await shownOpacity(page.locator('ul[aria-label="Filters in use"]')),
-        ).toBeCloseTo(DIMMED, 2);
-      });
+      await hold(page, await titleInView(page));
+      await expect(page.locator('ul[aria-label="Filters in use"]')).toHaveCount(
+        0,
+      );
 
+      await page.getByRole("button", { name: "Done" }).click();
       await expect(filters).toBeVisible();
     });
   });
