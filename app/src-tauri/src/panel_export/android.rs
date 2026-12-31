@@ -1,13 +1,14 @@
 use std::{future::pending, sync::Arc, time::Duration};
 
+use omnileaf_engine::SavedPanel;
 use omnileaf_panel_export::{PanelPreviews, Preview};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tauri::{
     AppHandle, Manager, Runtime, Window,
     plugin::{Builder, PluginHandle, TauriPlugin},
 };
 
-use super::{LeftOverShare, PanelExportOutcome};
+use super::{LeftOverShare, PanelExportOutcome, size_of};
 use crate::system_pickers::PICKERS;
 
 struct PanelExportPlugin<R: Runtime>(PluginHandle<R>);
@@ -60,11 +61,25 @@ struct Answer {
     status: Ending,
 }
 
+#[derive(Deserialize)]
+struct SaveAnswer {
+    status: Ending,
+    /// Missing where the provider does not name its document.
+    file: Option<SavedDocument>,
+}
+
+#[derive(Deserialize)]
+struct SavedDocument {
+    place: String,
+    name: String,
+}
+
 #[derive(Serialize)]
 struct Proposed<'name> {
     name: &'name str,
 }
 
+/// Hands over only the token: Android asks for the bytes itself, and again whether they may leave, just before they do.
 #[derive(Serialize)]
 struct Approved<'token> {
     token: &'token str,
@@ -104,9 +119,22 @@ pub(super) async fn save(
     app: &AppHandle<impl Runtime>,
     _document: PickedDocument,
     preview: Arc<Preview>,
-) -> PanelExportOutcome {
+) -> Result<Option<SavedPanel>, PanelExportOutcome> {
     let token = &preview.token;
-    deliver(app, "savePanel", Approved { token }, token).await
+    let answer: Option<SaveAnswer> = asked(app, "savePanel", Approved { token }).await;
+    let Some(SaveAnswer {
+        status: Ending::Saved,
+        file,
+    }) = answer
+    else {
+        return Err(answer.map_or(Ending::Failed, |answer| answer.status).into());
+    };
+    app.state::<Arc<PanelPreviews>>().finish(token);
+    Ok(file.map(|SavedDocument { place, name }| SavedPanel {
+        place,
+        name,
+        size_bytes: size_of(&preview),
+    }))
 }
 
 /// A chosen file is emptied before the new picture is whole, so taking a save back then could cost it.
@@ -125,13 +153,11 @@ pub(super) async fn share(
     book: &str,
 ) -> PanelExportOutcome {
     let token = &preview.token;
-    deliver(
-        app,
-        "sharePanel",
-        ApprovedShare { token, name, book },
-        token,
-    )
-    .await
+    let ending = ask(app, "sharePanel", ApprovedShare { token, name, book }).await;
+    if ending == Ending::Shared {
+        app.state::<Arc<PanelPreviews>>().finish(token);
+    }
+    ending.into()
 }
 
 /// None when Android cannot say which shares are still open.
@@ -160,24 +186,20 @@ pub(super) fn end_shares(app: &AppHandle<impl Runtime>) {
     });
 }
 
-/// Hands over only the token: Android asks for the bytes itself, and again whether they may leave, just before they do.
-async fn deliver(
-    app: &AppHandle<impl Runtime>,
-    command: &str,
-    approved: impl Serialize,
-    token: &str,
-) -> PanelExportOutcome {
-    let ending = ask(app, command, approved).await;
-    if matches!(ending, Ending::Saved | Ending::Shared) {
-        app.state::<Arc<PanelPreviews>>().finish(token);
-    }
-    ending.into()
+async fn ask(app: &AppHandle<impl Runtime>, command: &str, payload: impl Serialize) -> Ending {
+    asked(app, command, payload)
+        .await
+        .map_or(Ending::Failed, |answer: Answer| answer.status)
 }
 
-async fn ask<R: Runtime>(app: &AppHandle<R>, command: &str, payload: impl Serialize) -> Ending {
+async fn asked<A: DeserializeOwned, R: Runtime>(
+    app: &AppHandle<R>,
+    command: &str,
+    payload: impl Serialize,
+) -> Option<A> {
     app.state::<PanelExportPlugin<R>>()
         .0
-        .run_mobile_plugin_async::<Answer>(command, payload)
+        .run_mobile_plugin_async(command, payload)
         .await
-        .map_or(Ending::Failed, |answer| answer.status)
+        .ok()
 }

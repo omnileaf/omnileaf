@@ -16,7 +16,8 @@ use std::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use omnileaf_engine::{
     CropTurn, Library, PLAIN_PANEL_FILE_NAME, PagePanelCropError, PagePanelCropRequest, PagePath,
-    PanelCrop, PanelCropError, PanelCropSize, PanelPng, PanelRect, ResourceRouter, describe_error,
+    PanelCrop, PanelCropError, PanelCropSize, PanelPng, PanelRect, ResourceRouter, SavedPanel,
+    describe_error,
 };
 use omnileaf_panel_export::{PanelPreviews, Preview, SeenBook};
 use serde::{Deserialize, Serialize};
@@ -260,6 +261,10 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     Ok(PanelPreview::Ready { token, png_base64 })
 }
 
+fn size_of(preview: &Preview) -> u64 {
+    u64::try_from(preview.png.len()).unwrap_or(u64::MAX)
+}
+
 /// Takes back the preview and every share once a write veils one of their books further than it was.
 fn watch_veils(app: &AppHandle<impl Runtime>, library: &Library) {
     let (previews, app) = (Arc::clone(&app.state::<Arc<PanelPreviews>>()), app.clone());
@@ -345,12 +350,30 @@ pub(crate) async fn save_panel_export<R: Runtime>(
             {
                 tracing::warn!(%error, "tell the interface a panel is being written");
             }
-            Ok(destination::save(app, target, preview).await)
+            Ok(match destination::save(app, target, preview).await {
+                Ok(saved) => {
+                    if let Some(panel) = saved {
+                        note_saved(app, panel).await;
+                    }
+                    PanelExportOutcome::Saved
+                }
+                Err(outcome) => outcome,
+            })
         }
         refused => {
             destination::discard(app, target).await;
             refused.map(|_| PanelExportOutcome::Expired)
         }
+    }
+}
+
+/// The picture is saved whether or not this can be written, so a failure only leaves a scan to judge it as any other image.
+async fn note_saved(app: &AppHandle<impl Runtime>, panel: SavedPanel) {
+    let Some(library) = app.try_state::<Library>() else {
+        return;
+    };
+    if let Err(error) = library.note_saved_panel(panel).await {
+        tracing::warn!(error = %describe_error(&error), "remember a saved panel");
     }
 }
 

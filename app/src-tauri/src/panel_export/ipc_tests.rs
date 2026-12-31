@@ -13,8 +13,8 @@ use std::{
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, BookId, CropTurn, DetailEdits, FileFate, FolderKind, Library,
-    LibraryListing, NoDisposal, PLAIN_PANEL_FILE_NAME, PagePanelCropRequest, PanelPng,
+    AdultContent, AdultTreatment, BookId, CropTurn, DetailEdits, FileChanges, FileFate, FolderKind,
+    Library, LibraryListing, NoDisposal, PLAIN_PANEL_FILE_NAME, PagePanelCropRequest, PanelPng,
     ReadingArrival, RemovalTarget, RescanOutcome, ResourceRouter, SeriesBookListing, SeriesId,
     SystemClock, UtcOffset, Veil,
 };
@@ -583,6 +583,7 @@ impl Reader {
             release.send(()).unwrap();
             save.join().unwrap()
         });
+        let outcome = outcome.map_or_else(|refused| refused, |_| PanelExportOutcome::Saved);
         (outcome, target)
     }
 }
@@ -1373,4 +1374,22 @@ fn a_save_that_keeps_the_old_file_until_the_new_one_is_whole_can_be_left_at_any_
     let told = save_noting_the_writing(&reader, false);
 
     assert_eq!(told, (PanelExportOutcome::Saved, vec![]));
+}
+
+#[test]
+fn a_panel_saved_into_the_library_folder_adds_no_book_to_it() {
+    let reader = Reader::open("panel-in-the-library");
+    let target = reader.in_the_folder("Sample Series 01 p1.png");
+
+    let saved = reader.save_as(&reader.token(), &target);
+
+    assert_eq!(saved, json!("saved"));
+    assert!(target.exists());
+    let scanned = reader.rescan();
+    let unchanged = RescanOutcome::Rescanned(FileChanges::default());
+    assert!(!scanned.is_empty());
+    assert!(
+        scanned.iter().all(|outcome| *outcome == unchanged),
+        "{scanned:?}"
+    );
 }

@@ -57,7 +57,7 @@ class PanelExportPlugin(
     private val activity: Activity,
 ) : Plugin(activity) {
     private val previews: PanelPreviews = NativePanelPreviews
-    private val picked = AtomicReference<PickedPanel.Usable>()
+    private val picked = AtomicReference<NamedPanel>()
     private val sheet = PanelShareSheet(activity.applicationContext)
 
     override fun load(webView: WebView) {
@@ -109,10 +109,14 @@ class PanelExportPlugin(
     ) {
         val context = activity.applicationContext
         val document = ProviderDocument(ResolverAccess(uri, context))
-        val pick = { document.picked { DocumentsContract.isDocumentUri(context, uri) && !DocumentsContract.isTreeUri(uri) } }
+        val pick = {
+            val panel = document.picked { DocumentsContract.isDocumentUri(context, uri) && !DocumentsContract.isTreeUri(uri) }
+            panel to reached { context.contentResolver.listedName(uri) }
+        }
         PANEL_WORK.execute {
+            val (panel, name) = TimedSteps().run(transferLimit(0), pick) ?: (null to null)
             val ending =
-                when (val panel = TimedSteps().run(transferLimit(0), pick)) {
+                when (panel) {
                     null -> {
                         PanelEnding.Failed
                     }
@@ -122,7 +126,7 @@ class PanelExportPlugin(
                     }
 
                     is PickedPanel.Usable -> {
-                        picked.set(panel)
+                        picked.set(NamedPanel(panel, name))
                         PanelEnding.Picked
                     }
                 }
@@ -132,9 +136,9 @@ class PanelExportPlugin(
 
     @Command
     fun discardPanelDocument(invoke: Invoke) {
-        val panel = picked.getAndSet(null)
+        val chosen = picked.getAndSet(null)
         PANEL_WORK.execute {
-            panel?.let { SAVES.discard(it, transferLimit(0)) }
+            chosen?.let { SAVES.discard(it.panel, transferLimit(0)) }
             answer(invoke, PanelEnding.Cancelled)
         }
     }
@@ -142,11 +146,12 @@ class PanelExportPlugin(
     @Command
     fun savePanel(invoke: Invoke) {
         val token = invoke.parseArgs(ApprovedPanelArgs::class.java).token
-        val panel = picked.getAndSet(null) ?: return answer(invoke, PanelEnding.Failed)
+        val chosen = picked.getAndSet(null) ?: return answer(invoke, PanelEnding.Failed)
         PANEL_WORK.execute {
             val png = previews.png(token)
             val limit = transferLimit(2L * (png?.size ?: 0))
-            answer(invoke, SAVES.save(panel, png, limit) { previews.isLive(token) })
+            val ending = SAVES.save(chosen.panel, png, limit) { previews.isLive(token) }
+            answer(invoke, ending) { if (ending == PanelEnding.Saved) put("file", chosen.file()) }
         }
     }
 
@@ -187,9 +192,18 @@ class PanelExportPlugin(
     }
 }
 
+/** What the reader picked with the name its provider listed it under, or null where it gave none. */
+private class NamedPanel(
+    val panel: PickedPanel.Usable,
+    private val name: String?,
+) {
+    fun file(): JSObject? = name?.let { JSObject().put("place", panel.document.id).put("name", it) }
+}
+
 private fun answer(
     invoke: Invoke,
     ending: PanelEnding,
+    more: JSObject.() -> Unit = {},
 ) {
-    invoke.resolve(JSObject().put("status", ending.status))
+    invoke.resolve(JSObject().put("status", ending.status).apply(more))
 }
