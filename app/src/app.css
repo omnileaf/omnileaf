@@ -277,6 +277,8 @@
   --text-tab: 0.625rem;
   --text-tab--line-height: calc(0.75 / 0.625);
   --text-caption: calc(0.75rem * var(--text-scale));
+  --text-cover-mark: calc(0.6875rem * var(--text-scale));
+  --text-cover-mark--line-height: calc(0.8125 / 0.6875);
   --text-reader-thumbnail: calc(0.6875rem * var(--text-scale));
   --text-reader-thumbnail--line-height: calc(1 / 0.6875);
   --text-caption--line-height: calc(1 / 0.75);

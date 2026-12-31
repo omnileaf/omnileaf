@@ -12,6 +12,7 @@ export const TOKEN_THEME = {
     "caption",
     "code",
     "count",
+    "cover-mark",
     "cover-title",
     "cover-title-small",
     "cover-title-tiny",
