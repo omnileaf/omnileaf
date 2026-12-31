@@ -2688,6 +2688,7 @@
       !isStripShown &&
       !isOffPages &&
       !isPinched &&
+      !isWaitingForSplitImage &&
       (splitPanel ?? guidedPanel) === undefined,
   );
   let pinchAsked = 1;
@@ -2725,7 +2726,7 @@
       }
     },
     started: (at) => {
-      if (zoomLanding === "expected" || keepsArtworkStill || hasLeft) {
+      if (zoomLanding === "expected" || hasLeft) {
         return false;
       }
       const drawn = paged?.startPinch(at);

@@ -3,13 +3,24 @@ import type { Page } from "@playwright/test";
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import type { ReadingDirection } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend, FakeChannel } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, framesPassed, test } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  settle,
+  test,
+} from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
+  BOOK_TITLE,
   markStripSeen,
   NOT_STARTED,
+  PAGE_HEIGHT,
+  PAGE_WIDTH,
+  pressControl,
   readerBook,
+  READER_MORE,
   servePages,
   tallStripBook,
   waitForTheBook,
@@ -85,6 +96,10 @@ async function openReader(
   await expect(
     page.getByRole("img", { name: "Page 1", exact: true }),
   ).toBeInViewport();
+  await hideControls(page);
+}
+
+async function hideControls(page: Page): Promise<void> {
   if (
     await page.getByRole("button", { name: "Hide the controls" }).isVisible()
   ) {
@@ -648,4 +663,55 @@ test.describe("a pinch on the long strip", { tag: "@native" }, () => {
     expect(before.left - held.left).toBeGreaterThan(20);
     expect((await rested(page)).left).toBeCloseTo(before.left, 0);
   });
+});
+
+test.describe("a pinch on a guided page", { tag: "@native" }, () => {
+  test.skip(
+    ({ browserName, isMobile, platform }) =>
+      browserName !== "chromium" || !isMobile || platform !== "android",
+    REAL_TOUCHES_ONLY,
+  );
+
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      openBook: () => readerBook(NOT_STARTED),
+      pagePanels: () => ({
+        kind: "wholePage",
+        size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
+      }),
+    } satisfies FakeBackend,
+  });
+
+  for (const { name, layout, number } of [
+    { name: "without panels", layout: "one", number: 1 },
+    { name: "beside another", layout: "two", number: 2 },
+  ]) {
+    test(`makes a page ${name} larger in Guided panels, drawn by the reader itself`, async ({
+      page,
+    }) => {
+      await openReader(page, { look: { layout } });
+      if (number > 1) {
+        await page.keyboard.press("ArrowRight");
+        await expect.poll(() => shownPage(page)).toBe(String(number));
+      }
+      await page.keyboard.press("m");
+      await pressControl(page.getByRole("button", { name: READER_MORE }));
+      await settle(page.getByRole("dialog", { name: BOOK_TITLE }));
+      await page.getByText("Guided panels", { exact: true }).click();
+      await expect(
+        page.getByRole("group", { name: "Guided panels" }),
+      ).toBeVisible();
+      await hideControls(page);
+      const fitted = await drawnPage(page, number);
+
+      await pinch(page, await pointAt(page, 0.5, 0.5), CLOSE_GAP, OPEN_GAP);
+      await rested(page);
+
+      expect((await drawnPage(page, number)).width).toBeGreaterThan(
+        fitted.width * (OPEN_GAP / CLOSE_GAP) * (1 - SLOP_SHARE),
+      );
+      expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
+    });
+  }
 });
