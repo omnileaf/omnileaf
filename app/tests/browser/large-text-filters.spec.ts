@@ -15,6 +15,7 @@ import {
   sidewaysOverflow,
   test,
   testOnlyInItsWebview,
+  tokenColour,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { textClippedUnmarked } from "./text-fit.ts";
@@ -26,9 +27,12 @@ const FILTERED: LibraryListing = {
   sort: { by: LONG_SORT, direction: "ascending" },
   filter: { ...NEW_LIBRARY_LISTING.filter, formats: ["manga"] },
 };
+const LARGE = 1200;
 const SEARCH_CHIP = 30;
 const OUTLINED_FIELD = 56;
 const ROUNDING_PX = 0.5;
+const COUNT = 16;
+const LEAST_ICON_FOOT = 5;
 
 const WINDOWS = [
   { platform: "android", held: "a phone on its side", size: [800, 360] },
@@ -57,6 +61,15 @@ function backendOn(platform: (typeof WINDOWS)[number]["platform"]) {
 
 function filtersInUse(page: Page): Locator {
   return page.getByRole("list", { name: english.library_filters_in_use });
+}
+
+function filterButton(page: Page) {
+  const button = page.getByRole("button", { name: /^Sort and filter/u });
+  return {
+    button,
+    icon: button.locator("svg, [data-icon]"),
+    count: button.getByText("1", { exact: true }).filter({ visible: true }),
+  };
 }
 
 /** How far the first words in a part reach past its top and bottom edges. */
@@ -122,6 +135,56 @@ test.describe("a filter in use at the usual text size", () => {
     expect((await boxOf(chip)).height).toBe(SEARCH_CHIP);
   });
 });
+
+for (const { held, size } of WINDOWS.filter(
+  ({ platform }) => platform === "android",
+)) {
+  const [width, height] = size;
+
+  test.describe(`the filter button on ${held}`, { tag: "@native" }, () => {
+    testOnlyInItsWebview("android");
+    test.use({
+      platform: "android",
+      viewport: { width, height },
+      backend: backendOn("android"),
+    });
+    test.skip(width >= LARGE, "a large window counts beside the button's name");
+
+    test("counts the filters on its icon as every Android count does", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const { count } = filterButton(page);
+
+      expect((await boxOf(count)).height).toBe(COUNT);
+      await expect(count).toHaveCSS(
+        "background-color",
+        await tokenColour(page, "--native-color-bar-badge"),
+      );
+    });
+
+    test("keeps its icon's foot in sight under the count at 200% text", async ({
+      page,
+    }) => {
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await page.goto("/");
+      const { button, icon, count } = filterButton(page);
+
+      const [buttonBox, iconBox, countBox] = await Promise.all([
+        boxOf(button),
+        boxOf(icon),
+        boxOf(count),
+      ]);
+
+      expect(
+        iconBox.y + iconBox.height - (countBox.y + countBox.height),
+      ).toBeGreaterThanOrEqual(LEAST_ICON_FOOT);
+      expect(countBox.x + countBox.width).toBeLessThanOrEqual(
+        buttonBox.x + buttonBox.width + ROUNDING_PX,
+      );
+    });
+  });
+}
 
 async function openSortBy(page: Page): Promise<Locator> {
   await page.goto("/");
