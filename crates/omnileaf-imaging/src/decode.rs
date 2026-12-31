@@ -23,7 +23,7 @@ pub(crate) const MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
 const RGB_BYTES_PER_PIXEL: u64 = 3;
 /// Each sample of a progressive JPEG keeps a 16-bit coefficient at full size until its last scan.
 const COEFFICIENT_BYTES: u64 = 2;
-/// Each sample of a lossless JPEG is held as a difference, a result and a pixel, all of 16 bits.
+/// Each sample of a lossless JPEG is held as a difference of 32 bits and a result of 16 until the whole image is read, which is more than its pixels take afterwards.
 const LOSSLESS_SAMPLE_BYTES: u64 = 6;
 /// The widest block a JPEG pads its samples to, which its coefficients take room for.
 const MAX_JPEG_MCU_EDGE: u64 = 32;
@@ -262,11 +262,17 @@ fn jpeg_pixels(bytes: &[u8], size: Size) -> Result<Pixels, ImagingError> {
         PixelFormat::L16 => return Err(ImagingError::Unsupported),
     };
     let held = planes.saturating_mul(held_sample_bytes(info.coding_process));
-    let needed = size
-        .pixels()
-        .saturating_mul(interleaved)
-        .saturating_add(planes)
-        .saturating_add(held);
+    let needed = match info.coding_process {
+        CodingProcess::Lossless => size
+            .pixels()
+            .saturating_mul(as_u64(info.pixel_format.pixel_bytes()))
+            .saturating_mul(LOSSLESS_SAMPLE_BYTES),
+        CodingProcess::DctSequential | CodingProcess::DctProgressive => size
+            .pixels()
+            .saturating_mul(interleaved)
+            .saturating_add(planes)
+            .saturating_add(held),
+    };
     let needs_no_planes = info.pixel_format == PixelFormat::RGB24
         && match info.coding_process {
             CodingProcess::DctProgressive => jpeg_first_scan(bytes).is_some(),

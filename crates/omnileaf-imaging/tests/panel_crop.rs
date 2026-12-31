@@ -881,11 +881,13 @@ fn refuses_a_lossless_jpeg_that_takes_more_memory_than_its_pixels() {
     let grey = vec![1, 1, 0, 1, 0, 0];
     let colour = vec![3, 1, 0, 2, 0, 3, 0, 1, 0, 0];
 
-    for (channels, scan, stored) in [(1, grey, (7000, 9000)), (3, colour, (5000, 8900))] {
+    for (channels, scan, fits, stored) in [
+        (1, grey, (6000, 7000), (7000, 9000)),
+        (3, colour, (3000, 4000), (5000, 8900)),
+    ] {
         let source =
             crafted_jpeg(LOSSLESS_FRAME, stored, channels, slice::from_ref(&scan)).unwrap();
-        let small =
-            crafted_jpeg(LOSSLESS_FRAME, (40, 60), channels, slice::from_ref(&scan)).unwrap();
+        let fitting = crafted_jpeg(LOSSLESS_FRAME, fits, channels, slice::from_ref(&scan)).unwrap();
 
         let refused = crop_panel_png(&source, everything_on(stored));
 
@@ -897,7 +899,10 @@ fn refuses_a_lossless_jpeg_that_takes_more_memory_than_its_pixels() {
             shrink_page(&source, 40_000_000),
             Err(ImagingError::TooLarge { .. })
         ));
-        assert!(crop_panel_png(&small, everything_on((40, 60))).is_ok());
+        assert!(
+            crop_panel_png(&fitting, everything_on(fits)).is_ok(),
+            "{channels}"
+        );
     }
 }
 
