@@ -734,6 +734,29 @@ test.describe("an iPhone on its side", { tag: "@native" }, () => {
         });
       }
     }
+
+    test("covers no control once it is turned on, however wide the quick settings' words are", async ({
+      page,
+    }) => {
+      await keepNotices(page);
+      await page.setViewportSize(SMALLEST);
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await openPaged(page, { [RESUME_NOTICE_KEY]: "on" });
+      const quickSettings = page.getByRole("group", { name: "Quick settings" });
+      await page.addStyleTag({
+        content: `[aria-label="Quick settings"] button { letter-spacing: 0.3em !important; }`,
+      });
+      await expect(notice(page)).toBeVisible();
+      await settle(notice(page));
+
+      expect(await coveredBy(page, notice(page))).toEqual([]);
+      const group = await boxOf(quickSettings);
+      for (const button of await quickSettings.getByRole("button").all()) {
+        const { x, width } = await boxOf(button);
+        expect(x).toBeGreaterThanOrEqual(group.x);
+        expect(x + width).toBeLessThanOrEqual(group.x + group.width);
+      }
+    });
   });
 
   for (const size of [UPRIGHT, ...IPADS]) {
