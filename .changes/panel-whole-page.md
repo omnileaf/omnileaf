@@ -4,4 +4,4 @@ area: reader
 credit: [kaiserbh]
 ---
 
-Save a panel now saves and shares a whole page of any size, at its full size.
+Save a panel now saves and shares whole pages at full size.
