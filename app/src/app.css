@@ -2679,6 +2679,12 @@
   block-size: var(--native-spacing-top-tab-bar);
 }
 
+@utility mbs-top-tab-bar-row {
+  margin-block-start: calc(
+    var(--native-spacing-top-tab-bar) + var(--spacing-xs)
+  );
+}
+
 @utility rail-upright {
   --spacing-rail: calc(6rem + var(--spacing-safe-start));
   --rail-line: 0px;
