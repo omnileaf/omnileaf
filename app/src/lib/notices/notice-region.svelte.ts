@@ -37,14 +37,21 @@ function isPressed(click: MouseEvent): boolean {
 }
 
 /** The toast library dismisses on the speed of a release alone, so a tap that drifts a few pixels would count as a swipe. */
-function forgetSwipe(target: EventTarget | null): void {
+function forgetSwipe(target: EventTarget | null): HTMLElement | undefined {
   const toast =
-    target instanceof Element ? target.closest("[data-sonner-toast]") : null;
-  if (toast instanceof HTMLElement) {
-    for (const amount of SWIPED) {
-      toast.style.setProperty(amount, "0px");
-    }
+    target instanceof Element
+      ? target.closest<HTMLElement>("[data-sonner-toast]")
+      : null;
+  for (const amount of SWIPED) {
+    toast?.style.setProperty(amount, "0px");
   }
+  return toast ?? undefined;
+}
+
+/** The toast library never hears that the browser took a touch over to scroll, and would hold the notice and its time until another touch ends. */
+function endSwipe(target: EventTarget | null): void {
+  const toast = forgetSwipe(target);
+  toast?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
 }
 
 export class NoticeRegion {
@@ -157,6 +164,7 @@ export class NoticeRegion {
     if (this.#press?.pointerId === event.pointerId) {
       this.#press = undefined;
     }
+    endSwipe(event.target);
   };
 
   noteLift = (event: PointerEvent): void => {
