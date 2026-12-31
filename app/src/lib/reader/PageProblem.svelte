@@ -48,6 +48,7 @@
   const actionsPage = $derived(failedPage ?? retryingPage);
   const isRetrying = $derived(!isFailed && retryingPage !== undefined);
   const loadingPage = $derived(isRetrying ? retryingPage : slowPage);
+  const saysSomething = $derived(isFailed || loadingPage !== undefined);
   let actions: HTMLElement | undefined;
   let isFocusLeavingWithActions = false;
 
@@ -103,7 +104,10 @@
   <div
     role="status"
     bind:clientHeight={wordsRoom}
-    class={[look.room, isScrolling && "pointer-events-auto touch-pan-y"]}
+    class={[
+      saysSomething && look.room,
+      isScrolling && "pointer-events-auto touch-pan-y",
+    ]}
     {@attach isScrolling && passesTapsToZoneUnder}
   >
     <div bind:offsetHeight={wordsHeight} class={look.words}>
