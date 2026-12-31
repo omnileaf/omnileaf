@@ -17,6 +17,13 @@ import {
 } from "./reader-book.ts";
 
 const LANDSCAPE = { width: 720, height: 360 };
+/** An iPhone held sideways opens the settings nearly to the top, so iOS has an iPad's window here. */
+const WINDOWS = {
+  linux: { width: 360, height: 480 },
+  macos: { width: 360, height: 480 },
+  ios: { width: 700, height: 760 },
+  android: { width: 700, height: 480 },
+} as const;
 const ARTWORK =
   '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360"><rect width="720" height="360" fill="#f4f1ea"/><path d="M0 360 360 0l360 360Z" fill="#364e67"/></svg>';
 
@@ -45,7 +52,7 @@ async function expectPreview(
 
 for (const platform of ["linux", "macos", "ios", "android"] as const) {
   const native = platform === "ios" || platform === "android";
-  const size = { width: native ? 700 : 360, height: 480 };
+  const size = WINDOWS[platform];
   test.describe(`${platform} settings drawer`, () => {
     testOnlyInItsWebview(platform);
     test.use({
