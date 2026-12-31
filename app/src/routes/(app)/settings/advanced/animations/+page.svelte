@@ -10,6 +10,7 @@
   import { type DeviceWord, ThisDevice } from "#lib/page/this-device.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import {
     FLUSH_FOOTER,
     FLUSH_NOTE,
@@ -33,6 +34,7 @@
   let { data }: PageProps = $props();
 
   const isIos = currentPlatform() === "ios";
+  const android = androidListLook();
   const phone = new AndroidPhone();
 
   const animations = getAnimationsSetting();
@@ -83,11 +85,11 @@
   <div
     class={[
       "mbs-pane-gap flex flex-col ios:max-medium:mbs-sm android:mbs-none",
-      phone.isOn ? "gap-none" : "gap-lg ios:gap-xl",
+      android.isOn ? "gap-none" : "gap-lg ios:gap-xl",
     ]}
   >
     <p
-      class={phone.isOn
+      class={android.isOn
         ? FLUSH_NOTE
         : isIos
           ? IOS_NOTE
@@ -112,7 +114,7 @@
         />
       {/each}
     </div>
-    {#if phone.isOn}
+    {#if android.isOn}
       <p class={["flex items-start gap-lg", FLUSH_FOOTER]}>
         <Icon name="info" size={PHONE_NOTE_ICON_SIZE} class="shrink-0" />
         <span class="min-inline-none">{reduceMotionNote}</span>

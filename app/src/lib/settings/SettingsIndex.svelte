@@ -14,7 +14,6 @@
   import { cn } from "#lib/components/cn.ts";
   import { ITEM_LOOKS, ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -47,7 +46,6 @@
   const platform = currentPlatform();
   const headingId = $props.id();
   const android = androidListLook();
-  const phone = new AndroidPhone();
   const offersBackups = new OffersBackups();
   const TODAYS_HEADING =
     "px-lg text-small font-semibold text-muted ios:text-native-row-title/native-row-title ios:font-native-tile-title ios:tracking-native-row-title android:font-medium android:text-accent";
@@ -94,7 +92,7 @@
                     {#if section.iconName !== undefined}
                       <Icon
                         name={section.iconName}
-                        class={["shrink-0", phone.isOn && "text-muted"]}
+                        class="shrink-0 text-muted"
                       />
                     {/if}
                   {:else}

@@ -3,7 +3,6 @@
 
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import { Switch } from "#lib/components/ui/switch/index.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
@@ -52,7 +51,6 @@
   const platform = currentPlatform();
   const width = new WindowWidth();
   const android = androidListLook();
-  const phone = new AndroidPhone();
   let lineCount = $state(0);
 
   function countLines(lines: number): void {
@@ -65,7 +63,7 @@
     look === "android"
       ? [
           ANDROID_ROW,
-          androidRowHeight({ description, lineCount }, phone),
+          androidRowHeight({ description, lineCount }),
           bleeds ? FLUSH_BLEED : "inline-full",
           !disabled && TINTED,
         ]
@@ -120,7 +118,7 @@
       {description}
       {look}
       {labelClass}
-      onLineCount={phone.isOn ? countLines : undefined}
+      onLineCount={android.isOn ? countLines : undefined}
       class={[disabled && look === "android" && DISABLED_ROW]}
     />
   </Switch>

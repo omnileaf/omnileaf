@@ -3,7 +3,6 @@
 
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import { Spinner } from "#lib/components/ui/spinner/index.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
 
   import { FLUSH_BLEED } from "./android-flush-look.ts";
@@ -46,7 +45,6 @@
   const SPINNER_SIZE = 24;
   const id = $props.id();
   const android = androidListLook();
-  const phone = new AndroidPhone();
   let lineCount = $state(0);
 
   function press(): void {
@@ -71,7 +69,7 @@
     android.isOn
       ? [
           ANDROID_ROW,
-          androidRowHeight({ description, lineCount }, phone),
+          androidRowHeight({ description, lineCount }),
           bleeds ? FLUSH_BLEED : "inline-full",
         ]
       : ROW,
@@ -88,7 +86,7 @@
     {description}
     {labelClass}
     look={android.isOn ? "android" : "todays"}
-    onLineCount={phone.isOn ? countLines : undefined}
+    onLineCount={android.isOn ? countLines : undefined}
   />
   {#if isBusy}
     <Spinner size={SPINNER_SIZE} class="ms-auto shrink-0" />

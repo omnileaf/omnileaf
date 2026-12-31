@@ -267,7 +267,7 @@ for (const platform of ["linux", "windows", "ios"] as const) {
       const box = await boxOf(sheet);
 
       expect(box.y + box.height / 2).toBeCloseTo(WINDOW.height / 2, 0);
-      await expect(sheet.locator("svg").first()).toBeVisible();
+      await expect(sheet.locator("svg, [data-icon]").first()).toBeVisible();
       await expect(
         sheet.getByRole("heading", { name: "Edit details" }),
       ).toHaveCSS("font-weight", "700");

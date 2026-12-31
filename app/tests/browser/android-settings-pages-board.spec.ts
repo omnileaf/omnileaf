@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { NEW_APP_LOCK } from "../../src/lib/app-lock/app-lock.ts";
 import { BLUE_WALLPAPER } from "../sample-wallpaper.ts";
+import { ANDROID_SCREENS } from "./android-screens.ts";
 import {
   boxOf,
   expect,
@@ -20,7 +21,6 @@ test.use({
 
 const TABLET = { width: MEDIUM_MIN_WIDTH + 100, height: 1000 } as const;
 const ROW_END = 24;
-const TABLET_ROW_END = 16;
 
 const SEGMENTED_ROWS = ["Interface text size", "Long press takes"] as const;
 
@@ -34,49 +34,31 @@ async function endGap(inner: Locator, outer: Locator): Promise<number> {
   return outerBox.x + outerBox.width - (innerBox.x + innerBox.width);
 }
 
-test.describe(
-  "Settings › Accessibility on an Android phone, as its board draws it",
-  { tag: "@native" },
-  () => {
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's settings pages");
-    });
-
-    for (const name of SEGMENTED_ROWS) {
-      test(`ends ${name}'s buttons 24px from the edge`, async ({ page }) => {
-        await page.goto("/settings/accessibility");
-        const buttons = segmentedRow(page, name);
-
-        expect(await endGap(buttons, buttons.locator("xpath=.."))).toBeCloseTo(
-          ROW_END,
-          0,
-        );
+for (const { name: held, viewport } of ANDROID_SCREENS) {
+  test.describe(
+    `Settings › Accessibility on an Android ${held}`,
+    { tag: "@native" },
+    () => {
+      if (viewport !== undefined) {
+        test.use({ viewport });
+      }
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's settings pages");
       });
-    }
-  },
-);
 
-test.describe(
-  "Settings › Accessibility on an Android tablet, which keeps its own look",
-  { tag: "@native" },
-  () => {
-    test.use({ viewport: TABLET });
+      for (const name of SEGMENTED_ROWS) {
+        test(`ends ${name}'s buttons 24px from the edge`, async ({ page }) => {
+          await page.goto("/settings/accessibility");
+          const buttons = segmentedRow(page, name);
 
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's tablet look");
-    });
-
-    test("keeps the text size buttons 16px from the edge", async ({ page }) => {
-      await page.goto("/settings/accessibility");
-      const buttons = segmentedRow(page, "Interface text size");
-
-      expect(await endGap(buttons, buttons.locator("xpath=.."))).toBeCloseTo(
-        TABLET_ROW_END,
-        0,
-      );
-    });
-  },
-);
+          expect(
+            await endGap(buttons, buttons.locator("xpath=..")),
+          ).toBeCloseTo(ROW_END, 0);
+        });
+      }
+    },
+  );
+}
 
 const CHEVRON = "[data-icon=chevron-right]";
 const NOTE_UNDER_GROUP = 8;
@@ -139,7 +121,7 @@ test.describe(
 );
 
 test.describe(
-  "Settings › Privacy and security on an Android tablet, which keeps its own look",
+  "Settings › Privacy and security on an Android tablet",
   { tag: "@native" },
   () => {
     test.use({ viewport: TABLET });
@@ -148,10 +130,14 @@ test.describe(
       test.skip(platform !== "android", "Android's tablet look");
     });
 
-    test("ends App lock's row with no chevron", async ({ page }) => {
+    test("ends App lock's row with the phone's chevron, 24px from the edge", async ({
+      page,
+    }) => {
       await page.goto("/settings/privacy");
+      const row = appLockRow(page);
 
-      await expect(appLockRow(page).locator(CHEVRON)).toHaveCount(0);
+      await expect(row.locator(CHEVRON)).toHaveCount(1);
+      expect(await endGap(row.locator(CHEVRON), row)).toBeCloseTo(ROW_END, 0);
     });
   },
 );
@@ -169,56 +155,36 @@ function startAppLock(page: Page): Locator {
   });
 }
 
-test.describe(
-  "Settings › Privacy and security › App lock on an Android phone, as its board draws it",
-  { tag: "@native" },
-  () => {
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's settings pages");
-    });
-
-    test("draws a full-width line 8px under the switch card, Start app lock 12px under it", async ({
-      page,
-    }) => {
-      await page.goto("/settings/privacy/app-lock");
-      const card = await boxOf(lockCard(page));
-      const group = startAppLock(page).first();
-      const line = await boxOf(group);
-      const heading = await boxOf(
-        page.getByRole("heading", { name: "Start app lock" }),
-      );
-
-      await expect(group).toHaveCSS("border-top-width", "1px");
-      expect(line.y - (card.y + card.height)).toBeCloseTo(LINE_UNDER_CARD, 0);
-      expect(heading.y - (line.y + 1)).toBeCloseTo(HEADING_UNDER_LINE, 0);
-    });
-  },
-);
-
-test.describe(
-  "Settings › Privacy and security › App lock on an Android tablet, which keeps its own look",
-  { tag: "@native" },
-  () => {
-    test.use({ viewport: TABLET });
-
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's tablet look");
-    });
-
-    test("draws no line between the switch card and Start app lock", async ({
-      page,
-    }) => {
-      await page.goto("/settings/privacy/app-lock");
-      await expect(
-        page.getByRole("radiogroup", { name: "Start app lock" }),
-      ).toBeVisible();
-
-      for (const group of await startAppLock(page).all()) {
-        await expect(group).toHaveCSS("border-top-width", "0px");
+for (const { name: held, viewport } of ANDROID_SCREENS) {
+  test.describe(
+    `Settings › Privacy and security › App lock on an Android ${held}`,
+    { tag: "@native" },
+    () => {
+      if (viewport !== undefined) {
+        test.use({ viewport });
       }
-    });
-  },
-);
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's settings pages");
+      });
+
+      test("draws a full-width line 8px under the switch card, Start app lock 12px under it", async ({
+        page,
+      }) => {
+        await page.goto("/settings/privacy/app-lock");
+        const card = await boxOf(lockCard(page));
+        const group = startAppLock(page).first();
+        const line = await boxOf(group);
+        const heading = await boxOf(
+          page.getByRole("heading", { name: "Start app lock" }),
+        );
+
+        await expect(group).toHaveCSS("border-top-width", "1px");
+        expect(line.y - (card.y + card.height)).toBeCloseTo(LINE_UNDER_CARD, 0);
+        expect(heading.y - (line.y + 1)).toBeCloseTo(HEADING_UNDER_LINE, 0);
+      });
+    },
+  );
+}
 
 const ONE_LINE_SWATCH_ROW = 56;
 const TWO_LINE_SWATCH_ROW = 72;
@@ -230,61 +196,47 @@ function coloursChoice(page: Page, name: string): Locator {
     .getByRole("radio", { name });
 }
 
-test.describe(
-  "Settings › Appearance on an Android phone, as its board draws it",
-  { tag: "@native" },
-  () => {
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's settings pages");
-    });
+for (const { name: held, viewport } of ANDROID_SCREENS) {
+  test.describe(
+    `Settings › Appearance on an Android ${held}`,
+    { tag: "@native" },
+    () => {
+      if (viewport !== undefined) {
+        test.use({ viewport });
+      }
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's settings pages");
+      });
 
-    test("draws the Colours choices as 72px two-line and 56px one-line rows", async ({
-      page,
-    }) => {
-      await page.goto("/settings/appearance");
+      test("draws the Colours choices as 72px two-line and 56px one-line rows", async ({
+        page,
+      }) => {
+        await page.goto("/settings/appearance");
 
-      expect((await boxOf(coloursChoice(page, "Omnileaf"))).height).toBeCloseTo(
-        TWO_LINE_SWATCH_ROW,
-        0,
-      );
-      expect(
-        (await boxOf(coloursChoice(page, "From your wallpaper"))).height,
-      ).toBeCloseTo(ONE_LINE_SWATCH_ROW, 0);
-    });
+        expect(
+          (await boxOf(coloursChoice(page, "Omnileaf"))).height,
+        ).toBeCloseTo(TWO_LINE_SWATCH_ROW, 0);
+        expect(
+          (await boxOf(coloursChoice(page, "From your wallpaper"))).height,
+        ).toBeCloseTo(ONE_LINE_SWATCH_ROW, 0);
+      });
 
-    test("sets its footer 12px under the Colours choices", async ({ page }) => {
-      await page.goto("/settings/appearance");
-      const colours = await boxOf(
-        page.getByRole("radiogroup", { name: "Colours" }),
-      );
-      const footer = await boxOf(
-        page.getByText("Covers and pages keep their own colours."),
-      );
+      test("sets its footer 12px under the Colours choices", async ({
+        page,
+      }) => {
+        await page.goto("/settings/appearance");
+        const colours = await boxOf(
+          page.getByRole("radiogroup", { name: "Colours" }),
+        );
+        const footer = await boxOf(
+          page.getByText("Covers and pages keep their own colours."),
+        );
 
-      expect(footer.y - (colours.y + colours.height)).toBeCloseTo(
-        FOOTER_UNDER_COLOURS,
-        0,
-      );
-    });
-  },
-);
-
-test.describe(
-  "Settings › Appearance on an Android tablet, which keeps its own look",
-  { tag: "@native" },
-  () => {
-    test.use({ viewport: TABLET });
-
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's tablet look");
-    });
-
-    test("keeps the one-line Colours choice under 56px", async ({ page }) => {
-      await page.goto("/settings/appearance");
-
-      expect(
-        (await boxOf(coloursChoice(page, "From your wallpaper"))).height,
-      ).toBeLessThan(ONE_LINE_SWATCH_ROW);
-    });
-  },
-);
+        expect(footer.y - (colours.y + colours.height)).toBeCloseTo(
+          FOOTER_UNDER_COLOURS,
+          0,
+        );
+      });
+    },
+  );
+}

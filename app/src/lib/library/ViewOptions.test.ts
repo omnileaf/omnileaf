@@ -338,6 +338,13 @@ test("keeps the page's switches under no heading of their own in the iPad popove
   expect(boxOf(firstSwitch).top).toBe(section?.getBoundingClientRect().top);
 });
 
+const OWN_TRACKING = {
+  android: { title: "normal", heading: "0.1px", label: "0.15px" },
+  linux: { title: "normal", heading: "normal", label: "normal" },
+  macos: { title: "normal", heading: "normal", label: "normal" },
+  windows: { title: "normal", heading: "normal", label: "normal" },
+} as const;
+
 const OWN_RADIUS = {
   android: "12px",
   linux: "8px",
@@ -373,15 +380,15 @@ for (const platform of ["android", "linux", "macos", "windows"] as const) {
     ).toBe(popover.clientWidth - 36);
     expect(
       textOf(page.getByRole("heading", { name: "View options" }).element()),
-    ).toEqual(["17px", "700", "normal"]);
+    ).toEqual(["17px", "700", OWN_TRACKING[platform].title]);
     expect(
       textOf(
         page.getByRole("heading", { name: "Layout", exact: true }).element(),
       ),
-    ).toEqual(["14px", "600", "normal"]);
+    ).toEqual(["14px", "600", OWN_TRACKING[platform].heading]);
     expect(
       textOf(page.getByText("Display", { exact: true }).element()),
-    ).toEqual(["16px", "500", "normal"]);
+    ).toEqual(["16px", "500", OWN_TRACKING[platform].label]);
   });
 }
 

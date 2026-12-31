@@ -92,7 +92,7 @@ test("keeps an Android tablet's series bar buttons as they were", async () => {
   expect([back?.fill, more?.fill, more?.glyph]).toEqual([
     "rgb(239, 245, 238)",
     "rgb(239, 245, 238)",
-    "svg",
+    "font",
   ]);
 });
 

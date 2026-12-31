@@ -431,6 +431,7 @@
     <span
       class={cn(
         "flex flex-none items-center",
+        isAndroid && "font-native-segment",
         copyFace,
         isMacosSmall && MACOS_SMALL.segment,
         segmentClass,

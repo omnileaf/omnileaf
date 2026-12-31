@@ -244,7 +244,7 @@ function segmentsOf(group: Locator): Promise<Segment[]> {
           width: box.width,
           height: box.height,
           target: tappedHeight(segment, box),
-          hasIcon: [...segment.querySelectorAll("svg")].some(
+          hasIcon: [...segment.querySelectorAll("svg, [data-icon]")].some(
             (icon) => icon.getBoundingClientRect().width > 0,
           ),
           cutOff,

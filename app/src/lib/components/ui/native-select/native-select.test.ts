@@ -97,16 +97,22 @@ test("opens the app's own menu on Android and takes the choice picked there", as
   expect(document.querySelector("select")).toBeNull();
 });
 
-test("ends an Android phone's select field with Material's dropdown arrow", async () => {
-  await page.viewport(390, 844);
-  followCorePlatform("android");
-  const { container } = await render(NativeSelectHarness);
+test.each([
+  ["phone", 390, 844],
+  ["tablet", 1024, 768],
+] as const)(
+  "ends an Android %s's select field with Material's dropdown arrow",
+  async (_, width, height) => {
+    await page.viewport(width, height);
+    followCorePlatform("android");
+    const { container } = await render(NativeSelectHarness);
 
-  expect(container.querySelector("svg")).toBeNull();
-  expect(
-    container.querySelector("[data-icon]")?.getAttribute("data-icon"),
-  ).toBe("arrow-drop-down");
-});
+    expect(container.querySelector("svg")).toBeNull();
+    expect(
+      container.querySelector("[data-icon]")?.getAttribute("data-icon"),
+    ).toBe("arrow-drop-down");
+  },
+);
 
 for (const platform of ["ios", "linux", "macos", "windows"] as const) {
   test(`keeps Lucide's chevron at the end of the ${platform} select field`, async () => {
@@ -118,14 +124,6 @@ for (const platform of ["ios", "linux", "macos", "windows"] as const) {
     expect(container.querySelector("[data-icon]")).toBeNull();
   });
 }
-
-test("keeps Lucide's chevron at the end of an Android tablet's select field", async () => {
-  await page.viewport(1024, 768);
-  followCorePlatform("android");
-  const { container } = await render(NativeSelectHarness);
-
-  expect(container.querySelector("svg.lucide-chevron-down")).not.toBeNull();
-});
 
 const ANDROID_TABLETS = [
   { width: 820, height: 1180 },
@@ -162,7 +160,7 @@ test.each(ANDROID_TABLETS)(
   "opens an Android tablet's drop-down at $width as the phone's menu, the chosen row a pill led by its check",
   async (size) => {
     const { menu, chosen, other } = await openDropDownAt(size);
-    const check = chosen.querySelector("svg");
+    const check = chosen.querySelector("[data-icon=check]");
 
     expect(getComputedStyle(menu).borderTopLeftRadius).toBe("16px");
     expect(getComputedStyle(menu).padding).toBe("4px");

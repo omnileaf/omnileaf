@@ -1468,13 +1468,15 @@
     --spacing-empty-lift: 9.5rem;
     --spacing-title-gap: 1.5rem;
     --spacing-gutter: 1.75rem;
-    --text-page-title: calc(1.875rem * var(--text-scale));
+    --text-page-title: calc(
+      1.875rem * var(--title-scale) + var(--title-growth)
+    );
     --text-page-title--line-height: 1.15;
   }
 
   @variant expanded {
     --spacing-gutter: 2rem;
-    --text-page-title: calc(1.75rem * var(--text-scale));
+    --text-page-title: calc(1.75rem * var(--title-scale) + var(--title-growth));
     --spacing-setting-grid-row: 3rem;
     --spacing-setting-control: 13rem;
   }
@@ -1871,7 +1873,7 @@
   --color-hover: var(--hover-fill);
   --color-pressed: var(--pressed-fill);
   --color-sheet: var(--background);
-  --color-scrim: var(--overlay);
+  --color-scrim: var(--dialog-scrim);
   --color-android-status-bar-handoff: #757575;
   --color-backdrop: var(--muted);
   --color-step-off: var(--border);
@@ -3524,32 +3526,14 @@
   @variant android {
     --text-page-title--line-height: calc(36 / 30);
 
-    @variant max-medium {
-      --phone-tracking-label-small: calc(0.5px * var(--shown-text-scale));
-      --phone-tracking-label-medium: calc(0.5px * var(--shown-text-scale));
-      --phone-tracking-body-small: calc(0.4px * var(--shown-text-scale));
-      --phone-tracking-body-medium: calc(0.25px * var(--shown-text-scale));
-      --phone-tracking-title-small: calc(0.1px * var(--shown-text-scale));
-      --phone-tracking-body-large: calc(0.5px * var(--shown-text-scale));
-      --phone-tracking-title-medium: calc(0.15px * var(--shown-text-scale));
-      --phone-tracking-title-large: 0px;
-    }
-  }
-}
-
-/* The page's root holds the phone's letter spacing, which a part that keeps its own form must not inherit. */
-[data-own-form] {
-  @variant android {
-    @variant medium {
-      --phone-tracking-label-small: initial;
-      --phone-tracking-label-medium: initial;
-      --phone-tracking-body-small: initial;
-      --phone-tracking-body-medium: initial;
-      --phone-tracking-title-small: initial;
-      --phone-tracking-body-large: initial;
-      --phone-tracking-title-medium: initial;
-      --phone-tracking-title-large: initial;
-    }
+    --phone-tracking-label-small: calc(0.5px * var(--shown-text-scale));
+    --phone-tracking-label-medium: calc(0.5px * var(--shown-text-scale));
+    --phone-tracking-body-small: calc(0.4px * var(--shown-text-scale));
+    --phone-tracking-body-medium: calc(0.25px * var(--shown-text-scale));
+    --phone-tracking-title-small: calc(0.1px * var(--shown-text-scale));
+    --phone-tracking-body-large: calc(0.5px * var(--shown-text-scale));
+    --phone-tracking-title-medium: calc(0.15px * var(--shown-text-scale));
+    --phone-tracking-title-large: 0px;
   }
 }
 
@@ -3563,10 +3547,10 @@
       var(--title-growth-step) * max(var(--shown-text-scale) - 1, 0) /
         var(--system-font-scale, 1)
     );
+    --title-scale: var(--phone-title-scale);
+    --title-growth: var(--phone-title-growth);
 
     @variant max-medium {
-      --title-scale: var(--phone-title-scale);
-      --title-growth: var(--phone-title-growth);
       --tab-bar-label-growth: min(
         var(--shown-text-scale),
         var(--tab-bar-label-growth-limit)

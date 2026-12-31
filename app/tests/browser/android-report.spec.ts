@@ -77,12 +77,12 @@ interface ReplyGaps {
   readonly sendToNote: number;
 }
 
-async function replyGaps(page: Page, isOutlined: boolean): Promise<ReplyGaps> {
+async function replyGaps(page: Page): Promise<ReplyGaps> {
   const rows = await boxOf(
     page.getByRole("region", { name: "What’s included" }),
   );
   const textbox = page.getByRole("textbox", { name: REPLY_EMAIL });
-  const field = await boxOf(isOutlined ? textbox.locator("xpath=..") : textbox);
+  const field = await boxOf(textbox.locator("xpath=.."));
   const hint = await boxOf(page.getByText(/^Used only to answer you/));
   const send = await boxOf(
     page.getByRole("button", { name: "Send to Omnileaf" }),
@@ -187,7 +187,7 @@ test.describe(
     }) => {
       await page.goto("/settings/about/report");
 
-      expect(roundedGaps(await replyGaps(page, true))).toEqual({
+      expect(roundedGaps(await replyGaps(page))).toEqual({
         aboveField: 8,
         fieldToHint: 4,
         hintToSend: 16,
@@ -381,13 +381,12 @@ test.describe(
     }) => {
       await page.goto("/settings/about/report");
       const field = page.getByRole("textbox", { name: REPLY_EMAIL });
+      const outline = field.locator("xpath=..");
 
-      await expect(field).toHaveCSS("border-top-left-radius", "4px");
+      expect((await boxOf(outline)).height).toBeCloseTo(56, 0);
+      await expect(outline).toHaveCSS("border-top-left-radius", "4px");
       await expect(field).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      await expect(field.locator("xpath=..")).toHaveCSS(
-        "background-color",
-        "rgba(0, 0, 0, 0)",
-      );
+      await expect(outline).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     });
 
     for (const { name, icon } of ROWS) {
@@ -430,14 +429,14 @@ test.describe(
       }
     }
 
-    test("keeps its own gaps around the reply email", async ({ page }) => {
+    test("keeps the phone's gaps around the reply email", async ({ page }) => {
       await page.goto("/settings/about/report");
 
-      expect(roundedGaps(await replyGaps(page, false))).toEqual({
-        aboveField: 52,
-        fieldToHint: 8,
-        hintToSend: 24,
-        sendToNote: 20,
+      expect(roundedGaps(await replyGaps(page))).toEqual({
+        aboveField: 8,
+        fieldToHint: 4,
+        hintToSend: 16,
+        sendToNote: 8,
       });
     });
 

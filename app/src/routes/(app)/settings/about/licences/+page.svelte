@@ -1,6 +1,5 @@
 <script lang="ts">
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { groupByLicence } from "#lib/licences/licences.ts";
   import LicenceGroupList from "#lib/licences/LicenceGroupList.svelte";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
@@ -17,7 +16,6 @@
 
   const width = new WindowWidth();
   const android = androidListLook();
-  const phone = new AndroidPhone();
   const look = $derived(
     isPhone(data.appInfo.platform, width.current) ? "phone" : "pane",
   );
@@ -34,7 +32,7 @@
   <div
     class={[
       "mbs-pane-gap flex flex-col ios:max-medium:mbs-sm android:mbs-none two-pane:max-inline-section",
-      phone.isOn ? "gap-none" : "gap-sm ios-grouped:gap-xl",
+      android.isOn ? "gap-none" : "gap-sm ios-grouped:gap-xl",
     ]}
   >
     <p

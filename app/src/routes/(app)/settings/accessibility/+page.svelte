@@ -91,7 +91,7 @@
     <h2 id={textHeadingId} class={FLUSH_LIST_HEADING}>
       {m.accessibility_text()}
     </h2>
-    <div class={[FLUSH_STACKED_ROW, phone.isOn && "pe-xl"]}>
+    <div class={[FLUSH_STACKED_ROW, "pe-xl"]}>
       <SettingWords
         id={textSizeId}
         look="android"
@@ -188,7 +188,7 @@
         touchChoices.chooseLargerTargets(!touchChoices.hasLargerTargets);
       }}
     />
-    <div class={[FLUSH_STACKED_ROW, phone.isOn && "pe-xl"]}>
+    <div class={[FLUSH_STACKED_ROW, "pe-xl"]}>
       <SettingWords
         id={longPressId}
         look="android"

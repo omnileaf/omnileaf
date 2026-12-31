@@ -43,7 +43,7 @@
     if (usesItemRow) {
       return cn(
         ITEM_LOOKS["row-static"],
-        phone.isOn && androidRowHeight({ description, lineCount }, phone),
+        phone.isOn && androidRowHeight({ description, lineCount }),
       );
     }
     return "flex items-center gap-md py-setting-grid-pad text-start inline-full min-block-setting-grid-row";

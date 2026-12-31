@@ -19,7 +19,6 @@
   import type { IconName } from "#lib/icons/names.ts";
   import { commands, type NotificationAccess } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import type { Glyph } from "#lib/page/glyph.ts";
   import { PLATED_LIST } from "#lib/page/plates.ts";
@@ -54,12 +53,10 @@
   } satisfies Record<PermissionState, () => string>;
   const ROW =
     "flex flex-wrap items-center gap-md py-sm ps-lg pe-md min-block-phone-row touch:medium:ps-list-row desktop:ps-list-row desktop:min-block-settings-row";
-  const ANDROID_ROW =
-    "flex items-start gap-native-row-gap py-md ps-native-row-start pe-native-row-end min-block-native-row-two";
   /** Puts a permission's state under its words where large text leaves no room beside them. */
   const ANDROID_WORDS =
     "flex grow flex-wrap gap-x-native-row-gap self-stretch min-inline-none";
-  const ANDROID_PHONE_ROW =
+  const ANDROID_ROW =
     "flex items-center gap-native-row-gap py-native-row-block ps-native-row-start pe-native-row-end min-block-native-row-two";
   const ANDROID_LABEL = "font-regular tracking-native-row-title";
   const ANDROID_LINE = "text-native-row-subtitle text-muted";
@@ -69,7 +66,6 @@
   let { data }: PageProps = $props();
 
   const android = androidListLook();
-  const phone = new AndroidPhone();
   const notices = getNotices();
   let access: NotificationAccess | undefined = $state();
 
@@ -87,9 +83,7 @@
       void readAccess();
     }
   });
-  const rowLook = $derived(
-    phone.isOn ? ANDROID_PHONE_ROW : android.isOn ? ANDROID_ROW : ROW,
-  );
+  const rowLook = $derived(android.isOn ? ANDROID_ROW : ROW);
   const settingsLabel = $derived(systemSettingsLabel(data.appInfo.platform));
   const commonRows: readonly PermissionRow[] = $derived([
     {
@@ -168,8 +162,7 @@
       <span
         data-slot="state"
         class={[
-          "shrink-0 font-medium tracking-native-row-title",
-          phone.isOn ? "self-center text-overline" : "text-caption",
+          "shrink-0 self-center text-overline font-medium tracking-native-row-title",
           row.state === "allowed" ? "text-accent" : "text-muted",
         ]}
       >
@@ -185,7 +178,7 @@
 
 {#snippet systemSettingsRow(label: string)}
   <li>
-    {#if phone.isOn}
+    {#if android.isOn}
       <button
         type="button"
         class="flex items-center gap-lg ps-lg pe-xl text-start transition-control inline-full min-block-native-row hover:bg-hover active:bg-pressed"
@@ -251,19 +244,14 @@
     {#each rows as row (row.label)}
       <li class={rowLook}>
         {#if android.isOn}
-          <Icon
-            name={row.iconName}
-            class={["shrink-0", phone.isOn && "text-muted"]}
-          />
+          <Icon name={row.iconName} class="shrink-0 text-muted" />
         {:else}
           <span aria-hidden="true" class={TILE}>
             <row.icon size={ICON_SIZE} />
           </span>
         {/if}
         {#if android.isOn}
-          <span
-            class={[ANDROID_WORDS, phone.isOn ? "items-center" : "items-start"]}
-          >
+          <span class={[ANDROID_WORDS, "items-center"]}>
             {@render wordsAndState(row)}
           </span>
         {:else}

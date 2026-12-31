@@ -6,7 +6,6 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { IOS_ROW, IOS_TWO_LINE_ROW } from "#lib/settings/ios-group-look.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -23,7 +22,6 @@
   } = $props();
 
   const android = androidListLook();
-  const phone = new AndroidPhone();
   const isIos = currentPlatform() === "ios";
 </script>
 
@@ -31,7 +29,7 @@
   role={android.isOn ? "listitem" : undefined}
   class={[
     "flex items-center",
-    phone.isOn
+    android.isOn
       ? "flex-wrap gap-x-lg gap-y-sm py-sm ps-lg pe-xl min-block-native-row-two"
       : ["gap-md px-lg py-md", IOS_ROW, IOS_TWO_LINE_ROW],
   ]}
@@ -39,7 +37,7 @@
   <div
     class={[
       "flex flex-1 flex-col",
-      phone.isOn
+      android.isOn
         ? "max-inline-full"
         : "gap-2xs min-inline-none ios-grouped:gap-none",
     ]}
@@ -88,9 +86,8 @@
       class={[
         "shrink-0 rounded-full px-lg text-body font-medium disabled:opacity-60 desktop:rounded-shadcn-control desktop:px-md desktop:text-label desktop:min-block-pointer-button",
         android.isOn
-          ? "border-0 bg-native-accent-soft text-native-button/native-button font-native-button tracking-native-button text-native-on-button-secondary min-block-native-button"
+          ? "ms-auto border-0 bg-native-accent-soft text-native-button/native-button font-native-button tracking-native-button text-native-on-button-secondary min-block-native-button"
           : "min-block-touch-target",
-        phone.isOn && "ms-auto",
       ]}
       onclick={onClear}
     >

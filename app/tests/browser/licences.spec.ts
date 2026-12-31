@@ -25,6 +25,7 @@ const GROUPS = groupByLicence(PACKAGES, new Intl.Collator("en"));
 const PREVIEW_SIZE = 3;
 const INTRO_GAP = 8;
 const PANE_PACKAGE_TEXT = "14px";
+const PHONE_PACKAGE_TEXT = "16px";
 const SMALL_PHONE = { width: 360, height: 800 };
 const BREAK_OPPORTUNITY = /[\s/-]/;
 const LONGEST_UNBROKEN = PACKAGES.filter(
@@ -205,17 +206,25 @@ for (const platform of ["android", "ios"] as const) {
   });
 }
 
-const PANE_ROWS: readonly { platform: Platform; rowHeight: number }[] = [
-  { platform: "android", rowHeight: 48 },
-  { platform: "linux", rowHeight: 44 },
+const PANE_ROWS: readonly {
+  platform: Platform;
+  rowHeight: number;
+  text: string;
+}[] = [
+  {
+    platform: "android",
+    rowHeight: PHONE_ROW_HEIGHTS.android,
+    text: PHONE_PACKAGE_TEXT,
+  },
+  { platform: "linux", rowHeight: 44, text: PANE_PACKAGE_TEXT },
 ];
 
-for (const { platform, rowHeight } of PANE_ROWS) {
+for (const { platform, rowHeight, text } of PANE_ROWS) {
   test.describe(`on ${platform} beside the phone width`, () => {
     testOnlyInItsWebview(platform);
     test.use(onPlatform(platform));
 
-    test(`lists the packages on ${String(rowHeight)}px rows in 14px text`, async ({
+    test(`lists the packages on ${String(rowHeight)}px rows in ${text} text`, async ({
       page,
     }) => {
       test.skip(
@@ -228,7 +237,7 @@ for (const { platform, rowHeight } of PANE_ROWS) {
       const row = await boxOf(link);
 
       expect(row.height).toBe(rowHeight);
-      await expect(link).toHaveCSS("font-size", PANE_PACKAGE_TEXT);
+      await expect(link).toHaveCSS("font-size", text);
     });
   });
 }

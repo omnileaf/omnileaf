@@ -10,7 +10,6 @@
   import type { LockAfter } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { phoneOrTablet } from "#lib/page/this-device.svelte.ts";
@@ -35,7 +34,6 @@
   const notices = getNotices();
   const android = androidListLook();
   const isIos = currentPlatform() === "ios";
-  const phone = new AndroidPhone();
   const setting = $derived(
     new AppLockSetting(data.appLock, APP_LOCK_CHANGES, {
       onFailure: (error) => {
@@ -89,7 +87,7 @@
       <IosGroup>{@render lockSwitch()}</IosGroup>
     {:else}
       <section
-        data-settings-end={phone.isOn ? "" : undefined}
+        data-settings-end={android.isOn ? "" : undefined}
         class={android.isOn ? ANDROID_SWITCH_CARD : SWITCH_CARD}
       >
         <div
@@ -107,7 +105,7 @@
     {/if}
     <DependentSettings isShown={lock.isOn}>
       <div
-        data-settings-group={phone.isOn ? "" : undefined}
+        data-settings-group={android.isOn ? "" : undefined}
         class={[android.isOn && "pbs-md"]}
       >
         <SettingRadios
