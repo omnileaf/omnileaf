@@ -22,6 +22,10 @@ test("keeps a text size and a text colour side by side", () => {
   expect(cn("text-callout", "text-muted")).toBe("text-callout text-muted");
 });
 
+test("lets a shadow take the place of the side panel's own", () => {
+  expect(cn("side-panel-shadow", "shadow-dialog")).toBe("shadow-dialog");
+});
+
 test("keeps a shadow and a colour side by side", () => {
   expect(cn("shadow-dialog", "bg-chip")).toBe("shadow-dialog bg-chip");
 });

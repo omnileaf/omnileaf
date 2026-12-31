@@ -37,6 +37,10 @@ const EDGE = 24;
 const PAGE_EDGE = 16;
 const EDIT_DIALOG = 600;
 const SIDE_SHEET = 360;
+const ANDROID_SHADOW =
+  /^(?:rgba\(0, 0, 0, 0\) 0px 0px 0px 0px, )*rgba\(0, 0, 0, 0\.3\) 0px 1px 2px 0px, rgba\(0, 0, 0, 0\.15\) 0px 1px 3px 1px$/u;
+const SIDE_SHEET_HEAD = 80;
+const SECTION_HEADING = 44;
 const OPEN_CORNER = "16px";
 const DIALOG_CORNER = "28px";
 const TEXT_BUTTON = 40;
@@ -352,6 +356,27 @@ for (const { held, viewport } of [SIDEWAYS, TURNED]) {
         await expect(button).toBeInViewport({ ratio: 1 });
         expect((await boxOf(button)).height).toBe(TEXT_BUTTON);
       }
+    });
+
+    test("sets its head 80px tall and each section's heading 44px, over Android's shadow", async ({
+      page,
+    }) => {
+      const panel = await openFilter(page);
+      const title = await boxOf(
+        panel.getByRole("heading", { name: english.library_filter_and_sort }),
+      );
+      const reset = await boxOf(
+        panel.getByRole("button", { name: english.library_reset, exact: true }),
+      );
+      const sort = await boxOf(
+        panel.getByRole("heading", { name: english.library_sort, exact: true }),
+      );
+
+      expect(title.y + title.height / 2).toBe(reset.y + reset.height / 2);
+      expect(reset.y).toBe(EDGE);
+      expect(sort.y).toBe(SIDE_SHEET_HEAD);
+      expect(sort.height).toBe(SECTION_HEADING);
+      await expect(panel).toHaveCSS("box-shadow", ANDROID_SHADOW);
     });
 
     test("holds the phone's own controls, all of them 24px in", async ({

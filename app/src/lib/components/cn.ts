@@ -1298,4 +1298,9 @@ export const TOKEN_THEME = {
   ],
 } as const;
 
-export const cn = createCn({ extend: { theme: TOKEN_THEME } });
+export const cn = createCn({
+  extend: {
+    theme: TOKEN_THEME,
+    classGroups: { shadow: ["side-panel-shadow"] },
+  },
+});

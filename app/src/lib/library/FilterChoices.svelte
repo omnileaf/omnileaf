@@ -23,6 +23,7 @@
   } from "./filter-labels";
   import {
     ANDROID_FILTER_HEADING,
+    ANDROID_SIDE_SHEET_HEADING,
     ANDROID_SUGGESTION_CHIP,
     MAC_INSPECTOR,
     MAC_INSPECTOR_CHIP,
@@ -76,6 +77,7 @@
     onChoose,
     groups,
     isInspector = false,
+    isInSideSheet = false,
   }: {
     listing: LibraryListing;
     choices: LibraryFilterChoices;
@@ -83,6 +85,7 @@
     onChoose: (listing: LibraryListing) => void;
     groups?: GroupLook | undefined;
     isInspector?: boolean;
+    isInSideSheet?: boolean;
   } = $props();
 
   const isAndroid = currentPlatform() === "android";
@@ -91,9 +94,13 @@
   const look = $derived(groups ?? PLAIN_GROUP_LOOK);
   const isGrouped = $derived(groups !== undefined);
 
+  const androidHeading = $derived(
+    isInSideSheet ? ANDROID_SIDE_SHEET_HEADING : ANDROID_FILTER_HEADING,
+  );
+
   function headingClassOf(): string {
     if (isAndroid) {
-      return ANDROID_FILTER_HEADING;
+      return androidHeading;
     }
     return isInspector ? MAC_INSPECTOR.heading : look.heading;
   }
@@ -389,7 +396,7 @@
     {/if}
     {#if isAndroid && choices.smart.length > 0}
       <div class="flex flex-col">
-        <h3 class={ANDROID_FILTER_HEADING}>{m.library_smart_filters()}</h3>
+        <h3 class={androidHeading}>{m.library_smart_filters()}</h3>
         <p class="{ROW_SUBTITLE_TYPE} ps-lg pe-xl pbe-sm text-muted">
           {m.library_smart_filters_hint()}
         </p>
