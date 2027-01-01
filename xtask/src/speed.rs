@@ -565,4 +565,38 @@ mod tests {
         assert_eq!(steps_of(&["page speed"], &[]), ["page speed"]);
         assert!(!steps_of(&[], &["page speed"]).contains(&"page speed"));
     }
+
+    #[derive(clap::Parser)]
+    struct Parsed {
+        #[command(flatten)]
+        request: Request,
+    }
+
+    #[test]
+    fn the_linux_jobs_time_every_speed_check_once() {
+        let path = workspace::root().join(".github/workflows/ci.yml");
+        let workflow = fs::read_to_string(path).unwrap();
+        let job = workflow.split_once("\n  rust-budgets:\n").unwrap().1;
+        let job = job.split_once("\n  rust-linux-gate:\n").unwrap().0;
+        let mut timed: Vec<&str> = job
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("check: "))
+            .flat_map(|arguments| {
+                let words = arguments.split('"').filter_map(|part| match part.trim() {
+                    "" => None,
+                    word => Some(word),
+                });
+                let parsed = <Parsed as clap::Parser>::parse_from(
+                    ["speed", "--main", "main"].into_iter().chain(words),
+                );
+                parsed.request.steps().unwrap()
+            })
+            .map(|step| step.name)
+            .collect();
+        timed.sort_unstable();
+
+        let mut every_step = steps_of(&[], &[]);
+        every_step.sort_unstable();
+        assert_eq!(timed, every_step);
+    }
 }

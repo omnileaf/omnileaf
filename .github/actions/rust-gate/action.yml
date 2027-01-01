@@ -14,6 +14,14 @@ inputs:
     description: The build cache to keep apart for a part of the gate that builds something the other parts don't; the job's own cache when empty.
     required: false
     default: ""
+  compare-with:
+    description: What to time the speed checks against on this machine, as the main-beside action takes it; they are held to their budgets alone when empty.
+    required: false
+    default: ""
+  base:
+    description: The commit this change starts from, for `compare-with`.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -75,7 +83,36 @@ runs:
       shell: pwsh
       run: Get-CimInstance Win32_Processor | Select-Object -ExpandProperty Name
 
+    - uses: ./.github/actions/main-beside
+      if: inputs.compare-with != ''
+      id: main
+      with:
+        against: ${{ inputs.compare-with }}
+        base: ${{ inputs.base }}
+
+    - name: Give main's build the cached dependencies
+      if: inputs.compare-with != ''
+      shell: bash
+      env:
+        MAIN: ${{ steps.main.outputs.folder }}
+      run: |
+        if [ -d target ]; then
+          cp -a target "$MAIN/target"
+        fi
+
+    - name: Time the speed checks here and on main
+      if: inputs.compare-with != ''
+      shell: bash
+      env:
+        CHECK_ARGS: ${{ inputs.check-args }}
+        MAIN: ${{ steps.main.outputs.folder }}
+        MAIN_NAME: ${{ steps.main.outputs.name }}
+      run: |
+        eval "check_args=($CHECK_ARGS)"
+        cargo xtask speed --main "$MAIN" --named "$MAIN_NAME" "${check_args[@]}"
+
     - name: Run the gate
+      if: inputs.compare-with == ''
       shell: bash
       env:
         CHECK_ARGS: ${{ inputs.check-args }}
