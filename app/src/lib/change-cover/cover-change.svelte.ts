@@ -1,0 +1,306 @@
+import { reportFailure } from "#lib/errors/report-failure.ts";
+import {
+  commands,
+  type CoverPage,
+  type CoverPages,
+  type CoverPicturePick,
+  type ReadingDirection,
+  type SeriesBook,
+} from "#lib/ipc/bindings.ts";
+import {
+  failureNotice,
+  MAY_LAPSE,
+  noticeFailure,
+} from "#lib/notices/notice-failure.ts";
+import type { Notices } from "#lib/notices/notices.ts";
+import { leavingTheApp } from "#lib/page/own-excursions.ts";
+import { m } from "#lib/paraglide/messages.js";
+import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
+import { seriesBookList } from "#lib/series/series-books.svelte.ts";
+import type { SeriesId } from "#lib/series/series-id.ts";
+
+import {
+  type CoverSource,
+  type PlacedCover,
+  sideReadFirst,
+} from "./cover-source.ts";
+
+type ListedPages = Extract<CoverPages, { kind: "listed" }>;
+
+export interface CoverSeries {
+  readonly id: SeriesId;
+  readonly bookCount: number;
+  /** Whether its books come under more than one heading, as volumes and chapters do. */
+  readonly hasManySections: boolean;
+  readonly isOutOfReach: boolean;
+  /** Whether the cover shown is another than the files' own. */
+  readonly showsChosen: boolean;
+  readonly direction: ReadingDirection;
+}
+
+export type CoverOutcome = "set" | "pictureGone" | "failed";
+
+/** Sets the cover placed, or the files' own again. */
+export type SetCover = (
+  cover: PlacedCover | "original",
+) => Promise<CoverOutcome>;
+
+export type CoverStep =
+  | { readonly kind: "sheet" }
+  | { readonly kind: "books" }
+  | {
+      readonly kind: "pages";
+      readonly book: SeriesBook;
+      /** Absent until the book's pages are known. */
+      readonly listed: ListedPages | undefined;
+    }
+  | { readonly kind: "placing"; readonly source: CoverSource };
+
+type BookId = SeriesBook["id"];
+
+const pickPicture = leavingTheApp(commands.pickCoverPicture);
+
+/** One way through changing a series' cover, from the sheet to the cover placed. */
+export class CoverChange {
+  /** The screens gone through, the one shown last. */
+  steps: readonly CoverStep[] = $state.raw([]);
+  isSetting = $state(false);
+  /** Whether the cover placed couldn't be set, until it is tried again or left. */
+  hasFailed = $state(false);
+  books: ReturnType<typeof seriesBookList> | undefined = $state.raw();
+  /** Books whose pages couldn't be reached after they were listed. */
+  away: readonly BookId[] = $state.raw([]);
+
+  readonly #series: () => CoverSeries | undefined;
+  readonly #notices: Notices;
+  readonly #set: SetCover;
+  /** Counts what was asked for, so an answer to something since left is told apart. */
+  #asked = 0;
+  #isPicking = false;
+
+  constructor(
+    series: () => CoverSeries | undefined,
+    notices: Notices,
+    set: SetCover,
+  ) {
+    this.#series = series;
+    this.#notices = notices;
+    this.#set = set;
+  }
+
+  get shown(): CoverStep | undefined {
+    return this.steps.at(-1);
+  }
+
+  get series(): CoverSeries | undefined {
+    return this.#series();
+  }
+
+  open(): void {
+    const series = this.#series();
+    if (series === undefined) {
+      return;
+    }
+    this.away = [];
+    this.books = seriesBookList(series.id, () => EVERY_BOOK_IN_ORDER);
+    void this.books.start();
+    this.steps = [{ kind: "sheet" }];
+  }
+
+  place(source: CoverSource): void {
+    this.steps = [...this.steps, { kind: "placing", source }];
+  }
+
+  /** Goes on to the books, or straight to the pages of a series' only book. */
+  async chooseBook(): Promise<void> {
+    const asked = ++this.#asked;
+    if (this.#series()?.bookCount === 1) {
+      await this.books?.load();
+      if (asked !== this.#asked) {
+        return;
+      }
+    }
+    const list = this.books?.list;
+    const [only, other] = list?.kind === "loaded" ? list.items : [];
+    if (
+      only !== undefined &&
+      other === undefined &&
+      only.file.kind === "present"
+    ) {
+      await this.choosePage(only);
+      return;
+    }
+    this.steps = [...this.steps, { kind: "books" }];
+  }
+
+  async choosePage(book: SeriesBook): Promise<void> {
+    const asked = ++this.#asked;
+    const before = this.steps;
+    this.steps = [...before, { kind: "pages", book, listed: undefined }];
+    const listed = await commands.coverPages(book.id).catch(reportFailure);
+    if (asked !== this.#asked) {
+      return;
+    }
+    if (listed?.status === "ok" && listed.data.kind === "listed") {
+      this.steps = [...before, { kind: "pages", book, listed: listed.data }];
+      return;
+    }
+    this.steps = before;
+    if (listed?.status === "ok") {
+      this.away = [...this.away, book.id];
+    } else {
+      noticeFailure(this.#notices, m.reader_unreadable(), MAY_LAPSE);
+    }
+  }
+
+  /** A wide page starts on the side its book is read from, else on the one its series is. */
+  placePage(path: CoverPage["path"]): void {
+    const { shown } = this;
+    const written =
+      shown?.kind === "pages" ? shown.listed?.readingDirection : undefined;
+    this.place({
+      kind: "page",
+      path,
+      startsAt: sideReadFirst(
+        written ?? this.#series()?.direction ?? "leftToRight",
+      ),
+    });
+  }
+
+  async choosePicture(): Promise<void> {
+    if (this.#isPicking) {
+      return;
+    }
+    const asked = ++this.#asked;
+    this.#isPicking = true;
+    const picked = await pickPicture().catch(reportFailure);
+    this.#isPicking = false;
+    const answer: CoverPicturePick =
+      picked?.status === "ok" ? picked.data : { kind: "cannotBeOpened" };
+    if (asked !== this.#asked || this.#series() === undefined) {
+      if (answer.kind === "picked") {
+        forget(answer.picture.path);
+      }
+      return;
+    }
+    switch (answer.kind) {
+      case "cancelled":
+        return;
+      case "cannotBeOpened":
+        this.#offerAnotherPicture();
+        return;
+      case "picked": {
+        const { path, width, height } = answer.picture;
+        if (this.steps.length === 0) {
+          this.open();
+        }
+        this.place({ kind: "picture", path, size: { width, height } });
+      }
+    }
+  }
+
+  #offerAnotherPicture(): void {
+    this.end();
+    this.#notices.show({
+      ...failureNotice(m.cover_picture_failed(), MAY_LAPSE),
+      action: {
+        label: m.cover_choose_another(),
+        run: () => {
+          void this.choosePicture();
+        },
+      },
+    });
+  }
+
+  /** Leaves a page or picture that turned out not to show, for another to be chosen. */
+  sourceUnavailable(): void {
+    const { shown } = this;
+    if (shown?.kind === "placing" && shown.source.kind === "picture") {
+      this.#offerAnotherPicture();
+      return;
+    }
+    this.goBack();
+    noticeFailure(this.#notices, m.reader_page_failed(), MAY_LAPSE);
+  }
+
+  /** Says that a cover placed before can't be kept, as its picture was let go. */
+  pictureGone(): void {
+    this.#offerAnotherPicture();
+  }
+
+  async set(cover: PlacedCover): Promise<void> {
+    if (this.isSetting) {
+      return;
+    }
+    const outcome = await this.#setting(cover);
+    switch (outcome) {
+      case "set":
+        this.#leave([]);
+        return;
+      case "pictureGone":
+        this.#offerAnotherPicture();
+        return;
+      case "failed":
+        this.hasFailed = true;
+    }
+  }
+
+  async useOriginal(): Promise<void> {
+    if (this.isSetting) {
+      return;
+    }
+    this.end();
+    if ((await this.#setting("original")) !== "set") {
+      noticeFailure(this.#notices, m.cover_change_failed(), MAY_LAPSE);
+    }
+  }
+
+  async #setting(cover: PlacedCover | "original"): Promise<CoverOutcome> {
+    this.isSetting = true;
+    this.hasFailed = false;
+    try {
+      return await this.#set(cover);
+    } catch (cause) {
+      reportFailure(cause);
+      return "failed";
+    } finally {
+      this.isSetting = false;
+    }
+  }
+
+  /** Goes back one screen, but not out of a cover being set. */
+  goBack(): void {
+    if (this.isSetting) {
+      return;
+    }
+    this.#letGoOfPicture();
+    this.#leave(this.steps.slice(0, -1));
+  }
+
+  /** Leaves every screen with nothing changed. */
+  end(): void {
+    if (!this.isSetting) {
+      this.#letGoOfPicture();
+    }
+    this.#leave([]);
+  }
+
+  #leave(steps: readonly CoverStep[]): void {
+    this.#asked += 1;
+    this.hasFailed = false;
+    this.steps = steps;
+  }
+
+  #letGoOfPicture(): void {
+    const { shown } = this;
+    if (shown?.kind === "placing" && shown.source.kind === "picture") {
+      forget(shown.source.path);
+    }
+  }
+}
+
+function forget(
+  picture: Parameters<typeof commands.forgetCoverPicture>[0],
+): void {
+  void commands.forgetCoverPicture(picture).catch(reportFailure);
+}

@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   centredOn,
   coverPlacement,
+  drawnBehindFrame,
   firstPlacing,
   isSmall,
   movedBy,
@@ -28,14 +29,11 @@ describe("where a picture starts", () => {
     { startsAt: "left", left: 0 },
     { startsAt: "right", left: 1400 },
     { startsAt: "middle", left: 700 },
-  ] as const)(
-    "starts a double page at its $startsAt",
-    ({ startsAt, left }) => {
-      const placing = firstPlacing(SPREAD, { startsAt });
+  ] as const)("starts a double page at its $startsAt", ({ startsAt, left }) => {
+    const placing = firstPlacing(SPREAD, { startsAt });
 
-      expect(placing).toEqual({ left, top: 0, width: 1000 });
-    },
-  );
+    expect(placing).toEqual({ left, top: 0, width: 1000 });
+  });
 
   test("starts an ordinary page in the middle whichever side is read first", () => {
     const placings = (["left", "right"] as const).map((startsAt) =>
@@ -199,8 +197,29 @@ describe("what the library is told", () => {
       }),
     );
 
-    const off = placings.filter(({ size, placing }) => !isOnPage(placing, size));
+    const off = placings.filter(
+      ({ size, placing }) => !isOnPage(placing, size),
+    );
 
     expect(off).toEqual([]);
   });
+});
+
+test("draws the part placed exactly over the frame", () => {
+  const size = { width: 2000, height: 1200 };
+  const frame = document.createElement("div");
+  const picture = document.createElement("div");
+  frame.style.cssText = "position: relative; width: 200px; height: 300px";
+  picture.style.cssText = `position: absolute; inset: 0 auto auto 0; max-inline-size: 100%; transform-origin: 0 0; ${drawnBehindFrame({ left: 500, top: 300, width: 400 }, size)}`;
+  frame.append(picture);
+  document.body.append(frame);
+
+  const shown = picture.getBoundingClientRect();
+  const over = frame.getBoundingClientRect();
+  frame.remove();
+
+  expect(shown.left - over.left).toBeCloseTo(-250, 2);
+  expect(shown.top - over.top).toBeCloseTo(-150, 2);
+  expect(shown.width).toBeCloseTo(1000, 2);
+  expect(shown.height).toBeCloseTo(600, 2);
 });

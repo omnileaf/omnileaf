@@ -165,3 +165,17 @@ export function coverPlacement(
     ),
   };
 }
+
+/** Draws the whole picture behind a frame of the cover's shape, moved and enlarged by a transform alone so that a drag lays nothing out again. */
+export function drawnBehindFrame(placing: Placing, size: Size): string {
+  const widest = widestPart(size);
+  const zoom = widest / placing.width;
+  const percent = (part: number, whole: number): string =>
+    `${String((100 * part) / whole)}%`;
+  return [
+    "max-inline-size: none",
+    `inline-size: ${percent(size.width, widest)}`,
+    `block-size: ${percent(size.height, widest * COVER_HEIGHT_PER_WIDTH)}`,
+    `transform: translate(${percent(-placing.left * zoom, size.width)}, ${percent(-placing.top * zoom, size.height)}) scale(${String(zoom)})`,
+  ].join("; ");
+}

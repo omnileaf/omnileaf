@@ -1,0 +1,363 @@
+import { afterEach, expect, test, vi } from "vitest";
+
+import type { CoverPage } from "#lib/ipc/bindings.ts";
+import { CommandFailure, type FakeBackend } from "#lib/ipc/fake-backend.ts";
+import { installFakeIpc, removeFakeIpc } from "#lib/ipc/fake-ipc.ts";
+import { Notices } from "#lib/notices/notices.ts";
+import { book } from "#lib/series/book-fixture.ts";
+import type { SeriesId } from "#lib/series/series-id.ts";
+
+import {
+  CoverChange,
+  type CoverOutcome,
+  type CoverSeries,
+  type SetCover,
+} from "./cover-change.svelte.ts";
+import { placedCover } from "./cover-source.ts";
+
+type PagePath = CoverPage["path"];
+
+const SERIES: CoverSeries = {
+  id: "0190a3e4-0000-8000-8000-0000000000a4" as SeriesId,
+  bookCount: 2,
+  hasManySections: false,
+  isOutOfReach: false,
+  showsChosen: false,
+  direction: "leftToRight",
+};
+const PAGE = { path: "pages/1", thumbnail: "thumbnails/1" };
+const PICTURE = { path: "picked/1", width: 800, height: 1200 };
+const SIZE = { width: 800, height: 1200 };
+const WHOLE = { left: 0, top: 0, width: 800 };
+
+afterEach(() => {
+  removeFakeIpc(window);
+});
+
+function started(
+  backend: Partial<FakeBackend> = {},
+  {
+    series = SERIES,
+    outcome = "set",
+  }: { series?: CoverSeries; outcome?: CoverOutcome } = {},
+) {
+  const count = series.bookCount;
+  const forgotten = vi.fn();
+  installFakeIpc(
+    window,
+    {
+      seriesBooks: () => ({
+        books: Array.from({ length: count }, (_, index) => book(index + 1)),
+        next: null,
+      }),
+      coverPages: () => ({
+        kind: "listed",
+        pages: [PAGE],
+        readingDirection: null,
+      }),
+      pickCoverPicture: () => ({ kind: "picked", picture: PICTURE }),
+      forgetCoverPicture: forgotten,
+      ...backend,
+    },
+    "omni://localhost/",
+  );
+  const notices = new Notices();
+  const show = vi.spyOn(notices, "show").mockReturnValue(undefined);
+  const set = vi.fn<SetCover>().mockResolvedValue(outcome);
+  let offered: CoverSeries | undefined = series;
+  const change = new CoverChange(() => offered, notices, set);
+  change.open();
+  return {
+    change,
+    set,
+    show,
+    forgotten,
+    stopOffering: () => {
+      offered = undefined;
+      change.end();
+    },
+  };
+}
+
+const kinds = ({ steps }: CoverChange): string[] =>
+  steps.map(({ kind }) => kind);
+
+const placing = (change: CoverChange) => {
+  const { shown } = change;
+  if (shown?.kind !== "placing") {
+    throw new Error(`placing, and not ${String(shown?.kind)}`);
+  }
+  return placedCover(shown.source, SIZE, WHOLE);
+};
+
+test("goes from the sheet to the books, a book's pages and the page placed, and back one screen at a time", async () => {
+  const { change } = started();
+
+  await change.chooseBook();
+  await change.choosePage(book(1));
+  change.placePage("pages/1" as PagePath);
+  const through = kinds(change);
+  change.goBack();
+  const back = [kinds(change)];
+  change.goBack();
+  change.goBack();
+  back.push(kinds(change));
+
+  expect(through).toEqual(["sheet", "books", "pages", "placing"]);
+  expect(back).toEqual([["sheet", "books", "pages"], ["sheet"]]);
+});
+
+test("goes straight to the pages of a series' only book", async () => {
+  const { change } = started({}, { series: { ...SERIES, bookCount: 1 } });
+
+  await change.chooseBook();
+
+  expect(kinds(change)).toEqual(["sheet", "pages"]);
+});
+
+test("lists the only book when its file is gone, so that its row can say so", async () => {
+  const { change } = started(
+    {
+      seriesBooks: () => ({
+        books: [{ ...book(1), file: { kind: "missing" } }],
+        next: null,
+      }),
+    },
+    { series: { ...SERIES, bookCount: 1 } },
+  );
+
+  await change.chooseBook();
+
+  expect(kinds(change)).toEqual(["sheet", "books"]);
+});
+
+test("goes back to the books when a book's pages are out of reach, and keeps that book apart", async () => {
+  const { change } = started({ coverPages: () => ({ kind: "outOfReach" }) });
+  await change.chooseBook();
+
+  await change.choosePage(book(2));
+
+  expect(kinds(change)).toEqual(["sheet", "books"]);
+  expect([...change.away]).toEqual([book(2).id]);
+});
+
+test("starts a wide page on the side its book is read from, else on the side its series is", async () => {
+  const sides: unknown[] = [];
+  for (const [readingDirection, direction] of [
+    ["rightToLeft", "leftToRight"],
+    [null, "rightToLeft"],
+    [null, "leftToRight"],
+  ] as const) {
+    const { change } = started(
+      {
+        coverPages: () => ({ kind: "listed", pages: [PAGE], readingDirection }),
+      },
+      { series: { ...SERIES, direction } },
+    );
+    await change.choosePage(book(1));
+    change.placePage("pages/1" as PagePath);
+    sides.push(change.shown);
+    removeFakeIpc(window);
+  }
+
+  expect(sides).toMatchObject([
+    { source: { startsAt: "right" } },
+    { source: { startsAt: "right" } },
+    { source: { startsAt: "left" } },
+  ]);
+});
+
+test("places a picked picture, and goes back from it to the sheet with the picture let go", async () => {
+  const { change, forgotten } = started();
+
+  await change.choosePicture();
+  const through = kinds(change);
+  change.goBack();
+
+  expect(through).toEqual(["sheet", "placing"]);
+  expect(kinds(change)).toEqual(["sheet"]);
+  await vi.waitFor(() => {
+    expect(forgotten).toHaveBeenCalledWith(PICTURE.path);
+  });
+});
+
+test("opens nothing for a picture that can't be opened, and offers another", async () => {
+  let pick: "cannotBeOpened" | "picked" = "cannotBeOpened";
+  const { change, show } = started({
+    pickCoverPicture: () =>
+      pick === "picked"
+        ? { kind: "picked", picture: PICTURE }
+        : { kind: "cannotBeOpened" },
+  });
+
+  await change.choosePicture();
+  const afterwards = kinds(change);
+  pick = "picked";
+  const notice = show.mock.calls[0]?.[0];
+  notice?.action?.run();
+
+  expect(afterwards).toEqual([]);
+  expect([notice?.title, notice?.action?.label]).toEqual([
+    "This picture couldn’t be opened",
+    "Choose another",
+  ]);
+  await vi.waitFor(() => {
+    expect(kinds(change)).toEqual(["sheet", "placing"]);
+  });
+});
+
+test("stays on the sheet when the picker is left without a picture", async () => {
+  const { change, show } = started({
+    pickCoverPicture: () => ({ kind: "cancelled" }),
+  });
+
+  await change.choosePicture();
+
+  expect(kinds(change)).toEqual(["sheet"]);
+  expect(show).not.toHaveBeenCalled();
+});
+
+test("lets go of a picture that comes once the cover can no longer be changed", async () => {
+  const picked = Promise.withResolvers<{
+    kind: "picked";
+    picture: typeof PICTURE;
+  }>();
+  const { change, forgotten, stopOffering } = started({
+    pickCoverPicture: () => picked.promise,
+  });
+
+  const choosing = change.choosePicture();
+  stopOffering();
+  picked.resolve({ kind: "picked", picture: PICTURE });
+  await choosing;
+
+  expect(kinds(change)).toEqual([]);
+  await vi.waitFor(() => {
+    expect(forgotten).toHaveBeenCalledWith(PICTURE.path);
+  });
+});
+
+test("leaves every screen once the cover is set", async () => {
+  const { change, set, show } = started();
+  await change.chooseBook();
+  await change.choosePage(book(1));
+  change.placePage("pages/1" as PagePath);
+
+  await change.set(placing(change));
+
+  expect(set.mock.calls[0]?.[0]).toMatchObject({
+    choice: {
+      kind: "page",
+      page: "pages/1",
+      placement: { left: 0, top: 0, width: 1_000_000 },
+    },
+  });
+  expect(kinds(change)).toEqual([]);
+  expect(show).not.toHaveBeenCalled();
+});
+
+test("keeps the picture as placed when it couldn't be set, and can't be left while it is being set", async () => {
+  const setting = Promise.withResolvers<CoverOutcome>();
+  const { change, set, show } = started();
+  set.mockReturnValue(setting.promise);
+  await change.choosePicture();
+  const { shown } = change;
+
+  const done = change.set(placing(change));
+  change.goBack();
+  const whileSetting = [change.isSetting, change.shown === shown];
+  setting.resolve("failed");
+  await done;
+
+  expect(whileSetting).toEqual([true, true]);
+  expect(change.isSetting).toBe(false);
+  expect(change.shown).toBe(shown);
+  expect(change.hasFailed).toBe(true);
+  expect(show).not.toHaveBeenCalled();
+});
+
+test("says no more that a cover couldn't be changed once it is tried again or left", async () => {
+  const { change, set } = started({}, { outcome: "failed" });
+  await change.choosePicture();
+  await change.set(placing(change));
+  const afterFailing = change.hasFailed;
+
+  const again = Promise.withResolvers<CoverOutcome>();
+  set.mockReturnValueOnce(again.promise);
+  const trying = change.set(placing(change));
+  const whileTrying = change.hasFailed;
+  again.resolve("failed");
+  await trying;
+  change.goBack();
+
+  expect([afterFailing, whileTrying, change.hasFailed]).toEqual([
+    true,
+    false,
+    false,
+  ]);
+});
+
+test("offers another picture when the one placed was let go meanwhile", async () => {
+  const { change, show } = started({}, { outcome: "pictureGone" });
+  await change.choosePicture();
+
+  await change.set(placing(change));
+
+  expect(kinds(change)).toEqual([]);
+  expect(show.mock.calls[0]?.[0].action?.label).toBe("Choose another");
+});
+
+test("puts the original back at once from the sheet", async () => {
+  const { change, set } = started();
+
+  await change.useOriginal();
+
+  expect(set.mock.calls).toEqual([["original"]]);
+  expect(kinds(change)).toEqual([]);
+});
+
+test("says so when a book's pages can't be read, and stays on the books", async () => {
+  const { change, show } = started({
+    coverPages: () => {
+      throw new CommandFailure({
+        code: "internal",
+        message: "the book could not be read",
+      });
+    },
+  });
+  await change.chooseBook();
+
+  await change.choosePage(book(1));
+
+  expect(kinds(change)).toEqual(["sheet", "books"]);
+  expect(show.mock.calls.map(([{ title }]) => title)).toEqual([
+    "This book couldn’t be opened",
+  ]);
+});
+
+test("goes back to the pages from one that doesn't show, and says so", async () => {
+  const { change, show } = started();
+  await change.chooseBook();
+  await change.choosePage(book(1));
+  change.placePage("pages/1" as PagePath);
+
+  change.sourceUnavailable();
+
+  expect(kinds(change)).toEqual(["sheet", "books", "pages"]);
+  expect(show).toHaveBeenCalledOnce();
+});
+
+test("offers another picture for a picked one that doesn't show", async () => {
+  const { change, show, forgotten } = started();
+  await change.choosePicture();
+
+  change.sourceUnavailable();
+
+  expect(kinds(change)).toEqual([]);
+  expect(forgotten).toHaveBeenCalledWith(PICTURE.path);
+  expect(show).toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: expect.objectContaining({ label: "Choose another" }) as unknown,
+    }),
+  );
+});
