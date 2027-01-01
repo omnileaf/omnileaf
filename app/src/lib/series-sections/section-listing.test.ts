@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 
 import type { BookSection, SeriesBookListing } from "#lib/ipc/bindings.ts";
 import type { PhonePlatform } from "#lib/page/platform.ts";
@@ -17,47 +17,59 @@ const LINUX_WINDOW: SectionScreen = {
   platform: "linux",
   width: "expanded",
   isTablet: false,
+  isIpad: false,
 };
 const MACOS_WINDOW: SectionScreen = {
   platform: "macos",
   width: "expanded",
   isTablet: false,
+  isIpad: false,
 };
-const WIDE_IOS_WINDOW: SectionScreen = {
+const SIDEWAYS_IPHONE: SectionScreen = {
   platform: "ios",
   width: "expanded",
   isTablet: false,
+  isIpad: false,
 };
 const NARROW_LINUX_WINDOW: SectionScreen = {
   platform: "linux",
   width: "compact",
   isTablet: false,
+  isIpad: false,
 };
 const IPHONE: SectionScreen = {
   platform: "ios",
   width: "compact",
   isTablet: false,
+  isIpad: false,
 };
 const ANDROID_PHONE: SectionScreen = {
   platform: "android",
   width: "compact",
   isTablet: false,
+  isIpad: false,
 };
 const LANDSCAPE_PHONE: SectionScreen = {
   platform: "android",
   width: "expanded",
   isTablet: false,
+  isIpad: false,
 };
 const ANDROID_TABLETS: readonly SectionScreen[] = [
-  { platform: "android", width: "medium", isTablet: true },
-  { platform: "android", width: "expanded", isTablet: true },
+  { platform: "android", width: "medium", isTablet: true, isIpad: false },
+  { platform: "android", width: "expanded", isTablet: true, isIpad: false },
+];
+const IPADS: readonly SectionScreen[] = [
+  { platform: "ios", width: "compact", isTablet: false, isIpad: true },
+  { platform: "ios", width: "medium", isTablet: true, isIpad: true },
+  { platform: "ios", width: "expanded", isTablet: true, isIpad: true },
 ];
 const WIDE_TABBED_WINDOWS: readonly SectionScreen[] = [
   IPHONE,
   ANDROID_PHONE,
   LINUX_WINDOW,
   MACOS_WINDOW,
-  WIDE_IOS_WINDOW,
+  SIDEWAYS_IPHONE,
 ];
 const EVERY_SECTION: readonly BookSection[] = [
   "volumes",
@@ -82,7 +94,7 @@ test.each(WIDE_TABBED_WINDOWS)(
 
 test.each<SectionScreen>([
   NARROW_LINUX_WINDOW,
-  { platform: "windows", width: "expanded", isTablet: false },
+  { platform: "windows", width: "expanded", isTablet: false, isIpad: false },
 ])("keeps the books in one list on $platform at width $width", (screen) => {
   expect(sectionTabs(EVERY_SECTION, screen)).toEqual([]);
 });
@@ -162,9 +174,8 @@ test.each<SectionScreen>([
   LINUX_WINDOW,
   NARROW_LINUX_WINDOW,
   LANDSCAPE_PHONE,
-  { platform: "ios", width: "medium", isTablet: true },
-  { platform: "ios", width: "expanded", isTablet: true },
-  { platform: "linux", width: "expanded", isTablet: true },
+  ...IPADS,
+  { platform: "linux", width: "expanded", isTablet: true, isIpad: false },
 ])(
   "keeps a series of volumes only unheaded on $platform at width $width",
   (screen) => {
@@ -234,7 +245,7 @@ for (const screen of WIDE_TABBED_WINDOWS) {
   });
 }
 
-test.each([IPHONE, ANDROID_PHONE, MACOS_WINDOW, WIDE_IOS_WINDOW])(
+test.each([IPHONE, ANDROID_PHONE, MACOS_WINDOW, SIDEWAYS_IPHONE])(
   "shows a series of volumes only as covers on $platform at $width width",
   (screen) => {
     const listing = sectionListing(IN_ORDER, ["volumes"], screen);
@@ -245,6 +256,30 @@ test.each([IPHONE, ANDROID_PHONE, MACOS_WINDOW, WIDE_IOS_WINDOW])(
     ]);
   },
 );
+
+describe.each(IPADS)("an iPad at $width width", (screen) => {
+  test("keeps a tab for each section", () => {
+    expect(sectionTabs(EVERY_SECTION, screen)).toEqual(EVERY_SECTION);
+  });
+
+  test.each<BookSection>(["volumes", "chapters", "specials"])(
+    "lists its %s in rows, with the books shown as chosen",
+    (section) => {
+      const chosen: SeriesBookListing = {
+        shown: "unread",
+        direction: "ascending",
+        section,
+      };
+
+      expect(sectionListing(chosen, EVERY_SECTION, screen)).toEqual(chosen);
+      expect(sectionView(chosen, EVERY_SECTION, screen)).toBe("books");
+    },
+  );
+
+  test("lists a series of volumes only in rows", () => {
+    expect(sectionView(IN_ORDER, ["volumes"], screen)).toBe("books");
+  });
+});
 
 test("keeps the books list for chapters only and for unsorted books", () => {
   expect([

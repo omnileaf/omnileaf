@@ -11,7 +11,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { followInApp } from "./follow-in-app.ts";
-import { pickIpadRow } from "./ipad-series-rows.ts";
+import { ipadRows, pickIpadRow } from "./ipad-series-rows.ts";
 import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -60,6 +60,10 @@ function covers(page: Page): Locator {
   return page.getByRole("list", { name: "Volumes" });
 }
 
+function isIpad(page: Page, platform: Platform | undefined): boolean {
+  return platform === "ios" && !isPhone(page, platform);
+}
+
 async function openSeries(page: Page): Promise<void> {
   await page.goto("/");
   await expect(heading(page, "Library")).toBeVisible();
@@ -84,8 +88,18 @@ async function expectFailureSaidElsewhere(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
-async function pickACover(page: Page): Promise<void> {
+async function pickAVolume(
+  page: Page,
+  platform: Platform | undefined,
+): Promise<void> {
   await openSeries(page);
+  if (isIpad(page, platform)) {
+    await pickIpadRow(page, "Volume 1");
+    await expect(
+      ipadRows(page).getByRole("checkbox", { name: "Select Volume 1" }),
+    ).toBeChecked();
+    return;
+  }
   await covers(page).scrollIntoViewIfNeeded();
   await selectByLongPress(page, covers(page).getByRole("listitem").first());
   await expect(
@@ -110,7 +124,7 @@ function leavesFromEverywhere(): void {
         isPhone(page, platform),
         "a phone puts the bar away while picking",
       );
-      await pickACover(page);
+      await pickAVolume(page, platform);
 
       await page
         .getByRole("navigation", { name: "Main" })
@@ -128,7 +142,7 @@ function leavesFromEverywhere(): void {
     platform,
   }) => {
     test.skip(!isPhone(page, platform), "a phone puts the bar away");
-    await pickACover(page);
+    await pickAVolume(page, platform);
 
     await followInApp(page, "/history");
 
@@ -138,11 +152,12 @@ function leavesFromEverywhere(): void {
 
   test("stops picking on Back, and goes to the library on the next one", async ({
     page,
+    platform,
   }) => {
-    await pickACover(page);
+    await pickAVolume(page, platform);
 
     await page.goBack();
-    await expect(covers(page).getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("checkbox")).toHaveCount(0);
     await expect(heading(page, SERIES_TITLE)).toBeVisible();
     await page.goBack();
 
@@ -152,21 +167,20 @@ function leavesFromEverywhere(): void {
 
   test("says in a notice that Mark read failed after another page was opened", async ({
     page,
+    platform,
   }) => {
-    await pickACover(page);
+    await pickAVolume(page, platform);
     await expectFailureSaidElsewhere(page);
   });
 
-  test("goes to the library from the link back to it", async ({
+  test("goes to the library from the link back to it once picking is over", async ({
     page,
     platform,
   }) => {
-    test.skip(
-      platform !== "ios" || isPhone(page, platform),
-      "an iPad keeps the link while picking",
-    );
-    await pickACover(page);
+    test.skip(!isIpad(page, platform), "a link an iPad draws");
+    await pickAVolume(page, platform);
 
+    await page.getByRole("button", { name: "Clear the selection" }).click();
     await page.getByRole("link", { name: "Back to the library" }).click();
 
     await expect(heading(page, "Library")).toBeVisible();
@@ -175,14 +189,14 @@ function leavesFromEverywhere(): void {
 }
 
 test.describe(
-  "a series left with a cover picked",
+  "a series left with a volume picked",
   { tag: "@native" },
   leavesFromEverywhere,
 );
 
 for (const { shape, viewport } of TABLETS) {
   test.describe(
-    `a series left with a cover picked on ${shape} tablet`,
+    `a series left with a volume picked on ${shape} tablet`,
     { tag: "@native" },
     () => {
       test.use({ viewport });

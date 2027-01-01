@@ -87,27 +87,6 @@ test.describe("covers with a progress bar on an iPad", () => {
   });
 });
 
-test.describe("a series' covers on an iPad", () => {
-  test.use({ backend: sampleLibraryOn("ios", { content: "designs" }) });
-
-  test("keep the started book's name on its neighbours' line", async ({
-    page,
-  }) => {
-    await page.goto(`/series/${sampleSeriesId(4)}`);
-    const [started, unread] = [3, 4].map((volume) =>
-      page
-        .getByRole("main")
-        .getByRole("listitem")
-        .getByText(`Volume ${String(volume)}`, { exact: true })
-        .filter({ visible: true })
-        .first(),
-    ) as [Locator, Locator];
-    await expect(started).toBeVisible();
-
-    expect((await boxOf(started)).y).toBeCloseTo((await boxOf(unread)).y, 0);
-  });
-});
-
 test.describe("History on an iPad", () => {
   test.use({
     backend: {

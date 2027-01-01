@@ -39,6 +39,7 @@ export interface SectionScreen {
   readonly platform: Platform;
   readonly width: WidthClass;
   readonly isTablet: boolean;
+  readonly isIpad: boolean;
 }
 
 /** Where a series of one kind of book is a table whichever kind that is. */
@@ -52,6 +53,12 @@ const COVERS_FOR_PICTURE_SECTIONS: SectionViews = {
   specials: "covers",
 };
 
+const ROWS_FOR_EVERY_SECTION: SectionViews = {
+  volumes: "books",
+  chapters: "books",
+  specials: "books",
+};
+
 const SECTION_VIEWS = {
   linux: COVERS_FOR_PICTURE_SECTIONS,
   macos: COVERS_FOR_PICTURE_SECTIONS,
@@ -63,6 +70,9 @@ const SECTION_VIEWS = {
 const TABBED_AT_ANY_WIDTH: readonly Platform[] = ["ios", "android"];
 
 function sectionViews(screen: SectionScreen): SectionViews | undefined {
+  if (screen.isIpad) {
+    return ROWS_FOR_EVERY_SECTION;
+  }
   return screen.width === "expanded" ||
     TABBED_AT_ANY_WIDTH.includes(screen.platform)
     ? SECTION_VIEWS[screen.platform]

@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
@@ -12,6 +13,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { sampleLibraryOn } from "./screens.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 
 const PAGE_EDGE = 16;
@@ -142,6 +144,32 @@ test.describe("an iPhone's series page", { tag: "@native" }, () => {
         (await boxOf(related.getByText("Sample Series 07"))).x,
       );
     });
+  });
+
+  test.describe("with its volumes in single chapters", () => {
+    test.use({ backend: sampleLibraryOn("ios") });
+
+    for (const scale of [1, LARGEST_TEXT_SCALE]) {
+      test(`says whole under each cover which volume it is in, with text at ${String(scale * 100)}%`, async ({
+        page,
+      }) => {
+        await setTextScale(page, scale);
+        await page.goto(`/series/${sampleSeriesId(21)}`);
+        const places = page.getByRole("main").getByText(/^In Volume \d/u);
+        await expect(places.first()).toBeVisible();
+
+        const cut = await places.evaluateAll((lines) =>
+          lines
+            .filter(
+              (line) =>
+                line.scrollWidth > line.clientWidth + 1 ||
+                line.scrollHeight > line.clientHeight + 1,
+            )
+            .map((line) => line.textContent),
+        );
+        expect(cut).toEqual([]);
+      });
+    }
   });
 
   test.describe("while it is read in", () => {

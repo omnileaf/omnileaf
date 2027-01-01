@@ -18,7 +18,11 @@
     SortDirection,
     VolumesRead,
   } from "#lib/ipc/bindings.ts";
-  import { ANDROID_TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import {
+    ANDROID_TABLET_QUERY,
+    isIpad,
+    WindowWidth,
+  } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import type { ListState } from "#lib/paging/paged-list.svelte.ts";
   import BookSearchBar from "#lib/series/BookSearchBar.svelte";
@@ -99,6 +103,7 @@
     platform: currentPlatform(),
     width: width.current,
     isTablet: isTablet.current,
+    isIpad: isIpad(),
   });
   const tabsLook = $derived(
     sectionTabsLook(screen.platform, screen.width, screen.isTablet),

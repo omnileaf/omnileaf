@@ -19,7 +19,7 @@
   import { openMenuFromKeys } from "#lib/page/menu-keys.ts";
   import { marksPicking } from "#lib/page/page-marks.ts";
   import { PickingWidth } from "#lib/page/picking-width.ts";
-  import { currentPlatform, isPointer, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { Selection } from "#lib/page/selection.svelte.ts";
   import { isPersonsBack } from "#lib/navigation/back-goes-up.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
@@ -106,7 +106,6 @@
     pickKeysOf(tiles).filter((key) => selection.has(key)).length,
   );
   const platform = currentPlatform();
-  const actsAsTheRows = platform === "android" || isPointer(platform);
   const width = new PickingWidth();
   const countId = $props.id();
   const phoneLook = phonePickingLook(platform);
@@ -597,12 +596,10 @@
       onMark={(read: ReadMark) => {
         void mark(read);
       }}
-      bookmark={actsAsTheRows ? pickedBookmark : undefined}
-      onDelete={actsAsTheRows
-        ? () => {
-            void askToRemove();
-          }
-        : undefined}
+      bookmark={pickedBookmark}
+      onDelete={() => {
+        void askToRemove();
+      }}
       onClear={() => {
         void end();
       }}

@@ -53,6 +53,11 @@ export function isPhoneOnItsSide(platform: Platform): boolean {
     : !isPointer(platform) && isMedium.current && !isTablet.current;
 }
 
+/** Whether this is an iPad, which its own sides tell in a window of any size. */
+export function isIpad(): boolean {
+  return currentPlatform() === "ios" && !hasPhoneScreen.current;
+}
+
 /** The pages open now that keep an iPhone in the phone's form whichever way it is held. */
 export const pagesInPhoneForm = new SvelteSet<symbol>();
 

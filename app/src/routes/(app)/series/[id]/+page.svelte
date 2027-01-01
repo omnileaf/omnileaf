@@ -41,7 +41,11 @@
     standInLook,
   } from "#lib/library/series-look.ts";
   import { shownCovers } from "#lib/library/shown-covers.ts";
-  import { ANDROID_TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import {
+    ANDROID_TABLET_QUERY,
+    isIpad,
+    WindowWidth,
+  } from "#lib/page/breakpoints.ts";
   import { phoneAction } from "#lib/page/action-group.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
@@ -232,6 +236,7 @@
       platform: data.appInfo.platform,
       width: width.current,
       isTablet: isTablet.current,
+      isIpad: isIpad(),
     }),
   );
   const foundId = $derived(found?.overview.id);
