@@ -294,6 +294,21 @@ test("draws an Android phone's details as flush two-line rows", async () => {
   });
 });
 
+test("builds an Android phone's details once they are first opened, and keeps them after", async () => {
+  await heroOn("android");
+  const details = page.getByRole("button", { name: "Details" });
+  const rows = () => document.querySelectorAll("dt").length;
+  const closed = rows();
+
+  await details.click();
+  const opened = rows();
+  await details.click();
+
+  expect(closed).toBe(0);
+  expect(opened).toBeGreaterThan(0);
+  expect(rows()).toBe(opened);
+});
+
 test("draws an iPhone's details as names over values in the row's own plate", async () => {
   const drawn = await detailsOn("ios");
   const row = page.getByRole("button", { name: "Details" }).element();

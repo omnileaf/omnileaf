@@ -179,6 +179,14 @@
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
+  /** An Android phone builds the details once they are first opened, as the page is built again each time a book is left. */
+  let areDetailsBuilt = $state(false);
+
+  $effect.pre(() => {
+    if (view.areDetailsOpen || !isAndroidPhone) {
+      areDetailsBuilt = true;
+    }
+  });
   const folderLine: readonly [string, ...string[]] | undefined = $derived(
     overview.folder === null
       ? undefined
@@ -397,28 +405,30 @@
           {/if}
           {#if !detailsRow?.holdsDetails}
             <CollapsibleContent>
-              <Card
-                class={[
-                  "p-lg shadow-card-rest",
-                  WINDOWS_CARD_PLATE,
-                  ANDROID_WIDE_CARD,
-                  ABOUT_DETAILS_CARD,
-                ]}
-              >
-                {@render detailsList()}
-                {#if isAndroidPhone && editing.kind === "offered"}
-                  <div class="px-native-row-start pbs-sm">
-                    <Button
-                      variant="secondary"
-                      class="inline-full"
-                      onclick={editing.onEdit}
-                    >
-                      <Icon name="pencil" />
-                      {m.series_edit_details()}
-                    </Button>
-                  </div>
-                {/if}
-              </Card>
+              {#if areDetailsBuilt}
+                <Card
+                  class={[
+                    "p-lg shadow-card-rest",
+                    WINDOWS_CARD_PLATE,
+                    ANDROID_WIDE_CARD,
+                    ABOUT_DETAILS_CARD,
+                  ]}
+                >
+                  {@render detailsList()}
+                  {#if isAndroidPhone && editing.kind === "offered"}
+                    <div class="px-native-row-start pbs-sm">
+                      <Button
+                        variant="secondary"
+                        class="inline-full"
+                        onclick={editing.onEdit}
+                      >
+                        <Icon name="pencil" />
+                        {m.series_edit_details()}
+                      </Button>
+                    </div>
+                  {/if}
+                </Card>
+              {/if}
             </CollapsibleContent>
           {/if}
         </Collapsible>
