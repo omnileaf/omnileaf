@@ -272,6 +272,7 @@
 }
 @custom-variant select-focused (&:has(select:focus-visible));
 @custom-variant with-card-action (&:has(> [data-slot="card-action"]));
+@custom-variant frames-picks (&:where([data-frames-picks] *));
 @custom-variant while-picking (:where(main[data-holds-picking]) &);
 @custom-variant while-phone-picks (:where(:root[data-holds-picking-bar]) &);
 @custom-variant keyboard-shown (&:where(:root[data-keyboard-shown] *));

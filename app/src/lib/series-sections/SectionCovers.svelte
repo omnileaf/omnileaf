@@ -5,6 +5,7 @@
   import { PicksSettle } from "#lib/library/picks-settle.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { PickingWidth } from "#lib/page/picking-width.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
@@ -59,7 +60,11 @@
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
-  const marksPicks = $derived(!isAndroidPhone);
+  const pickingWidth = new PickingWidth();
+  const framesPicks = $derived(
+    phoneOf(platform, pickingWidth.current) === "android",
+  );
+  const keepsReadMark = $derived(framesPicks && !isAndroidPhone);
   /** A screenful, and as far as the cover of the book just left, which its page shrinks into. */
   const drawnAtFirst = $derived(
     isAndroidPhone
@@ -73,7 +78,7 @@
   );
   const marksAway = marksBooksNotConnected(platform);
   const pickOrder = () => pickKeysOf(tiles);
-  const motion = new AndroidMotion("navigation");
+  const motion = new AndroidMotion("navigation", pickingWidth);
   const picksSettle = new PicksSettle<PickKey>();
 
   $effect(() =>
@@ -108,7 +113,8 @@
         : undefined}
       {look}
       {selection}
-      {marksPicks}
+      marksPicks={!framesPicks}
+      {keepsReadMark}
       {picksSettle}
       order={pickOrder}
     />
@@ -120,7 +126,8 @@
       {look}
       isStandIn={usesStandIns}
       {selection}
-      {marksPicks}
+      marksPicks={!framesPicks}
+      {keepsReadMark}
       {picksSettle}
       order={pickOrder}
     />
@@ -129,21 +136,23 @@
   {/if}
 {/snippet}
 
-<VirtualGrid
-  items={tiles}
-  key={tileKey}
-  {label}
-  {isComplete}
-  {onNearEnd}
-  {orderedBy}
-  itemsBeforeMeasuring={drawnAtFirst}
-  onRowsReady={(rows: GridRows) => {
-    foundBook?.rowsReady(rows);
-  }}
-  holdsPlace={(tile: SectionTile) => tile.kind !== "gap"}
-  {cell}
-  style={grid.track}
-  class={grid.gap}
-  itemClass="min-inline-none"
-  trailingGap={isAndroidPhone ? "dropped" : "kept"}
-/>
+<div class="contents" data-frames-picks={framesPicks || undefined}>
+  <VirtualGrid
+    items={tiles}
+    key={tileKey}
+    {label}
+    {isComplete}
+    {onNearEnd}
+    {orderedBy}
+    itemsBeforeMeasuring={drawnAtFirst}
+    onRowsReady={(rows: GridRows) => {
+      foundBook?.rowsReady(rows);
+    }}
+    holdsPlace={(tile: SectionTile) => tile.kind !== "gap"}
+    {cell}
+    style={grid.track}
+    class={grid.gap}
+    itemClass="min-inline-none"
+    trailingGap={isAndroidPhone ? "dropped" : "kept"}
+  />
+</div>

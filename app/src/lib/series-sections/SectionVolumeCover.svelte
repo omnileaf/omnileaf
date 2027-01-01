@@ -28,6 +28,7 @@
     isStandIn,
     selection,
     marksPicks,
+    keepsReadMark,
     picksSettle,
     order,
   }: {
@@ -38,6 +39,8 @@
     isStandIn: boolean;
     selection: Selection<PickKey> | undefined;
     marksPicks: boolean;
+    /** Whether a read volume keeps its tick while covers are being picked. */
+    keepsReadMark: boolean;
     picksSettle: PicksSettle<PickKey>;
     order: () => readonly PickKey[];
   } = $props();
@@ -73,16 +76,14 @@
       class={[look.cover, isPicked && look.pickedCover]}
     >
       <CoverImage {cover} {coverUrl} />
-      {#if isSelecting}
-        {#if marksPicks}
-          <SelectionMark
-            isOn={isPicked}
-            class={look.mark}
-            onClass={look.markOn}
-            offClass={look.markOff}
-          />
-        {/if}
-      {:else if isRead}
+      {#if isSelecting && marksPicks}
+        <SelectionMark
+          isOn={isPicked}
+          class={look.mark}
+          onClass={look.markOn}
+          offClass={look.markOff}
+        />
+      {:else if isRead && (!isSelecting || keepsReadMark)}
         <span data-read-mark aria-hidden="true" class={look.readMark}>
           <Icon name="check" size={look.readCheckSize} />
         </span>
