@@ -5,6 +5,7 @@
   import { navigateFrom, navigateTo } from "#lib/navigation/navigate-to.ts";
   import type { ResolvedPathname } from "$app/types";
   import { LongPress } from "#lib/components/long-press.ts";
+  import { endPress } from "#lib/components/ui/ripple/press-end.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
 
@@ -89,6 +90,13 @@
     return (
       event.detail > 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey
     );
+  }
+
+  function pickHeld(): void {
+    if (element !== undefined && selection !== undefined && staysOneElement) {
+      endPress(element);
+    }
+    selection?.begin(id);
   }
 
   async function startPickingFromKeys(event: KeyboardEvent): Promise<void> {
@@ -264,9 +272,7 @@
       }
       onpointerdown?.(event);
       longPress.pointerWentDown(event);
-      longPress.pressed(event, () => {
-        selection?.begin(id);
-      });
+      longPress.pressed(event, pickHeld);
     }}
     onpointermove={(event) => {
       if (!isPicking) {

@@ -83,7 +83,9 @@ test("ripples an Android library cover on its pressed layer, shown at once", () 
 
   expect(tile).toContain(RIPPLE_OVER);
   expect(tile).toContain("max-medium:active:after:transition-none");
-  expect(tile).toContain("max-medium:active:after:bg-native-row-pressed");
+  expect(tile).toContain(
+    "max-medium:not-data-press-ended:active:after:bg-native-row-pressed",
+  );
 });
 
 test("ripples an Android tab inside its pill", () => {

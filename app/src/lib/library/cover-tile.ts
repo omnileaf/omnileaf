@@ -107,7 +107,7 @@ const ANDROID_GRID =
 
 const ANDROID_TILE_META = `max-medium:mbs-xs max-medium:text-native-tile-meta/native-tile-meta max-medium:font-native-tile-meta max-medium:tracking-native-tile-meta ${ANDROID_PICKED_CAPTION}`;
 
-const ANDROID_PRESS_LAYER = `${RIPPLE_OVER} max-medium:active:after:transition-none max-medium:after:pointer-events-none max-medium:after:absolute max-medium:after:-inset-xs max-medium:after:rounded-native-cover max-medium:after:transition-control max-medium:active:after:bg-native-row-pressed max-medium:aria-checked:after:inset-x-none max-medium:aria-checked:after:inset-bs-[var(--picked-room,0px)] max-medium:aria-checked:after:inset-be-[var(--picked-below,0px)] max-medium:aria-checked:after:rounded-native-picked-tile`;
+const ANDROID_PRESS_LAYER = `${RIPPLE_OVER} max-medium:active:after:transition-none max-medium:after:pointer-events-none max-medium:after:absolute max-medium:after:-inset-xs max-medium:after:rounded-native-cover max-medium:after:transition-control max-medium:not-data-press-ended:active:after:bg-native-row-pressed max-medium:aria-checked:after:inset-x-none max-medium:aria-checked:after:inset-bs-[var(--picked-room,0px)] max-medium:aria-checked:after:inset-be-[var(--picked-below,0px)] max-medium:aria-checked:after:rounded-native-picked-tile`;
 
 const ANDROID_FRAME_ON_COVER = "max-medium:[--picked-below:var(--spacing-2xs)]";
 
