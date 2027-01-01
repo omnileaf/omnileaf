@@ -200,6 +200,7 @@ test.describe("books removed from History", { tag: "@native" }, () => {
     await remove(page, 4);
     await undo(page);
     await expect(rowOf(page, 4)).toHaveCount(1);
+    await expect(notices(page)).toHaveCount(0);
     await remove(page, 4);
     await expectOnlyNotice(page, REMOVED);
 
