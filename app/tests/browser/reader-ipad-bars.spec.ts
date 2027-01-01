@@ -19,6 +19,8 @@ import {
   READER_MORE,
   servePages,
 } from "./reader-book.ts";
+import { sampleLibraryOn } from "./screens.ts";
+import { sampleBookId } from "../../src/lib/sample-library/sample-library.ts";
 
 const UPRIGHT = { width: 834, height: 1194 };
 const ON_ITS_SIDE = { width: 1180, height: 820 };
@@ -126,6 +128,27 @@ test.describe("a panel beside the page on an iPad", () => {
       );
     });
   }
+});
+
+test.describe("a book that couldn't be opened on an iPad", () => {
+  test.use({
+    backend: sampleLibraryOn("ios", { reader: "open-fails" }),
+    viewport: UPRIGHT,
+    screen: UPRIGHT,
+  });
+
+  test("keeps its series' name clear of Back", async ({ page }) => {
+    await page.goto(`/read/${sampleBookId(4, 3)}`);
+    const place = page.getByRole("navigation", { name: "Breadcrumb" });
+    const name = place.getByText("Sample Series 04").filter({ visible: true });
+    await expect(name).toBeVisible();
+
+    const back = await boxOf(place.getByRole("link").first());
+
+    expect((await boxOf(name)).x).toBeGreaterThanOrEqual(
+      back.x + back.width + GAP,
+    );
+  });
 });
 
 test.describe("guided panels on an iPad", () => {

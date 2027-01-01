@@ -206,10 +206,10 @@
 {:else}
   <header
     class={[
-      "pbe-xs narrow-desktop:-mbs-md narrow-desktop:pbe-md",
+      "narrow-desktop:-mbs-md narrow-desktop:pbe-md",
       hasTabsAtTop
-        ? "block-top-tab-bar-row flex items-center"
-        : "-ms-page-start -mbs-title-gap ps-series-bar-start ios:max-medium:ps-page-start",
+        ? "block-top-tab-bar-row flex items-center pbe-native-large-title-above"
+        : "-ms-page-start -mbs-title-gap ps-series-bar-start pbe-xs ios:max-medium:ps-page-start",
     ]}
   >
     {#if isOnPhone || isAndroid}
@@ -256,7 +256,7 @@
   >
     {#if !isAndroid}
       <div class="flex flex-col gap-2xs">
-        {#if isOnPhone}
+        {#if isOnPhone || hasTabsAtTop}
           <PageHeading title={shownName} size="large" />
         {:else}
           <h1

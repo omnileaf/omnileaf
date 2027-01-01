@@ -70,6 +70,7 @@
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
+  import { hasTopTabBar } from "#lib/page/platform.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
@@ -643,6 +644,7 @@
         class={[
           "flex items-center",
           searchesInAField && "search-field:hidden",
+          hasTopTabBar(platform, width.current) && "pbs-below-top-tab-bar",
           android.isOn ? ANDROID_HISTORY_SEARCH_BAR : "gap-sm",
         ]}
       >

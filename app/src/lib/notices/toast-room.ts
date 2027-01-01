@@ -4,7 +4,7 @@ import { on } from "svelte/events";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { stillToRise } from "#lib/navigation/bar-trade.ts";
-import { EXPANDED_QUERY, MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
+import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
 import { currentPlatform } from "#lib/page/platform.ts";
 import { safeAreaInsets } from "#lib/page/safe-area.ts";
 
@@ -509,10 +509,9 @@ export const keepsToastsBelowTopBar: Attachment<HTMLElement> = holdsRoom(
 );
 
 function pageCardRoom(card: HTMLElement): number {
-  const spansWindow = !matchMedia(EXPANDED_QUERY).matches;
-  return spansWindow
-    ? window.innerHeight -
-        Math.max(card.getBoundingClientRect().top, noticeBlock())
+  const box = card.getBoundingClientRect();
+  return crossesNoticeColumn(box)
+    ? window.innerHeight - Math.max(box.top, noticeBlock())
     : 0;
 }
 

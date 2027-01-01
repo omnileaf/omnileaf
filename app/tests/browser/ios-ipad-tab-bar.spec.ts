@@ -74,6 +74,25 @@ test.describe("the tab bar on an iPad", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
+  for (const edge of ["top", "bottom"] as const) {
+    test(`takes a tap at the ${edge} edge of the capsule as a tap on the tab there`, async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const [bar, tab] = await Promise.all([
+        boxOf(mainBar(page)),
+        boxOf(mainBar(page).getByRole("link", { name: "History" })),
+      ]);
+
+      await page.mouse.click(
+        tab.x + tab.width / 2,
+        edge === "top" ? bar.y + 1 : bar.y + bar.height - 1,
+      );
+
+      await expect(page).toHaveURL(/\/history$/);
+    });
+  }
+
   test("rings a tab inside its capsule when the keyboard reaches it", async ({
     page,
   }) => {
@@ -127,6 +146,32 @@ test.describe("History on an iPad", () => {
     expect(clear.x).toBeGreaterThan(search.x);
     expect(clear.y + clear.height / 2).toBeCloseTo(bar.y + bar.height / 2, 0);
   });
+
+  for (const [held, viewport] of Object.entries({
+    upright: { width: 834, height: 1194 },
+    "on its side": { width: 1194, height: 834 },
+  })) {
+    test(`opens its search below the bar with the iPad ${held}`, async ({
+      page,
+    }) => {
+      test.skip(viewportOf(page).width < MEDIUM_MIN_WIDTH, "iPads only");
+      await page.setViewportSize(viewport);
+      await page.goto("/history");
+      await page.getByRole("button", { name: "Search History" }).click();
+      const field = page.getByRole("searchbox", { name: "Search History" });
+      await expect(field).toBeFocused();
+
+      const bar = await boxOf(mainBar(page));
+      for (const control of [
+        field,
+        page.getByRole("button", { name: "Back to History" }),
+      ]) {
+        expect((await boxOf(control)).y).toBeGreaterThanOrEqual(
+          bar.y + bar.height,
+        );
+      }
+    });
+  }
 });
 
 test.describe("a page inside a section on an iPad", () => {

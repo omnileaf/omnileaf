@@ -19,6 +19,8 @@ export interface JumpListLook {
   readonly progressRow: string;
   readonly current: string;
   readonly titleLine: string;
+  /** Gives the book being read its name whole once large text leaves too little room beside its badge. */
+  readonly currentLineInLargeText: string;
   readonly title: string;
   readonly bookmark: string;
   readonly currentTitle: string;
@@ -60,6 +62,7 @@ export const JUMP_LIST_LOOK: JumpListLook = {
   progressRow: "",
   current: "border-accent bg-hover",
   titleLine: "flex items-center gap-sm min-inline-none",
+  currentLineInLargeText: "",
   title: "truncate text-body font-medium expanded:text-small",
   bookmark: "",
   currentTitle: "",
@@ -86,6 +89,7 @@ const PHONE_LOOK: JumpListLook = {
   progressRow: "",
   current: "",
   titleLine: "flex items-center gap-sm min-inline-none",
+  currentLineInLargeText: "",
   title: "truncate",
   bookmark: "",
   currentTitle: "",
@@ -106,6 +110,7 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     list: cn(PHONE_LOOK.list, "mx-lg border", GROUP_PLATE),
     rowLayout: "grid grid-cols-setting-grid content-center gap-x-md gap-y-none",
     titleLine: "col-start-1 flex items-center gap-sm min-inline-none",
+    currentLineInLargeText: "flex-wrap gap-y-none",
     bookmark: "text-accent",
     currentTitle: "font-semibold! text-native-on-jump-current",
     readTitle: "",
@@ -154,6 +159,12 @@ const IOS_TOOLS: JumpListPhoneTools = {
   isCrowdedAtLargeText: false,
 };
 
+const IPAD_TOOLS: JumpListPhoneTools = {
+  ...IOS_TOOLS,
+  crowded:
+    "-my-xs scrollbar-none touch-pan-x scroll-px-lg overflow-x-auto py-xs *:shrink-0",
+};
+
 const ANDROID_TOOLS: JumpListPhoneTools = {
   sort: "plain",
   sortTone: "text-muted",
@@ -165,9 +176,15 @@ const ANDROID_TOOLS: JumpListPhoneTools = {
   isCrowdedAtLargeText: true,
 };
 
-/** Keeps to the platform alone, since a button on its way out still asks for its look once the screen has turned too wide for a phone's. */
-export function jumpListPhoneTools(platform: Platform): JumpListPhoneTools {
-  return platform === "android" ? ANDROID_TOOLS : IOS_TOOLS;
+/** Answers at every width, since a button on its way out still asks for its look once the screen has turned too wide for a phone's. */
+export function jumpListPhoneTools(
+  platform: Platform,
+  isOnIpad: boolean,
+): JumpListPhoneTools {
+  if (platform === "android") {
+    return ANDROID_TOOLS;
+  }
+  return isOnIpad ? IPAD_TOOLS : IOS_TOOLS;
 }
 
 export function jumpListPhoneLook(

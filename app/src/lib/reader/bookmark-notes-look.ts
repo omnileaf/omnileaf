@@ -32,6 +32,7 @@ export interface BookmarkNotesLook {
   readonly save: string;
   readonly textButton: TextButton;
   readonly heading: string;
+  readonly empty: string;
   readonly list: string;
   readonly row: string;
   readonly showsPictures: boolean;
@@ -50,6 +51,7 @@ const TODAYS_LOOK: BookmarkNotesLook = {
   save: "",
   textButton: { look: "quiet" },
   heading: "text-label font-semibold",
+  empty: "",
   list: "divide-y divide-border",
   row: "flex items-start gap-sm",
   showsPictures: false,
@@ -69,6 +71,7 @@ const ANDROID_PHONE_LOOK: BookmarkNotesLook = {
   save: "flex-1",
   textButton: { variant: "plain" },
   heading: "py-sm text-body font-medium tracking-normal text-accent",
+  empty: "",
   list: "flex flex-col",
   row: `${SHEET_ROW} flex-nowrap`,
   showsPictures: true,
@@ -84,6 +87,7 @@ const IPHONE_LOOK: BookmarkNotesLook = {
   saveVariant: "primary",
   save: "flex-1",
   heading: IPHONE_SHEET_HEADING,
+  empty: "px-list-row",
   list: IPHONE_SHEET_CARD,
   row: "flex items-center gap-sm border-bs border-native-row-rule ps-list-row",
   page: ROW_TITLE_TYPE,

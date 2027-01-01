@@ -53,6 +53,9 @@ const TODAYS_LOOK: ReadingSettingsSheetLook = {
   surface: "",
 };
 
+const IPHONE_TITLE =
+  "col-start-2 text-center wrap-anywhere text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title";
+
 const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
   android: {
     phone: "android",
@@ -77,8 +80,7 @@ const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
     phone: "ios",
     backdrop: "clear",
     header: "grid grid-cols-reader-sheet-header items-center gap-x-xs px-lg",
-    title:
-      "col-start-2 text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
+    title: `${IPHONE_TITLE} py-reader-sheet-title`,
     body: TODAYS_LOOK.body,
     list: TODAYS_LOOK.list,
     surface: "",
@@ -106,7 +108,7 @@ export interface AutoScrollSpeedSheetLook extends ReadingSettingsSheetLook {
   readonly end: string;
 }
 
-/** The speed sheet has no tabs, so on an Android phone its title follows the handle in the flow and its rows start closer to the title. */
+/** The speed sheet has no tabs, so its title keeps no room for Done and on an Android phone follows the handle in the flow and its rows start closer to the title. */
 export function autoScrollSpeedSheetLook(
   platform: Platform,
   width: WidthClass,
@@ -119,5 +121,9 @@ export function autoScrollSpeedSheetLook(
         list: "pbs-speed-sheet-start",
         end: "pbe-speed-sheet-end",
       }
-    : { ...look, end: "pbe-sheet-bottom" };
+    : {
+        ...look,
+        title: look.phone === "ios" ? IPHONE_TITLE : look.title,
+        end: "pbe-sheet-bottom",
+      };
 }

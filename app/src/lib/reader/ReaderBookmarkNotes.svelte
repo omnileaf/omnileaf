@@ -279,7 +279,9 @@
     {m.reader_bookmark_note_saved()}
   </h3>
   {#if saved.length === 0}
-    <p class={[look.note, "text-muted"]}>{m.reader_bookmark_note_empty()}</p>
+    <p class={[look.note, look.empty, "text-muted"]}>
+      {m.reader_bookmark_note_empty()}
+    </p>
   {:else}
     <ul class={look.list}>
       {#each saved as index (index)}

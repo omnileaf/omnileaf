@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import {
+  accessibilityViolations,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -87,6 +88,14 @@ test.describe("selecting series on an iPhone", { tag: "@native" }, () => {
     expect(remove.x + remove.width).toBeGreaterThan(
       viewportOf(page).width - 24,
     );
+  });
+
+  test("keeps every part in the page's own regions for a screen reader", async ({
+    page,
+  }) => {
+    await startSelecting(page);
+
+    expect(await accessibilityViolations(page)).toEqual([]);
   });
 
   test("sizes Select all and Done to their words, on one line", async ({

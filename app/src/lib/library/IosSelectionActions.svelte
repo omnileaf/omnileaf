@@ -50,13 +50,13 @@
   ]);
 </script>
 
-<Portal>
+<Portal to="main">
   <div
     role="group"
     {@attach reveal}
     aria-label={m.library_selection_toolbar()}
     class={[
-      "fixed inset-s-page-start inset-e-page-end inset-be-floating-gap z-tab-bar flex items-center",
+      "fixed inset-s-page-start inset-e-page-end inset-be-floating-gap z-tab-bar flex flex-wrap items-center gap-y-sm",
       SELECTION_REVEAL_LOOK,
       isSpread ? "justify-between" : "justify-center gap-md",
     ]}

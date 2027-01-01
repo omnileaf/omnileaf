@@ -116,7 +116,7 @@
   <SelectionToolbar
     label={m.series_selection_toolbar()}
     count={m.series_selected_books({ count })}
-    class="android:gap-sm"
+    class="ios:gap-xs android:gap-sm"
   >
     {#each MARKS as { mark, icon: MarkIcon, label } (mark)}
       <Tooltip
@@ -132,7 +132,7 @@
           <Button
             {...props}
             look="bar-icon"
-            class="block-pointer-target inline-pointer-target android:native-target"
+            class="block-pointer-target inline-pointer-target ios:native-target android:native-target"
           >
             <MarkIcon size={ICON_SIZE} aria-hidden="true" />
           </Button>
@@ -151,7 +151,7 @@
           <Button
             {...props}
             look="bar-icon"
-            class="block-pointer-target inline-pointer-target android:native-target"
+            class="block-pointer-target inline-pointer-target ios:native-target android:native-target"
           >
             {#if bookmark.isBookmarking}
               <BookmarkPlus size={ICON_SIZE} aria-hidden="true" />
@@ -174,7 +174,7 @@
           <Button
             {...props}
             look="bar-icon"
-            class="block-pointer-target inline-pointer-target android:native-target"
+            class="block-pointer-target inline-pointer-target ios:native-target android:native-target"
           >
             <Trash size={ICON_SIZE} aria-hidden="true" />
           </Button>
@@ -196,7 +196,7 @@
         <Button
           {...props}
           look="bar-icon"
-          class="px-sm text-muted block-pointer-target android:native-target"
+          class="px-sm text-muted block-pointer-target ios:native-target android:native-target"
         >
           {#if hasFinePointer.current}
             <Kbd>{m.series_escape_key()}</Kbd>

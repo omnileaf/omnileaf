@@ -36,7 +36,7 @@
   } = $props();
 </script>
 
-<div class="mbs-sm flex flex-col gap-xl">
+<div class="mbs-pane-gap flex flex-col gap-xl ios:max-medium:mbs-sm">
   <div class={[IOS_GROUP, "gap-lg"]}>
     <p class={IOS_NOTE}>{m.permissions_intro()}</p>
     <ul

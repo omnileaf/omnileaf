@@ -18,6 +18,7 @@ const TABLET_WINDOWS = [
   { width: 820, height: 1180 },
   { width: 1180, height: 820 },
 ] as const;
+const NATIVE_TARGET_PX = 44;
 const MARK_FAILED = "Couldn’t mark those books. Try again.";
 
 let shelf = new SectionShelf([]);
@@ -216,6 +217,31 @@ test.describe(
         await page.setViewportSize(phone);
 
         await expect(count(page)).toHaveText("2 selected");
+      });
+
+      test(`gives every action room for a finger in a window ${String(tablet.width)} px wide`, async ({
+        page,
+      }) => {
+        await holdFirstCover(page);
+
+        await page.setViewportSize(tablet);
+        await expect(bar(page)).toHaveCount(0);
+        await settle(actions(page));
+
+        const sides = await actions(page)
+          .getByRole("button")
+          .evaluateAll((buttons) =>
+            buttons.flatMap((button) => {
+              const { width, height } = button.getBoundingClientRect();
+              const reach = getComputedStyle(button, "::before");
+              return [
+                Math.max(width, Number.parseFloat(reach.width) || 0),
+                Math.max(height, Number.parseFloat(reach.height) || 0),
+              ];
+            }),
+          );
+        expect(sides.length).toBeGreaterThan(0);
+        expect(Math.min(...sides)).toBeGreaterThanOrEqual(NATIVE_TARGET_PX);
       });
     }
 
