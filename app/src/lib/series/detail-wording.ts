@@ -8,6 +8,7 @@ import type { ChangedField, EditableField } from "./detail-edits.ts";
 import type { PersonChip } from "./person-chips.ts";
 
 const CHANGED_NAMES = {
+  cover: () => m.edit_details_changed_cover(),
   title: () => m.edit_details_changed_title(),
   people: () => m.edit_details_changed_people(),
   tags: () => m.edit_details_changed_tags(),

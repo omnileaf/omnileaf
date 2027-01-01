@@ -1,8 +1,10 @@
 import { CircleCheck } from "@lucide/svelte";
 
 import { touchResponse } from "#lib/haptics/touch-response.ts";
+import { isCoreFailure } from "#lib/errors/core-failure.ts";
 import {
   commands,
+  type CoverChoice,
   type DetailSubmission,
   type SeriesDetails,
 } from "#lib/ipc/bindings.ts";
@@ -28,6 +30,8 @@ export interface DetailsBeingEdited {
   readonly editor: DetailSubmission["editor"];
   draft: DetailDraft;
   saving: boolean;
+  /** The cover the library took last, which a later save leaves as it is. */
+  coverKept?: DetailDraft["cover"];
   submission?: {
     readonly fingerprint: string;
     readonly request: DetailSubmission;
@@ -36,6 +40,8 @@ export interface DetailsBeingEdited {
 
 export type DetailsSaved =
   | { readonly kind: "failed"; readonly said: string | undefined }
+  /** The picture placed as the cover was let go before it could be kept. */
+  | { readonly kind: "pictureGone" }
   | { readonly kind: "saved" }
   | { readonly kind: "savedEarlierDraft" };
 
@@ -85,8 +91,10 @@ export async function saveDetails(
   const respond = touchResponse();
   const draft = editing.draft;
   const edits = editsOf(editing.details, draft);
-  const fields = changesBetween(editing.opened, draft);
-  const fingerprint = JSON.stringify({ edits, fields });
+  const changed = changesBetween(editing.opened, draft);
+  const fields = changed.filter((field) => field !== "cover");
+  const cover = coverToSend(editing);
+  const fingerprint = JSON.stringify({ edits, fields, cover });
   if (editing.submission?.fingerprint !== fingerprint) {
     editing.submission = {
       fingerprint,
@@ -95,19 +103,27 @@ export async function saveDetails(
         revision: (editing.submission?.request.revision ?? 0) + 1,
         edits,
         fields,
+        cover,
       },
     };
   }
 
   const saved = await sendSubmission(id, editing, editing.submission.request);
   if (saved.status === "error") {
+    if (
+      isCoreFailure(saved.error) &&
+      saved.error.code === "pickedPictureGone"
+    ) {
+      return { kind: "pictureGone" };
+    }
     return {
       kind: "failed",
       said: failureTitleOf(saved.error, m.edit_details_save_failed()),
     };
   }
+  editing.coverKept = draft.cover;
   readerReturnsFor(document).forgetFound();
-  if (fields.length > 0) {
+  if (changed.length > 0) {
     respond("confirm");
   }
   const notice = {
@@ -128,6 +144,19 @@ export async function saveDetails(
         ? "saved"
         : "savedEarlierDraft",
   };
+}
+
+function coverToSend({
+  draft: { cover },
+  coverKept,
+}: DetailsBeingEdited): CoverChoice | null {
+  if (
+    cover === undefined ||
+    JSON.stringify(cover) === JSON.stringify(coverKept)
+  ) {
+    return null;
+  }
+  return cover === "original" ? { kind: "original" } : cover.choice;
 }
 
 async function sendSubmission(

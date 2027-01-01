@@ -1,6 +1,11 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { coverPlacement } from "#lib/change-cover/cover-placing.ts";
+import {
+  type PickedPicturePath,
+  type PlacedCover,
+} from "#lib/change-cover/cover-source.ts";
 import { followTouches } from "#lib/haptics/touch-response.ts";
 import type { SeriesDetails } from "#lib/ipc/bindings.ts";
 import { readerReturnsFor } from "#lib/navigation/reader-returns.ts";
@@ -22,7 +27,7 @@ const DETAILS: SeriesDetails = {
   isRatedAdult: false,
 };
 
-const save = vi.fn<() => unknown>();
+const save = vi.fn<(sent?: unknown) => unknown>();
 const played = vi.fn<(sent: unknown) => void>();
 let stop: () => void;
 
@@ -34,7 +39,7 @@ beforeEach(() => {
       played(sent);
       return null;
     }
-    return save();
+    return save(sent);
   });
   stop = followTouches(document);
   document.dispatchEvent(
@@ -102,4 +107,58 @@ test("lets go of what a search found once the details are saved, and again once 
   await vi.waitFor(() => {
     expect([onceSaved, letGo.mock.calls.length]).toEqual([1, 2]);
   });
+});
+
+const PLACED: PlacedCover = {
+  choice: {
+    kind: "picture",
+    picture: "picked/1" as PickedPicturePath,
+    placement: coverPlacement(
+      { left: 0, top: 0, width: 800 },
+      { width: 800, height: 1200 },
+    ),
+  },
+  url: "omni://localhost/picked/1",
+  size: { width: 800, height: 1200 },
+  placing: { left: 0, top: 0, width: 800 },
+};
+
+function withCover(cover: DetailsBeingEdited["draft"]["cover"]) {
+  const details = editing("The Harbour Gate");
+  details.draft = { ...details.draft, cover };
+  return details;
+}
+
+test("sends a placed cover with the other details, and only once", async () => {
+  const details = withCover(PLACED);
+  save.mockReturnValue(null);
+
+  await saveDetails(SERIES, details, new Notices());
+  details.draft = { ...details.draft, title: "The Second Gate" };
+  await saveDetails(SERIES, details, new Notices());
+
+  expect(save.mock.calls).toMatchObject([
+    [{ submission: { cover: PLACED.choice, fields: ["title"] } }],
+    [{ submission: { cover: null, fields: ["title"] } }],
+  ]);
+});
+
+test("asks for the original cover once an edited one is taken back", async () => {
+  save.mockReturnValue(null);
+
+  await saveDetails(SERIES, withCover("original"), new Notices());
+
+  expect(save.mock.calls).toMatchObject([
+    [{ submission: { cover: { kind: "original" } } }],
+  ]);
+});
+
+test("tells a picture that was let go from every other refusal", async () => {
+  save.mockRejectedValueOnce({ code: "pickedPictureGone", message: "gone" });
+  const details = withCover(PLACED);
+
+  const saved = await saveDetails(SERIES, details, new Notices());
+
+  expect(saved).toEqual({ kind: "pictureGone" });
+  expect(details.draft.title).toBe("The Harbour Gate");
 });

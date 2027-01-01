@@ -1,8 +1,10 @@
 <script lang="ts">
   import { Pencil } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
-  import { type Snippet, untrack } from "svelte";
+  import { onDestroy, type Snippet, untrack } from "svelte";
 
+  import ChangeCover from "#lib/change-cover/ChangeCover.svelte";
+  import { focusWayIn } from "#lib/change-cover/return-focus.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { SheetBar } from "#lib/components/ui/drawer/index.ts";
@@ -11,6 +13,7 @@
   import type { CoverUrl } from "#lib/library/cover-url.ts";
   import { GROUPED_FOOTNOTE_TYPE } from "#lib/library/group-look.ts";
   import InlineProblem from "#lib/library/InlineProblem.svelte";
+  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import {
@@ -44,6 +47,7 @@
   } from "./edit-details-look.ts";
   import DiscardDetailsDialog from "./DiscardDetailsDialog.svelte";
   import EditDetailsFields from "./EditDetailsFields.svelte";
+  import { EditedCover } from "./edited-cover.svelte.ts";
   import type { EditedSeries } from "./edited-series.ts";
   import type { RemovedDetail } from "./removed-detail.ts";
   import RemovedDetailStatus from "./RemovedDetailStatus.svelte";
@@ -81,6 +85,12 @@
   let isAsking = $state(false);
   let undoOffer = $state<UndoOffer | undefined>();
   let removed = $state.raw<RemovedDetail | undefined>();
+  const androidPhone = new AndroidPhoneEitherWay();
+  const cover = new EditedCover(
+    () => (!usesStandIns && androidPhone.isOn ? series?.changing : undefined),
+    () => editing,
+    { notices, offerUndo },
+  );
   let problem = $state<{ readonly message: string; readonly at: string }>();
   const draftState = $derived(
     editing === undefined ? undefined : JSON.stringify(editing.draft),
@@ -92,6 +102,15 @@
     }
   });
 
+  onDestroy(() => {
+    cover.close();
+  });
+
+  function offerUndo(offer: UndoOffer): void {
+    undoOffer = offer;
+    removed = undefined;
+  }
+
   const changed = $derived(
     editing === undefined ? [] : changesBetween(editing.opened, editing.draft),
   );
@@ -101,6 +120,7 @@
   $effect(() => {
     const id = usesStandIns ? undefined : series?.id;
     untrack(() => {
+      cover.close();
       editing = undefined;
       isAsking = false;
       undoOffer = undefined;
@@ -148,7 +168,9 @@
     const sent = editing;
     problem = undefined;
     const saved = await saveDetails(id, sent, notices);
-    if (saved.kind === "failed") {
+    if (saved.kind === "pictureGone") {
+      cover.pictureGone();
+    } else if (saved.kind === "failed") {
       sayFailure(saved.said, sent);
     } else if (sent !== editing) {
       await showSavedDetails(id);
@@ -211,6 +233,7 @@
       details={editing.details}
       countsAgeRatings={editing.countsAgeRatings}
       draft={editing.draft}
+      cover={cover.isOffered ? cover : undefined}
       {adding}
       {addingTag}
       {isGrouped}
@@ -223,10 +246,7 @@
           editing.draft = draft;
         }
       }}
-      offerUndo={(offer: UndoOffer) => {
-        undoOffer = offer;
-        removed = undefined;
-      }}
+      {offerUndo}
       onRemoved={(name: string) => {
         removed = { name };
       }}
@@ -377,6 +397,12 @@
     }}
   />
 {/if}
+<ChangeCover
+  change={cover.change}
+  onReturnFocus={() => {
+    focusWayIn('[data-opens="change-cover"]');
+  }}
+/>
 {#if !usesStandIns && shown.current !== undefined}
   <DiscardDetailsDialog
     isOpen={isAsking}

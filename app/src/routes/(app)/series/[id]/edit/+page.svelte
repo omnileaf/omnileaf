@@ -1,9 +1,12 @@
 <script lang="ts">
   import { X } from "@lucide/svelte";
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
 
   import { afterNavigate, beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import ChangeCover from "#lib/change-cover/ChangeCover.svelte";
+  import { coverSeriesOf } from "#lib/change-cover/cover-series.ts";
+  import { focusWayIn } from "#lib/change-cover/return-focus.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { commands, type SeriesPerson } from "#lib/ipc/bindings.ts";
@@ -21,6 +24,7 @@
     leaveOverlaysThen,
     optionsToCarry,
   } from "#lib/navigation/overlay-back.ts";
+  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
@@ -55,6 +59,7 @@
   } from "#lib/series/details-to-edit.ts";
   import DiscardDetailsDialog from "#lib/series/DiscardDetailsDialog.svelte";
   import EditDetailsFields from "#lib/series/EditDetailsFields.svelte";
+  import { EditedCover } from "#lib/series/edited-cover.svelte.ts";
   import type { EditedSeries } from "#lib/series/edited-series.ts";
   import type { RemovedDetail } from "#lib/series/removed-detail.ts";
   import RemovedDetailStatus from "#lib/series/RemovedDetailStatus.svelte";
@@ -86,6 +91,12 @@
   const addingTag = new AddingTag();
   let editing = $state<DetailsBeingEdited | undefined>();
   let removed = $state.raw<RemovedDetail | undefined>();
+  const androidPhone = new AndroidPhoneEitherWay();
+  const cover = new EditedCover(
+    () => (offersEditing && androidPhone.isOn ? series?.changing : undefined),
+    () => editing,
+    { notices, offerUndo },
+  );
   let leaveAfterDiscard = $state<(() => Promise<void>) | undefined>();
   let holdsBackHistory = $state(true);
   let scroller = $state<HTMLElement | null>(null);
@@ -107,6 +118,15 @@
   );
 
   $effect(() => guardLeaving(() => changed.length > 0));
+
+  onDestroy(() => {
+    cover.close();
+  });
+
+  function offerUndo(offer: UndoOffer): void {
+    notices.offerUndo(offer);
+    removed = undefined;
+  }
 
   $effect(() => {
     if (!offersEditing) {
@@ -210,7 +230,12 @@
       failToOpen(read.error);
       return;
     }
-    series = { id, ...realLook(overview.data) };
+    const look = realLook(overview.data);
+    series = {
+      id,
+      ...look,
+      changing: { ...coverSeriesOf(overview.data), cover: look.cover },
+    };
     editing = read.editing;
   }
 
@@ -266,6 +291,9 @@
       return;
     }
     const saved = await saveDetails(series.id, editing, notices);
+    if (saved.kind === "pictureGone") {
+      cover.pictureGone();
+    }
     if (saved.kind === "failed" && saved.said !== undefined) {
       noticeFailure(notices, saved.said, MAY_LAPSE);
     }
@@ -371,6 +399,7 @@
               details={editing.details}
               countsAgeRatings={editing.countsAgeRatings}
               draft={editing.draft}
+              cover={cover.isOffered ? cover : undefined}
               {adding}
               {addingTag}
               isGrouped={isIosPhone}
@@ -380,10 +409,7 @@
                   editing.draft = draft;
                 }
               }}
-              offerUndo={(offer: UndoOffer) => {
-                notices.offerUndo(offer);
-                removed = undefined;
-              }}
+              {offerUndo}
               onRemoved={(name: string) => {
                 removed = { name };
               }}
@@ -411,6 +437,12 @@
       }}
     />
   {/if}
+  <ChangeCover
+    change={cover.change}
+    onReturnFocus={() => {
+      focusWayIn('[data-opens="change-cover"]');
+    }}
+  />
   {#if series !== undefined}
     <DiscardDetailsDialog
       isOpen={leaveAfterDiscard !== undefined}
