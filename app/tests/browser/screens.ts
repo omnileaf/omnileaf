@@ -748,7 +748,7 @@ function isNarrow(page: Page): boolean {
   return (page.viewportSize()?.width ?? 0) < EXPANDED_MIN_WIDTH;
 }
 
-/** Picks the sample series' first book: a row from its menu in a narrow desktop window, a row of a table in a wider one on Windows, and a cover elsewhere. */
+/** Picks the sample series' first book: a row from its menu in a narrow desktop window, a row of a table in a wider one on Windows and Linux, and a cover elsewhere. */
 async function pickFirstBook(page: Page, platform: Platform): Promise<void> {
   const main = page.getByRole("main");
   if (isNarrow(page) && platform !== "android" && platform !== "ios") {
@@ -765,7 +765,7 @@ async function pickFirstBook(page: Page, platform: Platform): Promise<void> {
       .click();
     return;
   }
-  if (platform === "windows") {
+  if (platform === "windows" || platform === "linux") {
     await main
       .getByRole("checkbox", { name: english.series_select_all })
       .scrollIntoViewIfNeeded();
