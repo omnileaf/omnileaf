@@ -49,15 +49,15 @@ test.describe("the library as a list on an iPhone", { tag: "@native" }, () => {
     await expect(page.locator("[data-series-id]")).toHaveCount(LIBRARY.length);
   });
 
-  test("sets books, language, the downloaded mark and unread on one subtitle line", async ({
+  test("sets books, language and unread on one subtitle line, with no downloaded mark", async ({
     page,
   }) => {
     const row = page.locator("[data-series-id]").first();
 
     const subtitle = row.locator("[data-slot='item-subtitle']");
 
-    await expect(subtitle).toHaveText(/^6 books · JA ·\s+· 3 unread$/);
-    await expect(subtitle.locator("[data-icon='download']")).toHaveCount(1);
+    await expect(subtitle).toHaveText(/^6 books · JA\s+· 3 unread$/);
+    await expect(subtitle.locator("[data-icon='download']")).toHaveCount(0);
   });
 
   test("sets the unread count as green text and draws no pill", async ({

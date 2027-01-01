@@ -62,6 +62,7 @@
   import AdultVeil, { VEIL_HOST } from "./AdultVeil.svelte";
   import CoverImage from "./CoverImage.svelte";
   import CoverSheets from "./CoverSheets.svelte";
+  import { marksDownloadsOn } from "./downloaded-marks.ts";
   import DownloadedMark from "./DownloadedMark.svelte";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import LanguageBadge from "./LanguageBadge.svelte";
@@ -141,14 +142,16 @@
   const androidPhone = new AndroidPhone();
   const isAndroidPhone = $derived(androidPhone.isOn && !androidPhone.isTablet);
   const view = $derived(viewDrawn(saved, isAndroidPhone));
-  const marksDownloads = $derived(
-    view.onCovers.showsDownloaded && !isAndroidPhone,
-  );
   const fitsToWidth = $derived(view.fitsCoversToWidth);
   const gridLook = $derived(lookBeside(windowPhone));
   const look = $derived(lookBeside(androidPhone));
   const baseLook = coverLook(DEFAULT_LIBRARY_VIEW.coversPerRow);
   const platform = currentPlatform();
+  const marksDownloads = $derived(
+    view.onCovers.showsDownloaded &&
+      !isAndroidPhone &&
+      marksDownloadsOn(platform),
+  );
   const textScale = new TextScale();
   const showsRevealHint = $derived(!androidPhone.isOn || !textScale.isLarge);
   const tile = coverTileLook(platform);
@@ -1148,7 +1151,7 @@
                 <span aria-hidden="true">·</span>
                 {one.language.toUpperCase()}
               {/if}
-              {#if view.onCovers.showsDownloaded && one.hasDownloads && !veiled}
+              {#if marksDownloads && one.hasDownloads && !veiled}
                 <span aria-hidden="true">·</span>
                 <Icon name="download" class="shrink-0" />
               {/if}

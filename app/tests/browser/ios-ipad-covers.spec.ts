@@ -6,7 +6,6 @@ import {
   MEDIUM_MIN_WIDTH,
   test,
   testOnlyInItsWebview,
-  tokenColour,
   viewportOf,
 } from "./fixtures.ts";
 import { sampleLibraryOn } from "./screens.ts";
@@ -100,20 +99,10 @@ test.describe("the Library as a list on an iPad", () => {
     },
   });
 
-  test("marks what is downloaded in the colours the covers use", async ({
-    page,
-  }) => {
+  test("marks no downloads on a row", async ({ page }) => {
     await page.goto("/");
-    const mark = page.getByRole("img", { name: /ownloaded/ }).first();
-    await expect(mark).toBeVisible();
+    await expect(page.locator("[data-series-id]").first()).toBeVisible();
 
-    await expect(mark).toHaveCSS(
-      "background-color",
-      await tokenColour(page, "--native-color-cover-badge"),
-    );
-    await expect(mark).toHaveCSS(
-      "color",
-      await tokenColour(page, "--native-color-on-cover-badge"),
-    );
+    await expect(page.getByRole("img", { name: /ownloaded/ })).toHaveCount(0);
   });
 });

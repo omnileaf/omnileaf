@@ -3,6 +3,7 @@
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { marksDownloadsOn } from "./downloaded-marks";
   import { ANDROID_FILTER_HEADING } from "./filter-sheet-look";
   import { type GroupLook, PLAIN_GROUP_LOOK } from "./group-look";
   import { countsVolumesAndChapters } from "./series-count-line";
@@ -26,7 +27,11 @@
       name: "showsReadingProgress",
       label: m.library_on_covers_reading_progress,
     },
-    { name: "showsDownloaded", label: m.library_on_covers_downloaded },
+    {
+      name: "showsDownloaded",
+      label: m.library_on_covers_downloaded,
+      isOfferedOn: marksDownloadsOn,
+    },
     {
       name: "showsContinueButton",
       label: m.library_on_covers_continue_button,
