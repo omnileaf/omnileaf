@@ -25,7 +25,12 @@ import {
   tallStripBook,
   waitForTheBook,
 } from "./reader-book.ts";
-import { devToolsFinger, type Point, twoFingersOn } from "./touch-finger.ts";
+import {
+  devToolsFinger,
+  handOn,
+  type Point,
+  twoFingersOn,
+} from "./touch-finger.ts";
 
 const CLOSE_GAP = 60;
 const OPEN_GAP = 150;
@@ -35,6 +40,8 @@ const NEAR_SHARE = 0.03;
 /** How much of a pinch may go by before it counts as one. */
 const SLOP_SHARE = 0.2;
 const STEPS = 8;
+const FIRST_FINGER = 1;
+const SECOND_FINGER = 2;
 const STILL_FRAMES = 12;
 /** Slow enough for a whole pinch to pass while a sheet closes. */
 const SLOWED = 0.02;
@@ -598,6 +605,7 @@ test.describe("a pinch under real touches", { tag: "@native" }, () => {
 
   test("catches a page still easing back under the next finger", async ({
     page,
+    browserName,
   }) => {
     await openReader(page);
     await doubleTap(page, await pointAt(page, 0.5, 0.5));
@@ -605,22 +613,29 @@ test.describe("a pinch under real touches", { tag: "@native" }, () => {
     await pastDoubleTap(page);
     const before = await panToRightEdge(page);
     const from = await pointAt(page, 0.7, 0.5);
-    const first = await fingerAt(page, from);
-    await first.to(-160);
+    const hand = await handOn(page, browserName);
+    await hand.down(FIRST_FINGER, from);
+    for (let step = 1; step <= STEPS; step += 1) {
+      await hand.move(FIRST_FINGER, {
+        x: from.x - (160 * step) / STEPS,
+        y: from.y,
+      });
+      await framesPassed(page);
+    }
     const devtools = await page.context().newCDPSession(page);
     await devtools.send("Animation.enable");
     await devtools.send("Animation.setPlaybackRate", { playbackRate: 0.05 });
-    await first.release();
+    await hand.up(FIRST_FINGER);
     await framesPassed(page);
 
-    const second = await fingerAt(page, from);
+    await hand.down(SECOND_FINGER, from);
     await framesPassed(page);
     const caught = await drawnPage(page);
     await framesPassed(page);
 
     expectSamePlace(await drawnPage(page), caught);
     expect(before.left - caught.left).toBeGreaterThan(NEAR_PX);
-    await second.release();
+    await hand.up(SECOND_FINGER);
   });
 
   for (const [name, isReduced] of [
