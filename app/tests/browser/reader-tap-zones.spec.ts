@@ -153,7 +153,7 @@ test("starts every series with the tap zones chosen in Settings > Reader", async
   page,
 }) => {
   await page.goto("/settings/reading");
-  await choose(page, "Tap zones", "Off");
+  await chooseZones(page, "Off");
 
   const stored = await page.evaluate(
     (key) => localStorage.getItem(key),
@@ -175,11 +175,23 @@ async function choose(
     .click();
 }
 
+/** Chooses the tap zones in Settings, where Linux sets them side by side. */
+async function chooseZones(page: Page, option: string): Promise<void> {
+  const track = page.getByRole("radiogroup", { name: "Tap zones" });
+  const field = page.getByRole("combobox", { name: "Tap zones" });
+  await expect(track.or(field)).toBeVisible();
+  if (await track.isVisible()) {
+    await track.getByRole("radio", { name: option, exact: true }).click();
+  } else {
+    await choose(page, "Tap zones", option);
+  }
+}
+
 test("uses the global arrangement after reload and keeps a series swap local", async ({
   page,
 }) => {
   await page.goto("/settings/reading");
-  await choose(page, "Tap zones", "Custom");
+  await chooseZones(page, "Custom");
   const pageCount = page.getByRole("switch", { name: "Show page count" });
   await pageCount.click();
 
@@ -437,7 +449,7 @@ for (const preset of handedPresets) {
       page,
     }) => {
       await page.goto("/settings/reading");
-      await choose(page, "Tap zones", preset.name);
+      await chooseZones(page, preset.name);
       await expect(
         page
           .getByRole("list", { name: "Tap zone preview" })
