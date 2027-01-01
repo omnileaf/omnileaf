@@ -9,6 +9,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { SLOW_MOVE_MS } from "./held-animations.ts";
 import {
   BOOK_ID,
   openLongStrip,
@@ -21,7 +22,12 @@ import {
   showReadingSettingsTab,
   sliderValue,
 } from "./reading-settings-tabs.ts";
-import { devToolsFinger, type Point } from "./touch-finger.ts";
+import {
+  devToolsFinger,
+  type Finger,
+  handOn,
+  type Point,
+} from "./touch-finger.ts";
 
 const SHARED_KEY = "omnileaf.readerSettings.all";
 const LIGHT_OFF = { isOn: false, brightness: 80, warmth: 20 };
@@ -38,6 +44,16 @@ const LIGHTS = [
   { name: "Brightness", value: "80", at: 0.3 },
   { name: "Warmth", value: "20", at: 0.8 },
 ] as const;
+
+/** A flick that coasts on for half a second. */
+const FLICK = { moves: 6, px: 15, everyMs: 16 };
+/** What the flick and its coasting scroll, and a little more. */
+const COAST_PX = 260;
+/** How far above the bottom of the window a slider is caught as it coasts up into view. */
+const CAUGHT_PX = 40;
+const SCROLLING_FINGER = 1;
+const TAPPING_FINGER = 2;
+const SCROLL_STEP_PX = 10;
 
 /** Each sheet follows a finger down from anywhere in it, sliders included. */
 const PULLED_SHEETS = [
@@ -56,6 +72,18 @@ const PULLED_SHEETS = [
     backend: readerBackend(DEFAULT_BACKEND),
     slider: "Brightness",
     open: openLightSheet,
+  },
+] as const;
+const PHONES = [
+  {
+    name: "an Android phone",
+    platform: "android",
+    viewport: { width: 412, height: 915 },
+  },
+  {
+    name: "an iPhone",
+    platform: "ios",
+    viewport: { width: 390, height: 844 },
   },
 ] as const;
 const PULL_PX = 50;
@@ -93,6 +121,26 @@ const NEXT_TOUCHES = [
   },
 ] as const;
 
+/** Keeps a sheet halfway back from a pull and still moving, however busy the machine is. */
+async function releaseHalfwayBack(pull: Finger, sheet: Locator): Promise<void> {
+  await sheet.page().addStyleTag({
+    content: `:root, :root * { --native-duration-sheet-in: ${String(SLOW_MOVE_MS)}ms !important; }`,
+  });
+  await pull.release();
+  await expect
+    .poll(() =>
+      sheet.evaluate((element) => {
+        const moves = element.getAnimations();
+        for (const move of moves) {
+          move.currentTime =
+            Number(move.effect?.getComputedTiming().duration) / 2;
+        }
+        return moves.map(({ playState }) => playState);
+      }),
+    )
+    .toEqual(["running"]);
+}
+
 async function openSpeedSheet(page: Page): Promise<Locator> {
   await page.clock.install();
   await openLongStrip(page, {
@@ -116,6 +164,67 @@ async function openLightSheet(page: Page): Promise<Locator> {
       .getByRole("button", { name: "Light" }),
   );
   return page.getByRole("dialog", { name: "Light, for this reader only" });
+}
+
+/** Flicks the settings up to a slider at their end, telling Chromium when each touch took place, since it throws the page only by the speed those times give. */
+async function flickTo(slider: Locator): Promise<void> {
+  const page = slider.page();
+  await slider.evaluate((element, coasted) => {
+    let rows = element.parentElement;
+    while (rows !== null && getComputedStyle(rows).overflowY !== "auto") {
+      rows = rows.parentElement;
+    }
+    rows?.scrollTo(0, rows.scrollHeight - rows.clientHeight - coasted);
+  }, COAST_PX);
+  await framesPassed(page);
+  const { x, y, height } = await boxOf(settings(page));
+  const from = { x: x + CAUGHT_PX, y: y + height - CAUGHT_PX };
+  const session = await page.context().newCDPSession(page);
+  const landedAt = Date.now();
+  const send = (type: "touchStart" | "touchMove" | "touchEnd", move: number) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      timestamp: (landedAt + move * FLICK.everyMs) / 1000,
+      touchPoints:
+        type === "touchEnd"
+          ? []
+          : [{ id: SCROLLING_FINGER, x: from.x, y: from.y - move * FLICK.px }],
+    });
+  await send("touchStart", 0);
+  for (let move = 1; move <= FLICK.moves; move += 1) {
+    await send("touchMove", move);
+  }
+  await send("touchEnd", FLICK.moves);
+  await session.detach();
+}
+
+/** Waits until the settings bring a slider into view and are still moving. */
+async function coastsIntoView(slider: Locator): Promise<void> {
+  await slider.evaluate(
+    (element, { caught, restingFrames }) =>
+      new Promise<void>((resolve, reject) => {
+        const middle = () => {
+          const { top, height } = element.getBoundingClientRect();
+          return top + height / 2;
+        };
+        let last = middle();
+        let framesAtRest = 0;
+        const look = () => {
+          const now = middle();
+          framesAtRest = now === last ? framesAtRest + 1 : 0;
+          if (now < last && now < window.innerHeight - caught) {
+            resolve();
+          } else if (framesAtRest > restingFrames) {
+            reject(new Error("the settings came to rest"));
+          } else {
+            last = now;
+            requestAnimationFrame(look);
+          }
+        };
+        requestAnimationFrame(look);
+      }),
+    { caught: CAUGHT_PX, restingFrames: 30 },
+  );
 }
 
 async function spotOn(slider: Locator, along: number): Promise<Point> {
@@ -207,6 +316,55 @@ test.describe(
             expect(await sliderValue(slider(page))).toBe(value);
           });
 
+          test(`leaves ${name} alone when a finger on it stops the settings`, async ({
+            page,
+          }) => {
+            await openLight(page);
+            await flickTo(slider(page));
+            await coastsIntoView(slider(page));
+            const stop = await devToolsFinger(
+              page,
+              await spotOn(slider(page), at),
+              MOVES,
+            );
+            await framesPassed(page);
+            await stop.release();
+            await framesPassed(page);
+
+            await expect(lightSwitch(page)).not.toBeChecked();
+            expect(await sliderValue(slider(page))).toBe(value);
+          });
+
+          test(`leaves ${name} alone when another finger is scrolling the settings`, async ({
+            page,
+            browserName,
+          }) => {
+            await openLight(page);
+            await placeOn(slider(page), at);
+            const sheet = await boxOf(settings(page));
+            const row = {
+              x: sheet.x + CAUGHT_PX,
+              y: (await boxOf(slider(page))).y - SCROLL_PX,
+            };
+            const hand = await handOn(page, browserName);
+
+            await hand.down(SCROLLING_FINGER, row);
+            for (const step of [1, 2, 3, 4]) {
+              await framesPassed(page);
+              await hand.move(SCROLLING_FINGER, {
+                ...row,
+                y: row.y + step * SCROLL_STEP_PX,
+              });
+            }
+            await hand.down(TAPPING_FINGER, await spotOn(slider(page), at));
+            await hand.up(TAPPING_FINGER);
+            await hand.up(SCROLLING_FINGER);
+            await framesPassed(page);
+
+            await expect(lightSwitch(page)).not.toBeChecked();
+            expect(await sliderValue(slider(page))).toBe(value);
+          });
+
           test(`sets ${name} with a tap`, async ({ page }) => {
             await openLight(page);
             const { x, y } = await placeOn(slider(page), at);
@@ -237,6 +395,64 @@ test.describe(
     }
   },
 );
+
+for (const { name: phone, platform, viewport } of PHONES) {
+  test.describe(
+    `the reading settings springing back after a pull on ${phone}`,
+    { tag: "@native" },
+    () => {
+      test.skip(
+        ({ browserName, isMobile }) => browserName !== "chromium" || !isMobile,
+        "touches from DevTools",
+      );
+      test.use({
+        platform,
+        viewport,
+        backend: tallStripBackend(DEFAULT_BACKEND),
+      });
+
+      for (const { name, value, at } of LIGHTS) {
+        test(`leave ${name} alone when a finger lands on it`, async ({
+          page,
+        }) => {
+          await openLight(page);
+          const slider = settings(page).getByRole("slider", { name });
+          await placeOn(slider, at);
+          const rest = await boxOf(settings(page));
+          const { x, y, width, height } = await boxOf(
+            settings(page).getByRole("heading", { name: "Reading settings" }),
+          );
+          const pull = await devToolsFinger(
+            page,
+            { x: x + width / 2, y: y + height / 2 },
+            MOVES,
+          );
+          await pull.to(0, PULL_PX);
+          await releaseHalfwayBack(pull, settings(page));
+          const halfway = await boxOf(settings(page));
+          expect(halfway.y).toBeGreaterThan(rest.y);
+          expect(halfway.y).toBeLessThan(rest.y + PULL_PX);
+
+          const landing = await devToolsFinger(
+            page,
+            await spotOn(slider, at),
+            MOVES,
+          );
+          await landing.release();
+          await framesPassed(page);
+
+          await expect(lightSwitch(page)).not.toBeChecked();
+          expect(await sliderValue(slider)).toBe(value);
+
+          await settle(settings(page));
+          const atRest = await spotOn(slider, at);
+          await page.touchscreen.tap(atRest.x, atRest.y);
+          await expect(lightSwitch(page)).toBeChecked();
+        });
+      }
+    },
+  );
+}
 
 for (const { name, platform, viewport, backend, ...sheet } of PULLED_SHEETS) {
   test.describe(
