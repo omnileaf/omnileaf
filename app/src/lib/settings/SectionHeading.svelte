@@ -178,7 +178,7 @@
         class={cn(
           "flex items-center justify-center rounded-full",
           NATIVE_TOP_BAR.barButton,
-          !isNested && "two-pane:invisible",
+          !isNested && "two-pane:hidden",
         )}
       >
         <Icon name={backIcon(platform)} class="shrink-0 rtl:-scale-x-100" />
