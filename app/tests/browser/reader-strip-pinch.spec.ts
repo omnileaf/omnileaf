@@ -46,6 +46,24 @@ async function openStrip(page: Page): Promise<void> {
   ).toBeInViewport();
 }
 
+async function openPages(page: Page): Promise<void> {
+  await markStripSeen(page, {
+    [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "leftToRight",
+    "omnileaf.readerGuide.leftToRight": "seen",
+    "omnileaf.readerSettings.all": JSON.stringify({ layout: "one" }),
+  });
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  await waitForTheBook(page);
+}
+
+/** Where the first page is laid out, whatever the browser's pinch makes of it. */
+function laidOut(page: Page): Promise<DOMRect> {
+  return page
+    .getByRole("img", { name: "Page 1", exact: true })
+    .evaluate((image) => image.getBoundingClientRect().toJSON() as DOMRect);
+}
+
 function scaleOf(page: Page): Promise<number | undefined> {
   return page.evaluate(() => window.visualViewport?.scale);
 }
@@ -197,6 +215,67 @@ test.describe("a long strip under two fingers", { tag: "@native" }, () => {
     await expect(settingsButton(page)).toBeVisible();
     await expect.poll(() => scaleOf(page)).toBe(1);
   });
+
+  test("brings the controls back onto the glass on a tap in a strip pinched while they were up", async ({
+    page,
+    browserName,
+  }) => {
+    await openStrip(page);
+    await holdControls(settingsButton(page));
+    await pinchTheStrip(page, browserName);
+    expect(await scaleOf(page)).toBeGreaterThan(LARGER);
+
+    const { x, y } = await onTheGlass(page, 0.5);
+    await page.touchscreen.tap(x, y);
+
+    await expect.poll(() => scaleOf(page)).toBe(1);
+    await expect(settingsButton(page)).toBeInViewport();
+    await expect(
+      page.getByRole("button", { name: "Hide the controls", exact: true }),
+    ).toBeAttached();
+  });
+});
+
+test.describe("a pinched page on iPhone", { tag: "@native" }, () => {
+  test.skip(
+    ({ hasTouch, platform }) => !hasTouch || platform !== "ios",
+    "only iOS has its browser draw a page of a paged book larger",
+  );
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      openBook: () => readerBook(NOT_STARTED),
+    } satisfies FakeBackend,
+  });
+
+  for (const areUp of [false, true]) {
+    test(`is fitted on a tap in its middle with the controls ${areUp ? "up, which stay" : "away, which come up"}`, async ({
+      page,
+      browserName,
+    }) => {
+      await openPages(page);
+      await holdControls(settingsButton(page));
+      if (!areUp) {
+        await page.keyboard.press("m");
+      }
+      await expect(
+        page.getByRole("button", {
+          name: areUp ? "Hide the controls" : "Show the controls",
+          exact: true,
+        }),
+      ).toBeAttached();
+      await pinchTheStrip(page, browserName);
+      expect(await scaleOf(page)).toBeGreaterThan(LARGER);
+
+      const { x, y } = await onTheGlass(page, 0.5);
+      await page.touchscreen.tap(x, y);
+
+      await expect.poll(() => scaleOf(page)).toBe(1);
+      await expect(
+        page.getByRole("button", { name: "Hide the controls", exact: true }),
+      ).toBeAttached();
+    });
+  }
 });
 
 test.describe("the browser's pinch in the reader", { tag: "@native" }, () => {

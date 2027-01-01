@@ -1789,7 +1789,7 @@
       autoScroll = "paused";
       return;
     }
-    if (isPinched && isPointerClick(event) && tappedWith !== "mouse") {
+    if (hasBarsOffTheGlass && isPointerClick(event) && tappedWith !== "mouse") {
       onWaitedTap(
         event,
         zone === "toggleControls" ? toggleOnWaitingTap : dropWaitingTap,
@@ -1857,8 +1857,10 @@
         turnTo(pageCount - 1);
         return;
       case "toggleControls":
-        if (hasBarsOffTheGlass && !controls.isShown) {
+        if (hasBarsOffTheGlass) {
           fitPinch();
+          controls.show();
+          return;
         }
         controls.toggle();
         return;
