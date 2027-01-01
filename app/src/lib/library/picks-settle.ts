@@ -1,8 +1,10 @@
+import { tick } from "svelte";
 import type { Attachment } from "svelte/attachments";
 
 import {
   type AndroidMotionAllowed,
   fadeIn,
+  motionTimings,
   rearrangeTiming,
 } from "#lib/page/android-motion.svelte.ts";
 
@@ -47,6 +49,7 @@ function endOwnFades(picture: HTMLElement): void {
 export class PicksSettle<Key> {
   readonly #covers = new Map<Key, HTMLElement>();
   readonly #playing = new Map<Key, readonly Animation[]>();
+  #isChanging = false;
 
   cover(key: Key): Attachment<HTMLElement> {
     return (element) => {
@@ -60,13 +63,26 @@ export class PicksSettle<Key> {
     };
   }
 
-  /** Notes how wide the covers in view are, and gives back what takes them from there once other ones are picked. */
-  from(allowed: AndroidMotionAllowed): () => void {
+  /** Notes how wide the covers in view are while the page still stands as it did, which costs no work of its own, and takes them from there once other ones are picked. */
+  beforeChange(allowed: AndroidMotionAllowed): void {
+    if (this.#isChanging) {
+      return;
+    }
+    this.#isChanging = true;
+    const settle = this.#settlesFrom(allowed);
+    void tick().then(() => {
+      this.#isChanging = false;
+      settle();
+    });
+  }
+
+  #settlesFrom(allowed: AndroidMotionAllowed): () => void {
     if (allowed === "still") {
       return () => {
         this.#stopAll();
       };
     }
+    motionTimings();
     const stood = new Map<Key, Stood>();
     for (const [key, cover] of this.#covers) {
       const box = cover.getBoundingClientRect();
@@ -107,7 +123,7 @@ export class PicksSettle<Key> {
         playing.push(
           cover.animate([{ scale: String(from) }, { scale: "1" }], {
             id: "cover-settles",
-            ...rearrangeTiming(cover),
+            ...rearrangeTiming(),
           }),
         );
       }

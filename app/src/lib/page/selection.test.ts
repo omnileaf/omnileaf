@@ -214,3 +214,83 @@ test("goes on picking when what is gone was never picked", () => {
 
   expect(selection.dropGone([at(1)])).toBe(false);
 });
+
+test.each<[string, (selection: Selection<string>) => void]>([
+  [
+    "a book toggled",
+    (selection) => {
+      selection.toggle(at(1));
+    },
+  ],
+  [
+    "a book chosen alone",
+    (selection) => {
+      selection.chooseOnly(at(1));
+    },
+  ],
+  [
+    "a run of books picked",
+    (selection) => {
+      selection.extendTo(at(2), BOOKS);
+    },
+  ],
+  [
+    "every book picked",
+    (selection) => {
+      selection.pickAll(BOOKS);
+    },
+  ],
+  [
+    "the picks turned round",
+    (selection) => {
+      selection.invert(BOOKS);
+    },
+  ],
+  [
+    "other books picked instead",
+    (selection) => {
+      selection.pickOnly([at(3)]);
+    },
+  ],
+  [
+    "the picks dropped",
+    (selection) => {
+      selection.unpickAll([at(0)]);
+    },
+  ],
+  ["a picked book gone", (selection) => void selection.dropGone([at(0)])],
+  [
+    "picking ended",
+    (selection) => {
+      selection.end();
+    },
+  ],
+])("has a watcher look before %s", (_, change) => {
+  const selection = new Selection<string>();
+  selection.begin(at(0));
+  const seen: string[][] = [];
+  const stopWatching = selection.watchBeforeChange(() => {
+    seen.push(selection.picked);
+  });
+
+  change(selection);
+
+  expect(seen[0]).toEqual([at(0)]);
+  expect(selection.picked).not.toEqual([at(0)]);
+
+  stopWatching();
+});
+
+test("has a watcher look before picking starts, and no more once it stops", () => {
+  const selection = new Selection<string>();
+  const seen: boolean[] = [];
+  const stopWatching = selection.watchBeforeChange(() => {
+    seen.push(selection.isSelecting);
+  });
+
+  selection.begin();
+  stopWatching();
+  selection.end();
+
+  expect(seen).toEqual([false]);
+});

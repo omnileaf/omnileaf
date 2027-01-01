@@ -99,7 +99,7 @@
         [data-report-capture-blanked],
         [data-notice-region],
         [data-page-notice-slot],
-        [role="tooltip"]
+        [data-tooltip-content]
       )
     ),
   :global(body[data-report-capture-active])
@@ -109,7 +109,7 @@
           [data-report-capture-blanked],
           [data-notice-region],
           [data-page-notice-slot],
-          [role="tooltip"]
+          [data-tooltip-content]
         )
         *
     ) {

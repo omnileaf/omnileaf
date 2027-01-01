@@ -11,6 +11,7 @@
     getSnackbarRoom,
     keepsNoticesClearOf,
     noticesRest,
+    restsOnFootBars,
     roomBelow,
     startWithin,
     tallestNotice,
@@ -180,6 +181,7 @@
 {#if room !== undefined && android.isOn}
   <div
     bind:this={spacer}
+    {@attach isAboveDockedBar && restsOnFootBars}
     aria-hidden="true"
     class={[
       "pointer-events-none shrink-0 after:hidden",

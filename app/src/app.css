@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./theme.css";
 @import "./lib/fonts/geist/geist.css";
+@source not "../scripts";
 @plugin "./phone-form-variants.ts";
 
 @custom-variant ios (&:where([data-platform="ios"], [data-platform="ios"] *));
@@ -271,8 +272,8 @@
 }
 @custom-variant select-focused (&:has(select:focus-visible));
 @custom-variant with-card-action (&:has(> [data-slot="card-action"]));
-@custom-variant while-picking (&:where(main[data-holds-picking] *));
-@custom-variant while-phone-picks (&:where(:root[data-holds-picking-bar] *));
+@custom-variant while-picking (:where(main[data-holds-picking]) &);
+@custom-variant while-phone-picks (:where(:root[data-holds-picking-bar]) &);
 @custom-variant keyboard-shown (&:where(:root[data-keyboard-shown] *));
 
 @theme {
@@ -3014,20 +3015,20 @@
   flex-wrap: wrap;
   gap: var(--spacing-sm);
 
-  > * {
+  :where(& > *) {
     flex: 1 1 0;
     max-inline-size: 100%;
   }
+}
 
-  > :last-child {
-    display: flex;
-    flex: 2 1 var(--spacing-sm);
-    flex-wrap: wrap;
-    gap: var(--spacing-sm);
-    min-inline-size: fit-content;
-  }
+@utility stats-two-thirds {
+  display: flex;
+  flex: 2 1 var(--spacing-sm);
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  min-inline-size: fit-content;
 
-  > :last-child > * {
+  > * {
     flex: 1 1 max(0px, (100% - 100cqi + 1px) * 9999);
     max-inline-size: 100%;
   }

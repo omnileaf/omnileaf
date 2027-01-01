@@ -14,7 +14,7 @@ import {
 import { heldAnimations, holdScriptedAnimations } from "./held-animations.ts";
 import { openLibrary, scrollTo, seriesList } from "./library-pager.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
-import { sampleLibraryOn } from "./screens.ts";
+import { SAMPLE_SERIES, sampleLibraryOn } from "./screens.ts";
 import { serveCovers } from "./served-covers.ts";
 import { devToolsFinger } from "./touch-finger.ts";
 
@@ -24,6 +24,7 @@ const EFFECTS_MS = 233;
 const FADE_REDUCED_MS = 150;
 const SUNK = 0.97;
 const BEFORE_ANY_LONG_PRESS_MS = 60_000;
+const LONGEST_PRESS_MS = 800;
 const PRESSED = 4;
 const OTHER = 5;
 const PAST_THE_END_PX = 20_000;
@@ -110,6 +111,101 @@ function sinking(link: Locator): Promise<number> {
 function linkIn(page: Page, at: number): Locator {
   return tile(page, at).locator("[data-pickable-link]");
 }
+
+interface PressShown {
+  readonly isPressed: boolean;
+  readonly ripple: string | undefined;
+}
+
+const NO_PRESS: PressShown = { isPressed: false, ripple: undefined };
+
+function pressShown(link: Locator): Promise<PressShown> {
+  return link.evaluate((element) => ({
+    isPressed: element.dataset.pressed !== undefined,
+    ripple: element.dataset.ripple,
+  }));
+}
+
+/** Whether `:active` shades the cover, set by DevTools, whose own finger never sets it as a phone's does. */
+async function isShadedWhileActive(
+  page: Page,
+  link: Locator,
+): Promise<boolean> {
+  const session = await page.context().newCDPSession(page);
+  await link.evaluate((element) => {
+    element.dataset.measured = "";
+  });
+  await session.send("DOM.enable");
+  await session.send("CSS.enable");
+  const { root } = await session.send("DOM.getDocument");
+  const { nodeId } = await session.send("DOM.querySelector", {
+    nodeId: root.nodeId,
+    selector: "[data-measured]",
+  });
+  await session.send("CSS.forcePseudoState", {
+    nodeId,
+    forcedPseudoClasses: ["active"],
+  });
+  const isShaded = await link.evaluate((element) => {
+    for (const animation of element.getAnimations({ subtree: true })) {
+      if (animation instanceof CSSTransition) {
+        animation.finish();
+      }
+    }
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--native-color-row-pressed)";
+    document.body.append(probe);
+    const shade = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return ["", "::after"].some(
+      (part) => getComputedStyle(element, part).backgroundColor === shade,
+    );
+  });
+  await session.send("CSS.forcePseudoState", {
+    nodeId,
+    forcedPseudoClasses: [],
+  });
+  await session.detach();
+  return isShaded;
+}
+
+const HELD_TO_PICK: readonly {
+  readonly shows: string;
+  readonly backend: FakeBackend;
+  readonly open: (page: Page) => Promise<unknown>;
+  readonly shadesWhileActive: boolean;
+  readonly shadesOncePicked: boolean;
+}[] = [
+  {
+    shows: "in the Library",
+    backend: BACKEND,
+    open: openLibrary,
+    shadesWhileActive: true,
+    shadesOncePicked: true,
+  },
+  {
+    shows: "in the Library's list",
+    backend: {
+      ...BACKEND,
+      libraryView: async () => ({
+        ...(await DEFAULT_BACKEND.libraryView()),
+        display: "list",
+      }),
+    },
+    open: openLibrary,
+    shadesWhileActive: true,
+    shadesOncePicked: false,
+  },
+  {
+    shows: "on a series' page",
+    backend: sampleLibraryOn("android"),
+    open: async (page) => {
+      await page.goto(`/series/${SAMPLE_SERIES}`);
+    },
+    shadesWhileActive: false,
+    shadesOncePicked: false,
+  },
+];
 
 test.describe("picking a cover in the phone's form", { tag: "@native" }, () => {
   test("shrinks the cover into its panel from its own size", async ({
@@ -284,6 +380,59 @@ test.describe(
       await settle(page.getByRole("main"));
       await expect(link).not.toHaveAttribute("data-sank");
     });
+
+    for (const {
+      shows,
+      backend,
+      open,
+      shadesWhileActive,
+      shadesOncePicked,
+    } of HELD_TO_PICK) {
+      test.describe(shows, () => {
+        test.use({ backend });
+
+        test("lets go of it as the hold picks it, with the finger still down", async ({
+          page,
+        }) => {
+          await page.clock.install();
+          await open(page);
+          const cover = page.locator("main li [data-pickable-link]").first();
+          await cover.evaluate((link) => {
+            link.scrollIntoView({ block: "center" });
+          });
+          await settle(page.getByRole("main"));
+          const press = async () => {
+            const box = await boxOf(cover);
+            return devToolsFinger(
+              page,
+              { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+              { steps: 1 },
+            );
+          };
+          const expectPressed = async (isShaded: boolean) => {
+            await expect.poll(() => pressShown(cover)).not.toEqual(NO_PRESS);
+            expect(await isShadedWhileActive(page, cover)).toBe(isShaded);
+          };
+          await page.clock.pauseAt(Date.now() + BEFORE_ANY_LONG_PRESS_MS);
+
+          const finger = await press();
+          await expectPressed(shadesWhileActive);
+          await page.clock.runFor(LONGEST_PRESS_MS);
+          await expect(cover).toHaveAttribute("aria-checked", "true");
+
+          expect(await pressShown(cover)).toEqual(NO_PRESS);
+          expect(await isShadedWhileActive(page, cover)).toBe(false);
+          await expect.poll(() => sinking(cover)).toBe(1);
+
+          await finger.release();
+          await expect(cover).toHaveAttribute("aria-checked", "true");
+          const next = await press();
+          await expectPressed(shadesOncePicked);
+          await next.release();
+          await expect(cover).not.toHaveAttribute("aria-checked", "true");
+        });
+      });
+    }
 
     for (const still of [
       "reduced motion",

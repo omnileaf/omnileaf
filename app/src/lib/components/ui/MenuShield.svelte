@@ -1,10 +1,15 @@
 <script lang="ts">
   import { on } from "svelte/events";
 
+  import { afterNextPaint } from "#lib/page/after-next-paint.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { NO_INSETS, type ScreenEdges } from "#lib/page/safe-area.ts";
 
   let { safeArea = $bindable(NO_INSETS) }: { safeArea?: ScreenEdges } =
     $props();
+
+  const BEFORE_OPEN_MENU =
+    ':has(+ [data-bits-floating-content-wrapper] > [data-state="open"])';
 
   let pointerId = $state<number>();
 
@@ -55,7 +60,11 @@
         left: Number.parseFloat(style.paddingLeft),
       };
     };
-    report();
+    if (currentPlatform() === "android" && !shield.matches(BEFORE_OPEN_MENU)) {
+      afterNextPaint(report);
+    } else {
+      report();
+    }
     const observer = new ResizeObserver(report);
     observer.observe(shield);
     return () => {

@@ -1,4 +1,5 @@
 import { TOUCH_SLOP_PX } from "../touch-slop.ts";
+import { PRESS_ENDS } from "./press-end.ts";
 
 export const RIPPLE = "ripple";
 
@@ -250,6 +251,18 @@ export function followPressRipples(root: Document): () => void {
     fade(host, ripple);
   }
 
+  /** Lets go without a fade, as a fade would have the page's style worked out while the control becomes something else. */
+  function ended(): void {
+    if (press === undefined) {
+      return;
+    }
+    const { host, ripple } = press;
+    press = undefined;
+    if (isCurrent(host, ripple)) {
+      clear(host);
+    }
+  }
+
   function pressed(event: PointerEvent): void {
     if (!event.isPrimary || event.button > 0) {
       return;
@@ -322,6 +335,7 @@ export function followPressRipples(root: Document): () => void {
     ["pointermove", moved],
     ["pointerup", lifted],
     ["pointercancel", cancelled],
+    [PRESS_ENDS, ended],
     ["keydown", keyPressed],
     ["keyup", keyLifted],
   ] as const;

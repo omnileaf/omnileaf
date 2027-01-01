@@ -19,6 +19,7 @@
   import { menuLook } from "../menu-look.ts";
   import { ignoresRestingMouse } from "../menu-resting-mouse.ts";
   import { takesTapsUnderReveal } from "../menu-reveal-taps.ts";
+  import MenuLayers from "../MenuLayers.svelte";
   import { MenuTouch } from "../menu-touch.ts";
   import MenuShield from "../MenuShield.svelte";
   import { openerOf, watchForOpener } from "./menu-opener.ts";
@@ -108,27 +109,29 @@
 </script>
 
 <DropdownMenuPrimitive.Portal {to}>
-  <MenuShield bind:safeArea />
-  <DropdownMenuPrimitive.Content
-    bind:ref
-    {@attach closesOnBack}
-    {@attach countsAsOpenMenu}
-    {@attach takesTapsUnderReveal}
-    {@attach leavesFocusOnceClosed}
-    {@attach ignoresRestingMouse}
-    {@attach touch.watches}
-    sideOffset={OPENER_GAP_PX}
-    collisionPadding={gapInsideSafeArea(screenEdgeGap, safeArea)}
-    preventScroll={locksPageScroll}
-    onInteractOutside={interactOutside}
-    onCloseAutoFocus={closeAutoFocus}
-    aria-label={ownLabel}
-    aria-labelledby={labelledBy}
-    class={cn(
-      "z-menu flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout max-block-(--bits-dropdown-menu-content-available-height) max-inline-(--bits-dropdown-menu-content-available-width) *:shrink-0 android:max-medium:fade-when-reduced",
-      look.surface,
-      className,
-    )}
-    {...restProps}
-  />
+  <MenuLayers>
+    <MenuShield bind:safeArea />
+    <DropdownMenuPrimitive.Content
+      bind:ref
+      {@attach closesOnBack}
+      {@attach countsAsOpenMenu}
+      {@attach takesTapsUnderReveal}
+      {@attach leavesFocusOnceClosed}
+      {@attach ignoresRestingMouse}
+      {@attach touch.watches}
+      sideOffset={OPENER_GAP_PX}
+      collisionPadding={gapInsideSafeArea(screenEdgeGap, safeArea)}
+      preventScroll={locksPageScroll}
+      onInteractOutside={interactOutside}
+      onCloseAutoFocus={closeAutoFocus}
+      aria-label={ownLabel}
+      aria-labelledby={labelledBy}
+      class={cn(
+        "z-menu flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout max-block-(--bits-dropdown-menu-content-available-height) max-inline-(--bits-dropdown-menu-content-available-width) *:shrink-0 android:max-medium:fade-when-reduced",
+        look.surface,
+        className,
+      )}
+      {...restProps}
+    />
+  </MenuLayers>
 </DropdownMenuPrimitive.Portal>

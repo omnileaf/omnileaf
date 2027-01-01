@@ -17,53 +17,88 @@ export interface MotionTiming {
   readonly easing: string;
 }
 
-function timingOf(
-  element: Element,
-  duration: string,
-  easing: string,
-): MotionTiming {
-  const style = getComputedStyle(element);
+const TIMINGS = {
+  rearrange: ["fast-spatial", "fast-spatial"],
+  settle: ["spatial", "spatial"],
+  feedback: ["effects", "effects"],
+  reducedFeedback: ["fade-reduced", "out"],
+  leave: ["fast-effects", "effects"],
+} as const;
+
+type Timings = Readonly<Record<keyof typeof TIMINGS, MotionTiming>>;
+
+let timingsNow: Timings | undefined;
+
+function forgetTimingsAfterThisTask(): void {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    port1.close();
+    timingsNow = undefined;
+  };
+  port2.postMessage(undefined);
+}
+
+function readTimings(): Timings {
+  const style = getComputedStyle(document.documentElement);
+  const timing = (kind: keyof typeof TIMINGS): MotionTiming => {
+    const [duration, easing] = TIMINGS[kind];
+    return {
+      duration: durationMs(
+        style.getPropertyValue(`--native-duration-${duration}`),
+      ),
+      easing: style.getPropertyValue(`--native-ease-${easing}`).trim(),
+    };
+  };
   return {
-    duration: durationMs(
-      style.getPropertyValue(`--native-duration-${duration}`),
-    ),
-    easing: style.getPropertyValue(`--native-ease-${easing}`).trim(),
+    rearrange: timing("rearrange"),
+    settle: timing("settle"),
+    feedback: timing("feedback"),
+    reducedFeedback: timing("reducedFeedback"),
+    leave: timing("leave"),
   };
 }
 
+/** What starts together shares one reading of the timings, since a page being changed has its whole style worked out again at each one. */
+export function motionTimings(): Timings {
+  if (timingsNow === undefined) {
+    timingsNow = readTimings();
+    forgetTimingsAfterThisTask();
+  }
+  return timingsNow;
+}
+
 /** How something on an Android phone moves or changes size: Material's fast spatial spring. */
-export function rearrangeTiming(element: Element): MotionTiming {
-  return timingOf(element, "fast-spatial", "fast-spatial");
+export function rearrangeTiming(): MotionTiming {
+  return motionTimings().rearrange;
 }
 
 /** How a whole screen on an Android phone settles into place: Material's spatial spring. */
-export function settleTiming(element: Element): MotionTiming {
-  return timingOf(element, "spatial", "spatial");
+export function settleTiming(): MotionTiming {
+  return motionTimings().settle;
 }
 
 /** How something on an Android phone fades: Material's effects spring, or a short plain fade under reduced motion, which lasts no time once animations are removed. */
 export function feedbackTiming(
-  element: Element,
   allowed: Exclude<AndroidMotionAllowed, "still">,
 ): MotionTiming {
   return allowed === "moves"
-    ? timingOf(element, "effects", "effects")
-    : timingOf(element, "fade-reduced", "out");
+    ? motionTimings().feedback
+    : motionTimings().reducedFeedback;
 }
 
 /** How something on an Android phone fades away: Material's faster effects spring, so it is gone before what takes its place. */
-export function leaveTiming(element: Element): MotionTiming {
-  return timingOf(element, "fast-effects", "effects");
+export function leaveTiming(): MotionTiming {
+  return motionTimings().leave;
 }
 
 /** How a screenful of things arrives one after another on an Android phone: each takes Material's effects spring, and the last is there within its fast spatial one. */
-export function arriveTiming(element: Element): {
+export function arriveTiming(): {
   readonly each: number;
   readonly within: number;
   readonly easing: string;
 } {
-  const { duration: each, easing } = timingOf(element, "effects", "effects");
-  return { each, within: rearrangeTiming(element).duration, easing };
+  const { duration: each, easing } = motionTimings().feedback;
+  return { each, within: rearrangeTiming().duration, easing };
 }
 
 /** What one group of animations may do on an Android phone or a tablet held upright, and nothing anywhere else, where the other platforms keep their own motion. It is made while a component initialises. */
@@ -109,7 +144,7 @@ export function fadeIn(
   if (allowed === "still") {
     return undefined;
   }
-  const { duration, easing } = feedbackTiming(element, allowed);
+  const { duration, easing } = feedbackTiming(allowed);
   return duration === 0
     ? undefined
     : element.animate([{ opacity: from }, { opacity: to }], {

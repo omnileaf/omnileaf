@@ -19,17 +19,17 @@ const AT_REST = "0% 0%";
 const BELOW = "0% 100%";
 
 /** A bar's own spring would lift it off the screen's edge, so it takes that spring's time and the fade's steady easing. */
-function slideTiming(bar: Element): MotionTiming {
+function slideTiming(): MotionTiming {
   return {
-    duration: rearrangeTiming(bar).duration,
-    easing: feedbackTiming(bar, "moves").easing,
+    duration: rearrangeTiming().duration,
+    easing: feedbackTiming("moves").easing,
   };
 }
 
 function slideIn(bar: HTMLElement): Animation {
   return bar.animate([{ translate: BELOW }, { translate: AT_REST }], {
     id: SLIDES_IN,
-    ...slideTiming(bar),
+    ...slideTiming(),
   });
 }
 
@@ -70,7 +70,7 @@ function slideAway(bar: HTMLElement, tabBar: HTMLElement): void {
   tabBar.before(picture);
   const leaving = picture.animate(
     [{ translate: AT_REST }, { translate: BELOW }],
-    { id: "bar-slides-away", fill: "forwards", ...slideTiming(tabBar) },
+    { id: "bar-slides-away", fill: "forwards", ...slideTiming() },
   );
   const remove = (): void => {
     picture.remove();

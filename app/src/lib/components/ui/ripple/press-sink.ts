@@ -1,4 +1,5 @@
 import { TOUCH_SLOP_PX } from "../touch-slop.ts";
+import { PRESS_ENDS } from "./press-end.ts";
 
 /** Has a control sink a little under the finger on an Android phone. */
 export const SINKS = "sinks";
@@ -65,11 +66,13 @@ export function followPressSinks(root: Document): () => void {
   root.addEventListener("pointermove", moved, options);
   root.addEventListener("pointerup", lifted, options);
   root.addEventListener("pointercancel", lifted, options);
+  root.addEventListener(PRESS_ENDS, release, options);
   return () => {
     release();
     root.removeEventListener("pointerdown", pressed, options);
     root.removeEventListener("pointermove", moved, options);
     root.removeEventListener("pointerup", lifted, options);
     root.removeEventListener("pointercancel", lifted, options);
+    root.removeEventListener(PRESS_ENDS, release, options);
   };
 }

@@ -36,7 +36,7 @@ export class CoversMakeWay {
     if (allowed === "moves" && Math.abs(moved) >= UNSEEN_PX) {
       this.#moving = covers.animate(
         [{ translate: `0px ${String(moved)}px` }, { translate: "0px 0px" }],
-        { id: "covers-make-way", ...rearrangeTiming(covers) },
+        { id: "covers-make-way", ...rearrangeTiming() },
       );
     }
   }

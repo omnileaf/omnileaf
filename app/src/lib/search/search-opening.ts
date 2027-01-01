@@ -38,7 +38,7 @@ class SearchOpening {
     if (button === undefined || allowed !== "moves" || scale === undefined) {
       return;
     }
-    const { duration, easing } = feedbackTiming(field, allowed);
+    const { duration, easing } = feedbackTiming(allowed);
     if (duration === 0) {
       return;
     }

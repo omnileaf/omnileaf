@@ -60,7 +60,7 @@
   let open = $state(false);
   let isPointerDown = $state(false);
   let screenEdgeGap = $state<ScreenEdges | number>(SCREEN_EDGE_GAP_PX);
-  let isLabelMade = $state(!isShared);
+  let isLabelMade = $state(!isShared && platform !== "android");
 
   $effect.pre(() => {
     if (open) {

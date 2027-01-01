@@ -69,7 +69,7 @@ export class BookFinish {
     };
   }
 
-  mark(screen: Element): void {
+  mark(): void {
     if (this.#isMarked) {
       return;
     }
@@ -78,7 +78,7 @@ export class BookFinish {
       this.#counted = 1;
       return;
     }
-    const { duration } = settleTiming(screen);
+    const { duration } = settleTiming();
     for (const stroke of ["short", "long"] as const) {
       this.#strokes[stroke]?.animate(strokeFrames(STROKES[stroke]), {
         id: TICK_DRAWS,
@@ -119,6 +119,6 @@ export function riseIn(
   }
   words.animate(
     [{ translate: `0 ${String(RISE_PX)}px` }, { translate: "0 0" }],
-    { id: UP_NEXT_RISES, ...settleTiming(words) },
+    { id: UP_NEXT_RISES, ...settleTiming() },
   );
 }

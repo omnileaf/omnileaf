@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import english from "../../messages/en.json" with { type: "json" };
 import { CommandFailure } from "./fake-backend.ts";
 import { expect, test } from "./fixtures.ts";
+import { openWithReaderCode } from "./reader-code.ts";
 import {
   arriveToCapture,
   reportCaptureControls,
@@ -119,7 +120,7 @@ async function openReportWithADraft(
   page: Page,
   withAPicture: boolean,
 ): Promise<void> {
-  await page.goto(ABOUT);
+  await openWithReaderCode(page, ABOUT);
   await page
     .getByRole("link", {
       name: new RegExp(`^${english.about_report_problem}`, "u"),
@@ -373,7 +374,7 @@ test.describe(
     test("keeps capturing on the tab tapped while the move is pending", async ({
       page,
     }) => {
-      await page.goto("/settings");
+      await openWithReaderCode(page, "/settings");
       await page
         .getByRole("link", { name: new RegExp(`^${english.about_title}`, "u") })
         .click();
