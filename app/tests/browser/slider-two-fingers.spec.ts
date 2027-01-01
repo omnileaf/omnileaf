@@ -102,17 +102,19 @@ test.describe("two fingers on one slider", { tag: "@native" }, () => {
         browserName,
       }) => {
         const slider = await open(page);
-        await settle(track(slider));
+        await settle(page.locator("body"));
         const spot = await spotsOn(slider);
         const value = async (): Promise<number> => {
           await framesPassed(page);
           return Number(await sliderValue(slider));
         };
         const hand = await handOn(page, browserName);
+        const untouched = await value();
 
         await hand.down(FIRST, spot(0.3));
         await hand.move(FIRST, spot(0.4));
         const held = await value();
+        expect(held).not.toBe(untouched);
 
         await hand.down(SECOND, spot(0.8));
         expect(await value()).toBe(held);
