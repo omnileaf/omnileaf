@@ -10,6 +10,7 @@ import { type Notice, Notices, type UndoOffer } from "./notices";
 import NoticeRoomHarness from "./NoticeRoomHarness.svelte";
 import {
   DOCKED_BAR_TOAST_ROOM,
+  dockedBarRoom,
   makesToastRoom,
   marksActionRow,
   SHEET_FOOT_TOAST_ROOM,
@@ -21,6 +22,8 @@ const GAP = 16;
 /** Rests a one-line notice further above the window's foot than its own height, as the bottom navigation does. */
 const DOCKED_PX = 120;
 
+let undock: (() => void) | undefined;
+
 beforeEach(() => {
   document.documentElement.dataset.platform = "android";
 });
@@ -29,7 +32,8 @@ afterEach(async () => {
   await page.viewport(PHONE.width, PHONE.height);
   await clearToasts();
   delete document.documentElement.dataset.platform;
-  document.documentElement.style.removeProperty(DOCKED_BAR_TOAST_ROOM);
+  undock?.();
+  undock = undefined;
 });
 
 function failure(title: string): Notice {
@@ -107,11 +111,15 @@ async function placesUntil(
   return places;
 }
 
-function dockABar(heightPx: number): void {
-  document.documentElement.style.setProperty(
-    DOCKED_BAR_TOAST_ROOM,
-    `${String(heightPx)}px`,
-  );
+function dockABar(height: string, bottom = "0px"): void {
+  const bar = document.createElement("div");
+  bar.style.cssText = `position: fixed; inset: auto 0 ${bottom}; height: ${height}; pointer-events: none`;
+  document.body.append(bar);
+  const stop = makesToastRoom(DOCKED_BAR_TOAST_ROOM)(bar);
+  undock = () => {
+    bar.remove();
+    stop?.();
+  };
 }
 
 for (const { order, letsNextIn } of [
@@ -126,7 +134,7 @@ for (const { order, letsNextIn } of [
 ] as const) {
   test(`keeps a page at its end where it is as the next notice rises ${order}`, async () => {
     const notices = await renderWith();
-    dockABar(DOCKED_PX);
+    dockABar(`${String(DOCKED_PX)}px`);
     const first = failure("First sample failure");
     const next = failure("Second sample failure");
     notices.waitForExits(() => letsNextIn(first.title));
@@ -220,7 +228,7 @@ for (const { what, raises } of [
 ] as const) {
   test(`follows a notice at rest that ${what} moves up and lets down again`, async () => {
     const notices = await renderWith();
-    dockABar(DOCKED_PX);
+    dockABar(`${String(DOCKED_PX)}px`);
     notices.show(failure("First sample failure"));
     const room = await restingRoomFor("First sample failure");
     const foot = document.createElement("div");
@@ -239,18 +247,9 @@ for (const { what, raises } of [
 }
 
 test("keeps the room of a bar resting between two pixels in whole pixels", () => {
-  const bar = document.createElement("div");
-  bar.style.cssText = "position: fixed; inset: auto 0 0.25px; height: 64px";
-  document.body.append(bar);
+  dockABar("64px", "0.25px");
 
-  const stop = makesToastRoom(DOCKED_BAR_TOAST_ROOM)(bar);
-
-  expect(
-    document.documentElement.style.getPropertyValue(DOCKED_BAR_TOAST_ROOM),
-  ).toBe("64px");
-
-  bar.remove();
-  stop?.();
+  expect(dockedBarRoom()).toBe(64);
 });
 
 test("counts only what the notice covers of a list that ends above the window's foot", async () => {

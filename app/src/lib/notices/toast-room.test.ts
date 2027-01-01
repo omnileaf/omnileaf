@@ -1,6 +1,11 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { makesToastRoom, restingBoxOf } from "./toast-room";
+import {
+  DOCKED_BAR_TOAST_ROOM,
+  makesToastRoom,
+  restingBoxOf,
+  restsOnFootBars,
+} from "./toast-room";
 
 const MOTION = "10s linear";
 
@@ -210,4 +215,42 @@ test("writes nothing when the room it measures has not changed", async () => {
 
   expect(measured).toHaveBeenCalled();
   expect(written).not.toHaveBeenCalled();
+});
+
+function dockedBar(heightPx: number): HTMLElement {
+  const bar = document.createElement("div");
+  styled(bar, {
+    position: "fixed",
+    inset: "auto 0 0",
+    height: `${String(heightPx)}px`,
+  });
+  document.body.append(bar);
+  return bar;
+}
+
+function roomToldTo(element: HTMLElement): string {
+  return getComputedStyle(element).getPropertyValue(DOCKED_BAR_TOAST_ROOM);
+}
+
+test("tells what rests on the foot's bars how tall one is, and leaves the page's own style alone", () => {
+  const before = document.createElement("div");
+  const after = document.createElement("div");
+  document.body.append(before, after);
+  const stopBefore = restsOnFootBars(before);
+
+  const stop = makesToastRoom(DOCKED_BAR_TOAST_ROOM)(dockedBar(64));
+  const stopAfter = restsOnFootBars(after);
+
+  expect([before, after, document.documentElement].map(roomToldTo)).toEqual([
+    "64px",
+    "64px",
+    "",
+  ]);
+
+  stop?.();
+
+  expect([before, after].map(roomToldTo)).toEqual(["", ""]);
+
+  stopBefore?.();
+  stopAfter?.();
 });

@@ -26,6 +26,7 @@
     NAVIGATION_TOAST_ROOM,
     SHEET_BAR_TOAST_ROOM,
     isModalOverNotices,
+    restsOnFootBars,
     SHEET_FOOT_TOAST_ROOM,
     TOP_BAR_TOAST_ROOM,
   } from "./toast-room";
@@ -163,6 +164,7 @@
 {:else}
   <div
     bind:this={region.element}
+    {@attach restsOnFootBars}
     role="presentation"
     style:--notice-room={noticeRoom}
     {...ownForm}
