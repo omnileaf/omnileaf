@@ -117,18 +117,24 @@ export async function filesAsksForAPlace(session: Session): Promise<void> {
   });
 }
 
-export async function filesCloses(session: Session): Promise<void> {
-  await session.inNativeContext(() => gone(session, FILES));
+async function isShown(session: Session, screen: Locator): Promise<boolean> {
+  return session.inNativeContext(
+    async () => (await session.findWithin(screen, 0)) !== undefined,
+  );
+}
+
+export async function isFilesShown(session: Session): Promise<boolean> {
+  return isShown(session, FILES);
+}
+
+export async function isShareSheetShown(session: Session): Promise<boolean> {
+  return isShown(session, SHARE_SHEET);
 }
 
 export async function shareSheetOpens(session: Session): Promise<void> {
   await session.inNativeContext(async () => {
     await session.waitFor(SHARE_SHEET, PICKER_APPEARS_TIMEOUT_MS);
   });
-}
-
-export async function shareSheetCloses(session: Session): Promise<void> {
-  await session.inNativeContext(() => gone(session, SHARE_SHEET));
 }
 
 export async function closeShareSheet(session: Session): Promise<void> {

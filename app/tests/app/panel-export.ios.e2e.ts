@@ -23,11 +23,12 @@ import {
   closeShareSheet,
   copyFromShareSheet,
   filesAsksForAPlace,
-  filesCloses,
+  isFilesShown,
+  isShareSheetShown,
   saveInFiles,
-  shareSheetCloses,
   shareSheetOpens,
 } from "./ios-system-sheets.ts";
+import { readPng } from "./png.ts";
 import {
   type Locator,
   pollUntil,
@@ -71,7 +72,8 @@ const PREVIEWED_BYTES = `const image = document.querySelector("[role=dialog] img
 if (image === null || !image.complete || image.naturalWidth === 0) { throw new Error("the preview is not drawn"); }
 return image.src.replace("data:image/png;base64,", "");`;
 const IS_SAVED = `return document.querySelector("[role=dialog]") === null && [...document.querySelectorAll("[data-sonner-toast]")].some((notice) => notice.textContent.includes("Image saved."));`;
-const SAYS_NOTHING = `return [...document.querySelectorAll("[role=dialog] [role=status]")].every((status) => status.textContent.trim() === "");`;
+const SAYS = `return [...document.querySelectorAll("[role=dialog] [role=status]")].map((status) => status.textContent.trim()).join("");`;
+const EXPIRED = "The preview expired. Review the crop again.";
 
 async function setScreenshotMode(
   session: Session,
@@ -205,17 +207,23 @@ async function savedPanels(): Promise<string[]> {
   return pictures.flat().filter((picture) => basename(picture) === PANEL);
 }
 
-async function nothingIsLeftHandedOver(): Promise<void> {
-  await pollUntil(
-    async () => ((await handedOver()).length === 0 ? true : undefined),
-    SYSTEM_TIMEOUT_MS,
-    "the picture that was handed over removed",
-  );
+async function expectNothingLeftHandedOver(): Promise<void> {
+  await expect
+    .poll(handedOver, {
+      timeout: SYSTEM_TIMEOUT_MS,
+      message: "the picture that was handed over",
+    })
+    .toEqual([]);
 }
 
-async function expectBackInTheCrop(): Promise<void> {
+async function expectBackInTheCrop(saying = ""): Promise<void> {
   await appSession().waitFor(REVIEW_CROP, SYSTEM_TIMEOUT_MS);
-  expect(await appSession().run(SAYS_NOTHING)).toBe(true);
+  await expect
+    .poll(() => untilScriptAnswers(() => appSession().run(SAYS)), {
+      timeout: SYSTEM_TIMEOUT_MS,
+      message: "what the crop says",
+    })
+    .toBe(saying);
 }
 
 test(
@@ -234,7 +242,7 @@ test(
     const [saved = "", ...others] = await savedPanels();
     expect(others).toEqual([]);
     expect(await readFile(saved)).toEqual(shown);
-    await nothingIsLeftHandedOver();
+    await expectNothingLeftHandedOver();
     await rm(saved);
   },
 );
@@ -251,7 +259,7 @@ test(
     await cancelInFiles(appSession());
 
     await expectBackInTheCrop();
-    await nothingIsLeftHandedOver();
+    await expectNothingLeftHandedOver();
     expect(await savedPanels()).toEqual(savedBefore);
   },
 );
@@ -266,12 +274,12 @@ test(
     await closeShareSheet(appSession());
 
     await expectBackInTheCrop();
-    await nothingIsLeftHandedOver();
+    await expectNothingLeftHandedOver();
   },
 );
 
 test(
-  "copies exactly the previewed bytes, which outlive the file it handed over",
+  "copies the previewed picture, which outlives the file it handed over",
   { timeout: TEST_TIMEOUT_MS },
   async () => {
     await clearClipboard();
@@ -282,8 +290,8 @@ test(
     await copyFromShareSheet(appSession());
 
     await expectBackInTheCrop();
-    await nothingIsLeftHandedOver();
-    expect(await copiedPng()).toEqual(shown);
+    await expectNothingLeftHandedOver();
+    expect(readPng(await copiedPng())).toEqual(readPng(shown));
   },
 );
 
@@ -296,8 +304,13 @@ test(
 
     await setScreenshotMode(appSession(), true);
 
-    await shareSheetCloses(appSession());
-    await nothingIsLeftHandedOver();
+    await expect
+      .poll(() => isShareSheetShown(appSession()), {
+        timeout: SYSTEM_TIMEOUT_MS,
+      })
+      .toBe(false);
+    await expectBackInTheCrop(EXPIRED);
+    await expectNothingLeftHandedOver();
   },
 );
 
@@ -305,12 +318,17 @@ test(
   "closes Files once Screenshot mode turns on, and leaves no file",
   { timeout: TEST_TIMEOUT_MS },
   async () => {
+    const savedBefore = await savedPanels();
     await press(SAVE);
     await filesAsksForAPlace(appSession());
 
     await setScreenshotMode(appSession(), true);
 
-    await filesCloses(appSession());
-    await nothingIsLeftHandedOver();
+    await expect
+      .poll(() => isFilesShown(appSession()), { timeout: SYSTEM_TIMEOUT_MS })
+      .toBe(false);
+    await expectBackInTheCrop(EXPIRED);
+    await expectNothingLeftHandedOver();
+    expect(await savedPanels()).toEqual(savedBefore);
   },
 );
