@@ -319,7 +319,7 @@ export const NATIVE_START_LOOK: StartLook = {
   rows: `row-rules overflow-hidden ${GROUP_PLATE}`,
   row: `${ITEM_LOOKS.row} ${ROW_FOCUS_RING}`,
   staticRow: ITEM_LOOKS["row-static"],
-  soonRow: "opacity-38",
+  soonRow: "text-muted",
   lead: "flex shrink-0 items-center justify-center text-muted inline-native-row-lead",
   note: "text-detail text-muted",
   iconSize: 20,

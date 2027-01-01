@@ -438,31 +438,31 @@ test("starts the example sentence's text 4px under the typed filters on an Andro
   expect(exampleTextTop() - lastTypedWordBottom()).toBeCloseTo(4, 0);
 });
 
-test("dims Words inside books on an iPhone, its note at the row's end", async () => {
-  await startOn("ios", PHONE);
+test.each([
+  ["an iPhone", PHONE],
+  ["an iPad", TABLET],
+])(
+  "sets Words inside books and its note in the muted colour at full strength on %s",
+  async (_, size) => {
+    await startOn("ios", size);
 
-  const row = page
-    .getByRole("listitem")
-    .filter({ hasText: "Words inside books" });
-  const title = page.getByText("Words inside books", { exact: true });
-  const note = page.getByText("Coming with books", { exact: true });
-  const shownAt = (element: Element) => {
-    let shown = 1;
-    for (let at: Element | null = element; at; at = at.parentElement) {
-      shown *= Number.parseFloat(getComputedStyle(at).opacity);
+    const row = page
+      .getByRole("listitem")
+      .filter({ hasText: "Words inside books" });
+    const muted = resolvedColour("--color-muted", "color");
+
+    for (const part of row.element().querySelectorAll("span")) {
+      expect(getComputedStyle(part).opacity).toBe("1");
     }
-    return shown;
-  };
-
-  expect([shownAt(title.element()), shownAt(note.element())]).toEqual([
-    0.38, 0.38,
-  ]);
-  expect(shownAt(row.element())).toBe(1);
-  expect(row.element().querySelector("[data-slot=item-media]")).toSatisfy(
-    (icon: Element | null) => icon !== null && shownAt(icon) === 1,
-  );
-  expect(shownAt(page.getByText("Tag", { exact: true }).element())).toBe(1);
-});
+    for (const words of ["Words inside books", "Coming with books"]) {
+      const shown = page.getByText(words, { exact: true }).element();
+      expect(getComputedStyle(shown).color).toBe(muted);
+    }
+    expect(
+      getComputedStyle(page.getByText("Tag", { exact: true }).element()).color,
+    ).toBe(resolvedColour("--color-foreground", "color"));
+  },
+);
 
 test("leaves Words inside books undimmed on an Android phone", async () => {
   await startOn("android", PHONE);
