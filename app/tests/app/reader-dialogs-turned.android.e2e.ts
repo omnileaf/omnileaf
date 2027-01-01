@@ -28,6 +28,8 @@ const WRONG = `${TYPED}${TYPED_ON}`;
 const BACK_KEY = "4";
 const BARS_ARRIVE_MS = 2000;
 const COVERED = "element click intercepted";
+const FADED = "element not interactable";
+const TUCKED_AWAY: readonly string[] = [COVERED, FADED];
 const WIDEST_SHEET = 640;
 const TEXT_SIZES = [
   { text: "the usual text", scale: "1.0" },
@@ -141,7 +143,10 @@ describeOnEmulator(
         await more.click(0);
         return true;
       } catch (error) {
-        if (error instanceof WebDriverError && error.code === COVERED) {
+        if (
+          error instanceof WebDriverError &&
+          TUCKED_AWAY.includes(error.code)
+        ) {
           return undefined;
         }
         throw error;
