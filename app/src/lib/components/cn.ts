@@ -111,7 +111,6 @@ export const TOKEN_THEME = {
     "back-swipe-rtl",
     "card",
     "card-rest",
-    "card-ring",
     "dialog",
     "floating",
     "ios-segment",

@@ -27,10 +27,7 @@
     {#if isTall}
       <div aria-hidden="true" class="tall-card-shadow"></div>
     {/if}
-    <Card
-      class={cn(className, isTall && "linux:shadow-card-ring")}
-      {...restProps}
-    >
+    <Card class={cn(className, isTall && "linux:shadow-none")} {...restProps}>
       {@render children?.()}
     </Card>
   </div>

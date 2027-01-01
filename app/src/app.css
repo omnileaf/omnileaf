@@ -1915,7 +1915,6 @@
   --radius-panel: var(--dialog-radius);
   --shadow-dialog: var(--dialog-shadow);
   --shadow-card-rest: var(--card-rest-shadow);
-  --shadow-card-ring: 0 0 0 1px var(--card-ring);
   --shadow-key: var(--key-shadow, none);
   --shadow-segment: 0 0 0 1px var(--tab-chosen-edge), var(--shadow-sm);
   --shadow-reader-glass: var(--reader-glass-shadow);
@@ -2610,7 +2609,7 @@
   overflow-anchor: none;
 }
 
-/** Draws the resting shadow of a card as tall as a whole list: blurred at its two ends and as plain gradients down its sides, since WebKit blurs the full height again in every frame it scrolls. */
+/** Draws the ring and resting shadow of a card as tall as a whole list: as a shadow at its two ends and as plain gradients down its sides, since WebKit draws a full-height shadow again in every frame it scrolls. */
 @utility tall-card-shadow {
   --end: 6rem;
   --reach: 0.5rem;
@@ -2618,8 +2617,13 @@
   z-index: -1;
   inset-block: 0;
   inset-inline: calc(-1 * var(--reach));
+  padding-block: calc(var(--end) / 2);
   pointer-events: none;
   background:
+    linear-gradient(var(--card-ring) 0 0) left calc(var(--reach) - 1px) top /
+      1px 100% no-repeat content-box,
+    linear-gradient(var(--card-ring) 0 0) right calc(var(--reach) - 1px) top /
+      1px 100% no-repeat content-box,
     linear-gradient(
         to left,
         rgb(0 0 0 / calc(var(--card-shade) * 0.414)) 0.5px,
@@ -2631,7 +2635,7 @@
         rgb(0 0 0 / calc(var(--card-shade) * 0.006)) 6.5px,
         transparent 8px
       )
-      left / var(--reach) calc(100% - var(--end)) no-repeat,
+      left / var(--reach) 100% no-repeat content-box,
     linear-gradient(
         to right,
         rgb(0 0 0 / calc(var(--card-shade) * 0.414)) 0.5px,
@@ -2643,7 +2647,7 @@
         rgb(0 0 0 / calc(var(--card-shade) * 0.006)) 6.5px,
         transparent 8px
       )
-      right / var(--reach) calc(100% - var(--end)) no-repeat;
+      right / var(--reach) 100% no-repeat content-box;
 
   &::before,
   &::after {
@@ -2652,7 +2656,7 @@
     inset-inline: var(--reach);
     block-size: var(--end);
     border-radius: var(--radius-shadcn-card);
-    box-shadow: var(--shadow-md);
+    box-shadow: var(--card-rest-shadow);
   }
 
   &::before {

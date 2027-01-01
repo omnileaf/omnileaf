@@ -12,6 +12,7 @@ import { TallCard } from "./index.ts";
 
 const TALL_ROWS = 40;
 const SHORT_ROWS = 2;
+const RING = / 0px 0px 0px 1px/u;
 
 const words = createRawSnippet(() => ({
   render: () => `<p style="block-size: 2000px">Omnileaf</p>`,
@@ -49,14 +50,15 @@ function blurredLayers(
     .filter((layer) => /px \d+px [1-9]\d*px -?\d+px$/u.test(layer));
 }
 
-test("blurs no shadow as tall as the list on linux, only its two short ends", async () => {
+test("draws no shadow as tall as the list on linux, only at its two short ends", async () => {
   const card = await drawn("linux", TALL_ROWS);
   const shadow = card.previousElementSibling;
 
+  expect(RING.test(getComputedStyle(card).boxShadow)).toBe(false);
   expect(blurredLayers(card)).toEqual([]);
-  expect(getComputedStyle(card).boxShadow).toContain("0px 0px 0px 1px");
   for (const end of ["::before", "::after"] as const) {
     expect(shadow && blurredLayers(shadow, end)).toHaveLength(2);
+    expect(shadow && getComputedStyle(shadow, end).boxShadow).toMatch(RING);
     expect(shadow && getComputedStyle(shadow, end).blockSize).toBe("96px");
   }
 });
