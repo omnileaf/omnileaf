@@ -1,4 +1,10 @@
-use std::{io, path::Path, sync::Arc};
+use std::{
+    hint::spin_loop,
+    io,
+    path::Path,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use crate::{
     BookId, CacheSizes, CoverPath, Library, OpenedBook, PagePanels, PagePanelsError,
@@ -149,7 +155,10 @@ impl ResourceRouter {
         let Ok(cover) = route.parse::<CoverPath>() else {
             return Resource::NotFound;
         };
-        thumbnail_resource(self.thumbnails.thumbnail(library, cover.0).await)
+        let started = Instant::now();
+        let made = self.thumbnails.thumbnail(library, cover.0).await;
+        slow_down_for_the_trial(started.elapsed());
+        thumbnail_resource(made)
     }
 
     /// Whether the page was last left unserved because its file didn't come, so asking again later may work.
@@ -177,6 +186,14 @@ impl ResourceRouter {
                 Resource::Failed
             }
         }
+    }
+}
+
+/// Makes a cover take a fifth longer, for the trial of the speed comparison only.
+fn slow_down_for_the_trial(taken: Duration) {
+    let from = Instant::now();
+    while from.elapsed() < taken / 5 {
+        spin_loop();
     }
 }
 

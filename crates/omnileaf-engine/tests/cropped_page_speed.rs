@@ -14,7 +14,7 @@ use support::ScratchFolder;
 use unopened_books::{BOOKS, ColdRouter, UnopenedBooks, write_scanned_library};
 
 const FOLDER: &str = "Scanned Library";
-const BUDGET: Duration = Duration::from_millis(150);
+const BUDGET: Duration = Duration::from_millis(10);
 
 #[tokio::test]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]

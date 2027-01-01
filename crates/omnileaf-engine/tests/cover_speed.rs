@@ -21,7 +21,7 @@ use support::{FixedClock, ScratchFolder};
 const BOOKS: u64 = 100;
 const PAGES_AFTER_THE_COVER: u32 = 3;
 const FOLDER: &str = "Scanned Library";
-const BUDGET: Duration = Duration::from_millis(30);
+const BUDGET: Duration = Duration::from_millis(5);
 
 fn write_scanned_library(root: &std::path::Path) {
     for book in 0..BOOKS {
