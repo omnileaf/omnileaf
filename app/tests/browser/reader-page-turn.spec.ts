@@ -75,6 +75,7 @@ const SMALL_MOVE_PX = 6;
 const NEVER_ARRIVING_PAGE = 16;
 const CAUGHT_AT = 0.4;
 const TAPPED_ACROSS = 0.75;
+const TAPPED_AT_THE_EDGE = 0.95;
 const PHONE_SCREEN = { width: 390, height: 844 };
 const SCROLLBAR_ROOM_PX = 20;
 const SCROLLBAR_ROOM_TAKEN =
@@ -2386,8 +2387,12 @@ test.describe("turning between books", () => {
     await finishSlides(page);
   }
 
-  async function onUpNext(page: Page, look: object): Promise<void> {
-    await onTheLastPage(page, look);
+  async function onUpNext(
+    page: Page,
+    look: object,
+    opening?: Opening,
+  ): Promise<void> {
+    await onTheLastPage(page, look, opening);
     await page.keyboard.press("ArrowRight");
     await expect(upNext(page)).toBeVisible();
     const { x } = await pageArea(page);
@@ -2399,9 +2404,12 @@ test.describe("turning between books", () => {
       .toBeLessThan(CLOSE_PX);
   }
 
-  async function onUpNextOnAPausedClock(page: Page): Promise<void> {
+  async function onUpNextOnAPausedClock(
+    page: Page,
+    opening?: Opening,
+  ): Promise<void> {
     await page.clock.install();
-    await onUpNext(page, { pageTurn: "slide" });
+    await onUpNext(page, { pageTurn: "slide" }, opening);
     await pauseTheClock(page);
     await slowSlides(page);
   }
@@ -2858,6 +2866,63 @@ test.describe("turning between books", () => {
     await page.mouse.up();
     await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
   }
+
+  async function onUpNextBeforeALatePicture(page: Page): Promise<void> {
+    await onUpNextOnAPausedClock(page, {
+      pageArrives: (index) =>
+        index === 0 ? new Promise(() => undefined) : Promise.resolve(),
+    });
+  }
+
+  async function expectNextBookOpen(page: Page): Promise<void> {
+    await expect(page.locator(`${NEXT_CELL} img[alt="Page 1"]`)).toBeAttached();
+    await expect(page.locator(BOOK_LOADING)).toHaveCount(0);
+  }
+
+  for (const { by, turnOn } of [
+    { by: "key", turnOn: (page: Page) => page.keyboard.press("ArrowRight") },
+    {
+      by: "tap",
+      turnOn: async (page: Page) => {
+        const { x, y, width, height } = await boxOf(
+          page.locator("[data-tap-zones]"),
+        );
+        await page.mouse.click(
+          x + width * TAPPED_AT_THE_EDGE,
+          y + height * TAPPED_DOWN,
+        );
+      },
+    },
+  ]) {
+    test(
+      `waits after a ${by} for the first picture of a next book that is open already`,
+      { tag: "@native" },
+      async ({ page }) => {
+        await onUpNextBeforeALatePicture(page);
+
+        await turnOn(page);
+        await expectNextBookOpen(page);
+
+        await page.clock.runFor(LONGEST_DECODE_WAIT_MS - 1);
+        expect(await slidesUnderWay(page)).toBe(0);
+        await page.clock.runFor(1);
+        await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+      },
+    );
+  }
+
+  test(
+    "goes on after a swipe into a next book that is open already, though its first picture is late",
+    { tag: "@native" },
+    async ({ page }) => {
+      await onUpNextBeforeALatePicture(page);
+
+      await swipeOn(page);
+      await expectNextBookOpen(page);
+
+      expect(await slidesUnderWay(page)).toBeGreaterThan(0);
+    },
+  );
 
   async function expectNothingOfTheTurnLeft(page: Page): Promise<void> {
     await expect(page.locator(UP_NEXT)).toHaveCount(0);

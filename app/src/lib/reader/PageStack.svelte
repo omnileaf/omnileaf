@@ -275,6 +275,8 @@
   let lastPosition = untrack(() => position);
   let lastSlide = untrack(() => slide);
   let toCarryOn = untrack(() => carriesOn);
+  /** A turn another stack handed over is under way already, so its first move here is no finger letting go. */
+  let isHandedOver = untrack(() => slide !== 0);
   let lastSpreads = untrack(() => spreads);
   let lastWidth = untrack(() => spaceWidth);
   let heldPoint: HeldPoint | undefined;
@@ -868,12 +870,14 @@
   function followTurn(at: number, across: number, settles: boolean): void {
     const turned = at - lastPosition;
     followHeading(turned);
-    const isLetGo = lastSlide !== 0 && across === 0;
+    const comesToRest = lastSlide !== 0 && across === 0;
+    const isLetGo = comesToRest && !isHandedOver;
     const underWay = toCarryOn;
     if (turned !== 0 || across !== lastSlide) {
       toCarryOn = undefined;
+      isHandedOver = false;
     }
-    if (settles && (turned !== 0 || isLetGo)) {
+    if (settles && (turned !== 0 || comesToRest)) {
       if (turned !== 0 && isStillLoading(spreads[lastPosition])) {
         isSlow = true;
       }
