@@ -3,6 +3,7 @@ import { basename, join } from "node:path";
 
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 
+import { callCommand } from "./app-command.ts";
 import { openLibraryPage, useAppSession } from "./app-session.ts";
 import { type FinishedTest, hasFailed } from "./failed-screen.ts";
 import {
@@ -10,6 +11,7 @@ import {
   PICKER_TIMEOUT_MS,
   warmUpFilesPicker,
 } from "./files-picker.ts";
+import { tapWithFinger, tapWithFingerIfShown } from "./ios-finger-tap.ts";
 import {
   appContainer,
   clearClipboard,
@@ -37,9 +39,11 @@ import {
   untilScriptAnswers,
   xpath,
 } from "./webdriver.ts";
+import { printWindowSizes } from "./window-sizes.ts";
 
 const SCAN_TIMEOUT_MS = 60_000;
 const SYSTEM_TIMEOUT_MS = 30_000;
+const MENU_OPENS_TIMEOUT_MS = 2_000;
 const TEST_TIMEOUT_MS = 220_000;
 
 const SERIES = "Panel Series";
@@ -48,11 +52,11 @@ const PNG = /\.png$/u;
 
 const SERIES_TITLE = xpath(`//main//*[normalize-space()='${SERIES}']`);
 const FIRST_BOOK = xpath("//ul[@aria-label='Books']//a");
-const MORE = xpath("//button[starts-with(@aria-label, 'More for ')]");
-const SHOW_CONTROLS = xpath("//button[@aria-label='Show the controls']");
-const SAVE_A_PANEL = xpath(
-  "//*[normalize-space()='Save a panel'][self::button or @role='menuitem']",
-);
+const MORE = `document.querySelector("button[aria-label^='More for ']")`;
+const SHOW_CONTROLS = `document.querySelector("button[aria-label='Show the controls']")`;
+const HIDE_CONTROLS = xpath("//button[@aria-label='Hide the controls']");
+const SAVE_A_PANEL = `[...document.querySelectorAll("[role=menuitem]")].find((item) => item.textContent.trim() === "Save a panel")`;
+const MENU = xpath("//*[@role='menu']");
 const inDialog = (name: string): Locator =>
   xpath(`//*[@role='dialog']//button[normalize-space()='${name}']`);
 const REVIEW_CROP = inDialog("Review crop");
@@ -63,8 +67,6 @@ const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "st
   localStorage.setItem("omnileaf.readerGuide." + key, "seen");
 }
 return true;`;
-/** Only a hand-over that is still under way answers busy. */
-const NOTHING_IS_HANDED_OVER = `return window.__TAURI_INTERNALS__.invoke("share_panel_export", { token: "" }).then((outcome) => outcome !== "busy");`;
 const LEAVE_THE_READER = `const isReading = location.pathname.startsWith("/read/");
 if (isReading) { history.back(); }
 return !isReading;`;
@@ -75,27 +77,25 @@ if (image === null || !image.complete || image.naturalWidth === 0) { throw new E
 return image.src.replace("data:image/png;base64,", "");`;
 const IS_SAVED = `return document.querySelector("[role=dialog]") === null && [...document.querySelectorAll("[data-sonner-toast]")].some((notice) => notice.textContent.includes("Image saved."));`;
 const SAYS_NOTHING = `return [...document.querySelectorAll("[role=dialog] [role=status]")].every((status) => status.textContent.trim() === "");`;
-const screenshotMode = (isOn: boolean): string =>
-  `return window.__TAURI_INTERNALS__.invoke("set_screenshot_mode", { on: ${String(isOn)} }).then(() => true);`;
 
-/** The reader shows no way to the library while a dialog covers it. */
-async function leaveTheReader(
+async function setScreenshotMode(
   session: Session,
-  test: FinishedTest,
+  isOn: boolean,
 ): Promise<void> {
-  try {
-    await closeAnySystemSheet(
-      session,
-      hasFailed(test) ? PICKER_TIMEOUT_MS : LEFT_OPEN_TIMEOUT_MS,
-    );
-    await session.waitUntil(
-      NOTHING_IS_HANDED_OVER,
-      "the end of the hand-over",
-      SYSTEM_TIMEOUT_MS,
-    );
-  } finally {
-    await session.run(screenshotMode(false));
-  }
+  await callCommand(session, "set_screenshot_mode", { on: isOn });
+}
+
+/** Only a hand-over that is still under way answers busy. */
+async function nothingIsHandedOver(
+  session: Session,
+): Promise<true | undefined> {
+  const outcome = await callCommand<string>(session, "share_panel_export", {
+    token: "",
+  });
+  return outcome === "busy" ? undefined : true;
+}
+
+async function goBackOutOfTheReader(session: Session): Promise<void> {
   await pollUntil(
     async () => {
       const hasLeft = await untilScriptAnswers(() =>
@@ -108,6 +108,30 @@ async function leaveTheReader(
   );
 }
 
+/** The reader shows no way to the library while a dialog covers it, and every later spec starts from the library, so it is left whatever fails before. */
+async function leaveTheReader(
+  session: Session,
+  test: FinishedTest,
+): Promise<void> {
+  try {
+    await closeAnySystemSheet(
+      session,
+      hasFailed(test) ? PICKER_TIMEOUT_MS : LEFT_OPEN_TIMEOUT_MS,
+    );
+    await session.pollOnPage(
+      () => nothingIsHandedOver(session),
+      SYSTEM_TIMEOUT_MS,
+      "the end of the hand-over",
+    );
+  } finally {
+    try {
+      await setScreenshotMode(session, false);
+    } finally {
+      await goBackOutOfTheReader(session);
+    }
+  }
+}
+
 const appSession = useAppSession(leaveTheReader);
 
 beforeAll(async () => {
@@ -116,7 +140,9 @@ beforeAll(async () => {
   await copyNewBookInto(home, SERIES);
   await appSession().relaunchApp(relaunchOnSimulator);
   await appSession().run(SKIP_READER_GUIDES);
+  await printWindowSizes(appSession(), "before Files");
   await warmUpFilesPicker(appSession());
+  await printWindowSizes(appSession(), "after Files closed");
 });
 
 afterAll(async () => {
@@ -130,16 +156,30 @@ async function press(button: Locator): Promise<void> {
   await (await appSession().waitFor(button)).click();
 }
 
+/** The reader hides its controls by itself a few seconds after they show, so each look shows them again before it taps More. */
+async function openMore(): Promise<void> {
+  await appSession().pollOnPage(
+    async () => {
+      if (await tapWithFingerIfShown(appSession(), SHOW_CONTROLS)) {
+        await appSession().findWithin(HIDE_CONTROLS, MENU_OPENS_TIMEOUT_MS);
+      }
+      await tapWithFingerIfShown(appSession(), MORE);
+      return appSession().findWithin(MENU, MENU_OPENS_TIMEOUT_MS);
+    },
+    SYSTEM_TIMEOUT_MS,
+    "the reader's menu open",
+  );
+}
+
 beforeEach(async () => {
   await openLibraryPage(appSession());
   await (await appSession().waitFor(SERIES_TITLE, SCAN_TIMEOUT_MS)).click();
   await appSession().waitUntil(ON_A_SERIES_PAGE, "the series page");
   await press(FIRST_BOOK);
   await appSession().waitUntil(PAGE_DRAWN, "the first page drawn");
-  const reveal = await appSession().findWithin(SHOW_CONTROLS, 0);
-  await reveal?.click();
-  await press(MORE);
-  await press(SAVE_A_PANEL);
+  await printWindowSizes(appSession(), "in the reader");
+  await openMore();
+  await tapWithFinger(appSession(), SAVE_A_PANEL, "Save a panel in More");
   await press(REVIEW_CROP);
   await appSession().waitFor(SAVE, SYSTEM_TIMEOUT_MS);
 });
@@ -259,7 +299,7 @@ test(
     await press(SHARE);
     await shareSheetOpens(appSession());
 
-    await appSession().run(screenshotMode(true));
+    await setScreenshotMode(appSession(), true);
 
     await shareSheetCloses(appSession());
     await nothingIsLeftHandedOver();
@@ -273,7 +313,7 @@ test(
     await press(SAVE);
     await filesAsksForAPlace(appSession());
 
-    await appSession().run(screenshotMode(true));
+    await setScreenshotMode(appSession(), true);
 
     await filesCloses(appSession());
     await nothingIsLeftHandedOver();
