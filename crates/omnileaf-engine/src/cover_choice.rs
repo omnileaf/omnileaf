@@ -3,7 +3,7 @@ use omnileaf_db::{
     store::{CoverOrigin, CoverPicture, LibraryUndo, SeriesCoverChange, Store, Writer},
 };
 use omnileaf_formats::FormatError;
-use omnileaf_imaging::{CoverCut, ImagingError, draw_cover};
+use omnileaf_imaging::{CoverCut, ImagingError, PageFormat, draw_cover};
 use omnileaf_sync_proto::{COVER_PARTS, CoverPlacementError};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -74,6 +74,8 @@ pub enum SeriesCoverError {
     Placement(#[from] CoverPlacementError),
     #[error("read the page of a series' cover")]
     Page(#[from] FormatError),
+    #[error("draw a series' cover from a {format:?} page")]
+    PageKindUnsupported { format: PageFormat },
     #[error("draw a series' cover")]
     Draw(#[from] ImagingError),
     #[error("draw a series' cover on the background lane")]
@@ -306,6 +308,9 @@ async fn page_cover(
             let index = usize::try_from(page.index).unwrap_or(usize::MAX);
             let mut book = file.open_as(found.id)?.ok_or(LibraryError::CoverPageGone)?;
             let image = book.read_page(index)?;
+            if let Some(format) = PageFormat::sniff(&image).filter(|kind| !kind.draws_covers()) {
+                return Err(SeriesCoverError::PageKindUnsupported { format });
+            }
             drawn(&image, placement, decodes)
         })
         .await??;

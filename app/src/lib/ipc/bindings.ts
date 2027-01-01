@@ -1096,7 +1096,9 @@ export type IpcError = {
 	message: string,
 };
 
-export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "homeFolderDriveUnfit" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "coverPageGone" | "pickedPictureGone" | 
+export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "homeFolderDriveUnfit" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "coverPageGone" | 
+/**  The page is a GIF, BMP or AVIF picture, which the reader shows and no cover can be drawn from. */
+"coverPageUnsupported" | "pickedPictureGone" | 
 /**  No picture can be picked for a cover on this platform yet. */
 "coverPickerUnavailable" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "nameTooLong" | "nameEmpty" | "textTooLong" | "bookNotFound" | "bookUnreadable" | "bookTookTooLong" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | 
 /**  The Backups screens' commands are not offered on this platform yet, or Android's side of them could not be reached. */

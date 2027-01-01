@@ -30,6 +30,15 @@ impl PageFormat {
         }
     }
 
+    /// Whether a cover can be drawn from a page of this kind, which a reader may still show.
+    #[must_use]
+    pub const fn draws_covers(self) -> bool {
+        match self {
+            Self::Jpeg | Self::Png | Self::Webp | Self::Jxl => true,
+            Self::Gif | Self::Bmp | Self::Avif => false,
+        }
+    }
+
     /// None for a kind of image no page is stored as, such as a HEIF that isn't an AVIF.
     pub(crate) fn of(found: ImageType) -> Option<Self> {
         Some(match found {

@@ -53,6 +53,7 @@ const SHOWN_ON_FAILURE = {
   detailsNotKept: FAILED,
   detailSubmissionUnavailable: FAILED,
   coverPageGone: FAILED,
+  coverPageUnsupported: FAILED,
   pickedPictureGone: FAILED,
   coverPickerUnavailable: FAILED,
   tagsChanged: FAILED,

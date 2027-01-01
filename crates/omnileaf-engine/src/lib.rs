@@ -218,7 +218,8 @@ pub use omnileaf_db::catalog::{AndroidTree, AppleBookmark, RootLocator, TreeUri}
 pub use omnileaf_db::saved_panels::SavedPanel;
 pub use omnileaf_db::store::{BookmarkNote, Changed, Clock};
 pub use omnileaf_imaging::{
-    CropTurn, ImagingError, PanelCrop, PanelCropError, PanelPng, PanelRect, Size as PanelCropSize,
+    CropTurn, ImagingError, PageFormat, PanelCrop, PanelCropError, PanelPng, PanelRect,
+    Size as PanelCropSize,
 };
 pub use opened_book::{
     BookDamage, BookFile, BookPage, BookPlace, DamageCause, OpenedBook, PageDimensions,

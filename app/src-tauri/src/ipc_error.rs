@@ -42,6 +42,8 @@ pub(crate) enum IpcErrorCode {
     SeriesNotFound,
     DetailSubmissionUnavailable,
     CoverPageGone,
+    /// The page is a GIF, BMP or AVIF picture, which the reader shows and no cover can be drawn from.
+    CoverPageUnsupported,
     PickedPictureGone,
     /// No picture can be picked for a cover on this platform yet.
     #[cfg_attr(
@@ -363,6 +365,10 @@ impl From<SeriesCoverError> for IpcError {
                 IpcErrorCode::PickedPictureGone,
                 "the picked picture is no longer held",
             ),
+            SeriesCoverError::PageKindUnsupported { .. } => (
+                IpcErrorCode::CoverPageUnsupported,
+                "no cover can be drawn from that kind of page",
+            ),
             SeriesCoverError::Page(ref source) if has_timed_out(source) => TOOK_TOO_LONG,
             SeriesCoverError::Page(_) | SeriesCoverError::Draw(_) => {
                 (IpcErrorCode::BookUnreadable, "the page could not be read")
@@ -523,7 +529,7 @@ impl IpcError {
 mod tests {
     use std::{io, path::PathBuf};
 
-    use omnileaf_engine::{BookId, FileType, FolderId, LaneStopped, SeriesId};
+    use omnileaf_engine::{BookId, FileType, FolderId, LaneStopped, PageFormat, SeriesId};
     use omnileaf_formats::{FormatError, UnsupportedArchive};
 
     use super::*;
@@ -593,6 +599,9 @@ mod tests {
 
         let codes = [
             SeriesCoverError::Library(LibraryError::CoverPageGone),
+            SeriesCoverError::PageKindUnsupported {
+                format: PageFormat::Gif,
+            },
             SeriesCoverError::PictureGone,
             unread(io::ErrorKind::TimedOut),
             unread(io::ErrorKind::NotFound),
@@ -604,6 +613,7 @@ mod tests {
             codes,
             [
                 IpcErrorCode::CoverPageGone,
+                IpcErrorCode::CoverPageUnsupported,
                 IpcErrorCode::PickedPictureGone,
                 IpcErrorCode::BookTookTooLong,
                 IpcErrorCode::BookUnreadable,

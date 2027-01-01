@@ -513,6 +513,54 @@ async fn lets_go_of_the_first_picture_before_it_reads_the_second() {
 }
 
 #[tokio::test]
+async fn tells_a_page_of_a_kind_no_cover_is_drawn_from() {
+    let kinds: [(&str, &[u8]); 3] = [
+        ("gif", b"GIF89a\x01\0\x01\0\0\0\0;"),
+        (
+            "bmp",
+            b"BM\x1e\0\0\0\0\0\0\0\x1a\0\0\0\x0c\0\0\0\x01\0\x01\0\x01\0\x18\0\0\0\0\0",
+        ),
+        ("avif", b"\0\0\0\x1cftypavif\0\0\0\0avifmif1miaf"),
+    ];
+    let shelf = Shelf::new("cover-page-kinds").await;
+    let series = shelf.series().await;
+    let change = |page| {
+        let choice = CoverChoice::Page {
+            page,
+            placement: PLACEMENT,
+        };
+        shelf
+            .router
+            .change_series_cover(&shelf.library, series, choice)
+    };
+
+    for (kind, bytes) in kinds {
+        let entry = |name: String, bytes: &[u8]| ArchiveEntry {
+            name,
+            bytes: bytes.to_vec(),
+        };
+        let entries = [
+            entry(format!("001.{kind}"), bytes),
+            entry("002.jpg".to_owned(), b"a text"),
+        ];
+        let book = cbz(&entries, Compression::Stored).unwrap();
+        fs::write(book_in(shelf.comics.path(), SERIES_01), book).unwrap();
+        shelf.library.rescan_folders().await.unwrap();
+        let pages = shelf.pages(SERIES_01).await;
+
+        let refused = change(pages[0].path).await;
+        let unreadable = change(pages[1].path).await;
+
+        assert!(
+            matches!(refused, Err(SeriesCoverError::PageKindUnsupported { .. })),
+            "{kind}"
+        );
+        assert!(matches!(unreadable, Err(SeriesCoverError::Draw(_))));
+    }
+    assert_eq!(shelf.has_chosen_cover().await, [false; 2]);
+}
+
+#[tokio::test]
 async fn tells_a_picture_it_cannot_use_apart_from_another_failure() {
     struct Broken;
     impl Read for Broken {
