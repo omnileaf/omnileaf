@@ -95,6 +95,25 @@ test.describe("a series with 5,000 books", () => {
       )
       .toBeGreaterThan(ROWS_IN_SIGHT);
   });
+
+  test("stays at the same book while the books after it load", async ({
+    page,
+  }) => {
+    await openBooks(page);
+    await expect(bookRows(page).first()).toBeVisible();
+    const main = page.getByRole("main");
+    const end = await main.evaluate((screen) => {
+      screen.scrollTo({ top: screen.scrollHeight });
+      return { place: screen.scrollTop, height: screen.scrollHeight };
+    });
+
+    await expect
+      .poll(() => main.evaluate((screen) => screen.scrollHeight))
+      .toBeGreaterThan(end.height);
+    await framesPassed(page);
+
+    expect(await main.evaluate((screen) => screen.scrollTop)).toBe(end.place);
+  });
 });
 
 test.describe("a series' table of books", () => {

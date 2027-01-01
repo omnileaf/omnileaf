@@ -2618,6 +2618,7 @@
   inset-block: 0;
   inset-inline: calc(-1 * var(--reach));
   padding-block: calc(var(--end) / 2);
+  overflow-anchor: none;
   pointer-events: none;
   background:
     linear-gradient(var(--card-ring) 0 0) left calc(var(--reach) - 1px) top /
