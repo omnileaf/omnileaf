@@ -6,7 +6,7 @@ import type { OnNavigate } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
 
-import { BookLift, COVER_LIFTS } from "./book-lift.ts";
+import { BookLift, COVER_LETS_GO, COVER_LIFTS } from "./book-lift.ts";
 
 const BOOK = "one";
 const BUSY_MS = 150;
@@ -77,9 +77,11 @@ function stayBusyOnceDrawn(): Promise<void> {
   });
 }
 
-function lifts(): Animation | undefined {
-  return document.getAnimations().find(({ id }) => id === COVER_LIFTS);
+function motion(name: string): Animation | undefined {
+  return document.getAnimations().find(({ id }) => id === name);
 }
+
+const lifts = (): Animation | undefined => motion(COVER_LIFTS);
 
 test("goes on growing a cover where it was when the reader takes it over", async () => {
   const lift = new BookLift();
@@ -100,4 +102,26 @@ test("goes on growing a cover where it was when the reader takes it over", async
   await lifts()?.ready;
   expect(reader.querySelector("[data-lifted-cover]")).not.toBeNull();
   expect(lifts()?.startTime).toBe(began);
+});
+
+test("lets go of a cover in the reader when the page was there before the reader held it", async () => {
+  const lift = new BookLift();
+  onTestFinished(() => {
+    lift.stop();
+  });
+  lift.open(await screenWithCover(), opening());
+  const openingScreen = place();
+  const reader = place();
+  lift.holds(openingScreen);
+  openingScreen.remove();
+
+  expect(lift.pageShown()).toBe(true);
+  lift.holds(reader);
+
+  const letsGo = motion(COVER_LETS_GO);
+  expect(letsGo).toBeDefined();
+  await expect
+    .poll(() => reader.querySelector("[data-lifted-cover]"))
+    .toBeNull();
+  expect(lift.isLifting).toBe(false);
 });

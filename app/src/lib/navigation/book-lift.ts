@@ -38,6 +38,7 @@ interface Lifted {
   readonly from: Box;
   readonly to: Box;
   isMoving: boolean;
+  isPageThere: boolean;
 }
 
 interface LeftPage {
@@ -217,7 +218,13 @@ export class BookLift {
     layer.classList.add("absolute");
     const radius = Number.parseFloat(getComputedStyle(crop).borderRadius);
     layer.style.borderRadius = `${String((radius * size.width) / stood.width)}px`;
-    this.#lifted = { layer, from: stood, to: size, isMoving: false };
+    this.#lifted = {
+      layer,
+      from: stood,
+      to: size,
+      isMoving: false,
+      isPageThere: false,
+    };
   }
 
   /** Where a screen of the reader draws the cover: over its page and under its bars. */
@@ -242,17 +249,27 @@ export class BookLift {
         this.pageShown();
       }, LONGEST_WAIT_MS);
     }
+    if (lifted.isPageThere) {
+      this.#letGo(lifted);
+    }
   };
 
-  /** Lets the cover go now that the page under it is there, and says whether there was one. */
+  /** Lets the cover go now that the page under it is there, or once the reader holds it where the page was there first, and says whether there was one. */
   pageShown(): boolean {
     const lifted = this.#lifted;
     if (lifted?.isMoving !== true) {
       return false;
     }
+    lifted.isPageThere = true;
+    if (lifted.layer.isConnected) {
+      this.#letGo(lifted);
+    }
+    return true;
+  }
+
+  #letGo({ layer }: Lifted): void {
     this.#lifted = undefined;
     clearTimeout(this.#waiting);
-    const { layer } = lifted;
     this.#returning = layer;
     const letsGo = layer.animate(
       { opacity: [1, 0] },
@@ -265,7 +282,6 @@ export class BookLift {
     letsGo.onfinish = () => {
       layer.remove();
     };
-    return true;
   }
 
   /** Notes the page a book is left on, when it can be seen whole and as it is. */
