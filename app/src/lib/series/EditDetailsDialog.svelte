@@ -86,8 +86,10 @@
   let undoOffer = $state<UndoOffer | undefined>();
   let removed = $state.raw<RemovedDetail | undefined>();
   const androidPhone = new AndroidPhoneEitherWay();
+  /** As the window was when the details opened, since a tablet's keyboard leaves it as low as a phone's. */
+  let offersCover = $state(false);
   const cover = new EditedCover(
-    () => (!usesStandIns && androidPhone.isOn ? series?.changing : undefined),
+    () => (!usesStandIns && offersCover ? series?.changing : undefined),
     () => editing,
     { notices, offerUndo },
   );
@@ -121,6 +123,7 @@
     const id = usesStandIns ? undefined : series?.id;
     untrack(() => {
       cover.close();
+      offersCover = androidPhone.isOn;
       editing = undefined;
       isAsking = false;
       undoOffer = undefined;
