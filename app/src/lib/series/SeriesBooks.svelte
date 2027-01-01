@@ -28,6 +28,7 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { marksPicking } from "#lib/page/page-marks.ts";
+  import { PickingWidth } from "#lib/page/picking-width.ts";
   import { type PhonePlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { searchedBookNames } from "#lib/series-sections/book-number-words.ts";
@@ -164,11 +165,14 @@
       ? "besideShown"
       : PHONE_SEARCH_PLACES[phonePlatform],
   );
-  const phone = $derived(
-    phonePlatform === undefined ? undefined : PHONE_PICKING[phonePlatform],
-  );
+  const pickingWidth = new PickingWidth();
+  const phone = $derived.by(() => {
+    const picksAs = phoneOf(platform, pickingWidth.current);
+    return picksAs === undefined ? undefined : PHONE_PICKING[picksAs];
+  });
   const phoneLook = $derived(phonePickingLook(platform));
-  const isPhonePicking = $derived(phone !== undefined && selection.isSelecting);
+  const isPicking = $derived(selection.isSelecting || selection.count > 0);
+  const picksWithBars = $derived(phone !== undefined && isPicking);
   const isPickingInFlow = $derived(
     selection.isSelecting && phone === undefined && platform !== "windows",
   );
@@ -182,7 +186,7 @@
   );
   const topBarCountId = `${headingId}-picked`;
   const labelledBy = $derived.by(() => {
-    if (isPhonePicking) {
+    if (picksWithBars) {
       return topBarCountId;
     }
     return controls.kind === "above" && !isPickingInFlow
@@ -212,8 +216,6 @@
   let topBar: HTMLElement | undefined = $state();
   let pickedCount: HTMLElement | null = $state(null);
   let selectAllBox: HTMLElement | null = $state(null);
-
-  const isPicking = $derived(selection.isSelecting || selection.count > 0);
 
   $effect(() => {
     const report = onPickedCount;
@@ -282,7 +284,7 @@
 
   $effect(() => {
     if (
-      isPhonePicking &&
+      picksWithBars &&
       phone?.endsWhenNonePicked === true &&
       selection.count === 0 &&
       !isPickingAll
@@ -318,7 +320,7 @@
       return;
     }
     selection.pickAll(ids);
-    if (!isPhonePicking) {
+    if (!picksWithBars) {
       outcome = { kind: "pickedAll", count: pickedBooks.length };
     }
   }
@@ -518,7 +520,7 @@
 
 <section
   bind:this={section}
-  {@attach selection.isSelecting && marksPicking}
+  {@attach (selection.isSelecting || picksWithBars) && marksPicking}
   aria-labelledby={labelledBy}
   class="flex flex-col gap-sm"
 >
@@ -582,7 +584,7 @@
       {/if}
     </div>
   {/if}
-  {#if isPhonePicking}
+  {#if picksWithBars}
     <PickingTopBar
       bind:element={topBar}
       bind:countElement={pickedCount}
@@ -681,7 +683,7 @@
       {onNotConnected}
       {onFindFolder}
     />
-    {#if selection.count > 0 && platform !== "windows"}
+    {#if selection.count > 0 && platform !== "windows" && !picksWithBars}
       <SelectionBar
         bind:element={toolbar}
         count={pickedBooks.length}
@@ -742,18 +744,7 @@
       {onFindFolder}
       startsSection={controls.kind === "above" && !showsOwnHeading}
     />
-    {#if isPhonePicking}
-      <PickingToolbar
-        bind:element={toolbar}
-        picking={phoneLook}
-        count={pickedBooks.length}
-        onMark={(read: ReadMark) => {
-          void mark(read);
-        }}
-        bookmark={pickedBookmark}
-        onDelete={askToRemove}
-      />
-    {:else if isPickingInFlow && selection.count > 0}
+    {#if isPickingInFlow && selection.count > 0}
       <Card
         role="group"
         aria-label={m.series_selection_toolbar()}
@@ -802,6 +793,18 @@
         </Button>
       </Card>
     {/if}
+  {/if}
+  {#if picksWithBars}
+    <PickingToolbar
+      bind:element={toolbar}
+      picking={phoneLook}
+      count={pickedBooks.length}
+      onMark={(read: ReadMark) => {
+        void mark(read);
+      }}
+      bookmark={pickedBookmark}
+      onDelete={askToRemove}
+    />
   {/if}
   <RemoveFromLibraryDialog
     targets={picks.removing}

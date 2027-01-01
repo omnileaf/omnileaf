@@ -8,7 +8,7 @@ import {
 } from "#lib/navigation/tab-bar.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { PhonePlatform } from "#lib/page/platform.ts";
-import { ANDROID_TOP_APP_BAR, NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
+import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
 
 import { backChip } from "./series-chip.ts";
 
@@ -83,7 +83,7 @@ export const ANDROID_PICKING = {
   isIconOnly: true,
   isDocked: true,
   selectAll: { variant: "plain", class: "shrink-0 max-inline-full" },
-  overTopBar: `${TOP_BAR_PLACE} ps-series-bar-start pe-[calc(var(--spacing-safe-end)+var(--spacing-md))] ${ANDROID_TOP_APP_BAR} ${NATIVE_TOP_BAR.scrolled}`,
+  overTopBar: `${TOP_BAR_PLACE} ps-series-bar-start pe-[calc(var(--spacing-safe-end)+var(--spacing-md))] ${NATIVE_TOP_BAR.scrolled}`,
 } as const satisfies PhonePicking;
 
 export const PHONE_PICKING: Readonly<Record<PhonePlatform, PhonePicking>> = {
