@@ -124,8 +124,11 @@
   } = $props();
 
   /** Stands behind an iPhone's keyboard with its own ground, and keeps all it holds above that. */
-  const OVER_KEYBOARD =
-    "border-be-(length:--spacing-keyboard-room) border-be-transparent max-block-sheet-over-keyboard";
+  const BEHIND_KEYBOARD =
+    "border-be-(length:--spacing-keyboard-room) border-be-transparent";
+  /** Counts the keyboard apart from the height that glides between stops, which would otherwise shrink the list to nothing and back as the keyboard opens. */
+  const STOPS_OVER_KEYBOARD = `${BEHIND_KEYBOARD} box-content inline-auto max-block-reader-sheet-over-keyboard`;
+  const OVER_KEYBOARD = `${BEHIND_KEYBOARD} max-block-sheet-over-keyboard`;
   const DRAG_ZONES = `[data-sheet-handle], [${SHEET_DRAG_ZONE}]`;
   const READER_DRAG_HANDLE = "[data-sheet-handle]";
   const TAB = '[role="tab"]';
@@ -312,9 +315,7 @@
         (readerDrag.height === undefined
           ? readerDrag.heightAtStop(readerSizes)
           : Math.max(readerSizes.floor, readerDrag.height));
-      return phone === "ios"
-        ? `min(${String(height)}px + var(--spacing-keyboard-room), var(--spacing-sheet-over-keyboard))`
-        : `${String(height)}px`;
+      return `${String(height)}px`;
     }
     return heldHeight;
   });
@@ -494,7 +495,7 @@
       readerSheet ? "touch-auto" : "touch-none",
       look.surface,
       readerSheet && "android:max-medium:pbs-none",
-      phone === "ios" && OVER_KEYBOARD,
+      phone === "ios" && (readerSheet ? STOPS_OVER_KEYBOARD : OVER_KEYBOARD),
       look.grounds[ground],
       look.heights[height],
       !isDragging && [

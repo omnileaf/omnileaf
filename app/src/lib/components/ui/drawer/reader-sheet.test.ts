@@ -15,6 +15,7 @@ import { followTouches } from "#lib/haptics/touch-response.ts";
 import type { TouchFeedback } from "#lib/ipc/bindings.ts";
 import { installFakeIpc, removeFakeIpc } from "#lib/ipc/fake-ipc.ts";
 import { pagesInPhoneForm, pagesInTurnedForm } from "#lib/page/breakpoints.ts";
+import { restsOnKeyboard } from "#lib/page/keyboard-inset.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import DrawerHarness from "./DrawerHarness.svelte";
@@ -105,6 +106,77 @@ test.each(["android", "ios"] as const)(
     await expect.poll(height).toBeCloseTo(high, 0);
   },
 );
+
+const KEYBOARD = 335;
+
+class FakeViewport extends EventTarget {
+  height = PHONE_HEIGHT;
+  readonly offsetTop = 0;
+  readonly scale = 1;
+
+  openKeyboard(): void {
+    this.height = PHONE_HEIGHT - KEYBOARD;
+    this.dispatchEvent(new Event("resize"));
+  }
+}
+
+function keyboardUnderTheSheet(): FakeViewport {
+  const viewport = new FakeViewport();
+  onTestFinished(restsOnKeyboard(viewport, document.documentElement));
+  return viewport;
+}
+
+/** The room a sheet gives its list in each frame until it has stopped moving. */
+async function roomInEachFrame(sheet: Element): Promise<number[]> {
+  const rooms: number[] = [];
+  do {
+    rooms.push(sheet.clientHeight);
+    await new Promise(requestAnimationFrame);
+  } while (sheet.getAnimations().length > 0);
+  rooms.push(sheet.clientHeight);
+  return rooms;
+}
+
+test.each([
+  { stop: "its middle stop", presses: 0, room: Math.round(medium) },
+  { stop: "its top stop", presses: 1, room: PHONE_HEIGHT - KEYBOARD },
+])(
+  "an iPhone's sheet at $stop never gives its list less room than it ends with as the keyboard opens",
+  async ({ presses, room }) => {
+    followCorePlatform("ios");
+    const viewport = keyboardUnderTheSheet();
+    await render(DrawerHarness, { readerStops: true });
+    const sheet = page.getByRole("dialog").element();
+    for (let press = 0; press < presses; press++) {
+      await page.getByRole("button", { name: "Expand", exact: true }).click();
+    }
+    await roomInEachFrame(sheet);
+
+    viewport.openKeyboard();
+    const rooms = await roomInEachFrame(sheet);
+
+    expect(Math.min(...rooms)).toBe(room);
+    expect(sheet.clientHeight).toBe(room);
+    expect(sheet.getBoundingClientRect().bottom).toBe(PHONE_HEIGHT);
+  },
+);
+
+test("an iPhone's sheet dragged over the keyboard starts from where it stands", async () => {
+  followCorePlatform("ios");
+  const viewport = keyboardUnderTheSheet();
+  await render(DrawerHarness, { readerStops: true });
+  const sheet = page.getByRole("dialog").element();
+  const header = page.getByText("Mark read").element();
+  vi.spyOn(header, "setPointerCapture").mockImplementation(() => undefined);
+  viewport.openKeyboard();
+  await roomInEachFrame(sheet);
+
+  pointer(header, "pointerdown", 300);
+  pointer(header, "pointermove", 340);
+
+  await expect.poll(() => sheet.clientHeight).toBe(Math.round(medium) - 40);
+  pointer(header, "pointercancel", 340);
+});
 
 test("header drag follows reversals, restores on cancel and settles or dismisses on release", async () => {
   const onReaderHeight = vi.fn<(height: number) => void>();
