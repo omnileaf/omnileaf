@@ -7,6 +7,7 @@ import {
 } from "../../src/lib/ipc/bindings.ts";
 import { fakeProtocolPath } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { holdToBudget } from "./hold-to-budget.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { COVER_WIDTH, serveCovers } from "./served-covers.ts";
 
@@ -210,10 +211,13 @@ for (const display of ["grid", "compact", "list"] as const) {
     const passes = await scrollThrough(page, display);
     const scrolled = smoothest(passesWithEveryCover(passes));
 
-    const description = `fewest dropped of the passes that loaded every cover: ${scrolled.framesPerSecond.toFixed(1)} fps, ${String(scrolled.droppedFrames)} of ${String(FRAMES)} frames dropped; every pass dropped ${passes.map((pass) => String(pass.droppedFrames)).join(", ")}`;
-    test.info().annotations.push({ type: "scrolling", description });
-    expect(scrolled.droppedFrames, description).toBeLessThanOrEqual(
-      MOST_DROPPED_FRAMES,
-    );
+    holdToBudget({
+      name: `scrolling the ${display}`,
+      statistic: "fewest",
+      figure: scrolled.droppedFrames,
+      unit: "frames",
+      detail: `dropped of ${String(FRAMES)} by a pass that loaded every cover, at ${scrolled.framesPerSecond.toFixed(1)} fps; every pass dropped ${passes.map((pass) => String(pass.droppedFrames)).join(", ")}`,
+      budget: MOST_DROPPED_FRAMES,
+    });
   });
 }

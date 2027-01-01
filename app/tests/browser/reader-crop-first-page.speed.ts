@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import type { WireEntry } from "./history-entries.ts";
+import { holdToBudget } from "./hold-to-budget.ts";
 import { median } from "./median.ts";
 import {
   BOOK_ID,
@@ -120,12 +121,15 @@ test("shows the first page cropped within the budget from the click that opens t
     timings.push(await openTheBookTimed(page));
   }
 
-  const description = `median ${median(timings).toFixed(1)} ms of ${timings.map((ms) => `${ms.toFixed(1)} ms`).join(", ")}`;
-  test.info().annotations.push({ type: "cropped first page", description });
   await expect(
     page.locator('img[alt="Page 1"]:not([aria-hidden])'),
   ).toHaveAttribute("src", /\/0\/cropped$/);
-  expect(median(timings), description).toBeLessThanOrEqual(
-    CROPPED_FIRST_PAGE_BUDGET_MS,
-  );
+  holdToBudget({
+    name: "cropped first page",
+    statistic: "median",
+    figure: median(timings),
+    unit: "ms",
+    detail: `of ${timings.map((ms) => `${ms.toFixed(1)} ms`).join(", ")}`,
+    budget: CROPPED_FIRST_PAGE_BUDGET_MS,
+  });
 });
