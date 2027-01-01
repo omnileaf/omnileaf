@@ -46,7 +46,7 @@ impl Display for Processor {
 
 /// A case by its test, its name and how many cases of that name the test printed before it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Case {
+pub(super) struct Case {
     test: String,
     name: String,
     earlier: usize,
@@ -135,6 +135,10 @@ impl Readings {
                 taken.middles.push(reading.middle);
             }
         }
+    }
+
+    pub(super) fn cases_of(&self, test: &str) -> BTreeSet<&Case> {
+        self.cases.keys().filter(|case| case.test == test).collect()
     }
 }
 
