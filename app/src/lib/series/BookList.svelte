@@ -490,7 +490,7 @@
           }
         }
         aria-label={m.series_select_book({ title: bookWords(book) })}
-        class="rounded-series-check border-check-off block-series-check inline-series-check"
+        class="native-target rounded-series-check border-check-off block-series-check inline-series-check"
         onclick={(event: MouseEvent) => {
           pickRunOnShift(event, book);
         }}
