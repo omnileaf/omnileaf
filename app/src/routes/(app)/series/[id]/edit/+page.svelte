@@ -294,6 +294,9 @@
     if (saved.kind === "pictureGone") {
       cover.pictureGone();
     }
+    if (saved.kind === "pageGone") {
+      cover.pageGone();
+    }
     if (saved.kind === "failed" && saved.said !== undefined) {
       noticeFailure(notices, saved.said, MAY_LAPSE);
     }

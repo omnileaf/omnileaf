@@ -42,6 +42,8 @@ export type DetailsSaved =
   | { readonly kind: "failed"; readonly said: string | undefined }
   /** The picture placed as the cover was let go before it could be kept. */
   | { readonly kind: "pictureGone" }
+  /** The book of the page placed as the cover is another than it was. */
+  | { readonly kind: "pageGone" }
   | { readonly kind: "saved" }
   | { readonly kind: "savedEarlierDraft" };
 
@@ -110,11 +112,12 @@ export async function saveDetails(
 
   const saved = await sendSubmission(id, editing, editing.submission.request);
   if (saved.status === "error") {
-    if (
-      isCoreFailure(saved.error) &&
-      saved.error.code === "pickedPictureGone"
-    ) {
+    const refusal = isCoreFailure(saved.error) ? saved.error.code : undefined;
+    if (refusal === "pickedPictureGone") {
       return { kind: "pictureGone" };
+    }
+    if (refusal === "coverPageGone") {
+      return { kind: "pageGone" };
     }
     return {
       kind: "failed",

@@ -9,6 +9,7 @@ import type {
 import { reportFailure } from "#lib/errors/report-failure.ts";
 import { commands } from "#lib/ipc/bindings.ts";
 import type { ShownCover } from "#lib/library/series-look.ts";
+import { MAY_LAPSE, noticeFailure } from "#lib/notices/notice-failure.ts";
 import type { Notices, UndoOffer } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
@@ -38,9 +39,12 @@ export class EditedCover {
   readonly change: CoverChange;
   readonly #series: () => EditedCoverSeries | undefined;
   readonly #editing: () => DetailsBeingEdited | undefined;
+  readonly #notices: Notices;
   readonly #offerUndo: (offer: UndoOffer) => void;
   /** The cover to go back to when a picture placed over it is let go. */
   #beforePictures: DraftCover;
+  /** The cover to go back to when the book of a page placed over it changed. */
+  #beforePlaced: DraftCover;
   #pictures: readonly PickedPicturePath[] = [];
   /** The cover of the series' own files, once it is known. */
   #original: ShownCover | undefined = $state.raw();
@@ -58,6 +62,7 @@ export class EditedCover {
   ) {
     this.#series = series;
     this.#editing = editing;
+    this.#notices = notices;
     this.#offerUndo = offerUndo;
     this.change = new CoverChange(
       () => {
@@ -124,6 +129,12 @@ export class EditedCover {
     this.change.pictureGone();
   }
 
+  /** Goes back to the cover there was before any was placed, as the page placed is no longer in its book. */
+  pageGone(): void {
+    this.#draw(this.#beforePlaced);
+    noticeFailure(this.#notices, m.cover_change_failed(), MAY_LAPSE);
+  }
+
   /** Lets go of every picture picked, once the details are closed. */
   close(): void {
     this.change.end();
@@ -132,11 +143,15 @@ export class EditedCover {
     }
     this.#pictures = [];
     this.#beforePictures = undefined;
+    this.#beforePlaced = undefined;
     this.#original = undefined;
   }
 
   #place(cover: PlacedCover): void {
     const before = this.#editing()?.draft.cover;
+    if (typeof before !== "object") {
+      this.#beforePlaced = before;
+    }
     const picture = pictureIn(cover);
     if (picture !== undefined) {
       this.#pictures = [...this.#pictures, picture];

@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 import { placedCover } from "#lib/change-cover/cover-source.ts";
-import type { CoverPicturePick } from "#lib/ipc/bindings.ts";
+import type { CoverPage, CoverPicturePick } from "#lib/ipc/bindings.ts";
 import { installFakeIpc, removeFakeIpc } from "#lib/ipc/fake-ipc.ts";
 import type { ShownCover } from "#lib/library/series-look.ts";
 import { Notices, type UndoOffer } from "#lib/notices/notices.ts";
@@ -126,6 +126,27 @@ test("goes back to the cover before any picture once the picture is gone, and of
   expect(cover.preview).toEqual({ kind: "cover", cover: SHOWN });
   expect(show.mock.calls.map(([{ action }]) => action?.label)).toEqual([
     "Choose another",
+  ]);
+});
+
+test("goes back to the cover before any placed one once a placed page is gone", async () => {
+  const { cover, editing, show } = editedCover({ hasChosenCover: true });
+  cover.useOriginal();
+  for (const path of ["pages/1", "pages/2"]) {
+    const source = {
+      kind: "page",
+      path: path as CoverPage["path"],
+      startsAt: "left",
+    } as const;
+    await cover.change.set(placedCover(source, SIZE, WHOLE));
+  }
+
+  cover.pageGone();
+
+  expect(editing.draft.cover).toBe("original");
+  expect(editing.draft.title).toBe("The Harbour Gate");
+  expect(show.mock.calls.map(([{ title }]) => title)).toEqual([
+    "Couldn’t change the cover. Try again.",
   ]);
 });
 

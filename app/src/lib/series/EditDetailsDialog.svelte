@@ -170,6 +170,8 @@
     const saved = await saveDetails(id, sent, notices);
     if (saved.kind === "pictureGone") {
       cover.pictureGone();
+    } else if (saved.kind === "pageGone") {
+      cover.pageGone();
     } else if (saved.kind === "failed") {
       sayFailure(saved.said, sent);
     } else if (sent !== editing) {

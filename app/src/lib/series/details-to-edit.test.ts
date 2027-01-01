@@ -153,12 +153,15 @@ test("asks for the original cover once an edited one is taken back", async () =>
   ]);
 });
 
-test("tells a picture that was let go from every other refusal", async () => {
-  save.mockRejectedValueOnce({ code: "pickedPictureGone", message: "gone" });
+test.each([
+  { code: "pickedPictureGone", kind: "pictureGone" },
+  { code: "coverPageGone", kind: "pageGone" },
+])("tells $code from every other refusal", async ({ code, kind }) => {
+  save.mockRejectedValueOnce({ code, message: "gone" });
   const details = withCover(PLACED);
 
   const saved = await saveDetails(SERIES, details, new Notices());
 
-  expect(saved).toEqual({ kind: "pictureGone" });
+  expect(saved).toEqual({ kind });
   expect(details.draft.title).toBe("The Harbour Gate");
 });
