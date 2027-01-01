@@ -8,7 +8,7 @@ import {
   type MotionTiming,
   rearrangeTiming,
 } from "#lib/page/android-motion.svelte.ts";
-import { isAndroidTabletUpright } from "#lib/page/breakpoints.ts";
+import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
 
 import { forgetIds } from "./previous-screens.ts";
 
@@ -43,9 +43,14 @@ export function stillToRise(bar: HTMLElement): number {
   return down.endsWith("%") ? (amount / 100) * bar.offsetHeight : amount;
 }
 
-/** How far in from the screen's side the bars at its foot begin, which on an upright tablet is past its rail. */
+/** Whether the main tabs stand beside the page, as they do in every window wider than an upright phone's. */
+function areTabsBesidePage(): boolean {
+  return matchMedia(MEDIUM_QUERY).matches;
+}
+
+/** How far in from the screen's side the bars at its foot begin, which is past any tabs beside the page. */
 function footStart(tabBar: HTMLElement): string {
-  return isAndroidTabletUpright() ? `${String(tabBar.offsetWidth)}px` : "0";
+  return areTabsBesidePage() ? `${String(tabBar.offsetWidth)}px` : "0";
 }
 
 /** Slides a picture of a bar down off the screen, as the bar itself has left the page by then. */
@@ -90,14 +95,13 @@ interface Trade {
   readonly leaving: HTMLElement;
 }
 
-/** A rail stays where it is, so beside one only the bar of picking moves. */
+/** Tabs beside the page stay where they are, so only the bar of picking moves there. */
 function trade(
   { arriving, leaving }: Trade,
   tabBar: HTMLElement,
   allowed: AndroidMotionAllowed,
 ): void {
-  const staysPut = (bar: HTMLElement) =>
-    bar === tabBar && isAndroidTabletUpright();
+  const staysPut = (bar: HTMLElement) => bar === tabBar && areTabsBesidePage();
   forgetLeavingBars();
   if (allowed !== "moves") {
     if (!staysPut(arriving)) {
