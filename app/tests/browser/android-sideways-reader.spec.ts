@@ -40,6 +40,23 @@ const BESIDE = { width: 915, height: 412 };
 const UPRIGHT = { width: 412, height: 915 };
 /** Wide enough upright for each quick setting to keep its words on one line. */
 const ROOMY_UPRIGHT = { width: 540, height: 960 };
+const SMALL_UPRIGHT = { width: 360, height: 800 };
+const TURNS = [
+  { from: UPRIGHT, to: BESIDE },
+  { from: BESIDE, to: UPRIGHT },
+  { from: SMALL_UPRIGHT, to: ROOMY },
+  { from: ROOMY, to: SMALL_UPRIGHT },
+] as const;
+const WAYS_TO_CLOSE = {
+  "its button": async (settings: Locator): Promise<void> => {
+    await settings
+      .getByRole("button", { name: "Close reading settings" })
+      .tap();
+  },
+  Back: async (settings: Locator): Promise<void> => {
+    await settings.page().goBack();
+  },
+} as const;
 const SYSTEM_BAR = 24;
 const CAMERA = 48;
 const HANDS = [
@@ -442,6 +459,35 @@ test.describe(
         await expect(settingsSheet(page)).toBeVisible();
         await expect(settingsPanel(page)).toHaveCount(0);
       });
+
+      for (const { from, to } of TURNS) {
+        for (const [way, close] of Object.entries(WAYS_TO_CLOSE)) {
+          test(`closes by ${way} after a turn from ${String(from.width)} to ${String(to.width)} px wide and puts the page back`, async ({
+            page,
+          }) => {
+            const artwork = page.locator('img[alt="Page 1"][data-decoded]');
+            const settings = settingsSheet(page).or(settingsPanel(page));
+            await page.setViewportSize(to);
+            await openReader(page);
+            const inPlace = await boxOf(artwork);
+
+            await page.setViewportSize(from);
+            await showBars(page);
+            await openSettings(page);
+            await expect(settings).toBeVisible();
+            await settle(settings);
+            await page.setViewportSize(to);
+            await expect(settings).toBeVisible();
+            await settle(settings);
+            await expect.poll(() => boxOf(artwork)).not.toEqual(inPlace);
+            await close(settings);
+
+            await expect(settings).toHaveCount(0);
+            await expect.poll(() => boxOf(artwork)).toEqual(inPlace);
+            await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`));
+          });
+        }
+      }
     });
 
     test("wears the upright phone's controls", async ({ page }) => {
