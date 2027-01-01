@@ -77,6 +77,10 @@ export const commands = {
 	editSeriesDetails: (series: string & { readonly __brand: "SeriesId" }, edits: DetailEdits) => typedError<null, IpcError>(__TAURI_INVOKE("edit_series_details", { series, edits })),
 	beginDetailEdit: (series: string & { readonly __brand: "SeriesId" }) => typedError<number & { readonly __brand: "DetailEditId" }, IpcError>(__TAURI_INVOKE("begin_detail_edit", { series })),
 	editSeriesDetailsUndoable: (series: string & { readonly __brand: "SeriesId" }, submission: DetailSubmission) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("edit_series_details_undoable", { series, submission })),
+	changeSeriesCover: (series: string & { readonly __brand: "SeriesId" }, cover: CoverChoice) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("change_series_cover", { series, cover })),
+	coverPages: (book: string & { readonly __brand: "BookId" }) => typedError<CoverPages, IpcError>(__TAURI_INVOKE("cover_pages", { book })),
+	pickCoverPicture: () => typedError<CoverPicturePick, IpcError>(__TAURI_INVOKE("pick_cover_picture")),
+	forgetCoverPicture: (picture: string & { readonly __brand: "PickedPicturePath" }) => __TAURI_INVOKE<void>("forget_cover_picture", { picture }),
 	libraryTags: () => typedError<LibraryTag[], IpcError>(__TAURI_INVOKE("library_tags")),
 	renameLibraryTag: (tag: string, to: string) => typedError<null, IpcError>(__TAURI_INVOKE("rename_library_tag", { tag, to })),
 	renameLibraryTagUndoable: (tag: string, to: string) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("rename_library_tag_undoable", { tag, to })),
@@ -733,6 +737,21 @@ export type CoverChoice =
 /**  The cover of the series' own files. */
 { kind: "original" } | { kind: "page"; page: string & { readonly __brand: "PagePath" }; placement: CoverPlacement } | { kind: "picture"; picture: string & { readonly __brand: "PickedPicturePath" }; placement: CoverPlacement };
 
+export type CoverPage = {
+	path: string & { readonly __brand: "PagePath" },
+	thumbnail: string & { readonly __brand: "PageThumbnailPath" },
+};
+
+/**  The pages of a book a cover can be chosen from. */
+export type CoverPages = 
+/**  The book's file can't be reached, as when its drive isn't connected. */
+{ kind: "outOfReach" } | { kind: "listed"; pages: CoverPage[] };
+
+/**  What came of asking a person for a picture to show a series by. */
+export type CoverPicturePick = { kind: "cancelled" } | 
+/**  The file is no JPEG, PNG or WebP picture, is too large or couldn't be read. */
+{ kind: "cannotBeOpened" } | { kind: "picked"; picture: PickedPicture };
+
 /**  The part of an upright page or picture a cover shows, in millionths of its width and height; a cover is half as high again as wide, which gives the height. */
 export type CoverPlacement = {
 	left: number,
@@ -1077,7 +1096,9 @@ export type IpcError = {
 	message: string,
 };
 
-export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "homeFolderDriveUnfit" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "coverPageGone" | "pickedPictureGone" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "nameTooLong" | "nameEmpty" | "textTooLong" | "bookNotFound" | "bookUnreadable" | "bookTookTooLong" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | 
+export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "homeFolderDriveUnfit" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "coverPageGone" | "pickedPictureGone" | 
+/**  No picture can be picked for a cover on this platform yet. */
+"coverPickerUnavailable" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "nameTooLong" | "nameEmpty" | "textTooLong" | "bookNotFound" | "bookUnreadable" | "bookTookTooLong" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | 
 /**  The Backups screens' commands are not offered on this platform yet, or Android's side of them could not be reached. */
 "backupsUnavailable" | "internal" | "bookmarkNoteContainsNul" | "bookmarkNotesUnavailable" | "bookmarkNotePageOutOfRange" | "bookmarkChangeUnavailable";
 
@@ -1434,6 +1455,13 @@ export type PanelPreviewRequest = {
 
 /**  How far clockwise the reader had turned the page when its crop was opened. */
 export type PanelTurn = "upright" | "quarter" | "half" | "threeQuarters";
+
+/**  A picture picked for a cover and held until it is used, with the size the whole of it has upright. */
+export type PickedPicture = {
+	path: string & { readonly __brand: "PickedPicturePath" },
+	width: number,
+	height: number,
+};
 
 export type Platform = "android" | "ios" | "macos" | "windows" | "linux";
 

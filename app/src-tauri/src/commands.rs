@@ -6,22 +6,23 @@ use omnileaf_engine::BuildProfile;
 use omnileaf_engine::{
     AdultContent, AppInfo, AppLanguage, BookCursor, BookFile, BookId, BookNumber, BookPlace,
     BookSessions, BooksRemoval, CategoryId, CategoryRename, ChapterCursor, ChapterHitPage,
-    ChapterVolume, ClearedBookmarks, Core, CoversPerRow, CreatorSeries, DetailEditId, DetailEdits,
-    DetailSubmission, DropMode, DropOutcome, DropSummary, FileFate, FileToRead, FileType,
-    FolderCursor, FolderGroupCursor, FolderGroupId, FolderGroupPage, FolderId, FolderPage,
-    FolderRescan, FolderScan, FolderScanState, FolderShown, FoundDetail, FoundLibrary,
-    FoundSeriesPage, HistoryCursor, HistoryMark, HistoryOf, HistoryPage, HistorySeries,
-    HomeArrival, InterfaceError, LabelChanges, LastSeen, Library, LibraryCategory, LibraryError,
-    LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch, LibrarySection, LibraryTab,
-    LibraryTag, LibraryUndoId, LibraryUndoOutcome, LibraryView, ListedTitles, LocalDay,
-    MissingFolder, OpenedBook, PageCrop, PagePanels, PagePanelsRequest, PagePath, ProbedFormat,
-    ProblemReportPreview, ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek,
-    ReadyBookRequest, ReadyCause, ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget,
-    ReportCode, ReportTime, ResourceRouter, ResultKept, RootLocator, SavedProblemReport, ScanEnded,
-    ScanId, SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels,
-    SeriesOverview, SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion,
-    StandInsAsked, StandInsFound, StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew,
-    WhatsNewNotice, WriterCursor, WriterPage,
+    ChapterVolume, ClearedBookmarks, Core, CoverChoice, CoverPages, CoversPerRow, CreatorSeries,
+    DetailEditId, DetailEdits, DetailSubmission, DropMode, DropOutcome, DropSummary, FileFate,
+    FileToRead, FileType, FolderCursor, FolderGroupCursor, FolderGroupId, FolderGroupPage,
+    FolderId, FolderPage, FolderRescan, FolderScan, FolderScanState, FolderShown, FoundDetail,
+    FoundLibrary, FoundSeriesPage, HistoryCursor, HistoryMark, HistoryOf, HistoryPage,
+    HistorySeries, HomeArrival, InterfaceError, LabelChanges, LastSeen, Library, LibraryCategory,
+    LibraryError, LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch,
+    LibrarySection, LibraryTab, LibraryTag, LibraryUndoId, LibraryUndoOutcome, LibraryView,
+    ListedTitles, LocalDay, MissingFolder, OpenedBook, PageCrop, PagePanels, PagePanelsRequest,
+    PagePath, PickedPicturePath, ProbedFormat, ProblemReportPreview, ProjectLink, ReadMark,
+    ReadingArrival, ReadingSummary, ReadingWeek, ReadyBookRequest, ReadyCause, ReleaseNotes,
+    RemovalPreview, RemovalReport, RemovalTarget, ReportCode, ReportTime, ResourceRouter,
+    ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId, SeriesBookListing,
+    SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels, SeriesOverview,
+    SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion, StandInsAsked,
+    StandInsFound, StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew, WhatsNewNotice,
+    WriterCursor, WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
 use omnileaf_panel_export::{Opening, PanelPreviews};
@@ -38,6 +39,7 @@ use crate::{
     app_updates::{self, CheckedForUpdates, UpdateStatus},
     automatic_backups::BackupsFolderPick,
     back_navigation, back_swipe,
+    cover_picture::{self, CoverPicturePick},
     crash_reporting::{CrashReportOffer, CrashReporting},
     default_viewer::{self, DefaultViewer},
     document_handover,
@@ -140,6 +142,10 @@ macro_rules! app_commands {
             edit_series_details,
             begin_detail_edit,
             edit_series_details_undoable,
+            change_series_cover,
+            cover_pages,
+            pick_cover_picture,
+            forget_cover_picture,
             library_tags,
             rename_library_tag,
             rename_library_tag_undoable,
@@ -1026,6 +1032,46 @@ async fn edit_series_details_undoable(
     Ok(library
         .edit_series_details_undoable(covers.as_deref(), series, submission)
         .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn change_series_cover(
+    library: State<'_, Library>,
+    router: State<'_, ResourceRouter>,
+    series: SeriesId,
+    cover: CoverChoice,
+) -> Result<Option<LibraryUndoId>, IpcError> {
+    Ok(router.change_series_cover(&library, series, cover).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn cover_pages(
+    library: State<'_, Library>,
+    router: State<'_, ResourceRouter>,
+    book: BookId,
+) -> Result<CoverPages, IpcError> {
+    Ok(router.cover_pages(&library, book).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn pick_cover_picture(
+    window: Window,
+    router: State<'_, ResourceRouter>,
+) -> Result<CoverPicturePick, IpcError> {
+    cover_picture::pick(&window, &router).await
+}
+
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+pub(crate) fn forget_cover_picture(router: State<'_, ResourceRouter>, picture: PickedPicturePath) {
+    router.forget_cover_picture(picture);
 }
 
 #[tauri::command]

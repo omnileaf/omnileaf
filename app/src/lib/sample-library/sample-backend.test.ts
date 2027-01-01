@@ -1437,6 +1437,96 @@ test("undoes only changed detail fields and replays a successful undo without wr
   expect((await backend.seriesDetails(id)).title.edited).toBe("Later title");
 });
 
+const SAMPLE_PLACEMENT = { left: 0, top: 0, width: 1_000_000 };
+
+async function sampleCoverOf(backend: FakeBackend, id: string) {
+  const { cover, hasChosenCover } = await backend.seriesOverview(id);
+  return { cover, hasChosenCover };
+}
+
+test("shows a series by a page until that is undone", async () => {
+  const { backend, emitted } = backendFor();
+  const id = sampleSeriesId(4);
+  const before = await sampleCoverOf(backend, id);
+  const listed = await backend.coverPages(sampleBookId(4, 1));
+  const page = listed.kind === "listed" ? listed.pages[1]?.path : undefined;
+  if (page === undefined) {
+    throw new Error("expected the pages of a book");
+  }
+  const choice = { kind: "page", page, placement: SAMPLE_PLACEMENT } as const;
+
+  const receipt = await backend.changeSeriesCover(id, choice);
+  const again = await backend.changeSeriesCover(id, choice);
+  const chosen = await sampleCoverOf(backend, id);
+  const tile = (
+    await backend.librarySeries(null, NEW_LIBRARY_LISTING)
+  ).series.find((series) => series.id === id);
+  const undone = await backend.undoLibraryChange(receipt ?? 0);
+
+  expect(before.hasChosenCover).toBe(false);
+  expect(chosen.hasChosenCover).toBe(true);
+  expect(chosen.cover).not.toBe(before.cover);
+  expect(tile?.cover).toBe(chosen.cover);
+  expect(again).toBeNull();
+  expect(undone).toBe("restored");
+  expect(await sampleCoverOf(backend, id)).toEqual(before);
+  expect(emitted).toEqual(["library-changed", "library-changed"]);
+});
+
+test("uses a picked picture once and saves it with the details beside it", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const before = await sampleCoverOf(backend, id);
+  const pick = await backend.pickCoverPicture();
+  if (pick.kind !== "picked") {
+    throw new Error("expected a picked picture");
+  }
+  const cover = {
+    kind: "picture",
+    picture: pick.picture.path,
+    placement: SAMPLE_PLACEMENT,
+  } as const;
+  const submission = {
+    editor: await backend.beginDetailEdit(id),
+    revision: 1,
+    edits: { ...NO_DETAIL_EDITS, title: "Harbour" },
+    fields: ["title"] satisfies DetailField[],
+    cover,
+  };
+
+  const receipt = await backend.editSeriesDetailsUndoable(id, submission);
+  const replayed = await backend.editSeriesDetailsUndoable(id, submission);
+  const saved = await sampleCoverOf(backend, id);
+  await expect(backend.changeSeriesCover(id, cover)).rejects.toMatchObject({
+    error: { code: "pickedPictureGone" },
+  });
+  const undone = await backend.undoLibraryChange(receipt ?? 0);
+
+  expect(replayed).toBe(receipt);
+  expect(saved.hasChosenCover).toBe(true);
+  expect(undone).toBe("restored");
+  expect(await sampleCoverOf(backend, id)).toEqual(before);
+  expect((await backend.seriesDetails(id)).title.edited).toBeNull();
+});
+
+test("leaves a cover alone that was changed again before its undo", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const first = await backend.pickCoverPicture();
+  if (first.kind !== "picked") {
+    throw new Error("expected a picked picture");
+  }
+  const receipt = await backend.changeSeriesCover(id, {
+    kind: "picture",
+    picture: first.picture.path,
+    placement: SAMPLE_PLACEMENT,
+  });
+  await backend.changeSeriesCover(id, { kind: "original" });
+
+  expect(await backend.undoLibraryChange(receipt ?? 0)).toBe("unavailable");
+  expect((await sampleCoverOf(backend, id)).hasChosenCover).toBe(false);
+});
+
 test("wakes folder counts when a details save marks a series adult and when it is undone", async () => {
   const { backend, emitted } = backendFor();
   const id = sampleSeriesId(4);
@@ -2891,6 +2981,7 @@ test("gives a series' details as its files say, with nothing edited", async () =
     language: { fromFile: "ja", source: "fileName" },
     isMarkedAdult: false,
     isRatedAdult: false,
+    hasChosenCover: false,
   });
 });
 

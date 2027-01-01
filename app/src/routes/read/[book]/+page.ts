@@ -54,6 +54,7 @@ const SHOWN_ON_FAILURE = {
   detailSubmissionUnavailable: FAILED,
   coverPageGone: FAILED,
   pickedPictureGone: FAILED,
+  coverPickerUnavailable: FAILED,
   tagsChanged: FAILED,
   reportNotSaved: FAILED,
   relayUnreachable: FAILED,

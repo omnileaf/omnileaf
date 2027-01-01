@@ -73,6 +73,7 @@ const SEND_OUTCOMES = {
   detailSubmissionUnavailable: "notSent",
   coverPageGone: "notSent",
   pickedPictureGone: "notSent",
+  coverPickerUnavailable: "notSent",
   tagsChanged: "notSent",
   reportNotSaved: "notSent",
   relayUnreachable: "notSent",

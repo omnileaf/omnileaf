@@ -43,6 +43,12 @@ pub(crate) enum IpcErrorCode {
     DetailSubmissionUnavailable,
     CoverPageGone,
     PickedPictureGone,
+    /// No picture can be picked for a cover on this platform yet.
+    #[cfg_attr(
+        not(target_os = "ios"),
+        expect(dead_code, reason = "only iOS offers no picker for a cover yet")
+    )]
+    CoverPickerUnavailable,
     TagsChanged,
     SearchTooLong,
     CursorForAnotherList,
@@ -200,6 +206,14 @@ impl IpcError {
         Self {
             code: IpcErrorCode::AppLockUnavailable,
             message: "the app lock isn't offered here",
+        }
+    }
+
+    #[cfg(target_os = "ios")]
+    pub(crate) const fn cover_picker_unavailable() -> Self {
+        Self {
+            code: IpcErrorCode::CoverPickerUnavailable,
+            message: "no picture can be picked for a cover here yet",
         }
     }
 

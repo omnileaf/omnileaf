@@ -212,6 +212,10 @@ export const DEFAULT_BACKEND: FakeBackend = {
     });
   },
   beginDetailEdit: () => 1,
+  changeSeriesCover: () => null,
+  coverPages: () => ({ kind: "outOfReach" }),
+  pickCoverPicture: () => ({ kind: "cancelled" }),
+  forgetCoverPicture: () => undefined,
   editSeriesDetailsUndoable: () => {
     throw new CommandFailure({
       code: "detailsNotKept",

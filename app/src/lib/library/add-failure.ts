@@ -82,6 +82,7 @@ const FAILURES = {
   detailSubmissionUnavailable: ADDING_FAILED,
   coverPageGone: ADDING_FAILED,
   pickedPictureGone: ADDING_FAILED,
+  coverPickerUnavailable: ADDING_FAILED,
   tagsChanged: ADDING_FAILED,
   reportNotSaved: ADDING_FAILED,
   relayUnreachable: ADDING_FAILED,
