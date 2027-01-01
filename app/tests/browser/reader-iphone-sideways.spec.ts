@@ -520,33 +520,36 @@ test.describe("an iPhone on its side", { tag: "@native" }, () => {
       });
 
       for (const scale of TEXT_SCALES) {
-        test(`puts the buttons beside a picture as high as the dialog at ${percent(scale)}`, async ({
+        test(`puts the words and button beside a picture that fills the height at ${percent(scale)}`, async ({
           page,
         }) => {
           await setTextScale(page, scale);
           await openPaged(page);
           const dialog = await openCrop(page);
 
-          const frame = await boxOf(dialog);
+          expect(await boxOf(dialog)).toEqual({ x: 0, y: 0, ...size });
+          const back = await boxOf(
+            dialog.getByRole("button", { name: "Back" }),
+          );
           const picture = await boxOf(
             dialog.locator("[data-panel-crop-surface]"),
           );
-          const buttons = [
-            dialog.getByRole("button", { name: "Cancel" }),
-            dialog.getByRole("button", { name: "Review crop" }),
-          ];
-          for (const button of buttons) {
-            await expect(button).toBeInViewport({ ratio: 1 });
-            expect(await isUncovered(button)).toBe(true);
-            expect((await boxOf(button)).x).toBeGreaterThan(
+          const reviewButton = dialog.getByRole("button", {
+            name: "Review crop",
+          });
+          await expect(reviewButton).toBeInViewport({ ratio: 1 });
+          expect(await isUncovered(reviewButton)).toBe(true);
+          for (const beside of [
+            dialog.getByText("Drag on the page or move the corners."),
+            reviewButton,
+          ]) {
+            expect((await boxOf(beside)).x).toBeGreaterThan(
               picture.x + picture.width,
             );
           }
-          expect(picture.height).toBeGreaterThanOrEqual(
-            frame.height - HANDLE_ROOM - 3,
-          );
-          expect(frame.height).toBeGreaterThanOrEqual(
-            size.height - HOME_INDICATOR - 2 * 8 - 1,
+          expect(picture.height).toBeCloseTo(
+            size.height - (back.y + back.height) - HOME_INDICATOR - HANDLE_ROOM,
+            0,
           );
           expect(await pressedUnderSafeAreas(page)).toEqual([]);
         });

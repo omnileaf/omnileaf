@@ -1191,6 +1191,8 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       await expect(warning).toBeVisible();
 
       const dialog = await openCrop(page, 2);
+      await settle(dialog);
+      await settle(warning);
 
       await expect.poll(() => buttonsUnderNotices(dialog)).toEqual([]);
       if (
@@ -1620,6 +1622,8 @@ for (const angle of ["none", "90deg"] as const) {
     }
 
     const dialog = await openCrop(page, 2);
+    await settle(dialog);
+    await settle(opened);
 
     await expect.poll(() => buttonsUnderNotices(dialog)).toEqual([]);
     await expect(opened).toBeAttached();

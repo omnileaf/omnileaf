@@ -453,22 +453,10 @@
   --spacing-panel-actions: 31.375rem;
   --spacing-panel-side: 15rem;
   --spacing-panel-least: 10rem;
-  --spacing-panel-beside-buttons: calc(
-    100% - 2 *
-      (
-        max(var(--spacing-safe-start), var(--spacing-safe-end)) +
-          var(--spacing-sm)
-      )
-  );
-  --spacing-panel-beside-buttons-top: calc(
-    var(--spacing-safe-top) + var(--spacing-sm)
-  );
-  --spacing-panel-beside-buttons-bottom: calc(
+  --spacing-panel-finished-inline: 0.875rem;
+  --spacing-panel-page-top: max(var(--spacing-safe-top), var(--spacing-sm));
+  --spacing-panel-page-foot: calc(
     var(--spacing-safe-bottom) + var(--spacing-sm)
-  );
-  --spacing-panel-beside-buttons-block: calc(
-    100dvh - var(--spacing-panel-beside-buttons-top) -
-      var(--spacing-panel-beside-buttons-bottom) - 2 * var(--spacing-md) - 2px
   );
   --spacing-dialog-limit: calc(100% - 6px - 2em);
   --spacing-android-dialog: min(17.5rem, var(--spacing-android-dialog-limit));
@@ -3019,11 +3007,6 @@
 @utility grid-cols-up-next-on-its-side {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: auto 1fr;
-}
-
-@utility grid-cols-panel-beside-buttons {
-  grid-template-columns: minmax(0, 1fr) minmax(min-content, 14rem);
-  grid-template-rows: auto auto 1fr auto;
 }
 
 @utility grid-cols-docked-panel {
