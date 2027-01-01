@@ -29,6 +29,8 @@ export interface AlertLook {
   readonly title: string;
   readonly body: string;
   readonly description: string;
+  /** Whether the words scroll by themselves, above buttons that stay in sight. */
+  readonly scrollsWords: boolean;
   readonly actions: string;
   readonly cancel: string;
   readonly confirm: string;
@@ -76,6 +78,7 @@ export const TODAYS_ALERT_LOOK: AlertLook = {
   title: "",
   body: "",
   description: "",
+  scrollsWords: false,
   actions: "",
   cancel: "",
   confirm: "",
@@ -192,10 +195,11 @@ const ANDROID_ICON_DIALOG_LOOK: AlertLook = {
   title: `${ANDROID_LOOK.title} text-center`,
 };
 
-/** For a question with a choice in it, whose words scroll while its buttons stay in sight. */
+/** For a question with more than words in it, which scroll while its buttons stay in sight. */
 const ANDROID_CHOICE_DIALOG_LOOK: AlertLook = {
   ...ANDROID_ICON_DIALOG_LOOK,
-  description: `${ANDROID_LOOK.description} -m-xs overflow-y-auto p-xs min-block-touch-target`,
+  description: `${ANDROID_LOOK.description} -m-xs overflow-y-auto p-xs min-block-touch-target focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`,
+  scrollsWords: true,
   actions: `${ANDROID_LOOK.actions} shrink-0`,
 };
 

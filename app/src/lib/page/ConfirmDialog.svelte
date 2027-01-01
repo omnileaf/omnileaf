@@ -29,6 +29,7 @@
   import HeaderBadge from "./HeaderBadge.svelte";
   import { WindowWidth } from "./breakpoints";
   import { currentPlatform } from "./platform";
+  import { keepScrolledByKeyboard } from "./scrolled-by-keyboard";
 
   const BADGE_LOOKS = {
     danger: "header-danger",
@@ -107,6 +108,14 @@
     confirm: null,
   });
 
+  let words: HTMLElement | null = $state(null);
+
+  $effect(() =>
+    alert.scrollsWords && words !== null
+      ? keepScrolledByKeyboard(words)
+      : undefined,
+  );
+
   $effect(() => guardLeaving(() => isOpen && isBusy));
 
   function focusDefaultButton(event: Event): void {
@@ -166,6 +175,7 @@
       )}
     >
       <AlertDialog.Description
+        bind:ref={words}
         class={cn("flex flex-col gap-md", alert.description)}
       >
         {@render children()}
