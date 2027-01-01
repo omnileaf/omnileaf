@@ -18,6 +18,7 @@ import { entry, THURSDAY_EVENING } from "./history-entries.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
+import { textStart } from "./text-start.ts";
 
 const IPAD: FakeBackend = { ...DEFAULT_BACKEND, ...onPlatform("ios").backend };
 const LARGE_BUTTON = 50;
@@ -226,6 +227,46 @@ test.describe("the library's own pages in an iPad's Settings", () => {
     ]);
     expect(row.width).toBeCloseTo(plate.width, 0);
     expect(row.height).toBeGreaterThanOrEqual(NARROWEST_ROW);
+  });
+
+  test("starts the home folder's caption with the headings under it", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library");
+    const main = page.getByRole("main");
+    const caption = main.getByText("The library stays inside the app.");
+    await expect(caption).toBeVisible();
+
+    expect(await textStart(caption)).toBeCloseTo(
+      await textStart(main.getByRole("heading", { name: "Folders" })),
+      0,
+    );
+  });
+});
+
+test.describe("a folder that looks empty in an iPad's Settings", () => {
+  test.use({ backend: sampleLibraryOn("ios", { folders: "trouble" }) });
+
+  test("is warned of above the folders, with its actions as rows", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library");
+    const main = page.getByRole("main");
+    const card = main.getByRole("status").filter({
+      has: page.getByRole("heading", { name: "Sample Archive looks empty" }),
+    });
+    await expect(card).toBeVisible();
+
+    const box = await boxOf(card);
+    const folders = await boxOf(
+      main.getByRole("heading", { name: "Folders", exact: true }),
+    );
+    expect(box.y + box.height).toBeLessThanOrEqual(folders.y);
+    for (const action of ["Remove its books", "Rescan"]) {
+      const row = await boxOf(card.getByRole("button", { name: action }));
+      expect(row.width).toBeCloseTo(box.width, 0);
+      expect(row.height).toBeGreaterThanOrEqual(NARROWEST_ROW);
+    }
   });
 });
 
