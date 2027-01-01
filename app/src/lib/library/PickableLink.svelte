@@ -9,6 +9,7 @@
   import { currentPlatform } from "#lib/page/platform.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
 
+  const MIDDLE_BUTTON = 1;
   const FOCUS_RING =
     "rounded-cover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
@@ -325,7 +326,7 @@
       void chooseFromClick(event);
     }}
     onauxclick={(event) => {
-      if (isPicking) {
+      if (isPicking && event.button === MIDDLE_BUTTON) {
         event.preventDefault();
       }
     }}

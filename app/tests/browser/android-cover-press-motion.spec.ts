@@ -174,12 +174,14 @@ const HELD_TO_PICK: readonly {
   readonly backend: FakeBackend;
   readonly open: (page: Page) => Promise<unknown>;
   readonly shadesWhileActive: boolean;
+  readonly shadesOncePicked: boolean;
 }[] = [
   {
     shows: "in the Library",
     backend: BACKEND,
     open: openLibrary,
     shadesWhileActive: true,
+    shadesOncePicked: true,
   },
   {
     shows: "in the Library's list",
@@ -192,6 +194,7 @@ const HELD_TO_PICK: readonly {
     },
     open: openLibrary,
     shadesWhileActive: true,
+    shadesOncePicked: false,
   },
   {
     shows: "on a series' page",
@@ -200,6 +203,7 @@ const HELD_TO_PICK: readonly {
       await page.goto(`/series/${SAMPLE_SERIES}`);
     },
     shadesWhileActive: false,
+    shadesOncePicked: false,
   },
 ];
 
@@ -377,7 +381,13 @@ test.describe(
       await expect(link).not.toHaveAttribute("data-sank");
     });
 
-    for (const { shows, backend, open, shadesWhileActive } of HELD_TO_PICK) {
+    for (const {
+      shows,
+      backend,
+      open,
+      shadesWhileActive,
+      shadesOncePicked,
+    } of HELD_TO_PICK) {
       test.describe(shows, () => {
         test.use({ backend });
 
@@ -399,16 +409,14 @@ test.describe(
               { steps: 1 },
             );
           };
-          const expectPressed = async () => {
+          const expectPressed = async (isShaded: boolean) => {
             await expect.poll(() => pressShown(cover)).not.toEqual(NO_PRESS);
-            expect(await isShadedWhileActive(page, cover)).toBe(
-              shadesWhileActive,
-            );
+            expect(await isShadedWhileActive(page, cover)).toBe(isShaded);
           };
           await page.clock.pauseAt(Date.now() + BEFORE_ANY_LONG_PRESS_MS);
 
           const finger = await press();
-          await expectPressed();
+          await expectPressed(shadesWhileActive);
           await page.clock.runFor(LONGEST_PRESS_MS);
           await expect(cover).toHaveAttribute("aria-checked", "true");
 
@@ -419,7 +427,7 @@ test.describe(
           await finger.release();
           await expect(cover).toHaveAttribute("aria-checked", "true");
           const next = await press();
-          await expectPressed();
+          await expectPressed(shadesOncePicked);
           await next.release();
           await expect(cover).not.toHaveAttribute("aria-checked", "true");
         });
