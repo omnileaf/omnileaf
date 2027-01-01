@@ -14,7 +14,7 @@ interface FieldLook {
   readonly corner: string;
   readonly height: number;
   readonly fill: string;
-  readonly edge: string;
+  readonly edge: string | null;
 }
 
 const DESKTOP_WINDOW = { width: 1280, height: 800 } as const;
@@ -30,9 +30,9 @@ const LOOKS: readonly FieldLook[] = [
   {
     platform: "android",
     corner: "9999px",
-    height: 36,
+    height: 40,
     fill: "--android-container-high",
-    edge: "transparent",
+    edge: null,
   },
   {
     platform: "macos",
@@ -75,7 +75,11 @@ for (const look of LOOKS) {
     expect(style.backgroundColor).toBe(
       resolvedColour(look.fill, "backgroundColor"),
     );
-    expect(style.borderTopColor).toBe(resolvedColour(look.edge, "color"));
+    if (look.edge === null) {
+      expect(style.borderTopWidth).toBe("0px");
+    } else {
+      expect(style.borderTopColor).toBe(resolvedColour(look.edge, "color"));
+    }
   });
 }
 

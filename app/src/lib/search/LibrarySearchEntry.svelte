@@ -33,7 +33,7 @@
     },
     android: {
       group:
-        "gap-md my-xs rounded-full border-0 bg-android-container-high px-md text-muted shadow-none block-native-button",
+        "gap-md my-xs border-0 bg-android-container-high px-md text-muted shadow-none block-native-button",
       words: "text-native-row-title/native-row-title tracking-native-row-title",
     },
   };

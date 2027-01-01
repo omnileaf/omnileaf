@@ -28,7 +28,10 @@
 </script>
 
 {#if isLarge.current}
-  <Button {...buttonProps} variant={count === undefined ? "outline" : "secondary"}>
+  <Button
+    {...buttonProps}
+    variant={count === undefined ? "outline" : "secondary"}
+  >
     <IconCount {count}>
       <Icon name={icon} size={LABEL_ICON_SIZE} />
     </IconCount>

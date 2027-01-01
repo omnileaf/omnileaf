@@ -130,7 +130,9 @@ test.describe(
         page.getByRole("heading", { name: "Library", exact: true }),
       );
       const count = await boxOf(page.getByText(/^\d+ series$/u));
-      const field = await boxOf(page.getByRole("searchbox").locator("xpath=.."));
+      const field = await boxOf(
+        page.getByRole("searchbox").locator("xpath=.."),
+      );
 
       expect(count.x).toBeGreaterThan(title.x + title.width);
       expect(count.y).toBeGreaterThanOrEqual(title.y);
@@ -162,7 +164,10 @@ test.describe(
         await tokenColour(page, "--color-native-button-secondary"),
       );
       const chip = await boxOf(
-        page.getByRole("list", { name: "Filters in use" }).locator("li").first(),
+        page
+          .getByRole("list", { name: "Filters in use" })
+          .locator("li")
+          .first(),
       );
       const cover = await boxOf(coverOf(tiles(page).first()));
       expect(cover.y - chip.y - chip.height).toBe(CHIPS_TO_COVERS);
