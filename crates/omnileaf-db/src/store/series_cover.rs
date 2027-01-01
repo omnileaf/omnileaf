@@ -10,7 +10,6 @@ use crate::{Error, limits::MAX_COVER_PICTURE_BYTES};
 const KEEP: &str = "INSERT INTO series_cover_picture (name, jpeg) VALUES (?1, ?2)
     ON CONFLICT (name) DO UPDATE SET jpeg = excluded.jpeg WHERE jpeg <> excluded.jpeg";
 const KEPT: &str = "SELECT jpeg FROM series_cover_picture WHERE name = ?1";
-const IS_KEPT: &str = "SELECT EXISTS (SELECT 1 FROM series_cover_picture WHERE name = ?1)";
 const SHOWN: &str = "SELECT name, jpeg FROM series_cover_picture
     WHERE name = (SELECT picture FROM series_cover WHERE series_id = ?1)";
 const TAKE_AWAY: &str = "DELETE FROM series_cover_picture WHERE name = ?1";
@@ -126,13 +125,6 @@ pub fn cover_picture(connection: &Connection, name: PictureName) -> Result<Optio
         .prepare_cached(KEPT)?
         .query_row([name.as_bytes()], |row| row.get(0))
         .optional()?)
-}
-
-/// Whether the library keeps the JPEG of a chosen cover, told without reading it.
-pub fn keeps_cover_picture(connection: &Connection, name: PictureName) -> Result<bool, Error> {
-    Ok(connection
-        .prepare_cached(IS_KEPT)?
-        .query_row([name.as_bytes()], |row| row.get(0))?)
 }
 
 /// Keeps a picture in place of another under its name, unless that one is the picture the name was made from and this is not.

@@ -104,7 +104,11 @@ impl Covers {
 
     /// Chooses a cover as the app does, and gives the path the library lists it by.
     async fn choose(&self, jpeg: Vec<u8>) -> CoverPath {
-        let (series, picture) = (self.series().await, CoverPicture::new(jpeg).unwrap());
+        self.choose_picture(CoverPicture::new(jpeg).unwrap()).await
+    }
+
+    async fn choose_picture(&self, picture: CoverPicture) -> CoverPath {
+        let series = self.series().await;
         self.store()
             .write(move |writer| writer.choose_series_cover(series, CoverOrigin::Picture, &picture))
             .await
@@ -418,6 +422,30 @@ async fn makes_a_chosen_cover_again_from_the_library_once_the_covers_were_cleare
 
     assert!(freed > 0);
     assert_eq!(resource, jpeg(thumbnail_of(ANOTHER_SEED, 0)));
+}
+
+#[tokio::test]
+async fn shows_the_picture_a_cover_was_named_by_once_it_takes_the_place_of_another() {
+    let covers = Covers::with_book("chosen-replaced", None).await;
+    let original = CoverPicture::new(page(ANOTHER_SEED, 0)).unwrap();
+    let drawn_here = CoverPicture::named(original.name(), page(SEED, 1)).unwrap();
+
+    let chosen = covers.choose_picture(drawn_here).await;
+    let before = [
+        covers.request_cover(chosen).await,
+        covers.request_cover(chosen).await,
+    ];
+    let again = covers.choose_picture(original).await;
+    let after = covers.request_cover(chosen).await;
+
+    assert_eq!(again, chosen);
+    for served in before {
+        let Resource::Volatile { body, .. } = served else {
+            panic!("kept a picture another is to replace: {served:?}");
+        };
+        assert_eq!(body, thumbnail_of(SEED, 1));
+    }
+    assert_eq!(after, jpeg(thumbnail_of(ANOTHER_SEED, 0)));
 }
 
 #[tokio::test]
