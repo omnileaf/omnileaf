@@ -149,8 +149,11 @@ impl DiskCache {
 
     fn partial_path_of(&self, key: &CacheKey) -> PathBuf {
         let write = self.next_write.fetch_add(1, Ordering::Relaxed);
-        self.folder
-            .join(format!("{key}{PARTIAL_MARKER}{}-{write}", process::id()))
+        self.folder.join(format!(
+            "{}{PARTIAL_MARKER}{}-{write}",
+            key.as_file_name(),
+            process::id()
+        ))
     }
 
     fn remove_files(&self, evicted: &[CacheKey]) {
@@ -219,7 +222,8 @@ fn mark_used(path: &Path, key: &CacheKey) {
 
 fn remove_leftover(path: &Path) {
     if let Err(error) = fs::remove_file(path) {
-        tracing::warn!(path = %path.display(), %error, "remove an unfinished cache write");
+        let folder = path.parent().unwrap_or(path);
+        tracing::warn!(folder = %folder.display(), %error, "remove an unfinished cache write");
     }
 }
 
