@@ -152,7 +152,7 @@ impl SeriesBook {
             position: book.position,
             own_title: own_title(book.details_title, &book.title, numbering),
             title: book.title,
-            cover: book.cover.map(CoverPath),
+            cover: book.cover.map(CoverPath::from),
             added_at_ms: book.added_at_ms,
             reading: book.reading.into(),
             page_count: book.page_count,

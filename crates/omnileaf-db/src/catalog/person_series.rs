@@ -4,7 +4,7 @@ use rusqlite::{Connection, Row, ToSql};
 use crate::{
     Error,
     adult_content::AdultHiding,
-    catalog::{Cover, PersonRole, cover::stored_cover, stored_id::stored_id},
+    catalog::{PersonRole, SeriesCover, cover::stored_series_cover, stored_id::stored_id},
 };
 
 const SERIES_NAMING_PERSON: &str = concat!(
@@ -12,7 +12,7 @@ const SERIES_NAMING_PERSON: &str = concat!(
         SELECT series_local_id, role FROM series_person WHERE name = :person
     )
     SELECT series.id AS id, series.local_id AS local_number, series.title, named.role,
-        cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev
+        cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev, series.chosen_cover
     FROM named
     JOIN series ON series.local_id = named.series_local_id ",
     crate::catalog::cover::join_series_cover!(),
@@ -27,7 +27,7 @@ pub struct PersonSeries {
     pub id: SeriesId,
     pub local_number: u32,
     pub title: String,
-    pub cover: Option<Cover>,
+    pub cover: Option<SeriesCover>,
     pub roles: Vec<PersonRole>,
 }
 
@@ -68,7 +68,7 @@ fn named_series(row: &Row<'_>) -> rusqlite::Result<(PersonSeries, String)> {
         id: stored_id(row, "id")?,
         local_number: row.get("local_number")?,
         title: row.get("title")?,
-        cover: stored_cover(row)?,
+        cover: stored_series_cover(row)?,
         roles: Vec::new(),
     };
     Ok((series, row.get("role")?))

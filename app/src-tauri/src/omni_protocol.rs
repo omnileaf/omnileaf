@@ -1,4 +1,4 @@
-use omnileaf_engine::{Library, Resource, ResourceRouter};
+use omnileaf_engine::{Library, Resource, ResourceRouter, path_for_logs};
 use tauri::{
     Manager, Runtime, UriSchemeContext, UriSchemeResponder,
     http::{self, HeaderValue, StatusCode, header},
@@ -30,11 +30,17 @@ pub(crate) fn answer<R: Runtime>(
         ) {
             (Some(library), Some(router)) => router.respond(&library, &path).await,
             (None, _) => {
-                tracing::warn!(%path, "answer an omni request before the library opened");
+                tracing::warn!(
+                    path = path_for_logs(&path),
+                    "answer an omni request before the library opened"
+                );
                 Resource::Failed
             }
             (Some(_), None) => {
-                tracing::warn!(%path, "answer an omni request while the covers and pages aren't served");
+                tracing::warn!(
+                    path = path_for_logs(&path),
+                    "answer an omni request while the covers and pages aren't served"
+                );
                 Resource::Failed
             }
         };

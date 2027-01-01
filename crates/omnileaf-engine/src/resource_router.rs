@@ -3,7 +3,7 @@ use std::{io, path::Path, sync::Arc};
 use crate::{
     BookId, CacheSizes, CoverPath, Library, OpenedBook, PagePanels, PagePanelsError,
     PagePanelsRequest, PagePath, PageThumbnailPath, ProbedFormat, ReadyBookRequest, Resource,
-    cover_path::THUMBNAIL_VERSION,
+    cover_path::{THUMBNAIL_VERSION, path_for_logs},
     cover_thumbnails::{CoverThumbnails, Thumbnail, ThumbnailError},
     decode_permits::{DECODES_AT_ONCE, DecodePermits},
     describe_error,
@@ -135,7 +135,7 @@ impl ResourceRouter {
         self.pages.drop_ready_book(generation);
     }
 
-    #[tracing::instrument(skip_all, fields(%path))]
+    #[tracing::instrument(skip_all, fields(path = path_for_logs(path)))]
     pub async fn respond(&self, library: &Library, path: &str) -> Resource {
         let Some(route) = path.strip_prefix('/') else {
             return Resource::NotFound;

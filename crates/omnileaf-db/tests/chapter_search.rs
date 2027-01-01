@@ -18,9 +18,9 @@ use omnileaf_db::{
         AgeRating, BookDetails, BookFile, BookListing, BookNumber, CHAPTER_CANDIDATES_PER_CALL,
         ChapterHit, ChapterTitleSource, Cursor, Inclusion, NewRoot, NewSeries, NumberRange,
         Numbering, PageRequest, PageSize, RootId, RootKind, RootLocator, ScannedBook, SearchText,
-        SeriesFilter, SeriesFormat, SeriesSearch, Sourced, ValueSource, add_root, add_series,
-        mark_root_unavailable, record_scanned_books, search_chapters, search_chapters_count,
-        search_page, series_books,
+        SeriesCover, SeriesFilter, SeriesFormat, SeriesSearch, Sourced, ValueSource, add_root,
+        add_series, mark_root_unavailable, record_scanned_books, search_chapters,
+        search_chapters_count, search_page, series_books,
     },
     store::{SeriesEdits, Store},
 };
@@ -1354,9 +1354,10 @@ async fn hands_each_hit_the_cover_its_series_shows() {
     let covers: Vec<Option<BookId>> = pages
         .iter()
         .flat_map(|page| {
-            page.hits
-                .iter()
-                .map(|hit| hit.cover.map(|cover| cover.book))
+            page.hits.iter().map(|hit| match hit.cover {
+                Some(SeriesCover::Of(cover)) => Some(cover.book),
+                _ => None,
+            })
         })
         .collect();
 

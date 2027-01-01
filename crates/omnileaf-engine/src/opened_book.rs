@@ -216,7 +216,7 @@ impl From<catalog::SeriesNeighbour> for SeriesNeighbour {
                 neighbour.numbering,
             ),
             title: neighbour.title,
-            cover: neighbour.cover.map(CoverPath),
+            cover: neighbour.cover.map(CoverPath::from),
             reading: neighbour.reading.into(),
             kind,
             numbers,

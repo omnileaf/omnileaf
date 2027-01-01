@@ -3,7 +3,9 @@ use rusqlite::{Connection, OptionalExtension, Row};
 
 use crate::{
     Error,
-    catalog::{Cover, cover::stored_cover, staged_rows::snapshot, stored_id::stored_id},
+    catalog::{
+        SeriesCover, cover::stored_series_cover, staged_rows::snapshot, stored_id::stored_id,
+    },
 };
 
 /// How many series may carry a tag before it counts as no rarer than any other.
@@ -50,7 +52,7 @@ const RELATED_SERIES: &str = concat!(
     "SELECT series.id AS id, series.local_id AS local_number, series.title, series.title_key,
         series.book_count, series.read_count, series.adult_rated_books - series.marked_adult > 0 AS is_rated_adult,
         series.marked_adult = 1 AS is_marked_adult,
-        cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev
+        cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev, series.chosen_cover
     FROM series ",
     crate::catalog::cover::join_series_cover!(),
     " WHERE series.local_id = ?1"
@@ -61,7 +63,7 @@ pub struct RelatedSeries {
     pub id: SeriesId,
     pub local_number: u32,
     pub title: String,
-    pub cover: Option<Cover>,
+    pub cover: Option<SeriesCover>,
     pub book_count: u32,
     pub read_count: u32,
     pub is_rated_adult: bool,
@@ -230,7 +232,7 @@ fn related(row: &Row<'_>, reason: RelatedReason) -> rusqlite::Result<(Vec<u8>, R
             id: stored_id(row, "id")?,
             local_number: row.get("local_number")?,
             title: row.get("title")?,
-            cover: stored_cover(row)?,
+            cover: stored_series_cover(row)?,
             book_count: row.get("book_count")?,
             read_count: row.get("read_count")?,
             is_rated_adult: row.get("is_rated_adult")?,

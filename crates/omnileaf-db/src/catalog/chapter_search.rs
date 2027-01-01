@@ -6,7 +6,7 @@ use crate::{
     catalog::{
         BookNumber,
         chapter_positions::{ReadingOrder, places},
-        cover::{Cover, join_series_cover, stored_cover},
+        cover::{SeriesCover, join_series_cover, stored_series_cover},
         cursor::{Cursor, Position},
         index_matches::matches_in_places,
         numbering::stored_numbering,
@@ -44,7 +44,7 @@ pub struct ChapterHit {
     /// The volume a chapter is read inside.
     pub volume: Option<BookNumber>,
     pub is_connected: bool,
-    pub cover: Option<Cover>,
+    pub cover: Option<SeriesCover>,
     pub is_rated_adult: bool,
     pub is_marked_adult: bool,
 }
@@ -84,7 +84,7 @@ const CANDIDATES_AFTER: &str = concat!(
 const HITS_AMONG: &str = concat!(
     "SELECT book_title_search.id, book.id AS book, series.id AS series, series.local_id AS series_number,
         series.title AS series_title, book_title_search.kind = 'comic_info' AS is_comic_info,
-        cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
+        cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev, series.chosen_cover,
         series.adult_rated_books - series.marked_adult > 0 AS is_rated_adult,
         series.marked_adult = 1 AS is_marked_adult,
         book_title_search.title,
@@ -223,7 +223,7 @@ struct HitAwaitingPosition {
     title: String,
     matched_in: ChapterTitleSource,
     volume: Option<BookNumber>,
-    cover: Option<Cover>,
+    cover: Option<SeriesCover>,
     is_rated_adult: bool,
     is_marked_adult: bool,
 }
@@ -418,7 +418,7 @@ fn hit(row: &Row<'_>) -> rusqlite::Result<HitAwaitingPosition> {
         volume: stored_numbering(row)?
             .and_then(|numbering| numbering.volume())
             .map(|volume| volume.value),
-        cover: stored_cover(row)?,
+        cover: stored_series_cover(row)?,
         is_rated_adult: row.get("is_rated_adult")?,
         is_marked_adult: row.get("is_marked_adult")?,
     })

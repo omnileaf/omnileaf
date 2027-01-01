@@ -14,14 +14,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use omnileaf_db::{
+    Config, Database,
+    store::{CoverOrigin, CoverPicture, Store},
+};
 use omnileaf_engine::{CoverPath, Library, LibraryListing, Resource, ResourceRouter};
 use omnileaf_imaging::{THUMBNAIL_WIDTH, thumbnail};
 use omnileaf_testkit::{
-    ArchiveEntry, Compression, PageShape, cbz, full_chroma_scan_jpeg, page_jpeg,
+    ArchiveEntry, CapturedLog, Compression, PageShape, cbz, full_chroma_scan_jpeg, page_jpeg,
 };
 use support::{FixedClock, ScratchFolder};
 
 const SEED: u64 = 21;
+const ANOTHER_SEED: u64 = 22;
 const PAGES: u32 = 3;
 const FOLDER: &str = "Sample Library";
 const BOOK: &str = "Sample Series 01/Sample Series 01 v01.cbz";
@@ -38,7 +43,7 @@ struct Covers {
     router: ResourceRouter,
     comics: ScratchFolder,
     cache: ScratchFolder,
-    _home: ScratchFolder,
+    home: ScratchFolder,
 }
 
 impl Covers {
@@ -60,7 +65,7 @@ impl Covers {
             router,
             comics,
             cache,
-            _home: home,
+            home,
         }
     }
 
@@ -75,6 +80,44 @@ impl Covers {
             .await
             .unwrap();
         page.series.first().unwrap().cover.unwrap()
+    }
+
+    fn store(&self) -> Store {
+        let config = Config {
+            path: self.home.path().join("library.sqlite"),
+            backup_dir: self.home.path().join("backups"),
+            mmap_size_bytes: 0,
+        };
+        Store::new(Database::open(&config).unwrap(), FixedClock)
+    }
+
+    async fn series(&self) -> omnileaf_sync_proto::SeriesId {
+        let page = self
+            .library
+            .series(LibraryListing::default(), None)
+            .await
+            .unwrap();
+        String::from(page.series.first().unwrap().id)
+            .parse()
+            .unwrap()
+    }
+
+    /// Chooses a cover as the app does, and gives the path the library lists it by.
+    async fn choose(&self, jpeg: Vec<u8>) -> CoverPath {
+        let (series, picture) = (self.series().await, CoverPicture::new(jpeg).unwrap());
+        self.store()
+            .write(move |writer| writer.choose_series_cover(series, CoverOrigin::Picture, &picture))
+            .await
+            .unwrap();
+        self.cover().await
+    }
+
+    async fn use_original(&self) {
+        let series = self.series().await;
+        self.store()
+            .write(move |writer| writer.use_original_cover(series))
+            .await
+            .unwrap();
     }
 
     async fn request(&self, path: &str) -> Resource {
@@ -347,4 +390,65 @@ async fn keeps_failing_a_cover_it_could_not_thumbnail_until_its_file_changes() {
 
     assert_eq!([first, again], [Resource::Failed, Resource::Failed]);
     assert_eq!(changed, jpeg(thumbnail_of(SEED, 0)));
+}
+
+#[tokio::test]
+async fn serves_the_thumbnail_of_a_chosen_cover_and_never_the_picture_kept() {
+    let covers = Covers::with_book("chosen", None).await;
+    let original = covers.cover().await;
+    let kept = page(ANOTHER_SEED, 0);
+
+    let chosen = covers.choose(kept.clone()).await;
+    let resource = covers.request_cover(chosen).await;
+
+    assert_ne!(chosen, original);
+    assert_eq!(resource, jpeg(thumbnail_of(ANOTHER_SEED, 0)));
+    assert_ne!(resource, jpeg(kept));
+}
+
+#[tokio::test]
+async fn makes_a_chosen_cover_again_from_the_library_once_the_covers_were_cleared() {
+    let covers = Covers::with_book("chosen-cleared", None).await;
+    let chosen = covers.choose(page(ANOTHER_SEED, 0)).await;
+    covers.request_cover(chosen).await;
+    fs::remove_file(covers.book_path()).unwrap();
+
+    let freed = covers.router.clear_covers().await;
+    let resource = covers.request_cover(chosen).await;
+
+    assert!(freed > 0);
+    assert_eq!(resource, jpeg(thumbnail_of(ANOTHER_SEED, 0)));
+}
+
+#[tokio::test]
+async fn finds_nothing_at_a_chosen_cover_no_series_shows_any_more() {
+    let covers = Covers::with_book("chosen-gone", None).await;
+    let original = covers.cover().await;
+    let chosen = covers.choose(page(ANOTHER_SEED, 0)).await;
+    covers.request_cover(chosen).await;
+
+    covers.use_original().await;
+
+    assert_eq!(covers.request_cover(chosen).await, Resource::NotFound);
+    assert_eq!(covers.cover().await, original);
+    assert_eq!(
+        covers.request_cover(original).await,
+        jpeg(thumbnail_of(SEED, 0))
+    );
+}
+
+#[tokio::test]
+async fn logs_no_name_of_a_chosen_cover_it_cannot_serve() {
+    let covers = Covers::with_book("chosen-logged", None).await;
+    let chosen = covers.choose(b"not a picture".to_vec()).await;
+    let name = omnileaf_sync_proto::PictureName::of(b"not a picture").to_string();
+    let log = CapturedLog::default();
+    let _capturing = log.capture();
+
+    let failed = covers.request_cover(chosen).await;
+    covers.request_cover(chosen).await;
+
+    assert_eq!(failed, Resource::Failed);
+    assert!(log.text().contains("thumb/v1/chosen"), "{}", log.text());
+    assert!(!log.text().contains(&name), "{}", log.text());
 }

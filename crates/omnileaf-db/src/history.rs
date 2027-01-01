@@ -7,8 +7,9 @@ use crate::{
     Error,
     adult_content::{AdultHiding, in_hidden_adult_series},
     catalog::{
-        BookReading, Cover, Numbering, Page, PageRequest, cover::stored_cover, cursor::Position,
-        numbering::stored_numbering, series_books::stored_reading, stored_id::stored_id,
+        BookReading, Numbering, Page, PageRequest, SeriesCover, cover::stored_series_cover,
+        cursor::Position, numbering::stored_numbering, series_books::stored_reading,
+        stored_id::stored_id,
     },
     letter_case::fold_case,
     store::current_profile,
@@ -31,6 +32,7 @@ macro_rules! sessions_newest_first {
                             < (book.reading_order_key, book.id))
                     + 1 AS position,
                 cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
+                series.chosen_cover,
                 book_state.is_read, book_state.is_started, book_state.position_page ",
             $from,
             " LEFT JOIN book_file AS cover
@@ -241,8 +243,8 @@ pub struct HistoryEntry {
     pub series_title: String,
     /// Counting from 1 in the series' order.
     pub position: u32,
-    /// The book's own cover, absent while it has no file.
-    pub cover: Option<Cover>,
+    /// The cover chosen for the series, or else the book's own, absent while it has no file.
+    pub cover: Option<SeriesCover>,
     pub started_at_ms: i64,
     pub ended_at_ms: i64,
     pub utc_offset_minutes: i16,
@@ -674,7 +676,7 @@ fn stored_entry(row: &Row<'_>) -> rusqlite::Result<HistoryEntry> {
         series_number: row.get("series_number")?,
         series_title: row.get("series_title")?,
         position: row.get("position")?,
-        cover: stored_cover(row)?,
+        cover: stored_series_cover(row)?,
         started_at_ms: row.get("started_at_ms")?,
         ended_at_ms: row.get("ended_at_ms")?,
         utc_offset_minutes: row.get("utc_offset_minutes")?,

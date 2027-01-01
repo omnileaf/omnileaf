@@ -108,7 +108,9 @@ pub(crate) use chapter_title_lines::add_holds_chapter_title;
 pub use chapter_volumes::{ChapterVolume, series_chapter_volumes};
 pub use closest_chapter_title_words::{ChapterSuggestion, closest_chapter_title};
 pub use closest_title_words::closest_title_words;
-pub use cover::{BookFileId, Cover, CoverLocation, book_file_root, cover_file, cover_location};
+pub use cover::{
+    BookFileId, Cover, CoverLocation, SeriesCover, book_file_root, cover_file, cover_location,
+};
 pub use cursor::Cursor;
 pub use earlier_series::earlier_series;
 pub(crate) use earlier_series::{
