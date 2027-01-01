@@ -686,6 +686,57 @@ test("spreads the stack while focus is in it", async () => {
     .toHaveAttribute("data-expanded", "true");
 });
 
+/** Names what a reader could still see or press of a notice, sampled across each of its words and buttons. */
+function partsInSight(toast: Locator): string[] {
+  const item = toast.element();
+  const steps = [0.02, 0.25, 0.5, 0.75, 0.98];
+  return [...item.querySelectorAll("p, button, svg")]
+    .filter((part) => {
+      const box = part.getBoundingClientRect();
+      return steps.some((across) =>
+        steps.some((down) =>
+          item.contains(
+            document.elementFromPoint(
+              box.left + across * box.width,
+              box.top + down * box.height,
+            ),
+          ),
+        ),
+      );
+    })
+    .map((part) => part.textContent.trim() || part.tagName);
+}
+
+test.for(["linux", "macos"] as const)(
+  "shows nothing of a taller older notice's words and buttons at rest on %s",
+  async (platform) => {
+    await page.viewport(1280, 800);
+    const notices = await renderToastsOn(platform);
+    notices.show({
+      ...UNAVAILABLE,
+      action: START_OVER,
+    });
+    notices.show(BACK_ON_PAGE);
+    const older = toastSaying(UNAVAILABLE.title);
+    await expect.element(older).toHaveAttribute("data-front", "false");
+    await expect.element(older).toHaveAttribute("data-expanded", "false");
+    await expect
+      .poll(() => older.element().getAnimations({ subtree: true }))
+      .toEqual([]);
+    const taller = cardOf(older).getBoundingClientRect().height;
+
+    expect(taller).toBeGreaterThan(
+      cardOf(toastSaying(BACK_ON_PAGE.title)).getBoundingClientRect().height,
+    );
+    expect(partsInSight(older)).toEqual([]);
+
+    await userEvent.hover(toastSaying(BACK_ON_PAGE.title));
+    await expect.element(older).toHaveAttribute("data-expanded", "true");
+    await expect.poll(() => partsInSight(older)).toContain(START_OVER.label);
+    await userEvent.unhover(toastSaying(BACK_ON_PAGE.title));
+  },
+);
+
 test("holds every toast while the pointer is over the stack", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const notices = await renderToasts();

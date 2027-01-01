@@ -2406,6 +2406,12 @@
   clip-path: inset(-100vh -100vw calc(-1 * var(--toast-room-below)));
 }
 
+@utility toast-ends-with-the-front-one {
+  &[data-y-position="bottom"][data-front="false"][data-expanded="false"] {
+    clip-path: inset(-100vh -100vw 0);
+  }
+}
+
 @utility macos-books-table {
   --macos-row-stripe: color-mix(
     in srgb,
