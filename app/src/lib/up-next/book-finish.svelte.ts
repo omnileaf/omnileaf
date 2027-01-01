@@ -14,8 +14,8 @@ const RISE_PX = 30;
 /** The share of the drawing that the tick's short stroke takes, as long as it is beside the long one. */
 const SHORT_STROKE_SHARE = 1 / 3;
 const STROKES = {
-  short: { starts: 0, ends: SHORT_STROKE_SHARE },
-  long: { starts: SHORT_STROKE_SHARE, ends: 1 },
+  short: { starts: 0, ends: SHORT_STROKE_SHARE, slopeDeg: 45 },
+  long: { starts: SHORT_STROKE_SHARE, ends: 1, slopeDeg: -45 },
 } as const;
 
 export type TickStroke = keyof typeof STROKES;
@@ -27,13 +27,15 @@ function easeOut(share: number): number {
 function strokeFrames({
   starts,
   ends,
+  slopeDeg,
 }: (typeof STROKES)[TickStroke]): Keyframe[] {
+  const drawn = (share: number) =>
+    `rotate(${String(slopeDeg)}deg) scaleX(${String(share)}) rotate(${String(-slopeDeg)}deg)`;
   return [
-    { offset: 0, scale: 0, opacity: 0 },
-    { offset: starts, scale: 0, opacity: 0 },
-    { offset: starts, scale: 0, opacity: 1 },
-    { offset: ends, scale: 1, opacity: 1 },
-    { offset: 1, scale: 1, opacity: 1 },
+    { offset: 0, transform: drawn(0) },
+    { offset: starts, transform: drawn(0) },
+    { offset: ends, transform: drawn(1) },
+    { offset: 1, transform: drawn(1) },
   ];
 }
 

@@ -135,6 +135,7 @@
     decoding={src === heldSource ? "sync" : "async"}
     {src}
     data-cover-endpoint={src === current ? travelCover : undefined}
+    data-cover-art={src === current && !isBlurred ? "" : undefined}
     {@attach src === current ? artwork?.watch(src) : undefined}
     {@attach showsWhenLoaded(src)}
     alt=""

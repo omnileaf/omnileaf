@@ -36,6 +36,7 @@
   import { getAndroidBackPreview } from "./android-back-preview.svelte";
   import { CoverFlight, type CoverMotion } from "./cover-flight";
   import { getBackGoesUp } from "./back-goes-up";
+  import { bookLiftFor } from "./book-lift";
   import { wayBackFrom } from "./back-link";
   import { backSwipeEdge, directionOf } from "./back-swipe";
   import {
@@ -90,6 +91,7 @@
   const animations = getAnimationsSetting();
   const screenTransition = new ScreenTransition();
   const readerVeil = new ReaderVeil();
+  const bookLift = bookLiftFor(document);
   const bookPresence = getBookPresence();
   const coverFlight = new CoverFlight();
   const screenshotMode = getScreenshotMode();
@@ -160,6 +162,7 @@
     fallbackTransition = undefined;
     screenTransition.stop();
     readerVeil.stop();
+    bookLift.stop();
     androidBack.navigationStarted();
     complete.catch(() => {
       androidBack.navigationStopped();
@@ -262,6 +265,14 @@
         : undefined,
     );
     const main = swiped.element;
+    if (
+      main !== undefined &&
+      movesAsOnPhone &&
+      coverMotion() === "allowed" &&
+      !backGoesUp.isPassingThrough
+    ) {
+      bookLift.open(main, navigation);
+    }
     const fallback = screenTransitionFor(navigation);
     fallbackTransition = undefined;
     if (
@@ -379,7 +390,7 @@
       }
     }
     if (leftReader && swiped.element !== undefined) {
-      settleInFromReader(swiped.element);
+      settleInFromReader(swiped.element, from.params?.book);
     }
     if (hasArrivedInShell) {
       previousScreens.forgetAllBut(waysBackFromShownScreen());
@@ -390,10 +401,15 @@
   });
 
   /** Leaving the reader draws the shell afresh, so only the screen arrived on can tell that a book was left for it. */
-  function settleInFromReader(main: HTMLElement): void {
+  function settleInFromReader(
+    main: HTMLElement,
+    book: string | undefined,
+  ): void {
     const motion = motionBetweenScreens();
     readerVeil.lift(bookPresence.ground ?? DEFAULT_LOOK.background, motion);
-    if (motion === "shared-axis") {
+    if (coverMotion() === "allowed" && bookLift.shrinkInto(main, book)) {
+      screenTransition.playAroundCover(main, "back");
+    } else if (motion === "shared-axis") {
       screenTransition.play(main, "back", motion, undefined);
     }
   }
@@ -426,6 +442,7 @@
     const stopWatchingMask = screenshotMode.onMaskChanged(() => {
       screenTransition.stop();
       readerVeil.stop();
+      bookLift.stop();
       fallbackTransition = undefined;
       coverFlight.forget();
     });
@@ -436,6 +453,7 @@
               coverFlight.stop();
               screenTransition.stop();
               readerVeil.stop();
+              bookLift.stop();
             }
             androidBack.follow(step, swiped.element);
           }

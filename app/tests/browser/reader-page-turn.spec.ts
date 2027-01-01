@@ -1988,6 +1988,11 @@ test.describe("turning between books", () => {
   const NEXT_BOOK_PAGE = new RegExp(`/read/${NEXT_BOOK.id}$`);
   const PREVIOUS_BOOK_PAGE = new RegExp(`/read/${PREVIOUS_BOOK.id}$`);
   const REOPENED_ON = 12;
+  const BOOK_AFTER_NEXT = {
+    ...NEXT_BOOK,
+    id: "0190a3e4-0000-8000-8000-0000000000b3",
+    title: "Sample Series 01 v04",
+  } as const;
   let nextBookOpened: Promise<void> = Promise.resolve();
   let nextBookIs: Partial<ReturnType<typeof readerBook>> = {};
   let previousBookOpened: Promise<void> = Promise.resolve();
@@ -2018,7 +2023,9 @@ test.describe("turning between books", () => {
           await previousBookOpened;
         }
         return {
-          ...readerBook(id === NEXT_BOOK.id ? NOT_STARTED : OPENING),
+          ...readerBook(
+            id === BOOK_ID || id === PREVIOUS_BOOK.id ? OPENING : NOT_STARTED,
+          ),
           id,
           next: { ...NEXT_BOOK, pageCount: NEXT_PAGE_COUNT },
           ...(id === NEXT_BOOK.id ? nextBookIs : {}),
@@ -2604,6 +2611,46 @@ test.describe("turning between books", () => {
     expect(
       asked.filter((url) => url.endsWith(`/${String(PAGE_COUNT - 1)}`)),
     ).toEqual([]);
+  });
+
+  test("leaves nothing of Up next behind when Home is pressed as the next book slides in", async ({
+    page,
+  }) => {
+    await onUpNext(page, { pageTurn: "slide" });
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+    await expect(shownPage(page, 1)).toBeVisible();
+    await expect(page.locator(UP_NEXT)).toHaveCount(1);
+
+    await page.keyboard.press("Home");
+
+    await expect(page.locator(UP_NEXT)).toHaveCount(0);
+    await expect(shownPage(page, 1)).toBeVisible();
+  });
+
+  test("lands at once on a book turned into while a one-page book still slides in", async ({
+    page,
+  }) => {
+    nextBookIs = {
+      pages: readerBook(NOT_STARTED, 1).pages,
+      next: BOOK_AFTER_NEXT,
+    };
+    await onTheLastPage(
+      page,
+      { pageTurn: "slide" },
+      { stored: { [SKIP_UP_NEXT_KEY]: "on" } },
+    );
+    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+    await expect.poll(() => pagesDrawn(page)).toContain("Page 1");
+    await moveSlidesOnTo(page, CAUGHT_AT);
+
+    await page.keyboard.press("ArrowRight");
+
+    await expect(page).toHaveURL(new RegExp(`/read/${BOOK_AFTER_NEXT.id}$`));
+    await expect(shownPage(page, 1)).toBeVisible();
+    expect(await slidesUnderWay(page)).toBe(0);
+    expect(await pagesDrawn(page)).toEqual(["Page 1"]);
   });
 
   test("never brings Up next back when a damaged next book is read after all", async ({
