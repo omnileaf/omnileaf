@@ -11,6 +11,7 @@ import {
   fakeAppInfo,
   framesOrAMomentPassed,
   framesPassed,
+  settle,
   test,
   viewportOf,
 } from "./fixtures.ts";
@@ -225,7 +226,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
         .getByRole("main")
         .locator("li:nth-last-child(20) [data-pickable-link]")
         .dispatchEvent("click", { ctrlKey: true, metaKey: true });
-      await framesOrAMomentPassed(page);
+      await settle(page.getByRole("main"));
 
       expect({
         up: await strayCovers(page, { ...UP, count: 6 }),
