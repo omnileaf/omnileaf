@@ -57,6 +57,14 @@
     actions?: readonly SelectionAction[];
   } = $props();
 
+  /** A focused button taken away with its bar has Chromium lay the half-changed page out first, so it lets go of the focus it is about to lose. */
+  function cancelFromTheBar(): void {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    onCancel();
+  }
+
   const reveal = selectionReveal();
   const motion = new AndroidMotion("navigation");
   const fadesIn = fadesInOverTitle(() => motion.allowed);
@@ -135,7 +143,7 @@
       look: ANDROID_NAVIGATION_ICON,
       label: m.library_cancel_selecting(),
       icon: "x",
-      onclick: onCancel,
+      onclick: cancelFromTheBar,
       keys: "Escape",
     })}
     <p

@@ -5,6 +5,7 @@
   import { navigateFrom, navigateTo } from "#lib/navigation/navigate-to.ts";
   import type { ResolvedPathname } from "$app/types";
   import { LongPress } from "#lib/components/long-press.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
 
   const FOCUS_RING =
@@ -46,8 +47,21 @@
     children: Snippet;
   } = $props();
 
+  /** An Android cover stays the same element as picking begins and ends, as making every cover in view again held the phone up. */
+  const staysOneElement = currentPlatform() === "android";
+
   const longPress = new LongPress();
   let element: HTMLElement | undefined = $state();
+  const isPicking = $derived(selection?.isSelecting === true);
+  const linkOrCheckbox = $derived(
+    isPicking
+      ? {
+          role: "checkbox",
+          "aria-checked": selection?.has(id) === true,
+          "aria-label": title,
+        }
+      : rest,
+  );
   const choosesOnClick = $derived(picksOnClick && selection !== undefined);
 
   $effect(() => {
@@ -114,10 +128,14 @@
     }
   }
 
-  function pick(event: MouseEvent): void {
+  function pick(event: MouseEvent | KeyboardEvent): void {
     if (event.shiftKey) {
       selection?.extendTo(id, order());
-    } else if (choosesOnClick && isPlainPointerClick(event)) {
+    } else if (
+      choosesOnClick &&
+      event instanceof MouseEvent &&
+      isPlainPointerClick(event)
+    ) {
       selection?.chooseOnly(id);
     } else {
       selection?.toggle(id);
@@ -142,6 +160,31 @@
     element?.focus();
   }
 
+  function pressWhilePicking(event: PointerEvent): void {
+    longPress.pointerWentDown(event);
+    if (crossesHoldSlop !== undefined) {
+      longPress.pressed(event);
+    }
+  }
+
+  function clickWhilePicking(event: MouseEvent): void {
+    longPress.clicked(event);
+    if (!event.defaultPrevented) {
+      event.preventDefault();
+      pick(event);
+    }
+  }
+
+  function pickFromKeys(event: KeyboardEvent): void {
+    if (event.key !== " " && event.key !== "Enter") {
+      return;
+    }
+    event.preventDefault();
+    if (!event.repeat) {
+      pick(event);
+    }
+  }
+
   function startPicking(event: MouseEvent): void {
     if (selection === undefined) {
       return;
@@ -152,7 +195,7 @@
   }
 </script>
 
-{#if selection?.isSelecting === true}
+{#if isPicking && selection !== undefined && (!staysOneElement || onActivate !== undefined)}
   <button
     {@attach longPress.watchTarget}
     bind:this={element}
@@ -163,22 +206,12 @@
     aria-checked={selection.has(id)}
     aria-label={title}
     class={["text-start inline-full", focusRing, className]}
-    onpointerdown={(event) => {
-      longPress.pointerWentDown(event);
-      if (crossesHoldSlop !== undefined) {
-        longPress.pressed(event);
-      }
-    }}
+    onpointerdown={pressWhilePicking}
     onpointermove={movePress}
     onpointerup={liftPress}
     onpointercancel={releasePress}
     onpointerleave={releasePress}
-    onclick={(event) => {
-      longPress.clicked(event);
-      if (!event.defaultPrevented) {
-        pick(event);
-      }
-    }}
+    onclick={clickWhilePicking}
     ondblclick={opensOnDoubleClick}
     onkeydown={opensOnReturn}
   >
@@ -218,13 +251,17 @@
   </button>
 {:else}
   <a
-    {...rest}
+    {...linkOrCheckbox}
     {@attach longPress.watchTarget}
     bind:this={element}
     data-pickable-link
     {href}
     class={[focusRing, className]}
     onpointerdown={(event) => {
+      if (isPicking) {
+        pressWhilePicking(event);
+        return;
+      }
       onpointerdown?.(event);
       longPress.pointerWentDown(event);
       longPress.pressed(event, () => {
@@ -232,28 +269,44 @@
       });
     }}
     onpointermove={(event) => {
-      onpointermove?.(event);
+      if (!isPicking) {
+        onpointermove?.(event);
+      }
       movePress(event);
     }}
     onpointerup={(event) => {
-      onpointerup?.(event);
+      if (!isPicking) {
+        onpointerup?.(event);
+      }
       liftPress(event);
     }}
     onpointercancel={(event) => {
-      onpointercancel?.(event);
-      longPress.released(event);
+      if (!isPicking) {
+        onpointercancel?.(event);
+      }
+      releasePress(event);
     }}
     onpointerleave={(event) => {
-      onpointerleave?.(event);
-      longPress.released(event);
+      if (!isPicking) {
+        onpointerleave?.(event);
+      }
+      releasePress(event);
     }}
     ondblclick={opensOnDoubleClick}
     onkeydown={(event) => {
+      if (isPicking) {
+        pickFromKeys(event);
+        return;
+      }
       onkeydown?.(event);
       opensOnReturn(event);
       void startPickingFromKeys(event);
     }}
     onclick={(event) => {
+      if (isPicking) {
+        clickWhilePicking(event);
+        return;
+      }
       longPress.clicked(event);
       if (event.defaultPrevented) {
         return;
