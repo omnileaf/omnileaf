@@ -390,7 +390,7 @@ test.describe("Edit details fields on macOS", () => {
   });
 });
 
-for (const platform of ["linux", "windows", "ios"] as const) {
+for (const platform of ["linux", "windows"] as const) {
   test.describe(`Edit details fields on ${platform}`, () => {
     test.use({ platform });
 

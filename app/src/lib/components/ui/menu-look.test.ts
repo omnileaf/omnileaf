@@ -557,23 +557,23 @@ test("keeps today's menu on Linux at a phone's width", async () => {
   expect(style(menu).padding).toBe("4px");
 });
 
-test("keeps today's menu on an iOS tablet", async () => {
+test("draws an iPad's menu as the iPhone's glass card, with the check leading", async () => {
   await page.viewport(TABLET.width, TABLET.height);
 
   const menu = await openMenuOn("ios", "light");
-
+  const [rule] = rules(menu);
   const markRead = style(item("Mark read"));
 
-  expect(style(menu).borderTopLeftRadius).toBe("14px");
-  expect(style(menu).padding).toBe("4px");
-  expect(item("Mark read").getBoundingClientRect().height).toBeCloseTo(48, 0);
-  expect(radio("Grid").getBoundingClientRect().height).toBeCloseTo(48, 0);
+  expect(style(menu).backgroundColor).toBe("rgba(248, 248, 250, 0.85)");
+  expect(style(menu).borderTopLeftRadius).toBe("32px");
+  expect(style(menu).padding).toBe("10px 8px");
+  expect(style(menu).borderTopWidth).toBe("0px");
+  expect(item("Mark read").getBoundingClientRect().height).toBeCloseTo(40, 0);
   expect(markRead.fontSize).toBe("17px");
-  expect(markRead.paddingInline).toBe("12px");
-  expect(markRead.columnGap).toBe("8px");
-  expect(leadingIconOf("Mark read").getBoundingClientRect().width).toBe(16);
+  expect(markRead.borderTopLeftRadius).toBe("999px");
+  expect(rule && style(rule).borderTopColor).toBe("rgba(60, 60, 67, 0.12)");
   expect(style(checkOf(radio("List"))).visibility).toBe("hidden");
-  expect(checkOf(radio("Grid")).getBoundingClientRect().left).toBeGreaterThan(
+  expect(checkOf(radio("Grid")).getBoundingClientRect().left).toBeLessThan(
     page.getByText("Grid").element().getBoundingClientRect().left,
   );
 });

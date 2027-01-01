@@ -25,10 +25,10 @@ export const ABOUT_META =
   "text-native-series-meta/native-series-meta text-muted android:text-native-row-subtitle";
 
 export const ABOUT_TAG =
-  "android:rounded-native-segment android:border-0 android:inset-ring android:inset-ring-native-button-outline-edge android:px-lg android:text-native-button/native-button android:font-native-button android:tracking-native-button android:text-foreground android:min-block-native-button-small ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-button-secondary ios:max-medium:px-md ios:max-medium:py-none ios:max-medium:text-native-row-subtitle ios:max-medium:font-regular ios:max-medium:text-foreground ios:max-medium:block-native-button-small";
+  "android:rounded-native-segment android:border-0 android:inset-ring android:inset-ring-native-button-outline-edge android:px-lg android:text-native-button/native-button android:font-native-button android:tracking-native-button android:text-foreground android:min-block-native-button-small ios:rounded-full ios:border-0 ios:bg-native-button-secondary ios:px-md ios:py-none ios:text-native-row-subtitle ios:font-regular ios:text-foreground ios:block-native-button-small";
 
 export const ABOUT_TAG_LINK =
-  "android:flex android:native-target android:after:absolute android:after:inset-x-none android:after:-inset-bs-xs android:after:-inset-be-xs android:after:z-touch-target ios:max-medium:flex ios:max-medium:native-target ios:max-medium:after:absolute ios:max-medium:after:inset-x-none ios:max-medium:after:inset-bs-none ios:max-medium:after:inset-be-none ios:max-medium:after:z-touch-target";
+  "android:flex android:native-target android:after:absolute android:after:inset-x-none android:after:-inset-bs-xs android:after:-inset-be-xs android:after:z-touch-target ios:flex ios:native-target ios:after:absolute ios:after:inset-x-none ios:after:inset-bs-none ios:after:inset-be-none ios:after:z-touch-target";
 
 /** The one style Android's section titles share, whether a card or the page holds the section. */
 export const ANDROID_SECTION_TITLE =

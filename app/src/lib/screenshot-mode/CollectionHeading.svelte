@@ -219,12 +219,18 @@
       class={[
         NATIVE_TOP_BAR.barButtonRow,
         centresFoldedTitle && "justify-self-end",
-        hasTabsAtTop && "ms-auto",
+        hasTabsAtTop && "ms-auto min-block-native-target",
       ]}
     >
       {@render actions()}
     </div>
   </div>
+{/if}
+{#if hasTabsAtTop && !hasLargeTitle}
+  <div
+    aria-hidden="true"
+    class="block-top-tab-bar-row shrink-0 pbe-native-top-bar-folded-title"
+  ></div>
 {/if}
 <PageToolbar
   class={cn(
@@ -271,7 +277,10 @@
           attention !== undefined && "flex items-center",
         ]}
       >
-        <PageHeading {title} size={hasLargeTitle ? "large" : "page"} />
+        <PageHeading
+          {title}
+          size={hasLargeTitle || hasTabsAtTop ? "large" : "page"}
+        />
         {@render attention?.()}
       </div>
       {#if count !== undefined}

@@ -2,10 +2,12 @@ import { expect, test } from "vitest";
 
 import { KIT_PAGE_SEGMENT } from "../../params";
 import {
+  hasCoverGlow,
   isInAppShell,
   isInAppShellAt,
   isSectionRoot,
   sectionOf,
+  showsTopTabBar,
 } from "./sections";
 
 test.each([
@@ -39,6 +41,29 @@ test.each([
   null,
 ] as const)("takes %s for a page inside a section", (routeId) => {
   expect(isSectionRoot(routeId)).toBe(false);
+});
+
+test.each([
+  "/(app)/series/[id]",
+  "/(app)/creator/[name]",
+  "/(app)/search",
+  "/(app)/settings/about",
+] as const)("keeps an iPad's tab bar at the top of %s", (routeId) => {
+  expect(showsTopTabBar(routeId)).toBe(true);
+});
+
+test("keeps an iPad's tab bar on an address that leads nowhere", () => {
+  expect(showsTopTabBar("/(app)/[...missing]")).toBe(true);
+});
+
+test("draws a cover's glow behind the bar of a series' page alone", () => {
+  expect(hasCoverGlow("/(app)/series/[id]")).toBe(true);
+  expect(hasCoverGlow("/(app)/series/[id]/volume/[volume]")).toBe(false);
+  expect(hasCoverGlow("/(app)")).toBe(false);
+});
+
+test("leaves the tab bar off Edit details", () => {
+  expect(showsTopTabBar("/(app)/series/[id]/edit")).toBe(false);
 });
 
 test.each(["/(app)", "/(app)/series/[id]", "/(app)/settings/about"] as const)(

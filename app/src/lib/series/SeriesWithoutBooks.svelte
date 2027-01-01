@@ -32,8 +32,7 @@
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
-  const isIphone = $derived(phoneOf(platform, width.current) === "ios");
-  const IPHONE_ACTIONS = actionGroupLook("ios", "compact", {
+  const IOS_ACTIONS = actionGroupLook("ios", "compact", {
     group: "",
     main: "",
     other: "",
@@ -51,12 +50,12 @@
 </script>
 
 <div
-  class="rounded-card border border-border bg-card py-2xl ios:max-medium:border-0 ios:max-medium:bg-transparent ios:max-medium:py-none android:max-medium:border-0 android:max-medium:bg-transparent android:max-medium:py-empty-block-android android:max-medium:inset-ring android:max-medium:inset-ring-border"
+  class="rounded-card border border-border bg-card py-2xl ios:border-0 ios:bg-transparent ios:py-none android:max-medium:border-0 android:max-medium:bg-transparent android:max-medium:py-empty-block-android android:max-medium:inset-ring android:max-medium:inset-ring-border"
 >
   <EmptyState
     icon={FolderSearch}
     iconName="folder-search"
-    iphoneIcon="folder-search"
+    iosIcon="folder-search"
     title={m.series_no_books()}
     body={m.series_no_books_body()}
   >
@@ -102,8 +101,8 @@
           {showFolder}
         </Button>
       </div>
-    {:else if isIphone}
-      <div class={["mbs-lg", IPHONE_ACTIONS.group]}>
+    {:else if platform === "ios"}
+      <div class={["mbs-lg", IOS_ACTIONS.group]}>
         <Button
           type="button"
           variant="primary"
@@ -113,7 +112,7 @@
           <Icon name="refresh-cw" size={ICON_SIZE} />
           {m.series_rescan()}
         </Button>
-        <ComingSoonControl label={showFolder} class={IPHONE_ACTIONS.other}>
+        <ComingSoonControl label={showFolder} class={IOS_ACTIONS.other}>
           <Icon name="folder-open" size={ICON_SIZE} />
           {showFolder}
         </ComingSoonControl>

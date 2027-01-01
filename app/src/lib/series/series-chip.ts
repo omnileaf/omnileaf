@@ -1,7 +1,7 @@
 import { variantClasses } from "#lib/components/ui/button/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
-import { isPhone } from "#lib/page/platform.ts";
+import { hasTopTabBar, isPhone } from "#lib/page/platform.ts";
 import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
 
 export const SERIES_CHIP =
@@ -38,7 +38,7 @@ export function barChip(platform: Platform, width: WidthClass): string {
   if (platform === "windows") {
     return WINDOWS_BAR_BUTTON;
   }
-  if (!isPhone(platform, width)) {
+  if (!isPhone(platform, width) && !hasTopTabBar(platform, width)) {
     return SERIES_CHIP;
   }
   return NATIVE_TOP_BAR.barButton;

@@ -70,7 +70,7 @@
       {...props}
       bind:ref={trigger}
       look="row-action"
-      class="me-2xs shrink-0 block-touch-target inline-touch-target before:block-pointer-target before:inline-pointer-target large:hidden"
+      class="me-2xs shrink-0 block-touch-target inline-touch-target before:block-pointer-target before:inline-pointer-target large:hidden ios:medium:hidden"
     >
       <Ellipsis size={ICON_SIZE} aria-hidden="true" />
     </Button>

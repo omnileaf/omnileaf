@@ -45,7 +45,7 @@
   import { phoneAction } from "#lib/page/action-group.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
-  import { IPHONE_GROUND_TO_THE_END } from "#lib/page/plates.ts";
+  import { IOS_GROUND_TO_THE_END } from "#lib/page/plates.ts";
   import { phoneOf } from "#lib/page/platform.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -184,13 +184,15 @@
   const phone = $derived(phoneOf(data.appInfo.platform, width.current));
   const isAndroidPhone = $derived(phone === "android");
   const isIphone = $derived(phone === "ios");
-  const tryAgainOnIphone = $derived(
-    isIphone ? phoneAction("ios", width.current, "other") : undefined,
+  const tryAgainOnIos = $derived(
+    data.appInfo.platform === "ios"
+      ? phoneAction("ios", "compact", "other")
+      : undefined,
   );
   const marksNotConnected = $derived(
     marksBooksNotConnected(data.appInfo.platform),
   );
-  const editsInSheet = $derived(isWide || phone === "ios");
+  const editsInSheet = $derived(isWide || data.appInfo.platform === "ios");
   const hasToolbar = $derived(
     DESKTOPS.includes(data.appInfo.platform) && isWide,
   );
@@ -752,7 +754,7 @@
   data-ground="grouped"
   class={[
     "@container relative isolate -me-page-end flex flex-1 flex-col pe-page-end max-medium:-ms-page-start max-medium:ps-page-start medium:-ms-gutter medium:ps-gutter touch:bg-native-grouped-ground",
-    IPHONE_GROUND_TO_THE_END,
+    IOS_GROUND_TO_THE_END,
     hasToolbar ? "pbs-xl" : "-mbs-page-top",
   ]}
 >
@@ -931,7 +933,7 @@
     <div class="flex flex-1 flex-col">
       <EmptyState
         icon={CircleAlert}
-        iphoneIcon="circle-alert"
+        iosIcon="circle-alert"
         role="alert"
         title={m.series_failed()}
         body={m.library_unchanged()}
@@ -947,12 +949,12 @@
             <Icon name="refresh-cw" size={TRY_AGAIN_ICON_SIZE_ANDROID} />
             {m.library_try_again()}
           </Button>
-        {:else if tryAgainOnIphone !== undefined}
+        {:else if tryAgainOnIos !== undefined}
           <Button
             type="button"
-            variant={tryAgainOnIphone.variant}
-            size={tryAgainOnIphone.size}
-            class={["mbs-lg", tryAgainOnIphone.fit]}
+            variant={tryAgainOnIos.variant}
+            size={tryAgainOnIos.size}
+            class={["mbs-lg", tryAgainOnIos.fit]}
             onclick={readAgain}
           >
             <Icon name="refresh-cw" size={TRY_AGAIN_ICON_SIZE} />

@@ -516,6 +516,18 @@ test("sets the iPad popover's title as a 17 semibold headline with Reset at its 
   ).toBe(TITLE_INSET);
 });
 
+test("ends the iPad popover's switches, chevrons and choices 16 from its edge", async () => {
+  await openFromMoreOn("ios", TABLET, undefined, MANY_CHOICES);
+
+  const popover = page.getByRole("dialog").element();
+  const ends = [
+    ...popover.querySelectorAll('[role="switch"], select, [role="radiogroup"]'),
+  ].map((control) => Math.round(boxOf(popover).right - boxOf(control).right));
+
+  expect(ends.length).toBeGreaterThan(3);
+  expect(new Set(ends)).toEqual(new Set([TITLE_INSET]));
+});
+
 test("keeps the iPad popover inside a short screen and scrolls its long content", async () => {
   await openFromMoreOn("ios", SHORT_IPAD, undefined, MANY_CHOICES);
 

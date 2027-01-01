@@ -22,8 +22,8 @@
   } from "#lib/components/ui/dropdown-menu/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { takePhoneForm } from "#lib/page/breakpoints.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { takePhoneForm, WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, hasTopTabBar } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { IosPhone } from "./ios-phone.svelte.ts";
@@ -39,6 +39,7 @@
     alignOffset: ANDROID_PHONE_END_INSET,
   };
   const platform = currentPlatform();
+  const width = new WindowWidth();
   const phoneForm = takePhoneForm();
   const ios = new IosPhone();
   const isAndroid = platform === "android";
@@ -119,6 +120,9 @@
         {/if}
         {m.library_view_options()}
       </DropdownMenuItem>
+      {#if hasTopTabBar(platform, width.current)}
+        <DropdownMenuSeparator />
+      {/if}
     {/if}
     {#if onSelect !== undefined}
       <DropdownMenuItem {onSelect}>

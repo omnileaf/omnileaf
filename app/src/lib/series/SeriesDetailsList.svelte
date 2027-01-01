@@ -57,11 +57,11 @@
 
   const SOURCE_ICON_SIZE = 14;
   const ROW =
-    "contents touch:max-medium:flex touch:max-medium:flex-col touch:max-medium:justify-center touch:max-medium:py-native-row-block touch:max-medium:ps-native-row-start touch:max-medium:pe-native-row-end touch:max-medium:min-block-native-row-two";
+    "contents ios:flex ios:flex-col ios:justify-center ios:py-native-row-block ios:ps-native-row-start ios:pe-native-row-end ios:min-block-native-row-two android:max-medium:flex android:max-medium:flex-col android:max-medium:justify-center android:max-medium:py-native-row-block android:max-medium:ps-native-row-start android:max-medium:pe-native-row-end android:max-medium:min-block-native-row-two";
   const TERM =
-    "text-muted android:max-medium:text-native-row-title/native-row-title android:max-medium:font-native-row-title android:max-medium:tracking-native-row-title android:max-medium:text-foreground ios:max-medium:text-native-row-subtitle";
+    "text-muted android:max-medium:text-native-row-title/native-row-title android:max-medium:font-native-row-title android:max-medium:tracking-native-row-title android:max-medium:text-foreground ios:text-native-row-subtitle";
   const VALUE =
-    "android:max-medium:text-native-row-subtitle android:max-medium:tracking-native-row-subtitle android:max-medium:text-muted ios:max-medium:text-native-row-title/native-row-title ios:max-medium:font-native-row-title ios:max-medium:tracking-native-row-title";
+    "android:max-medium:text-native-row-subtitle android:max-medium:tracking-native-row-subtitle android:max-medium:text-muted ios:text-native-row-title/native-row-title ios:font-native-row-title ios:tracking-native-row-title";
 </script>
 
 {#snippet source(line: SourceLine)}
@@ -98,7 +98,7 @@
     </p>
   {/if}
   <dl
-    class="grid grid-cols-details items-baseline gap-x-md gap-y-sm text-small ios:max-medium:row-rules touch:max-medium:flex touch:max-medium:flex-col touch:max-medium:items-stretch touch:max-medium:gap-none"
+    class="grid grid-cols-details items-baseline gap-x-md gap-y-sm text-small ios:row-rules ios:flex ios:flex-col ios:items-stretch ios:gap-none android:max-medium:flex android:max-medium:flex-col android:max-medium:items-stretch android:max-medium:gap-none"
   >
     <div class={ROW}>
       <dt class={TERM}>{m.series_detail_title()}</dt>
@@ -122,7 +122,7 @@
             creators={people}
             from={overview.id}
             {usesStandIns}
-            isPlainOnPhone={phone === "ios"}
+            isPlain={platform === "ios"}
           />
           {#if peopleSource !== undefined}
             {@render source(peopleSource)}

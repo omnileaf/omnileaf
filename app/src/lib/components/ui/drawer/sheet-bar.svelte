@@ -4,6 +4,8 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, hasTopTabBar } from "#lib/page/platform.ts";
   import { keepsToastsBelowBar } from "#lib/notices/toast-room.ts";
 
   import {
@@ -37,6 +39,13 @@
     onClose: () => void;
     onAction?: () => void;
   } = $props();
+
+  const width = new WindowWidth();
+  const look = $derived(
+    hasTopTabBar(currentPlatform(), width.current)
+      ? "bar-button"
+      : "header-control",
+  );
 </script>
 
 <div
@@ -46,7 +55,7 @@
 >
   <Button
     type="button"
-    look="header-control"
+    {look}
     iconOnly
     label={closeLabel}
     class="col-start-1 row-start-1 justify-self-start ios:backdrop-blur-none"
@@ -77,11 +86,11 @@
   {#if actionLabel !== undefined}
     <Button
       type="button"
-      look="header-control"
+      {look}
       disabled={isActionDisabled}
       isBusy={isActionBusy}
       class={[
-        "col-start-3 row-start-1 justify-self-end px-md ios:backdrop-blur-none ios:max-medium:px-native-button-inline ios:max-medium:inline-auto ios:max-medium:min-inline-native-target",
+        "col-start-3 row-start-1 justify-self-end px-md ios:px-native-button-inline ios:backdrop-blur-none ios:inline-auto ios:min-inline-native-target",
         isActionPrimary &&
           "bg-native-button-primary text-native-on-button-primary shadow-none ios:disabled:bg-native-bar-button ios:disabled:text-native-on-button-disabled",
       ]}

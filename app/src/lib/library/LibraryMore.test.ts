@@ -179,3 +179,38 @@ test("rounds and tints the open More button on an Android tablet as on the phone
   });
   delete document.documentElement.dataset.theme;
 });
+
+test("rules Sort and filter and View options off from the rest on an iPad", async () => {
+  followCorePlatform("ios");
+  await page.viewport(820, 1180);
+  await render(LibraryMore, {
+    keepsLabels: true,
+    onSelect: () => undefined,
+    folded: {
+      filtersCount: 0,
+      onSortAndFilter: () => undefined,
+      onViewOptions: () => undefined,
+    },
+  });
+  await page.getByRole("button", { name: "More for the library" }).click();
+
+  const rows = page
+    .getByRole("menu")
+    .element()
+    .querySelectorAll('[role="menuitem"], [role="separator"]');
+
+  expect(
+    [...rows].map((row) =>
+      row.getAttribute("role") === "separator" ? "—" : row.textContent.trim(),
+    ),
+  ).toEqual([
+    "Sort and filter",
+    "View options",
+    "—",
+    "Select series",
+    "Edit categories",
+    "Manage tags",
+    "—",
+    "Library settings",
+  ]);
+});

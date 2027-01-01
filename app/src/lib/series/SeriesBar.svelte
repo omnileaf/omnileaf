@@ -121,10 +121,9 @@
       "flex items-center justify-center gap-2xs rounded-full",
       backChip(platform, width.current, placement),
       isAndroid && ANDROID_TOP_BAR_PRESS[placement],
-      !isNative && "ios:ps-sm ios:pe-md ios:inline-auto",
     )}
   >
-    {#if isNative}
+    {#if isNative || hasTabsAtTop}
       <Icon name={backIcon(platform)} class="shrink-0 rtl:-scale-x-100" />
     {:else}
       <ChevronLeft
@@ -132,7 +131,6 @@
         aria-hidden="true"
         class="shrink-0 rtl:-scale-x-100"
       />
-      <span class="hidden text-body ios:inline">{m.series_back()}</span>
     {/if}
   </a>
 {/snippet}
@@ -145,7 +143,7 @@
     "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end flex items-center gap-sm while-picking:invisible",
     isIphone
       ? "ps-page-start pe-page-end"
-      : "ps-series-bar-start pe-series-bar-end",
+      : "ps-series-bar-start pe-series-bar-end ios:medium:ps-page-start ios:medium:pe-page-end",
     !isAndroidPhone && TOP_BAR_FADE.colors,
     barBlock,
     isNative ? NATIVE_TOP_BAR.edge : "border-be",
@@ -179,7 +177,7 @@
     ]}
     style:opacity={isAndroidPhone ? titleShown : undefined}
   >
-    {title}
+    {hasTabsAtTop ? "" : title}
   </span>
   {#if title !== undefined && onMarkAll !== undefined}
     <SeriesMenu

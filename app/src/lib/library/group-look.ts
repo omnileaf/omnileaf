@@ -68,6 +68,12 @@ export const POPOVER_GROUP_LOOK: GroupLook = {
   itemRows: true,
 };
 
+/** Insets the end of the rows, which end in a control of their own. */
+export const POPOVER_FILTER_LOOK: GroupLook = {
+  ...POPOVER_GROUP_LOOK,
+  group: `${POPOVER_GROUP_LOOK.group} pe-lg`,
+};
+
 export const GROUPED_FOOTNOTE = `ps-lg ${GROUPED_FOOTNOTE_TYPE} mbs-sm`;
 
 export function groupLook(isGrouped: boolean): GroupLook {

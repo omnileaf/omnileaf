@@ -189,7 +189,12 @@ test.describe("a page inside a section on an iPad", () => {
     const [bar, back, more] = await Promise.all([
       boxOf(mainBar(page)),
       boxOf(page.getByRole("link", { name: "Back to the library" })),
-      boxOf(page.getByRole("button", { name: `More for ${SERIES_TITLE}` })),
+      boxOf(
+        page.getByRole("button", {
+          name: `More for ${SERIES_TITLE}`,
+          exact: true,
+        }),
+      ),
     ]);
 
     expect(back.x + back.width).toBeLessThanOrEqual(bar.x);

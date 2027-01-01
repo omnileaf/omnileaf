@@ -167,11 +167,7 @@
     marksBooksNotConnected(platform) &&
       overview.connection.kind === "notConnected",
   );
-  const detailsRow = $derived(
-    platform === "android" || isPhone(platform, width.current)
-      ? DETAILS_ROWS[platform]
-      : undefined,
-  );
+  const detailsRow = DETAILS_ROWS[platform];
   const orderLinePlace = $derived(
     isPointer(platform) || isPhone(platform, width.current)
       ? ORDER_LINE_PLACES[platform]
@@ -315,7 +311,7 @@
           role="region"
           aria-label={m.series_details()}
           class={[
-            "flex flex-col gap-md py-lg shadow-card-rest",
+            "flex flex-col gap-md py-lg shadow-card-rest ios:gap-none ios:pbe-none",
             WINDOWS_CARD_PLATE,
             ANDROID_WIDE_CARD,
           ]}
@@ -349,7 +345,7 @@
               {/if}
             </CardAction>
           </CardHeader>
-          <CardContent class="px-lg">
+          <CardContent class="px-lg ios:px-none">
             {@render detailsList()}
           </CardContent>
         </Card>

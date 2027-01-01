@@ -69,6 +69,17 @@ test.describe("selecting series on an iPad", () => {
     for (const box of boxes) {
       expect(box.height).toBeCloseTo(48, 0);
     }
+    const glass = await page
+      .getByRole("button", { name: "Select all" })
+      .evaluate((button) => {
+        const { backgroundColor, boxShadow } = getComputedStyle(button);
+        return { backgroundColor, boxShadow };
+      });
+    for (const name of names) {
+      const button = group.getByRole("button", { name, exact: true });
+      await expect(button).toHaveCSS("background-color", glass.backgroundColor);
+      await expect(button).toHaveCSS("box-shadow", glass.boxShadow);
+    }
     await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
   });
 

@@ -36,6 +36,23 @@ for (const platform of ["android", "ios"] as const) {
   });
 }
 
+test.each([
+  ["an upright", 820, 1180],
+  ["a turned", 1180, 820],
+] as const)(
+  "draws Continue as a capsule on %s iPad",
+  async (_, width, height) => {
+    await page.viewport(width, height);
+    followCorePlatform("ios");
+    await render(ContinueLink, { book: LONG_NAMED, onFind: () => undefined });
+    const link = page.getByRole("link").element();
+
+    expect(
+      Number.parseFloat(getComputedStyle(link).borderTopLeftRadius),
+    ).toBeGreaterThanOrEqual(link.getBoundingClientRect().height / 2);
+  },
+);
+
 test("starts the next book by its stand-in name in Screenshot mode on an Android phone", async () => {
   expect(await wordsOn("android", standInBook(LONG_NAMED))).toBe(
     `Start Book ${String(LONG_NAMED.position)}`,

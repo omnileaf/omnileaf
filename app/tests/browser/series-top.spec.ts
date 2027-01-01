@@ -139,7 +139,10 @@ test.describe(
       );
     });
 
-    test("keeps the named way back on an iPad", async ({ page, platform }) => {
+    test("shows the way back as a circle holding only its chevron on an iPad", async ({
+      page,
+      platform,
+    }) => {
       if (platform !== "ios") {
         test.skip();
         return;
@@ -148,7 +151,9 @@ test.describe(
 
       await openSeries(page);
 
-      await expect(back(page)).toHaveText("Library");
+      const { width, height } = await boxOf(back(page));
+      expect(width).toBeCloseTo(height, 0);
+      await expect(back(page)).toHaveText("");
     });
 
     test("sets the series actions on the phone's own buttons", async ({
@@ -266,7 +271,7 @@ test.describe(
       ).toBeLessThan(0);
     });
 
-    test("keeps today's details button on an iPad", async ({
+    test("draws the details row on an iPad as on an iPhone", async ({
       page,
       platform,
     }) => {
@@ -275,7 +280,10 @@ test.describe(
 
       await openSeries(page);
 
-      await expect(details(page).locator("[data-icon]")).toHaveCount(0);
+      await expect(details(page).locator("[data-icon]").last()).toHaveAttribute(
+        "data-icon",
+        DETAILS_CHEVRON.ios.closed,
+      );
     });
 
     test("shows the cover on the continue card above the phone's own main button", async ({

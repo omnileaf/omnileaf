@@ -11,19 +11,19 @@
   import AdultVeil, { VEIL_HOST } from "#lib/library/AdultVeil.svelte";
   import CoverImage from "#lib/library/CoverImage.svelte";
   import { coverUrl } from "#lib/library/cover-url.ts";
-  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { ANDROID_PLAIN_TILE } from "#lib/library/plain-tile-look.ts";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, hasTopTabBar } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import { coversGrid } from "#lib/series-sections/section-tile.ts";
 
   import { shownRelated } from "./related-shown.ts";
   import { ANDROID_SECTION_TITLE } from "./series-about-layout.ts";
 
   const ANDROID_BADGE =
     "android:bg-native-button-secondary android:py-none android:tracking-native-count-badge android:text-native-on-button-secondary android:block-xl";
-
-  const ios = new IosPhone();
 
   let {
     related,
@@ -35,6 +35,16 @@
     adultTreatment: AdultTreatment;
   } = $props();
 
+  const TODAYS_LIST =
+    "grid-cols-3 gap-md expanded:flex expanded:flex-wrap expanded:gap-xl android:max-medium:gap-x-sm";
+
+  const platform = currentPlatform();
+  const width = new WindowWidth();
+  const booksGrid = $derived(
+    hasTopTabBar(platform, width.current)
+      ? coversGrid(platform, width.current)
+      : undefined,
+  );
   const headingId = $props.id();
   const look = $derived(usesStandIns ? standInLook : realLook);
   const shown = $derived(
@@ -107,12 +117,18 @@
       {m.series_related()}
     </h2>
     <ul
-      class="grid grid-cols-3 gap-md expanded:flex expanded:flex-wrap expanded:gap-xl android:max-medium:gap-x-sm"
+      class={["grid", booksGrid?.gap ?? TODAYS_LIST]}
+      style={booksGrid?.track}
     >
       {#each shown as series (series.id)}
         {const named = $derived(look(series))}
         {const veiled = $derived(isVeiled(series))}
-        <li class="@container min-inline-none expanded:inline-related-cover">
+        <li
+          class={[
+            "@container min-inline-none",
+            booksGrid === undefined && "expanded:inline-related-cover",
+          ]}
+        >
           <a
             href={resolve("/(app)/series/[id]", { id: series.id })}
             class="flex flex-col gap-icon-gap"
@@ -132,16 +148,21 @@
             </span>
             <span
               class={[
-                "truncate text-small font-medium ios:max-medium:text-footnote ios:max-medium:font-native-tile-title",
+                booksGrid === undefined ? "truncate" : "line-clamp-2",
+                "text-small font-medium ios:max-medium:text-footnote ios:max-medium:font-native-tile-title",
                 ANDROID_PLAIN_TILE.title,
               ]}
             >
               {named.title}
             </span>
             <span
-              class="flex flex-col items-start gap-xs expanded:flex-row expanded:items-center expanded:gap-sm android:flex-wrap"
+              class={[
+                "flex flex-col items-start android:flex-wrap",
+                booksGrid === undefined &&
+                  "gap-xs expanded:flex-row expanded:items-center expanded:gap-sm",
+              ]}
             >
-              {#if ios.isOn}
+              {#if platform === "ios"}
                 <span class="truncate text-caption text-muted max-inline-full">
                   {why(series.reason)}
                 </span>

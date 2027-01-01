@@ -13,7 +13,7 @@
   const phone = $derived(
     platform === "android" ? platform : phoneOf(platform, width.current),
   );
-  const isNative = $derived(phone === "ios");
+  const isNative = platform === "ios";
   const look = $derived(filterChipLook(phone, platform));
 
   let {

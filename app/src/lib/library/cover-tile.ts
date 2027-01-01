@@ -187,7 +187,7 @@ const NATIVE_BADGE =
   "max-medium:rounded-full max-medium:bg-native-cover-badge max-medium:text-native-on-cover-badge";
 
 const NATIVE_SELECT_SIZE =
-  "max-medium:rounded-native-select max-medium:block-native-select max-medium:inline-native-select";
+  "rounded-native-select block-native-select inline-native-select";
 
 const NATIVE_TILE = {
   cell: "",
@@ -238,20 +238,24 @@ const IOS_BADGE_SHAPE =
 
 const IOS_BADGE = `${NATIVE_BADGE} ${IOS_BADGE_SHAPE} max-medium:backdrop-blur-ios`;
 
+const IPAD_BADGE =
+  "medium:rounded-full medium:bg-native-cover-badge medium:text-native-on-cover-badge medium:backdrop-blur-ios";
+
+const IPAD_LANGUAGE_TAG = `${IPAD_BADGE} medium:flex medium:items-center medium:py-none medium:min-block-native-cover-badge`;
+
 const IOS_TILE_TITLE =
   "max-medium:text-footnote! max-medium:font-native-tile-title!";
 
 const IOS_COUNT_BADGE = `${NATIVE_COUNT_BADGE} max-medium:flex max-medium:items-center max-medium:py-none max-medium:font-native-bar-badge max-medium:tabular-nums`;
 
-const IOS_SELECT_STYLE = `${NATIVE_SELECT_SIZE} max-medium:border-0 max-medium:inset-ring-(length:--native-spacing-select-edge) max-medium:inset-ring-native-select-ring max-medium:shadow-native-shadow-glass max-medium:backdrop-blur-native-glass`;
+const IOS_SELECT_STYLE = `${NATIVE_SELECT_SIZE} border-0 inset-ring-(length:--native-spacing-select-edge) inset-ring-native-select-ring shadow-native-shadow-glass backdrop-blur-native-glass`;
 
 export const IOS_SELECT_CIRCLE = {
-  pickedRing: NO_PICKED_RING_ON_PHONES,
-  mark: `${IOS_SELECT_STYLE} max-medium:inset-bs-auto max-medium:inset-be-badge-inset max-medium:inset-e-badge-inset`,
+  pickedRing: "outline-0",
+  mark: `${IOS_SELECT_STYLE} inset-bs-auto inset-be-badge-inset inset-e-badge-inset`,
   compactMark: IOS_SELECT_STYLE,
-  markOn:
-    "max-medium:bg-native-cover-accent max-medium:text-native-on-cover-accent",
-  markOff: "max-medium:bg-native-scrim",
+  markOn: "bg-native-cover-accent text-native-on-cover-accent",
+  markOff: "bg-native-scrim",
 };
 
 const WINDOWS_TILE_BOX =
@@ -340,9 +344,9 @@ const COVER_TILE_LOOKS = {
     title: IOS_TILE_TITLE,
     stack: PHONE_STACK,
     unread: IOS_COUNT_BADGE,
-    badge: IOS_BADGE,
+    badge: `${IOS_BADGE} ${IPAD_LANGUAGE_TAG}`,
     notConnected: IOS_NOT_CONNECTED,
-    downloaded: `${NATIVE_BADGE} ${NATIVE_DOWNLOADED} max-medium:backdrop-blur-ios`,
+    downloaded: `${NATIVE_BADGE} ${NATIVE_DOWNLOADED} max-medium:backdrop-blur-ios ${IPAD_BADGE} medium:block-native-downloaded-mark medium:inline-native-downloaded-mark`,
     downloadedIcon: "",
   },
   android: {

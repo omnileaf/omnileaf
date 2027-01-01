@@ -201,7 +201,7 @@
     type PinnedRow,
   } from "#lib/page/top-bar.ts";
   import { watchHeadingUnderBar } from "#lib/page/title-under-bar.ts";
-  import { phoneAction } from "#lib/page/action-group.ts";
+  import { emptyPageWidth, phoneAction } from "#lib/page/action-group.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import { NewestRead } from "#lib/page/newest-read.ts";
   import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
@@ -787,7 +787,11 @@
       deviceKindOf(data.appInfo.platform) === "desktop",
   );
   const tryAgainPhone = $derived(
-    phoneAction(data.appInfo.platform, width.current, "other"),
+    phoneAction(
+      data.appInfo.platform,
+      emptyPageWidth(data.appInfo.platform, width.current),
+      "other",
+    ),
   );
   const foldsIntoMore = $derived(
     foldsBarActionsIntoMore(data.appInfo.platform),
@@ -2294,7 +2298,7 @@
     {:else if isEmpty}
       <EmptyState
         icon={FolderOpen}
-        iphoneIcon="folder"
+        iosIcon="folder"
         title={m.library_empty()}
         body={m.library_empty_body()}
         class={LIBRARY_EMPTY_STATE}
@@ -2321,7 +2325,7 @@
     {:else if library.list.kind === "failed"}
       <EmptyState
         icon={CircleAlert}
-        iphoneIcon="circle-alert"
+        iosIcon="circle-alert"
         title={m.library_series_failed()}
         body={m.library_unchanged()}
         role="alert"

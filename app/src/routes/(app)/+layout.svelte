@@ -42,6 +42,7 @@
     PANE_SHORTCUT,
   } from "#lib/navigation/pane-shortcut.ts";
   import {
+    hasCoverGlow,
     isSectionRoot,
     sectionOf,
     showsTopTabBar,
@@ -349,7 +350,10 @@
     {#key language.resolved}
       {#if hasTopTabBar(data.appInfo.platform, width.current)}
         {#if showsTopTabBar(page.route.id)}
-          <TopTabBar current={sectionOf(page.url.pathname)} />
+          <TopTabBar
+            current={sectionOf(page.url.pathname)}
+            isOverGlow={hasCoverGlow(page.route.id)}
+          />
         {/if}
       {:else}
         {#if !isSearchViewOpen}

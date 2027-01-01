@@ -37,7 +37,9 @@ export function isSectionRoot(routeId: string | null): boolean {
 }
 
 const TAB_BAR_PAGE_PREFIXES = [
+  "/(app)/[...missing]",
   "/(app)/series/[id]",
+  "/(app)/creator/[name]",
   "/(app)/search",
   "/(app)/settings",
 ] as const;
@@ -53,6 +55,11 @@ export function showsTopTabBar(routeId: string | null): boolean {
     routeId !== EDIT_DETAILS_ROUTE_ID &&
     TAB_BAR_PAGE_PREFIXES.some((prefix) => routeId.startsWith(prefix))
   );
+}
+
+/** Whether a page draws its cover's colours behind the bar at the top. */
+export function hasCoverGlow(routeId: string | null): boolean {
+  return routeId === "/(app)/series/[id]";
 }
 
 const APP_SHELL_GROUP = "(app)";

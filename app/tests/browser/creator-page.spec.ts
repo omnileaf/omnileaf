@@ -415,7 +415,10 @@ test.describe("a creator on a phone", { tag: "@native" }, () => {
     expect(name.y).toBeGreaterThanOrEqual(back.y + back.height);
   });
 
-  test("keeps the named way back on an iPad", async ({ page, platform }) => {
+  test("shows the way back as a circle holding only its chevron on an iPad", async ({
+    page,
+    platform,
+  }) => {
     if (platform !== "ios") {
       test.skip();
       return;
@@ -424,7 +427,29 @@ test.describe("a creator on a phone", { tag: "@native" }, () => {
 
     await openCreatorFromSeries(page);
 
-    await expect(backToSeries(page)).toHaveText(SERIES_TITLE);
+    const { width, height } = await boxOf(backToSeries(page));
+    expect(width).toBeCloseTo(height, 0);
+    await expect(backToSeries(page)).toHaveText("");
+  });
+
+  test("keeps an iPad's tab bar, with the way back level with it and clear of it", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "ios") {
+      test.skip();
+      return;
+    }
+    await page.setViewportSize(TABLET);
+
+    await openCreatorFromSeries(page);
+    const bar = await boxOf(page.getByRole("navigation", { name: "Main" }));
+    const back = await boxOf(backToSeries(page));
+    const name = await boxOf(page.getByRole("heading", { level: 1 }));
+
+    expect(back.x + back.width).toBeLessThan(bar.x);
+    expect(back.y + back.height / 2).toBeCloseTo(bar.y + bar.height / 2, 0);
+    expect(name.y).toBeGreaterThanOrEqual(bar.y + bar.height);
   });
 
   test("sets an Android phone's tile name and role in the library tile's type, 4px apart", async ({
@@ -746,7 +771,7 @@ test.describe(
       expect(back.height).toBeCloseTo(PHONE_BUTTON_HEIGHT.android, 0);
     });
 
-    test("keeps the problem screens' own rounded buttons on an iPad", async ({
+    test("draws the actions as capsules on an iPad", async ({
       page,
       platform,
     }) => {
@@ -762,7 +787,7 @@ test.describe(
         parseFloat(getComputedStyle(button).borderTopLeftRadius),
       );
 
-      expect(corner).toBeLessThan(again.height / 2);
+      expect(corner).toBeGreaterThanOrEqual(again.height / 2);
     });
   },
 );
@@ -1033,14 +1058,13 @@ test.describe(
       expect(shown).not.toContain(SERIES_TITLE);
     });
 
-    test("names the back chip with the words it shows", async ({ page }) => {
+    test("names the back chevron without the series' title", async ({
+      page,
+    }) => {
       await openTheWriter(page);
 
-      const shown = (await backChip(page).innerText()).trim();
-      const name = (await backChip(page).getAttribute("aria-label")) ?? "";
-
-      expect(shown).not.toBe("");
-      expect(name.toLowerCase()).toContain(shown.toLowerCase());
+      await expect(backChip(page)).toHaveText("");
+      await expect(backChip(page)).toHaveAccessibleName("Back to the series");
     });
   },
 );

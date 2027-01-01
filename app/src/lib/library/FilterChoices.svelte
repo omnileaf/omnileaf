@@ -93,6 +93,9 @@
   const ios = new IosPhone();
   const look = $derived(groups ?? PLAIN_GROUP_LOOK);
   const isGrouped = $derived(groups !== undefined);
+  const inclusionControl = $derived(
+    look.itemRows || ios.isOn ? "pills" : "toggle",
+  );
 
   const androidHeading = $derived(
     isInSideSheet ? ANDROID_SIDE_SHEET_HEADING : ANDROID_FILTER_HEADING,
@@ -129,7 +132,7 @@
     if (isAndroid) {
       return ANDROID_SUGGESTION_CHIP.chip;
     }
-    return "flex items-center gap-xs rounded-control px-md text-small font-medium block-search-chip ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-button-outline ios:max-medium:block-native-segment touch:touch-target-around";
+    return "flex items-center gap-xs rounded-control px-md text-small font-medium block-search-chip ios:rounded-full ios:border-0 ios:bg-native-button-outline ios:block-native-segment touch:touch-target-around";
   }
 
   function plusSizeOf(): number {
@@ -349,7 +352,7 @@
       />
     {:else if choices.ratesAdult}
       <SettingChoice
-        control={ios.isOn ? "pills" : "toggle"}
+        control={inclusionControl}
         label={m.library_filter_adult()}
         hint={m.library_filter_adult_hint()}
         choices={inclusions(["any", "only", "hide"])}
@@ -384,7 +387,7 @@
       />
     {:else if choices.keepsBookmarks}
       <SettingChoice
-        control={ios.isOn ? "pills" : "toggle"}
+        control={inclusionControl}
         label={m.library_filter_bookmarked()}
         hint={m.library_filter_bookmarked_hint()}
         choices={inclusions(["any", "only"])}

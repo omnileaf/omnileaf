@@ -22,7 +22,12 @@
   const look = problemLook(currentPlatform());
 </script>
 
-<section class={["mx-auto flex flex-col items-start", look.section]}>
+<section
+  class={[
+    "mx-auto flex flex-col items-start ios:medium:my-auto ios:medium:pbs-none ios:medium:pbe-empty-lift",
+    look.section,
+  ]}
+>
   <div class="flex flex-wrap items-center gap-md max-inline-full">
     <span class={["flex shrink-0 items-center justify-center", look.icon]}>
       <Icon aria-hidden="true" size={look.iconSize} class={look.glyph} />

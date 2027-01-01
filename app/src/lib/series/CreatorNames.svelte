@@ -20,16 +20,21 @@
     usesStandIns,
     from,
     isPlainOnPhone = false,
+    isPlain = false,
   }: {
     creators: readonly SeriesCreator[];
     usesStandIns: boolean;
     from: string;
     isPlainOnPhone?: boolean;
+    isPlain?: boolean;
   } = $props();
 
   const platform = currentPlatform();
   const width = new WindowWidth();
   const linkClass = $derived.by(() => {
+    if (isPlain) {
+      return PHONE_PLAIN_LINK;
+    }
     if (platform !== "android" && !isPhone(platform, width.current)) {
       return TODAYS_LINK;
     }

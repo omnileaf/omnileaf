@@ -1,0 +1,217 @@
+import type { Page } from "@playwright/test";
+
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  EXPANDED_MIN_WIDTH,
+  expect,
+  MEDIUM_MIN_WIDTH,
+  onPlatform,
+  test,
+  testOnlyInItsWebview,
+  tokenColour,
+  viewportOf,
+} from "./fixtures.ts";
+import { entry, THURSDAY_EVENING } from "./history-entries.ts";
+import { sampleSeries } from "./series-catalog.ts";
+import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
+
+const IPAD = { ...DEFAULT_BACKEND, ...onPlatform("ios").backend };
+
+testOnlyInItsWebview("ios");
+
+test.beforeEach(({ page }) => {
+  test.skip(viewportOf(page).width < MEDIUM_MIN_WIDTH, "iPads only");
+});
+
+async function titleGapUnderTabBar(page: Page, title: string): Promise<number> {
+  const [bar, heading] = await Promise.all([
+    boxOf(page.getByRole("navigation", { name: "Main" })),
+    boxOf(page.getByRole("heading", { level: 1, name: title })),
+  ]);
+  return heading.y - (bar.y + bar.height);
+}
+
+test.describe("a first page's title on an iPad", () => {
+  test.use({
+    backend: {
+      ...IPAD,
+      librarySeries: () => ({ series: [], next: null }),
+      librarySeriesCount: () => 0,
+    },
+  });
+
+  for (const [title, path] of [
+    ["Browse", "/browse"],
+    ["Library", "/"],
+    ["History", "/history"],
+  ] as const) {
+    test(`stands under the tab bar on ${title} with nothing in it`, async ({
+      page,
+    }) => {
+      await page.goto(path);
+      await expect(
+        page.getByRole("heading", { level: 1, name: title }),
+      ).toBeVisible();
+
+      expect(await titleGapUnderTabBar(page, title)).toBeGreaterThanOrEqual(0);
+    });
+  }
+
+  test("stands under the tab bar on Settings", async ({ page }) => {
+    test.skip(
+      viewportOf(page).width >= EXPANDED_MIN_WIDTH,
+      "the sections are listed beside the page on wide screens",
+    );
+    await page.goto("/settings");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Settings" }),
+    ).toBeVisible();
+
+    expect(await titleGapUnderTabBar(page, "Settings")).toBeGreaterThanOrEqual(
+      0,
+    );
+  });
+});
+
+test.describe("General on an iPad", () => {
+  test.use({ backend: IPAD });
+
+  test("sets Language in the type of the rows round it", async ({ page }) => {
+    await page.goto("/settings/general");
+    const typeOf = (name: string) =>
+      page
+        .getByRole("main")
+        .getByText(name, { exact: true })
+        .evaluate((words) => {
+          const { fontSize, fontWeight } = getComputedStyle(words);
+          return {
+            fontSize,
+            fontWeight,
+            left: words.getBoundingClientRect().x,
+          };
+        });
+
+    expect(await typeOf("Language")).toEqual(await typeOf("History"));
+  });
+});
+
+test.describe("a series page on an iPad", () => {
+  test.use({
+    backend: {
+      ...new FakeShelf([{ state: "read" }]).backend(),
+      ...onPlatform("ios").backend,
+    },
+  });
+
+  test("runs its grey ground to the bottom of the window", async ({ page }) => {
+    await page.goto(`/series/${SERIES_ID}`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const ground = page.locator('main [data-ground="grouped"]');
+    await page.getByRole("main").evaluate((main) => {
+      main.scrollTo(0, main.scrollHeight);
+    });
+
+    await expect(ground).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-grouped-ground"),
+    );
+    await expect
+      .poll(async () => {
+        const { y, height } = await boxOf(ground);
+        return Math.round(y + height);
+      })
+      .toBeGreaterThanOrEqual(viewportOf(page).height);
+  });
+});
+
+test.describe("a book in History on an iPad", () => {
+  test.use({
+    backend: {
+      ...IPAD,
+      readingHistory: () => ({
+        entries: [
+          entry(4, "2026-10-08T21:40:00.000Z", {
+            state: "page",
+            page: 14,
+            pageCount: 192,
+          }),
+        ],
+        next: null,
+      }),
+    },
+  });
+
+  test("opens a menu from More, never a sheet across the screen", async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(THURSDAY_EVENING);
+    await page.goto("/history");
+    const more = page.getByRole("main").getByRole("button", { name: /^More/ });
+
+    await expect(more).toHaveCount(1);
+    await more.click();
+
+    await expect(
+      page.getByRole("menuitem", { name: /^Remove from History/ }),
+    ).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
+test.describe("what needs attention on an iPad", () => {
+  const SERIES = sampleSeries(6);
+  test.use({
+    backend: {
+      ...IPAD,
+      librarySeries: () => ({ series: SERIES, next: null }),
+      librarySeriesCount: () => SERIES.length,
+      libraryHiddenSeriesCount: () => 2,
+      missingLibraryFolders: () => [
+        {
+          folder: {
+            id: "5a4d1e00-0000-4000-8002-000000000002",
+            kind: "linked",
+            name: "Comics",
+            location: "/media/Comics",
+            isAvailable: false,
+          },
+          problem: { kind: "missing" },
+          hiddenSeries: 2,
+          isShownAnyway: false,
+        },
+      ],
+    },
+  });
+
+  test("keeps the open mark's circle clear of the title", async ({ page }) => {
+    await page.goto("/");
+    const mark = page.getByRole("button", { name: /^Needs attention/ });
+    await mark.click();
+    await expect(
+      page.getByRole("dialog", { name: "Needs attention" }),
+    ).toBeVisible();
+    const button = page.locator("button[aria-expanded=true]", {
+      has: page.locator("span:only-child"),
+    });
+
+    const circle = await button.evaluate((element) => {
+      const { left } = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        clip: style.backgroundClip,
+        left: left + parseFloat(style.paddingLeft),
+      };
+    });
+    const titleEnd = await page
+      .getByRole("heading", { level: 1, includeHidden: true })
+      .evaluate((heading) => {
+        const words = document.createRange();
+        words.selectNodeContents(heading);
+        return words.getBoundingClientRect().right;
+      });
+
+    expect(circle.clip).toBe("content-box");
+    expect(circle.left).toBeGreaterThanOrEqual(titleEnd);
+  });
+});

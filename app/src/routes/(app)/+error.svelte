@@ -4,7 +4,10 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { SECTION_ROUTE_IDS } from "#lib/navigation/sections.ts";
-  import type { ActionGroupLook } from "#lib/page/action-group.ts";
+  import {
+    type ActionGroupLook,
+    emptyPageWidth,
+  } from "#lib/page/action-group.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { problemActionGroup } from "#lib/page/problem-look.ts";
@@ -21,8 +24,13 @@
 
   const isMissing = $derived(page.status === NOT_FOUND);
   const width = new WindowWidth();
+  const platform = currentPlatform();
   const actions = $derived(
-    problemActionGroup(currentPlatform(), width.current, TODAYS_ACTIONS),
+    problemActionGroup(
+      platform,
+      emptyPageWidth(platform, width.current),
+      TODAYS_ACTIONS,
+    ),
   );
 </script>
 

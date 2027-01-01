@@ -63,6 +63,13 @@ export const PHONE_EDIT_DETAILS_LOOK: EditDetailsLook = {
     "flex justify-end gap-sm border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom",
 };
 
+const IPAD_LOOK: EditDetailsLook = {
+  ...WIDE_LOOK,
+  panel:
+    "inset-none m-auto flex flex-col overflow-hidden rounded-native-sheet bg-native-grouped-sheet text-foreground fade-motion shadow-dialog block-form-sheet-height inline-form-sheet max-inline-dialog-limit [--native-color-card:var(--native-color-sheet-group)] [--native-color-group:var(--native-color-sheet-group)]",
+  overlay: "bg-native-scrim",
+};
+
 const MACOS_LOOK: EditDetailsLook = {
   panel:
     "inset-none inset-bs-native-sheet-top mx-auto flex flex-col gap-md overflow-hidden rounded-native-sheet bg-native-sheet p-sheet-inline text-foreground fade-motion shadow-native-sheet-lift block-fit inline-edit-dialog max-block-native-sheet-limit max-inline-dialog-limit",
@@ -111,7 +118,7 @@ const ANDROID_PHONE_LOOK: EditDetailsLook = {
 
 const LOOKS = {
   android: ANDROID_LOOK,
-  ios: WIDE_LOOK,
+  ios: IPAD_LOOK,
   linux: WIDE_LOOK,
   macos: MACOS_LOOK,
   windows: WIDE_LOOK,

@@ -30,7 +30,7 @@
     aria-expanded={isOpen}
     aria-label={m.attention_count_label({ count })}
     class={[
-      "-my-md -ms-2xs flex shrink-0 items-center justify-center rounded-full transition-control block-native-target inline-native-target",
+      "-my-md -ms-2xs flex shrink-0 items-center justify-center rounded-full transition-control block-native-target inline-native-target ios:medium:bg-clip-content ios:medium:p-sm",
       isOpen ? "bg-accent-soft" : "hover:tint-hover active:tint-pressed",
     ]}
     onclick={onOpen}
