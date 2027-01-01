@@ -109,8 +109,14 @@ function notice(page: Page, title: string): Locator {
     );
 }
 
-async function findTheFolder(page: Page): Promise<Locator> {
+/** Waits for the Library itself first, as a cold browser can take seconds to start the app once its page has loaded. */
+async function openLibrary(page: Page): Promise<void> {
   await page.goto("/");
+  await page.getByRole("heading", { level: 1, name: "Library" }).waitFor();
+}
+
+async function findTheFolder(page: Page): Promise<Locator> {
+  await openLibrary(page);
   const missingNotice = notice(page, "Comics isn’t there");
   await settle(missingNotice);
   return missingNotice.getByRole("button", { name: "Find the folder" });
@@ -138,7 +144,7 @@ test.describe("with a folder that isn't there", () => {
   test("says it isn't there, how many series it hides and that progress is safe", async ({
     page,
   }) => {
-    await page.goto("/");
+    await openLibrary(page);
 
     await expect(notice(page, "Comics isn’t there")).toContainText(
       "Its folder or drive may be disconnected. 41 series are hidden until it’s back. Your reading progress is safe.",
@@ -149,7 +155,7 @@ test.describe("with a folder that isn't there", () => {
   test("shows the hidden series on asking, and the notice goes", async ({
     page,
   }) => {
-    await page.goto("/");
+    await openLibrary(page);
 
     await notice(page, "Comics isn’t there")
       .getByRole("button", { name: "Show them anyway" })
@@ -160,7 +166,7 @@ test.describe("with a folder that isn't there", () => {
   });
 
   test("finds the folder where it went", async ({ page }) => {
-    await page.goto("/");
+    await openLibrary(page);
 
     await notice(page, "Comics isn’t there")
       .getByRole("button", { name: "Find the folder" })
@@ -222,7 +228,7 @@ test.describe("with a folder that isn't there", () => {
       page,
     }) => {
       test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
-      await page.goto("/");
+      await openLibrary(page);
       const card = notice(page, "Comics isn’t there");
       await settle(card);
 
@@ -239,7 +245,7 @@ test.describe("with a folder that isn't there", () => {
   });
 
   test("stays dismissed while the app stays open", async ({ page }) => {
-    await page.goto("/");
+    await openLibrary(page);
     await notice(page, "Comics isn’t there")
       .getByRole("button", { name: "Dismiss" })
       .click();
@@ -262,7 +268,7 @@ test.describe("with a folder that isn't there", () => {
       page,
     }) => {
       await page.emulateMedia({ colorScheme: theme });
-      await page.goto("/");
+      await openLibrary(page);
       await expect(notice(page, "Comics isn’t there")).toBeVisible();
 
       expect(await accessibilityViolations(page)).toEqual([]);
@@ -283,7 +289,7 @@ test.describe("with a drive that isn't connected", () => {
   });
 
   test("says the drive isn't connected", async ({ page }) => {
-    await page.goto("/");
+    await openLibrary(page);
 
     await expect(
       notice(page, "The drive with Comics isn’t connected"),
@@ -304,7 +310,7 @@ test.describe("with a drive that isn't connected", () => {
     test("changes the notice's words when the library changes, and takes it away once the folder is there", async ({
       page,
     }) => {
-      await page.goto("/");
+      await openLibrary(page);
       await expect(
         notice(page, "The drive with Comics isn’t connected"),
       ).toBeVisible();
@@ -348,7 +354,7 @@ test.describe("with an answer about the folders that comes late", () => {
   test("says nothing about a folder on the page a person has gone to since", async ({
     page,
   }) => {
-    await page.goto("/");
+    await openLibrary(page);
     await expect.poll(() => reads.waiting.length).toBeGreaterThan(1);
     await page.getByRole("link", { name: "Settings" }).first().click();
     await expect(
@@ -364,7 +370,7 @@ test.describe("with an answer about the folders that comes late", () => {
   test("tells what an older answer says while a newer one is on its way", async ({
     page,
   }) => {
-    await page.goto("/");
+    await openLibrary(page);
     await expect.poll(() => reads.waiting.length).toBeGreaterThan(1);
     const older = reads.waiting.splice(0);
     missing = [];
@@ -383,7 +389,7 @@ test.describe("with an answer about the folders that comes late", () => {
   test("keeps to the newer answer when an older one comes after it", async ({
     page,
   }) => {
-    await page.goto("/");
+    await openLibrary(page);
     await expect.poll(() => reads.waiting.length).toBeGreaterThan(1);
 
     missing = [];
@@ -410,7 +416,7 @@ test.describe("with an Android folder Omnileaf lost access to", () => {
   });
 
   test("offers to choose it again", async ({ page }) => {
-    await page.goto("/");
+    await openLibrary(page);
     const lost = notice(page, "Omnileaf can’t open Manga");
     await expect(lost).toContainText(
       "Android took away access to this folder. Your reading progress is safe.",
@@ -422,7 +428,7 @@ test.describe("with an Android folder Omnileaf lost access to", () => {
   });
 
   test("unlinks it once confirmed", async ({ page }) => {
-    await page.goto("/");
+    await openLibrary(page);
 
     await notice(page, "Omnileaf can’t open Manga")
       .getByRole("button", { name: "Unlink it" })
@@ -461,7 +467,7 @@ test.describe("with a network share that wants a sign-in", () => {
   });
 
   test("asks to sign in to the share it names", async ({ page }) => {
-    await page.goto("/");
+    await openLibrary(page);
 
     await expect(notice(page, "Sign in to see Manga")).toContainText(
       "The network share nas/manga wants you to sign in again. Your reading progress is safe.",
@@ -472,7 +478,7 @@ test.describe("with a network share that wants a sign-in", () => {
     page,
   }) => {
     signIn = "signedIn";
-    await page.goto("/");
+    await openLibrary(page);
 
     await notice(page, "Sign in to see Manga")
       .getByRole("button", { name: "Sign in" })
@@ -487,7 +493,7 @@ test.describe("with a network share that wants a sign-in", () => {
 
   test("changes nothing when the sign-in is cancelled", async ({ page }) => {
     signIn = "cancelled";
-    await page.goto("/");
+    await openLibrary(page);
     const share = notice(page, "Sign in to see Manga");
 
     await share.getByRole("button", { name: "Sign in" }).click();
@@ -501,7 +507,7 @@ test.describe("with a network share that wants a sign-in", () => {
     page,
   }) => {
     signIn = "failed";
-    await page.goto("/");
+    await openLibrary(page);
 
     await notice(page, "Sign in to see Manga")
       .getByRole("button", { name: "Sign in" })
@@ -524,7 +530,7 @@ test.describe("with a network share that wants a sign-in", () => {
     }) => {
       signIn = "failed";
       await page.emulateMedia({ colorScheme: theme });
-      await page.goto("/");
+      await openLibrary(page);
       await notice(page, "Sign in to see Manga")
         .getByRole("button", { name: "Sign in" })
         .click();
@@ -550,7 +556,7 @@ test.describe("with a network share the system mounts", () => {
   test("says to mount it again, then reads it again on Try again", async ({
     page,
   }) => {
-    await page.goto("/");
+    await openLibrary(page);
     const share = notice(page, "Mount Manga’s share again");
     await expect(share).toContainText(
       "nas/manga is mounted by your system. Mount it again, then choose Try again. Your reading progress is safe.",
@@ -562,7 +568,7 @@ test.describe("with a network share the system mounts", () => {
   });
 
   test("offers no sign-in", async ({ page }) => {
-    await page.goto("/");
+    await openLibrary(page);
 
     await expect(
       notice(page, "Mount Manga’s share again").getByRole("button", {
@@ -621,7 +627,7 @@ test.describe("with an Android folder on a network share", () => {
   });
 
   test("says it's on the share", async ({ page }) => {
-    await page.goto("/");
+    await openLibrary(page);
 
     await expect(notice(page, "Omnileaf can’t open Manga")).toContainText(
       "It’s on the network share nas, which may want you to sign in again. Your reading progress is safe.",
@@ -631,7 +637,7 @@ test.describe("with an Android folder on a network share", () => {
   test("says what comes next before Android's folder picker opens", async ({
     page,
   }) => {
-    await page.goto("/");
+    await openLibrary(page);
 
     await notice(page, "Omnileaf can’t open Manga")
       .getByRole("button", { name: "Choose it again" })
@@ -656,7 +662,7 @@ test.describe("with an Android folder on a network share", () => {
         viewportOf(page).width >= MEDIUM_MIN_WIDTH,
         "the bottom sheet is the phone's",
       );
-      await page.goto("/");
+      await openLibrary(page);
       if (textSize === "large") {
         await page.addStyleTag({
           content: ":root { --text-scale: 2 !important; }",
@@ -693,7 +699,7 @@ test.describe("with an Android folder on a network share", () => {
           },
         },
       ];
-      await page.goto("/");
+      await openLibrary(page);
       const card = page.locator("[data-slot=alert]").filter({
         hasText: "Omnileaf can’t open Manga",
       });
@@ -869,7 +875,7 @@ test.describe("with an Android folder on a network share", () => {
 
   test("says the folder is back once chosen again", async ({ page }) => {
     relocated = "rescanned";
-    await page.goto("/");
+    await openLibrary(page);
     await notice(page, "Omnileaf can’t open Manga")
       .getByRole("button", { name: "Choose it again" })
       .click();
@@ -890,7 +896,7 @@ test.describe("with an Android folder on a network share", () => {
     page,
   }) => {
     relocated = "unreachable";
-    await page.goto("/");
+    await openLibrary(page);
     await notice(page, "Omnileaf can’t open Manga")
       .getByRole("button", { name: "Choose it again" })
       .click();
@@ -913,7 +919,7 @@ test.describe("with an Android folder on a network share", () => {
   });
 
   test("leaves the folder as it is on Not now", async ({ page }) => {
-    await page.goto("/");
+    await openLibrary(page);
     await notice(page, "Omnileaf can’t open Manga")
       .getByRole("button", { name: "Choose it again" })
       .click();
@@ -931,7 +937,7 @@ test.describe("with an Android folder on a network share", () => {
   });
 
   test("unlinks it once confirmed", async ({ page }) => {
-    await page.goto("/");
+    await openLibrary(page);
 
     await notice(page, "Omnileaf can’t open Manga")
       .getByRole("button", { name: "Unlink it" })
@@ -949,7 +955,7 @@ test.describe("with an Android folder on a network share", () => {
       page,
     }) => {
       await page.emulateMedia({ colorScheme: theme });
-      await page.goto("/");
+      await openLibrary(page);
       await expect(notice(page, "Omnileaf can’t open Manga")).toBeVisible();
 
       expect(await accessibilityViolations(page)).toEqual([]);
@@ -959,7 +965,7 @@ test.describe("with an Android folder on a network share", () => {
       page,
     }) => {
       await page.emulateMedia({ colorScheme: theme });
-      await page.goto("/");
+      await openLibrary(page);
       await notice(page, "Omnileaf can’t open Manga")
         .getByRole("button", { name: "Choose it again" })
         .click();
@@ -992,7 +998,7 @@ test.describe("with an iOS folder on a network share", () => {
   test("says the Files picker opens next, where the server signs in", async ({
     page,
   }) => {
-    await page.goto("/");
+    await openLibrary(page);
 
     await notice(page, "Omnileaf can’t open Manga")
       .getByRole("button", { name: "Choose it again" })
@@ -1024,7 +1030,7 @@ test.describe("unlinking a folder on an iPhone", { tag: "@native" }, () => {
   test("asks with an action sheet, Remove folder in red above Cancel", async ({
     page,
   }) => {
-    await page.goto("/");
+    await openLibrary(page);
     await notice(page, "Omnileaf can’t open Manga")
       .getByRole("button", { name: "Unlink it" })
       .click();
