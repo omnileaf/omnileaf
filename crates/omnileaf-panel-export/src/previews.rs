@@ -138,6 +138,14 @@ impl PanelPreviews {
         Some(seen)
     }
 
+    /// Answers false once the share was taken back or is no longer watched.
+    pub fn is_shared(&self, token: &str) -> bool {
+        let mut slot = self.slot();
+        slot.drop_expired(Instant::now());
+        let mut tokens = slot.shared.iter().map(|shared| shared.token.as_deref());
+        tokens.any(|shared| shared == Some(token))
+    }
+
     /// Watches the book of a share that an earlier process of the app made.
     pub fn watch_left_over(&self, seen: SeenBook, ends: Instant) {
         self.slot().shared.push(SharedBook {
@@ -527,6 +535,27 @@ mod tests {
         previews.hide();
 
         assert_eq!(watched(&previews), []);
+    }
+
+    #[test]
+    fn a_share_is_open_until_it_is_taken_back_or_over() {
+        let shared = || {
+            let previews = approved("approved");
+            previews.share("approved", Instant::now() + LIFETIME);
+            assert!(previews.finish("approved"));
+            previews
+        };
+        let (open, hidden, veiled, over) = (shared(), shared(), shared(), shared());
+
+        hidden.hide();
+        assert!(ends_at(&veiled, Some(Veil::LeftOut)));
+        over.drop_expired(Instant::now() + LIFETIME);
+
+        assert!(open.is_shared("approved"));
+        assert!(!open.is_shared("another"));
+        for previews in [hidden, veiled, over, approved("approved")] {
+            assert!(!previews.is_shared("approved"));
+        }
     }
 
     #[test]
