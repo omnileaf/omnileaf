@@ -71,10 +71,6 @@ struct ColdCovers<'covers> {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn makes_a_cold_cover_thumbnail_from_a_typical_colour_scan_within_30_ms_at_p95() {
     let trial = SpeedTrial {
@@ -116,6 +112,5 @@ async fn makes_a_cold_cover_thumbnail_from_a_typical_colour_scan_within_30_ms_at
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }

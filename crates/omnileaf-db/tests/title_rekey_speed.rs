@@ -35,10 +35,6 @@ impl Clock for StoppedClock {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn keys_10_000_titles_and_writers_names_again_for_each_language_within_150_ms() {
     let trial = SpeedTrial {
@@ -67,8 +63,7 @@ async fn keys_10_000_titles_and_writers_names_again_for_each_language_within_150
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }
 
 /// Swedish collation files Ä after Z where English files it under A, so each switch between them changes every key.

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { holdToBudget } from "./hold-to-budget.ts";
 import { median } from "./median.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
@@ -127,10 +128,12 @@ test("draws every section of a library grouped by three hundred writers within t
   await expect(
     page.getByRole("region", { name: writerName(WRITER_COUNT) }),
   ).toBeAttached();
-  const description = `median ${median(timings).toFixed(0)} ms of ${timings.map((ms) => `${ms.toFixed(0)} ms`).join(", ")}, budget ${String(EVERY_SECTION_DRAWN_BUDGET_MS)} ms`;
-  test.info().annotations.push({ type: "every section drawn", description });
-  process.stdout.write(`every section drawn: ${description}\n`);
-  expect(median(timings), description).toBeLessThanOrEqual(
-    EVERY_SECTION_DRAWN_BUDGET_MS,
-  );
+  holdToBudget({
+    name: "every section drawn",
+    statistic: "median",
+    figure: median(timings),
+    unit: "ms",
+    detail: `of ${timings.map((ms) => `${ms.toFixed(0)} ms`).join(", ")}`,
+    budget: EVERY_SECTION_DRAWN_BUDGET_MS,
+  });
 });

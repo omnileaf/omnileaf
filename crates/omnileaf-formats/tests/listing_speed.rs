@@ -15,10 +15,6 @@ const RUNS: usize = 31;
 const BUDGET: Duration = Duration::from_millis(3);
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn lists_a_500_entry_archive_within_3_ms() {
     let trial = SpeedTrial {
@@ -51,6 +47,5 @@ async fn lists_a_500_entry_archive_within_3_ms() {
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }

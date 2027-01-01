@@ -1,0 +1,47 @@
+name: Time the interface against main
+description: Builds main's interface beside this branch's, which is built already, and times both in the browser one after the other.
+
+inputs:
+  against:
+    description: What to compare with, as the main-beside action takes it.
+    required: true
+  base:
+    description: The commit this change starts from.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/main-beside
+      id: main
+      with:
+        against: ${{ inputs.against }}
+        base: ${{ inputs.base }}
+
+    - name: Build main's interface and install the browser it pins
+      shell: bash
+      working-directory: ${{ steps.main.outputs.folder }}
+      env:
+        VITE_SAMPLE_LIBRARY: "on"
+        VITE_KIT_PAGE: "on"
+      run: |
+        pnpm install --frozen-lockfile
+        pnpm --dir app exec playwright install chromium
+        pnpm --dir app build
+
+    - name: Time a main whose speed specs still stop at their budgets with this branch's
+      shell: bash
+      env:
+        MAIN: ${{ steps.main.outputs.folder }}
+      run: |
+        if [ ! -f "$MAIN/app/tests/speed-budget.ts" ]; then
+          cp app/tests/speed-budget.ts "$MAIN/app/tests/"
+          cp app/tests/browser/hold-to-budget.ts app/tests/browser/*.speed.ts "$MAIN/app/tests/browser/"
+        fi
+
+    - name: Time the interface on both sides
+      shell: bash
+      env:
+        MAIN: ${{ steps.main.outputs.folder }}
+        MAIN_NAME: ${{ steps.main.outputs.name }}
+      run: cargo xtask speed --interface --main "$MAIN" --named "$MAIN_NAME"

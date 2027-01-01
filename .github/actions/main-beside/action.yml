@@ -1,0 +1,60 @@
+name: Check out main beside this branch
+description: Puts the commit the speed checks compare with in a folder of its own, outside the repository's.
+
+inputs:
+  against:
+    description: What to compare with, `base` for the commit this change starts from, `itself` for this commit once more or `last week` for main of a week ago.
+    required: true
+  base:
+    description: The commit this change starts from, fetched when the checkout doesn't hold it.
+    required: true
+
+outputs:
+  folder:
+    description: The folder the commit is checked out in.
+    value: ${{ steps.checkout.outputs.folder }}
+  name:
+    description: What the speed checks' report calls the commit.
+    value: ${{ steps.checkout.outputs.name }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check out main beside this branch
+      id: checkout
+      shell: bash
+      env:
+        AGAINST: ${{ inputs.against }}
+        BASE: ${{ inputs.base }}
+      run: |
+        case "$AGAINST" in
+          base)
+            commit=$BASE
+            name=main
+            if ! git rev-parse --quiet --verify "$commit^{commit}" > /dev/null; then
+              git fetch --quiet --no-tags --depth=1 origin "$commit"
+            fi
+            ;;
+          itself)
+            commit=HEAD
+            name='the same commit'
+            ;;
+          'last week')
+            git fetch --quiet --no-tags --shallow-since='14 days ago' origin main
+            commit=$(git rev-list --max-count=1 --first-parent --before='7 days ago' FETCH_HEAD)
+            name='main of a week ago'
+            ;;
+          *)
+            commit=
+            ;;
+        esac
+        if [ -z "$commit" ]; then
+          echo "::error::There is no commit to compare the speed checks with for '$AGAINST'."
+          exit 1
+        fi
+        folder="$RUNNER_TEMP/compare-with-${AGAINST// /-}"
+        git worktree add --quiet --detach "$folder" "$commit"
+        {
+          echo "folder=$folder"
+          echo "name=$name at $(git -C "$folder" rev-parse --short=10 HEAD)"
+        } | tee -a "$GITHUB_OUTPUT"

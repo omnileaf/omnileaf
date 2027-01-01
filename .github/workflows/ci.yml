@@ -188,8 +188,6 @@ jobs:
           - { part: tests 1/3, cache: tests, check: --step test --partition hash:1/3 }
           - { part: tests 2/3, cache: tests, check: --step test --partition hash:2/3 }
           - { part: tests 3/3, cache: tests, check: --step test --partition hash:3/3 }
-          - { part: budgets, cache: budgets, check: --skip lint --skip test --skip "library filter speed" }
-          - { part: filter budgets, cache: budgets, check: --step "library filter speed" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -200,9 +198,43 @@ jobs:
           cache-key: ${{ matrix.cache }}
           check-args: ${{ matrix.check }}
 
+  rust-budgets:
+    name: rust gate (linux ${{ matrix.part }}${{ matrix.against != 'base' && format(' against {0}', matrix.against) || '' }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.native != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [budgets 1/2, budgets 2/2, filter budgets]
+        against: ${{ fromJSON(github.event_name == 'schedule' && '["itself", "last week"]' || '["base"]') }}
+        include:
+          - part: budgets 1/2
+            cache: budgets-1
+            check: --step "listing speed" --step "cb7 first page speed" --step "rar first page speed" --step "scan speed" --step "cover speed" --step "page speed" --step "cropped page speed" --step "next book speed"
+          - part: budgets 2/2
+            cache: budgets-2
+            check: --skip "listing speed" --skip "cb7 first page speed" --skip "rar first page speed" --skip "scan speed" --skip "cover speed" --skip "page speed" --skip "cropped page speed" --skip "next book speed" --skip "library filter speed"
+          - part: filter budgets
+            cache: budgets-filter
+            check: --step "library filter speed"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: ./.github/actions/rust-gate
+        with:
+          cache-key: ${{ matrix.cache }}
+          check-args: ${{ matrix.check }}
+          compare-with: ${{ matrix.against }}
+          base: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha || github.event.before }}
+
   rust-linux-gate:
     name: rust gate (linux)
-    needs: rust
+    needs: [rust, rust-budgets]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -210,7 +242,11 @@ jobs:
       - name: Pass only when every part passed, or none were needed
         env:
           PARTS: ${{ needs.rust.result }}
-        run: test "$PARTS" = success || test "$PARTS" = skipped
+          BUDGETS: ${{ needs.rust-budgets.result }}
+        run: |
+          for result in "$PARTS" "$BUDGETS"; do
+            test "$result" = success || test "$result" = skipped
+          done
 
   rust-windows:
     name: rust gate (windows ${{ matrix.part }})
@@ -898,6 +934,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -961,9 +998,29 @@ jobs:
         if: matrix.group == 'speed'
         run: lscpu | grep -E '^(Model name|CPU\(s\)):'
 
-      - name: Time the interface on its own
+      - name: Install the pinned toolchain for the speed comparison
         if: matrix.group == 'speed'
-        run: env -u PLAYWRIGHT_GROUP pnpm --dir app test:e2e --project speed --no-deps
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: matrix.group == 'speed'
+        with:
+          shared-key: xtask
+          save-if: false
+
+      - name: Time the interface on its own, here and on main
+        if: matrix.group == 'speed'
+        uses: ./.github/actions/interface-speed
+        with:
+          against: ${{ github.event_name == 'schedule' && 'itself' || 'base' }}
+          base: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha || github.event.before }}
+
+      - name: Time the interface against main of a week ago
+        if: ${{ !cancelled() && matrix.group == 'speed' && github.event_name == 'schedule' }}
+        uses: ./.github/actions/interface-speed
+        with:
+          against: last week
+          base: ""
 
       - name: Run the website's browser tests
         if: matrix.group == 'site'

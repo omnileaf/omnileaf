@@ -162,10 +162,6 @@ async fn number_the_library(database: &Database) {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn numbers_screenshot_mode_s_stand_ins_for_100_000_books_within_budget() {
     let (database, _folder) = library_of_100_000_books("stand-ins-speed").await;
@@ -180,7 +176,7 @@ async fn numbers_screenshot_mode_s_stand_ins_for_100_000_books_within_budget() {
         async |(), ()| number_the_library(&database).await,
     )
     .await;
-    eprintln!("{first}");
+    first.hold_to_budget();
 
     number_the_library(&database).await;
     let refresh = trial(
@@ -200,7 +196,7 @@ async fn numbers_screenshot_mode_s_stand_ins_for_100_000_books_within_budget() {
         },
     )
     .await;
-    eprintln!("{refresh}");
+    refresh.hold_to_budget();
 
     let report = trial(
         "the stand-ins of a report's log lines for 10,000 series",
@@ -228,7 +224,7 @@ async fn numbers_screenshot_mode_s_stand_ins_for_100_000_books_within_budget() {
         },
     )
     .await;
-    eprintln!("{report}");
+    report.hold_to_budget();
 
     let files: Vec<String> = (0..FILES_ASKED)
         .map(|series| format!("Volume {:02}.cbz", series % BOOKS_PER_SERIES))
@@ -251,9 +247,5 @@ async fn numbers_screenshot_mode_s_stand_ins_for_100_000_books_within_budget() {
         },
     )
     .await;
-    eprintln!("{prune}");
-
-    for outcome in [&first, &refresh, &report, &prune] {
-        assert!(outcome.is_within_budget(), "{outcome}");
-    }
+    prune.hold_to_budget();
 }

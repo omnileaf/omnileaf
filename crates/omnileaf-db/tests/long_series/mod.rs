@@ -113,10 +113,6 @@ pub(crate) async fn add_folder(database: &Database, path: &str) -> RootId {
         .unwrap()
 }
 
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured time so each platform's margin under the budget shows on every run"
-)]
 pub(crate) async fn assert_fastest_pass_within<P>(
     budget: Duration,
     measured: &'static str,
@@ -129,6 +125,5 @@ pub(crate) async fn assert_fastest_pass_within<P>(
         budget: TimingBudget::from_env(budget),
     };
     let outcome = trial.run(set_up_pass, sample).await;
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }

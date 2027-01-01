@@ -54,10 +54,6 @@ const LISTINGS: [BookListing; 4] = [
 ];
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn reads_the_first_page_of_a_10_000_book_series_in_any_listing_within_10_ms_at_p95() {
     let trial = SpeedTrial {
@@ -82,8 +78,7 @@ async fn reads_the_first_page_of_a_10_000_book_series_in_any_listing_within_10_m
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }
 
 /// Adds one series of 10,000 books, each in its own file, with all but the last 100 marked read, so an unread page either way round looks past nearly every book to learn whether another page follows.

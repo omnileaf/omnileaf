@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { holdToBudget } from "./hold-to-budget.ts";
 import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
 
 const PRELOADED_TURN_BUDGET_MS = 16;
@@ -63,6 +64,17 @@ function percentile(values: readonly number[], share: number): number {
   return sorted[Math.ceil(sorted.length * share) - 1] ?? Number.NaN;
 }
 
+function holdTurnsToBudget(name: string, timings: readonly number[]): void {
+  holdToBudget({
+    name,
+    statistic: "p95",
+    figure: percentile(timings, P95),
+    unit: "ms",
+    detail: `of ${timings.map((ms) => `${ms.toFixed(1)} ms`).join(", ")}`,
+    budget: PRELOADED_TURN_BUDGET_MS,
+  });
+}
+
 test.use({ backend: readerBackend(DEFAULT_BACKEND) });
 
 /** Counts what the turn slides once it has begun, as a slide waits for its page to decode, then ends it so the next turn starts from a page at rest. */
@@ -107,12 +119,7 @@ test("turns to a page read ahead within a frame's budget from the key that turns
     timings.push(await turnTimed(page, turn + 2));
   }
 
-  const p95 = percentile(timings, P95);
-  test.info().annotations.push({
-    type: "preloaded page turn",
-    description: `p95 ${p95.toFixed(1)} ms of ${timings.map((ms) => `${ms.toFixed(1)} ms`).join(", ")}`,
-  });
-  expect(p95).toBeLessThanOrEqual(PRELOADED_TURN_BUDGET_MS);
+  holdTurnsToBudget("preloaded page turn", timings);
 });
 
 test("turns to a page read ahead with Slide within a frame's budget, sliding only the two pages on screen", async ({
@@ -134,11 +141,6 @@ test("turns to a page read ahead with Slide within a frame's budget, sliding onl
     slides.push(await page.evaluate(slidesOfTheTurn));
   }
 
-  const p95 = percentile(timings, P95);
-  test.info().annotations.push({
-    type: "preloaded slide turn",
-    description: `p95 ${p95.toFixed(1)} ms of ${timings.map((ms) => `${ms.toFixed(1)} ms`).join(", ")}`,
-  });
-  expect(p95).toBeLessThanOrEqual(PRELOADED_TURN_BUDGET_MS);
+  holdTurnsToBudget("preloaded slide turn", timings);
   expect(Math.max(...slides)).toBe(PAGES_ON_SCREEN_IN_A_TURN);
 });

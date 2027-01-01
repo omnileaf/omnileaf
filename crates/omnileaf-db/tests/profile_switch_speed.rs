@@ -32,10 +32,6 @@ impl Clock for StoppedClock {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn switches_profile_over_10_000_series_started_in_both_within_3_s() {
     let trial = SpeedTrial {
@@ -69,8 +65,7 @@ async fn switches_profile_over_10_000_series_started_in_both_within_3_s() {
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }
 
 fn series_names() -> Vec<String> {
