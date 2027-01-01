@@ -375,6 +375,7 @@ export const TOKEN_THEME = {
     "dialog-gap",
     "dialog-inset",
     "dialog-limit",
+    "dialog-over-keyboard",
     "dismiss",
     "docked-panel",
     "downloaded-mark",

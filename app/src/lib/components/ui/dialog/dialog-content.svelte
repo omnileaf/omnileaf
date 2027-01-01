@@ -38,7 +38,11 @@
     {...heldForm}
     {@attach countsAsOpenModal}
     {@attach holdsBackHistory ? closesOnBack : undefined}
-    class={cn("fixed z-dialog", className, "ios:max-medium:inset-be-keyboard")}
+    class={cn(
+      "fixed z-dialog",
+      className,
+      "ios:max-medium:inset-be-keyboard ios:max-medium:max-block-dialog-over-keyboard",
+    )}
     onInteractOutside={keepsOpenOnNotices(onInteractOutside)}
     {...restProps}
   >

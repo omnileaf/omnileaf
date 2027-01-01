@@ -196,26 +196,77 @@ test.describe("Edit details on an iPhone", () => {
     await expect.poll(contentHeight).toBe(whole);
     expect(await boxOf(sheet)).toEqual(before);
   });
+});
 
-  test("keeps the whole question for a person in the middle of what the keyboard leaves @native", async ({
-    page,
-  }) => {
-    const sheet = await openDetails(page);
-    await sheet.getByRole("button", { name: "Add a person" }).click();
-    const question = page.getByRole("dialog", { name: "Add a person" });
-    const name = question.getByRole("textbox", { name: "Name" });
-    await name.click();
-    await showKeyboard(page, KEYBOARD);
+const SMALL_IPHONE = { width: 375, height: 667 };
 
-    await expect(name).toBeFocused();
-    await expect
-      .poll(async () => {
-        const box = await boxOf(question);
-        return Math.round(box.y * 2 + box.height);
-      })
-      .toBe(IN_SIGHT);
-    expect((await boxOf(question)).y).toBeGreaterThan(0);
+const QUESTIONS = [
+  {
+    name: "Add a person",
+    answers: ["Cancel", "Add"],
+    open: async (page: Page) => {
+      const sheet = await openDetails(page);
+      await sheet.getByRole("button", { name: "Add a person" }).click();
+    },
+  },
+  {
+    name: "Rename category",
+    answers: ["Cancel", "Rename"],
+    open: async (page: Page) => {
+      await page.goto("/settings/library/tabs");
+      await page.getByRole("button", { name: "More for Reading" }).click();
+      await page.getByRole("menuitem", { name: "Rename" }).click();
+    },
+  },
+];
+
+test.describe("a question with a field on an iPhone", () => {
+  test.use({
+    backend: {
+      ...BACKEND,
+      libraryCategories: () => [{ id: "reading", name: "Reading" }],
+      categorySeriesCount: () => 2,
+    },
   });
+
+  for (const { name, answers, open } of QUESTIONS) {
+    for (const { screen, keyboard } of [
+      { screen: IPHONE, keyboard: KEYBOARD },
+      { screen: SMALL_IPHONE, keyboard: 260 },
+    ]) {
+      test(`keeps ${name} as wide as it was and whole in the middle of what the keyboard leaves of ${String(screen.height)} points @native`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(screen);
+        await open(page);
+        const question = page.getByRole("dialog", { name });
+        const field = question.getByRole("textbox").first();
+        await field.click();
+        await settle(question);
+        const before = await boxOf(question);
+
+        await showKeyboard(page, keyboard);
+
+        const inSight = screen.height - keyboard;
+        await expect(field).toBeFocused();
+        await expect
+          .poll(async () => {
+            const { x, y, width, height } = await boxOf(question);
+            return { x, width, middle: Math.round(y * 2 + height) };
+          })
+          .toEqual({ x: before.x, width: before.width, middle: inSight });
+        const top = (await boxOf(question)).y;
+        expect(top).toBeGreaterThan(0);
+        for (const answer of answers) {
+          const button = await boxOf(
+            question.getByRole("button", { name: answer, exact: true }),
+          );
+          expect(button.y).toBeGreaterThan(top);
+          expect(button.y + button.height).toBeLessThan(inSight);
+        }
+      });
+    }
+  }
 });
 
 async function openReader(page: Page): Promise<void> {
