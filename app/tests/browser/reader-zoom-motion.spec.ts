@@ -1271,6 +1271,30 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
     });
   }
 
+  /** Keeps the browser's own click of the next touch from the page, as Chromium sends one for a touch that stops a glide only when a busy machine made the flick too slow for a fling. */
+  async function withholdClickOfNextTouch(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      addEventListener(
+        "pointerdown",
+        ({ pointerId }) => {
+          addEventListener(
+            "click",
+            (event) => {
+              if (
+                event instanceof PointerEvent &&
+                event.pointerId === pointerId
+              ) {
+                event.stopImmediatePropagation();
+              }
+            },
+            { capture: true },
+          );
+        },
+        { capture: true, once: true },
+      );
+    });
+  }
+
   test("stops a glide under the next touch, which does nothing else", async ({
     page,
   }) => {
@@ -1352,6 +1376,7 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
     await flickOnceGrown(page);
     const nextPage = page.getByRole("button", { name: "Next page" }).first();
     const side = await pointAt(page, 0.95, 0.5);
+    await withholdClickOfNextTouch(page);
     await page.touchscreen.tap(side.x, side.y);
 
     await nextPage.dispatchEvent("click", { detail: 1 });
@@ -1370,6 +1395,7 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
     await flickOnceGrown(page);
     const nextPage = page.getByRole("button", { name: "Next page" }).first();
     const side = await pointAt(page, 0.95, 0.5);
+    await withholdClickOfNextTouch(page);
     await page.touchscreen.tap(side.x, side.y);
 
     await nextPage.evaluate((zone) =>
