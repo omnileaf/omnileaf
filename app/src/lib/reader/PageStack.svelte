@@ -104,7 +104,6 @@
   const PAGES_TRAILING = 1;
   const TURNS_TO_CHANGE_HEADING = 2;
   const NEIGHBOUR_TURNS = 1;
-  /** How long a page may take before a spinner says it's on its way, so a quick one never flashes one. */
   const RESTING_ZOOM = 1;
   const LONGEST_START_WAIT_MS = 100;
   const SLOW_PAGE_ON_GROUND_MS = 250;
