@@ -237,6 +237,13 @@ interface Spot {
   readonly at: Point;
 }
 
+/** Chromium holds a tapped control pressed for about 150 ms after the tap, and a Space that is down as that ends presses nothing. */
+async function tapLetGo(tapped: Locator): Promise<void> {
+  await expect
+    .poll(() => tapped.evaluate((control) => control.matches(":active")))
+    .toBe(false);
+}
+
 async function beginDrag(page: Page, from: Locator): Promise<Finger> {
   const box = await from.boundingBox();
   if (box === null) {
@@ -683,6 +690,7 @@ test.describe("touching a Library cover on a phone", { tag: "@native" }, () => {
     await expect(unchecked).not.toBeChecked();
     await unchecked.tap();
     await expect(unchecked).toBeChecked();
+    await tapLetGo(unchecked);
     await unchecked.focus();
     await page.keyboard.press("Space");
     await expect(unchecked).not.toBeChecked();

@@ -9,6 +9,7 @@ import TooltipHarness from "./TooltipHarness.svelte";
 const STATUS_BAR = 68;
 const SIDE_INSET = 48;
 const UNDER_THE_STATUS_BAR = 80;
+const OUTLASTS_THE_TEST = "600s";
 
 type Inset = "--system-inset-top" | "--system-inset-left";
 
@@ -74,14 +75,12 @@ test("keeps a tooltip clear of a side inset", async () => {
 test("keeps a tooltip clear of the status bar while it fades out", async () => {
   const tooltip = await hoverTooltipInsetBy("--system-inset-top", STATUS_BAR);
   const shown = tooltip.getBoundingClientRect().top;
+  tooltip.style.transitionDuration = OUTLASTS_THE_TEST;
 
   await userEvent.unhover(
     page.getByRole("button", { name: "Rescan Sample Comics" }),
   );
   await expect.poll(() => tooltip.dataset.state).toBe("closed");
-  for (const animation of document.getAnimations()) {
-    animation.pause();
-  }
   window.dispatchEvent(new Event("resize"));
   await nextFrame();
   await nextFrame();

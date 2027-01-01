@@ -4,6 +4,7 @@ import type { CDPSession, Locator, Page } from "@playwright/test";
 
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import type { ReadingDirection } from "../../src/lib/ipc/bindings.ts";
+import { realDoubleTap } from "./double-tap.ts";
 import type { FakeBackend, FakeChannel } from "./fake-backend.ts";
 import {
   boxOf,
@@ -152,8 +153,7 @@ async function pointAt(
 /** Taps twice with real touches in Chromium, and with a finger's events in WebKit, whose taps from Playwright come too far apart to pair. */
 async function doubleTap(page: Page, { x, y }: Point): Promise<void> {
   if (page.context().browser()?.browserType().name() === "chromium") {
-    await page.touchscreen.tap(x, y);
-    await page.touchscreen.tap(x, y);
+    await realDoubleTap(page, { x, y });
     return;
   }
   await dispatchTaps(page, { x, y });
