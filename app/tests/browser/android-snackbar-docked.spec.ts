@@ -114,7 +114,10 @@ function finishScriptedAnimations(page: Page): Promise<void> {
   });
 }
 
-function barsWithoutRoom(page: Page): Promise<string[]> {
+/** The bar that picking takes the place of is still on its way off the screen at first. */
+async function barsWithoutRoom(page: Page): Promise<string[]> {
+  await expect(page.locator("[data-leaving-bar]")).toHaveCount(0);
+  await settle(page.locator("[data-picking-bar]"));
   return page.evaluate(() => {
     const isPicking = document.querySelector("[data-picking-bar]") !== null;
     if (!isPicking) {
