@@ -87,7 +87,7 @@
     justRead,
     sections,
     seriesTitle,
-    heading: shownHeading,
+    heading: seriesHeading,
     listing,
     onListing,
     isComplete,
@@ -144,6 +144,9 @@
     | { readonly kind: "failed"; readonly action: "mark" | "bookmark" }
     | { readonly kind: "pickedAll"; readonly count: number };
 
+  const shownHeading = $derived(
+    (controls.kind === "own" ? controls.heading : undefined) ?? seriesHeading,
+  );
   const selection = new Selection<BookId>();
   const width = new WindowWidth();
   const isWide = $derived(width.current === "expanded" && platform !== "ios");

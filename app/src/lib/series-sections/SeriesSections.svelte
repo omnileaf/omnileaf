@@ -29,10 +29,7 @@
   import BooksTools from "#lib/series/BooksTools.svelte";
   import { SeriesView } from "#lib/series/series-view.svelte.ts";
   import type { CoverBookCommands } from "#lib/series/picked-books.svelte.ts";
-  import {
-    type BooksControls,
-    OWN_CONTROLS,
-  } from "#lib/series/books-controls.ts";
+  import { type BooksControls } from "#lib/series/books-controls.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import {
@@ -45,7 +42,12 @@
   } from "./section-listing";
   import type { ChapterVolumes } from "./chapter-volumes";
   import { holdScrollPlace } from "./scroll-place";
-  import { numberedSections, sectionHeading } from "./section-heading";
+  import {
+    numberedSections,
+    sectionHeading,
+    sectionsInFolder,
+    tabHeading,
+  } from "./section-heading";
   import { tabWords } from "./section-names";
   import { sectionNote, showsSectionNotes } from "./section-note";
   import SectionCountLine from "./SectionCountLine.svelte";
@@ -121,12 +123,13 @@
     volumesRead,
     readCount,
   });
-  const tabs = $derived(
-    sectionTabs(
-      hasHeading || countsOverCovers ? numberedSections(headed) : sections,
-      screen,
-    ),
-  );
+  const countedSections = $derived.by(() => {
+    if (screen.isIpad) {
+      return sectionsInFolder(headed);
+    }
+    return hasHeading || countsOverCovers ? numberedSections(headed) : sections;
+  });
+  const tabs = $derived(sectionTabs(countedSections, screen));
   const section = $derived(shownSection(listing, kinds));
   const view = $derived(sectionView(listing, kinds, screen));
   let panelArea = $state<HTMLElement | null>(null);
@@ -250,9 +253,14 @@
         },
       };
     }
-    return noteOverTable === undefined
-      ? OWN_CONTROLS
-      : { kind: "own", note: noteOverTable };
+    return {
+      kind: "own",
+      note: noteOverTable,
+      heading:
+        screen.isIpad && tabs.length > 0 && headedSection !== undefined
+          ? tabHeading(headedSection, headed)
+          : undefined,
+    };
   });
 
   let wasHeadingShown: boolean | undefined;
