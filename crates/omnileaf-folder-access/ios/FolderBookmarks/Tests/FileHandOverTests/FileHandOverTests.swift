@@ -2,86 +2,227 @@ import FileHandOver
 import XCTest
 
 final class FileHandOverTests: XCTestCase {
+  private typealias Step = FileHandOver.Step
+
   private let saved = FileHandOver.Ending.saved(place: "/Comics/Panel.png")
+  private let second = Int(Duration.seconds(1) / FileHandOver.lookInterval)
 
-  func testEndsOnceWithTheFirstThingHeard() {
+  private func opened() -> FileHandOver {
     var handOver = FileHandOver()
+    XCTAssertEqual(handOver.look(at: .open), .wait)
+    return handOver
+  }
 
-    XCTAssertFalse(handOver.isOver)
-    XCTAssertEqual(handOver.end(with: saved), saved)
-    XCTAssertTrue(handOver.isOver)
-    XCTAssertNil(handOver.end(with: .cancelled))
-    XCTAssertNil(handOver.end(with: .closed))
+  /// The first step other than waiting, and after how many looks it came.
+  private func next(
+    _ handOver: inout FileHandOver, at screen: FileHandOver.Screen, within looks: Int
+  ) -> (step: Step, after: Int)? {
+    for look in 1...looks {
+      let step = handOver.look(at: screen)
+      if step != .wait {
+        return (step, look)
+      }
+    }
+    return nil
+  }
+
+  private func assertWaits(
+    _ handOver: inout FileHandOver, at screen: FileHandOver.Screen, for looks: Int,
+    line: UInt = #line
+  ) {
+    XCTAssertNil(next(&handOver, at: screen, within: looks)?.step, line: line)
+  }
+
+  func testAnswersOnlyOnceTheScreenHasGone() {
+    var handOver = opened()
+    handOver.report(saved)
+
+    XCTAssertEqual(handOver.look(at: .open), .dismiss)
+    XCTAssertEqual(handOver.look(at: .leaving), .wait)
+    XCTAssertEqual(handOver.look(at: .gone), .answer(saved))
+  }
+
+  func testAnswersWithinSecondsForAScreenThatStays() throws {
+    for screen in [FileHandOver.Screen.open, .leaving] {
+      var handOver = opened()
+      handOver.report(.cancelled)
+
+      let steps = (1...5 * second).map { _ in handOver.look(at: screen) }
+
+      XCTAssertEqual(steps.last, .answer(.cancelled))
+      XCTAssertFalse(steps.dropLast().contains(.answer(.cancelled)))
+    }
+  }
+
+  func testAScreenThatWasNeverPresentedFails() throws {
+    for before in [FileHandOver.Screen.leaving, .gone] {
+      var handOver = FileHandOver()
+      assertWaits(&handOver, at: before, for: second)
+
+      let answer = try XCTUnwrap(next(&handOver, at: .gone, within: 5 * second))
+
+      XCTAssertEqual(answer.step, .answer(.failed))
+    }
+  }
+
+  func testAScreenThatIsSlowToOpenDoesNotFail() {
+    var handOver = FileHandOver()
+    assertWaits(&handOver, at: .gone, for: second)
+
+    assertWaits(&handOver, at: .open, for: 60 * second)
   }
 
   func testAFileTakenWhileTheScreenClosesCountsAsTaken() {
     for taken in [saved, .shared] {
-      var handOver = FileHandOver()
+      for heardAfter in [1, 2 * second, 10 * second] {
+        var handOver = opened()
+        handOver.close(evenIfChosen: true, at: .open)
+        assertWaits(&handOver, at: .gone, for: heardAfter)
 
-      XCTAssertTrue(handOver.startClosing(evenIfChosen: true, isOnScreen: true))
+        handOver.report(taken)
 
-      XCTAssertEqual(handOver.end(with: taken), taken)
-      XCTAssertNil(handOver.end(with: .closed))
+        XCTAssertEqual(handOver.look(at: .gone), .answer(taken))
+      }
     }
   }
 
-  func testAScreenTheAppClosedIsNotOneThePersonCancelled() {
-    var handOver = FileHandOver()
+  func testAFileTakenCountsOverWhatWasHeardBefore() {
+    for heard in [FileHandOver.Ending.cancelled, .failed, .closed] {
+      var handOver = opened()
+      handOver.report(heard)
+      XCTAssertEqual(handOver.look(at: .leaving), .wait)
 
-    XCTAssertTrue(handOver.startClosing(evenIfChosen: false, isOnScreen: true))
+      handOver.report(saved)
+      handOver.report(heard)
 
-    XCTAssertEqual(handOver.end(with: .cancelled), .closed)
+      XCTAssertEqual(handOver.look(at: .gone), .answer(saved))
+    }
   }
 
-  func testClosesOnlyOnceAndNeverAfterTheEnd() {
-    var handOver = FileHandOver()
-    XCTAssertTrue(handOver.startClosing(evenIfChosen: false, isOnScreen: true))
-    XCTAssertFalse(handOver.startClosing(evenIfChosen: true, isOnScreen: true))
+  func testStaysAMomentBeforeTheAppClosesTheScreen() throws {
+    var handOver = opened()
+    handOver.close(evenIfChosen: false, at: .open)
 
-    var ended = FileHandOver()
-    XCTAssertEqual(ended.end(with: .shared), .shared)
-    XCTAssertFalse(ended.startClosing(evenIfChosen: true, isOnScreen: true))
+    let closing = try XCTUnwrap(next(&handOver, at: .open, within: 2 * second))
+
+    XCTAssertEqual(closing.step, .dismiss)
+    XCTAssertEqual(closing.after, second)
+  }
+
+  func testAScreenTheAppClosedAnswersWithoutAReport() throws {
+    var handOver = opened()
+    handOver.close(evenIfChosen: false, at: .open)
+
+    let answer = try XCTUnwrap(next(&handOver, at: .gone, within: 12 * second))
+
+    XCTAssertEqual(answer.step, .answer(.closed))
+    XCTAssertGreaterThan(answer.after, 10 * second)
+  }
+
+  func testAScreenTheAppClosedIsNotOneThePersonCancelled() {
+    var handOver = opened()
+    handOver.close(evenIfChosen: false, at: .open)
+
+    handOver.report(.cancelled)
+
+    XCTAssertEqual(handOver.look(at: .gone), .answer(.closed))
+  }
+
+  func testAskingAgainToCloseDoesNotPutItOff() throws {
+    var handOver = opened()
+    handOver.close(evenIfChosen: false, at: .open)
+    assertWaits(&handOver, at: .open, for: second - 1)
+
+    handOver.close(evenIfChosen: true, at: .open)
+
+    XCTAssertEqual(handOver.look(at: .open), .dismiss)
   }
 
   func testAChosenAppStaysOpenWhileItIsOnTheScreenUnlessItMustClose() {
-    var chosen = FileHandOver()
-    chosen.choose()
+    for (evenIfChosen, screen, closes) in [
+      (false, FileHandOver.Screen.open, false),
+      (true, .open, true),
+      (false, .gone, true),
+      (false, .leaving, true),
+    ] {
+      var handOver = opened()
+      handOver.choose()
+      handOver.close(evenIfChosen: evenIfChosen, at: screen)
 
-    XCTAssertFalse(chosen.startClosing(evenIfChosen: false, isOnScreen: true))
-    XCTAssertTrue(chosen.startClosing(evenIfChosen: true, isOnScreen: true))
-
-    var gone = FileHandOver()
-    gone.choose()
-    XCTAssertTrue(gone.startClosing(evenIfChosen: false, isOnScreen: false))
+      XCTAssertEqual(next(&handOver, at: .open, within: 60 * second) != nil, closes)
+    }
   }
 
-  func testAFinishedShareIsSharedEvenWithAnErrorBesideIt() {
-    var handOver = FileHandOver()
+  func testAChosenAppThatStayedOpenCanStillBeClosed() throws {
+    var handOver = opened()
+    handOver.choose()
+    handOver.close(evenIfChosen: false, at: .open)
+    assertWaits(&handOver, at: .open, for: 60 * second)
 
-    XCTAssertEqual(
-      handOver.ending(ofReport: true, hasFailed: true, cameFromAnApp: true), .shared)
+    handOver.close(evenIfChosen: true, at: .open)
+
+    XCTAssertEqual(next(&handOver, at: .open, within: second)?.step, .dismiss)
   }
 
-  func testAShareThatFailedIsNotCancelled() {
-    var handOver = FileHandOver()
+  func testAShareEndsAsTheSheetReportsIt() {
+    for (isCompleted, hasFailed, cameFromAnApp, ending) in [
+      (true, false, true, FileHandOver.Ending.shared),
+      (true, true, true, .shared),
+      (false, true, true, .failed),
+      (false, false, false, .cancelled),
+    ] {
+      var handOver = opened()
 
-    XCTAssertEqual(
-      handOver.ending(ofReport: false, hasFailed: true, cameFromAnApp: true), .failed)
+      handOver.sheetReported(
+        isCompleted: isCompleted, hasFailed: hasFailed, cameFromAnApp: cameFromAnApp)
+
+      XCTAssertEqual(handOver.look(at: .gone), .answer(ending))
+    }
   }
 
-  func testLeavingTheSheetCancels() {
-    var handOver = FileHandOver()
+  func testComingBackFromAnAppLeavesTheSheetOpenUntilItLeaves() throws {
+    for closing in [1, second / 2, 2 * second] {
+      var handOver = opened()
+      handOver.choose()
+      handOver.sheetReported(isCompleted: false, hasFailed: false, cameFromAnApp: true)
+      assertWaits(&handOver, at: .open, for: 60 * second)
 
-    XCTAssertEqual(
-      handOver.ending(ofReport: false, hasFailed: false, cameFromAnApp: false), .cancelled)
+      assertWaits(&handOver, at: .leaving, for: closing)
+
+      XCTAssertEqual(
+        next(&handOver, at: .gone, within: second)?.step, .answer(.cancelled))
+    }
   }
 
-  func testComingBackFromAnAppLeavesTheSheetOpenWithNoAppChosen() {
-    var handOver = FileHandOver()
+  func testAReportJustAfterComingBackStillCounts() {
+    var handOver = opened()
+    handOver.choose()
+    handOver.sheetReported(isCompleted: false, hasFailed: false, cameFromAnApp: true)
+    assertWaits(&handOver, at: .gone, for: second / 2)
+
+    handOver.sheetReported(isCompleted: true, hasFailed: false, cameFromAnApp: true)
+
+    XCTAssertEqual(handOver.look(at: .gone), .answer(.shared))
+  }
+
+  func testComingBackAndChoosingAnotherAppIsNotCancelled() {
+    var handOver = opened()
+    handOver.choose()
+    handOver.sheetReported(isCompleted: false, hasFailed: false, cameFromAnApp: true)
+    assertWaits(&handOver, at: .open, for: second)
+
     handOver.choose()
 
-    XCTAssertNil(handOver.ending(ofReport: false, hasFailed: false, cameFromAnApp: true))
+    assertWaits(&handOver, at: .gone, for: 60 * second)
+  }
 
-    XCTAssertTrue(handOver.startClosing(evenIfChosen: false, isOnScreen: true))
+  func testComingBackFromAnAppLetsTheSheetClose() {
+    var handOver = opened()
+    handOver.choose()
+    handOver.sheetReported(isCompleted: false, hasFailed: false, cameFromAnApp: true)
+
+    handOver.close(evenIfChosen: false, at: .open)
+
+    XCTAssertEqual(next(&handOver, at: .open, within: second)?.step, .dismiss)
   }
 }

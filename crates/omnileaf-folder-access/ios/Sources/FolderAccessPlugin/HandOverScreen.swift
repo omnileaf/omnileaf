@@ -5,16 +5,18 @@ import UIKit
 @MainActor
 final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
   private static var shown: HandOverScreen?
-  /// How long iOS can take to say that the file was taken, from the tap that took it.
-  private static let lateAnswer = Duration.seconds(1)
 
   private let screen: UIViewController
   private let presenter: UIViewController
   private let answer: (FileHandOver.Ending) -> Void
   private var handOver = FileHandOver()
 
-  private var isOnScreen: Bool {
-    presenter.presentedViewController != nil
+  /// An app chosen in the share sheet can show a screen of its own in the sheet's place.
+  private var presented: FileHandOver.Screen {
+    guard let presented = presenter.presentedViewController else {
+      return .gone
+    }
+    return presented.isBeingDismissed ? .leaving : .open
   }
 
   private init(
@@ -48,7 +50,8 @@ final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
     let shown = HandOverScreen(sheet, over: presenter, answer: answer)
     offered.chosen = { [weak shown] in shown?.handOver.choose() }
     sheet.completionWithItemsHandler = { [weak shown] activity, isCompleted, _, error in
-      shown?.sheetReported(isCompleted, hasFailed: error != nil, cameFromAnApp: activity != nil)
+      shown?.handOver.sheetReported(
+        isCompleted: isCompleted, hasFailed: error != nil, cameFromAnApp: activity != nil)
     }
     if let popover = sheet.popoverPresentationController {
       let bounds = presenter.view.bounds
@@ -60,9 +63,13 @@ final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
   }
 
   static func close(evenIfChosen: Bool) {
-    shown?.close(evenIfChosen: evenIfChosen)
+    guard let shown else {
+      return
+    }
+    shown.handOver.close(evenIfChosen: evenIfChosen, at: shown.presented)
   }
 
+  /// UIKit can refuse to present and never says so, which only a look at the screen tells.
   private func show() {
     guard Self.shown == nil else {
       answer(.failed)
@@ -70,61 +77,34 @@ final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
     }
     Self.shown = self
     presenter.present(screen, animated: true)
+    Task {
+      await watch()
+    }
   }
 
-  /// Stays a moment first, since iOS need not answer for a screen that was closed while it was still copying the file.
-  private func close(evenIfChosen: Bool) {
-    guard handOver.startClosing(evenIfChosen: evenIfChosen, isOnScreen: isOnScreen) else {
-      return
-    }
-    Task {
-      try? await Task.sleep(for: Self.lateAnswer)
-      if handOver.isOver {
+  private func watch() async {
+    while true {
+      try? await Task.sleep(for: FileHandOver.lookInterval)
+      switch handOver.look(at: presented) {
+      case .wait:
+        continue
+      case .dismiss:
+        presenter.dismiss(animated: true)
+      case .answer(let ending):
+        Self.shown = nil
+        answer(ending)
         return
       }
-      leave()
-      try? await Task.sleep(for: Self.lateAnswer)
-      end(with: .closed)
     }
   }
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL])
   {
-    end(with: urls.first.map { .saved(place: $0.path) } ?? .failed)
+    handOver.report(urls.first.map { .saved(place: $0.path) } ?? .failed)
   }
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-    end(with: .cancelled)
-  }
-
-  private func sheetReported(_ isCompleted: Bool, hasFailed: Bool, cameFromAnApp: Bool) {
-    let ending = handOver.ending(
-      ofReport: isCompleted, hasFailed: hasFailed, cameFromAnApp: cameFromAnApp)
-    if let ending {
-      end(with: ending)
-      return
-    }
-    Task {
-      try? await Task.sleep(for: Self.lateAnswer)
-      if !isOnScreen {
-        end(with: .cancelled)
-      }
-    }
-  }
-
-  private func end(with ending: FileHandOver.Ending) {
-    guard let ending = handOver.end(with: ending) else {
-      return
-    }
-    Self.shown = nil
-    leave()
-    answer(ending)
-  }
-
-  private func leave() {
-    if let presented = presenter.presentedViewController, !presented.isBeingDismissed {
-      presenter.dismiss(animated: true)
-    }
+    handOver.report(.cancelled)
   }
 }
 
