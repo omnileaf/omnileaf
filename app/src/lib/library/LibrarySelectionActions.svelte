@@ -32,6 +32,9 @@
 
   const ICON_SIZE = 18;
   const ANDROID_ICON_SIZE = 24;
+  /** Cuts off what of the bar is still below its place as it slides in, which would let the page scroll past its end. */
+  const BAR_PLACE =
+    "sticky z-tab-bar -mx-page-start -me-page-end shrink-0 overflow-clip";
   const ANDROID_ACTION =
     "text-muted transition-control block-native-target inline-native-target not-disabled:active:tint-pressed disabled:text-native-on-tab-disabled disabled:opacity-60";
 
@@ -101,46 +104,49 @@
 {#if android.isOn}
   <NoticeRoom isAboveDockedBar />
   <div
-    role="group"
     {...phoneForm}
-    aria-label={m.library_selection_toolbar()}
-    {@attach marksPickingBar}
-    {@attach makesToastRoom(DOCKED_BAR_TOAST_ROOM)}
-    {@attach tradesWithTabBar(() => motion.allowed)}
     class={[
-      "sticky z-tab-bar -mx-page-start -me-page-end shrink-0 rounded-ss-native-sheet rounded-se-native-sheet bg-bar pbe-safe-bottom",
+      BAR_PLACE,
       isOnWidePage
         ? "-inset-be-page-bottom -mbe-page-bottom"
         : "-inset-be-xl -mbe-xl",
-      DOCKED_BAR,
     ]}
   >
-    <ul
-      class={[
-        "flex items-center px-lg",
-        rowSpacing,
-        DOCKED_ROW,
-        isOnWidePage && "max-medium:px-lg",
-      ]}
+    <div
+      role="group"
+      aria-label={m.library_selection_toolbar()}
+      {@attach marksPickingBar}
+      {@attach makesToastRoom(DOCKED_BAR_TOAST_ROOM)}
+      {@attach tradesWithTabBar(() => motion.allowed)}
+      class="rounded-ss-native-sheet rounded-se-native-sheet bg-bar pbe-safe-bottom {DOCKED_BAR}"
     >
-      {#each androidActions as { name, iconName, label, act } (name)}
-        <li class="flex min-inline-none">
-          <Button
-            type="button"
-            look="icon"
-            iconOnly
-            {label}
-            disabled={count === 0}
-            class="{ANDROID_ACTION} {name === 'delete'
-              ? ANDROID_PICKING.deleteAction
-              : ''}"
-            onclick={act}
-          >
-            <MaterialIcon name={iconName} size={ANDROID_ICON_SIZE} />
-          </Button>
-        </li>
-      {/each}
-    </ul>
+      <ul
+        class={[
+          "flex items-center px-lg",
+          rowSpacing,
+          DOCKED_ROW,
+          isOnWidePage && "max-medium:px-lg",
+        ]}
+      >
+        {#each androidActions as { name, iconName, label, act } (name)}
+          <li class="flex min-inline-none">
+            <Button
+              type="button"
+              look="icon"
+              iconOnly
+              {label}
+              disabled={count === 0}
+              class="{ANDROID_ACTION} {name === 'delete'
+                ? ANDROID_PICKING.deleteAction
+                : ''}"
+              onclick={act}
+            >
+              <MaterialIcon name={iconName} size={ANDROID_ICON_SIZE} />
+            </Button>
+          </li>
+        {/each}
+      </ul>
+    </div>
   </div>
 {:else}
   <Card
