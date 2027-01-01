@@ -34,7 +34,7 @@ use omnileaf_db::{
     },
 };
 use omnileaf_sync_proto::{
-    BookId, CoverPlacement, Fingerprint, ImageEntry, PictureName, SeriesId, Value,
+    BookId, ChosenCover, CoverPlacement, Fingerprint, ImageEntry, PictureName, SeriesId, Value,
 };
 use proptest::{collection::vec, prelude::*, sample::select};
 use store_support::{FakeClock, NOW_UNIX_MS, open_store};
@@ -216,8 +216,12 @@ impl Library {
             .unwrap()
     }
 
-    /// Takes a cover another device chose, whose picture stays there.
+    /// Takes a cover another device chose later than anything here, whose picture stays there.
     async fn receive(&self, series: &str, value: Value) {
+        self.receive_at(series, value, i64::MAX).await;
+    }
+
+    async fn receive_at(&self, series: &str, value: Value, clock: i64) {
         let series = id_of(series);
         self.store
             .database()
@@ -229,7 +233,7 @@ impl Library {
                     (
                         omnileaf_sync_proto::ProfileId::shared().as_bytes(),
                         series.as_bytes(),
-                        i64::MAX,
+                        clock,
                         value.to_cbor(),
                     ),
                 )?;
@@ -494,7 +498,7 @@ async fn shows_the_cover_of_a_series_whose_files_are_found_after_it_was_chosen()
 #[tokio::test]
 async fn shows_a_cover_from_another_device_once_its_picture_is_here() {
     let library = Library::open("chosen-cover-received").await;
-    let received = Value::from(omnileaf_sync_proto::ChosenCover::Picture(name_of(b"cover")));
+    let received = Value::from(ChosenCover::Picture(name_of(b"cover")));
 
     library.receive(SERIES[0], received).await;
     let without_picture = library.shown().await;
@@ -505,6 +509,69 @@ async fn shows_a_cover_from_another_device_once_its_picture_is_here() {
         library.shown().await,
         showing([(SERIES[0], b"cover"), (SERIES[1], b"cover")])
     );
+}
+
+/// A cover with what a later version adds at its end.
+fn with_later_items(cover: ChosenCover) -> Value {
+    let Value::List(mut items) = Value::from(cover) else {
+        panic!("a cover is a list");
+    };
+    items.extend([Value::Bytes(vec![7; 32]), Value::Bytes(vec![9; 32])]);
+    Value::List(items)
+}
+
+#[tokio::test]
+async fn goes_on_showing_a_cover_a_later_version_added_to_and_keeps_its_picture() {
+    let library = Library::open("chosen-cover-added-to").await;
+    let page = ChosenCover::Page {
+        book: book_of(SERIES[1]),
+        index: 2,
+        placement: CoverPlacement::new(0, 0, 500_000).unwrap(),
+        picture: name_of(b"page"),
+    };
+    library.choose(SERIES[0], b"picked").await;
+    library.choose(SERIES[1], b"page").await;
+    let (picked, page) = (
+        with_later_items(ChosenCover::Picture(name_of(b"picked"))),
+        with_later_items(page),
+    );
+
+    library.receive(SERIES[0], picked.clone()).await;
+    library.receive(SERIES[1], page.clone()).await;
+
+    assert_eq!(
+        library.shown().await,
+        showing([(SERIES[0], b"picked"), (SERIES[1], b"page")])
+    );
+    assert_eq!(library.kept().await, keeping([b"picked", b"page"]));
+    let held: BTreeSet<_> = library.registers().await.into_iter().collect();
+    assert_eq!(held, BTreeSet::from([picked.to_cbor(), page.to_cbor()]));
+}
+
+#[tokio::test]
+async fn choosing_the_cover_shown_leaves_what_a_later_version_added_to_it() {
+    let library = Library::open("chosen-cover-added-to-again").await;
+    let picked = with_later_items(ChosenCover::Picture(name_of(b"cover")));
+    library.receive_at(SERIES[0], picked.clone(), 1).await;
+
+    library.choose(SERIES[0], b"cover").await;
+    let after_the_same = library.registers().await;
+    library.choose(SERIES[0], b"another").await;
+
+    assert_eq!(after_the_same, [picked.to_cbor()]);
+    assert_eq!(library.shown().await, showing([(SERIES[0], b"another")]));
+}
+
+#[tokio::test]
+async fn keeps_no_picture_of_a_choice_a_later_one_wins_over() {
+    let library = Library::open("chosen-cover-outdone").await;
+    let later = Value::from(ChosenCover::Picture(name_of(b"later")));
+    library.receive(SERIES[0], later.clone()).await;
+
+    library.choose(SERIES[0], b"mine").await;
+
+    assert_eq!(library.registers().await, [later.to_cbor()]);
+    assert_eq!(library.kept().await, BTreeSet::new());
 }
 
 #[tokio::test]

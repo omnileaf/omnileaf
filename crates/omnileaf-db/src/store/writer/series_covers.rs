@@ -1,4 +1,4 @@
-use omnileaf_sync_proto::{MergeClass, SeriesId, Value};
+use omnileaf_sync_proto::{ChosenCover, MergeClass, SeriesId, Value};
 
 use super::Writer;
 use crate::{
@@ -31,13 +31,15 @@ impl Writer<'_> {
         self.write_cover(series, &Value::Null)
     }
 
+    /// Writes nothing over a cover that reads the same, which may hold items only a later version knows.
     fn write_cover(&mut self, series: SeriesId, value: &Value) -> Result<(), Error> {
         let key = Key::from(SeriesEditKey::Cover(series));
         let held = self
             .register_at(key)?
             .and_then(|register| Value::from_cbor(&register.value).ok())
             .unwrap_or(Value::Null);
-        if held == *value {
+        let shown = ChosenCover::read(&held);
+        if held == *value || (shown.is_some() && shown == ChosenCover::read(value)) {
             return Ok(());
         }
         self.write(key, MergeClass::LastWriterWins, value)
