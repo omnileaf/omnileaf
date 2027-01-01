@@ -7,6 +7,9 @@ import { createSampleLibrary } from "./sample-library.ts";
 
 const SIMCTL_TIMEOUT_MS = 30_000;
 const RELAUNCH_TIMEOUT_MS = 60_000;
+const FILES_APP = "com.apple.DocumentsApp";
+const ON_MY_DEVICE_GROUP = "group.com.apple.FileProvider.LocalStorage";
+const ON_MY_DEVICE_FOLDER = "File Provider Storage";
 const SAMPLE_CHAPTER = join("Sample Series 03", "Chapter 01");
 
 /** XCTest's own terminate and launch, behind Appium's terminateApp and activateApp, wait up to a minute for the app to settle and have hung there on CI, while the Simulator's launcher returns once the app has restarted. */
@@ -41,6 +44,29 @@ export async function appContainer(): Promise<string> {
 
 export async function onMyIphoneOmnileaf(): Promise<string> {
   return join(await appContainer(), "Documents");
+}
+
+/** Finds where the Simulator keeps On My iPhone, which the Files app only lists as a group container. */
+export async function onMyDeviceFolder(): Promise<string> {
+  const stdout = await runExplained(
+    "xcrun",
+    [
+      "simctl",
+      "get_app_container",
+      capability("appium:udid"),
+      FILES_APP,
+      "groups",
+    ],
+    { timeout: SIMCTL_TIMEOUT_MS },
+  );
+  const group = stdout
+    .split("\n")
+    .map((line) => line.split("\t"))
+    .find(([identifier]) => identifier === ON_MY_DEVICE_GROUP)?.[1];
+  if (group === undefined) {
+    throw new Error("the Simulator has no On My iPhone storage");
+  }
+  return join(group.trim(), ON_MY_DEVICE_FOLDER);
 }
 
 export async function copyNewBookInto(

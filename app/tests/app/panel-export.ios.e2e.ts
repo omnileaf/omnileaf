@@ -1,0 +1,212 @@
+import { readdir, readFile, rm } from "node:fs/promises";
+import { basename, join } from "node:path";
+
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+
+import { openLibraryPage, useAppSession } from "./app-session.ts";
+import {
+  appContainer,
+  copyNewBookInto,
+  onMyDeviceFolder,
+  onMyIphoneOmnileaf,
+  relaunchOnSimulator,
+} from "./ios-app-data.ts";
+import {
+  cancelInFiles,
+  closeShareSheet,
+  filesAsksForAPlace,
+  filesCloses,
+  saveInFiles,
+  shareSheetCloses,
+  shareSheetOpens,
+} from "./ios-system-sheets.ts";
+import { type Locator, pollUntil, xpath } from "./webdriver.ts";
+
+const SCAN_TIMEOUT_MS = 60_000;
+const SYSTEM_TIMEOUT_MS = 30_000;
+const TEST_TIMEOUT_MS = 220_000;
+
+const SERIES = "Panel Series";
+const PANEL = `${SERIES} Chapter 1 p1.png`;
+const PNG = /\.png$/u;
+
+const SERIES_TITLE = xpath(`//main//*[normalize-space()='${SERIES}']`);
+const FIRST_BOOK = xpath("//ul[@aria-label='Books']//a");
+const MORE = xpath("//button[starts-with(@aria-label, 'More for ')]");
+const SHOW_CONTROLS = xpath("//button[@aria-label='Show the controls']");
+const SAVE_A_PANEL = xpath(
+  "//*[normalize-space()='Save a panel'][self::button or @role='menuitem']",
+);
+const inDialog = (name: string): Locator =>
+  xpath(`//*[@role='dialog']//button[normalize-space()='${name}']`);
+const REVIEW_CROP = inDialog("Review crop");
+const SAVE = inDialog("Save");
+const SHARE = inDialog("Share");
+
+const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "strip", "zones.edges", "zones.lShape", "zones.kindle", "zones.sides"]) {
+  localStorage.setItem("omnileaf.readerGuide." + key, "seen");
+}
+return true;`;
+const ON_A_SERIES_PAGE = "return location.pathname.startsWith('/series/');";
+const PAGE_DRAWN = `return [...document.querySelectorAll("main img[alt='Page 1']")].some((page) => page.complete && page.naturalWidth > 0);`;
+const PREVIEWED_BYTES = `const image = document.querySelector("[role=dialog] img[alt='Selected panel']");
+if (image === null || !image.complete || image.naturalWidth === 0) { throw new Error("the preview is not drawn"); }
+return image.src.replace("data:image/png;base64,", "");`;
+const IS_SAVED = `return document.querySelector("[role=dialog]") === null && [...document.querySelectorAll("[data-sonner-toast]")].some((notice) => notice.textContent.includes("Image saved."));`;
+const SAYS_NOTHING = `return [...document.querySelectorAll("[role=dialog] [role=status]")].every((status) => status.textContent.trim() === "");`;
+const screenshotMode = (isOn: boolean): string =>
+  `return window.__TAURI_INTERNALS__.invoke("set_screenshot_mode", { on: ${String(isOn)} }).then(() => true);`;
+
+const appSession = useAppSession();
+
+beforeAll(async () => {
+  const home = await onMyIphoneOmnileaf();
+  await rm(join(home, SERIES), { recursive: true, force: true });
+  await copyNewBookInto(home, SERIES);
+  await appSession().relaunchApp(relaunchOnSimulator);
+  await appSession().run(SKIP_READER_GUIDES);
+});
+
+afterAll(async () => {
+  await rm(join(await onMyIphoneOmnileaf(), SERIES), {
+    recursive: true,
+    force: true,
+  });
+});
+
+async function press(button: Locator): Promise<void> {
+  await (await appSession().waitFor(button)).click();
+}
+
+beforeEach(async () => {
+  await appSession().run(screenshotMode(false));
+  await openLibraryPage(appSession());
+  await (await appSession().waitFor(SERIES_TITLE, SCAN_TIMEOUT_MS)).click();
+  await appSession().waitUntil(ON_A_SERIES_PAGE, "the series page");
+  await press(FIRST_BOOK);
+  await appSession().waitUntil(PAGE_DRAWN, "the first page drawn");
+  const reveal = await appSession().findWithin(SHOW_CONTROLS, 0);
+  await reveal?.click();
+  await press(MORE);
+  await press(SAVE_A_PANEL);
+  await press(REVIEW_CROP);
+  await appSession().waitFor(SAVE, SYSTEM_TIMEOUT_MS);
+});
+
+async function picturesIn(folder: string): Promise<string[]> {
+  const entries = await readdir(folder, {
+    recursive: true,
+    withFileTypes: true,
+  }).catch(() => []);
+  return entries
+    .filter((entry) => entry.isFile() && PNG.test(entry.name))
+    .map((entry) => join(entry.parentPath, entry.name));
+}
+
+async function handedOver(): Promise<string[]> {
+  const caches = join(await appContainer(), "Library", "Caches");
+  const pictures = await picturesIn(caches);
+  return pictures.filter((picture) => picture.includes("/panels/"));
+}
+
+async function savedPanels(): Promise<string[]> {
+  const places = [await onMyDeviceFolder(), await onMyIphoneOmnileaf()];
+  const pictures = await Promise.all(places.map(picturesIn));
+  return pictures.flat().filter((picture) => basename(picture) === PANEL);
+}
+
+async function nothingIsLeftHandedOver(): Promise<void> {
+  await pollUntil(
+    async () => ((await handedOver()).length === 0 ? true : undefined),
+    SYSTEM_TIMEOUT_MS,
+    "the picture that was handed over removed",
+  );
+}
+
+async function expectBackInTheCrop(): Promise<void> {
+  await appSession().waitFor(REVIEW_CROP, SYSTEM_TIMEOUT_MS);
+  expect(await appSession().run(SAYS_NOTHING)).toBe(true);
+}
+
+test(
+  "saves exactly the previewed bytes where Files says, and keeps no copy",
+  { timeout: TEST_TIMEOUT_MS },
+  async () => {
+    for (const older of await savedPanels()) {
+      await rm(older);
+    }
+    const shown = Buffer.from(
+      String(await appSession().run(PREVIEWED_BYTES)),
+      "base64",
+    );
+
+    await press(SAVE);
+    await saveInFiles(appSession());
+    await appSession().waitUntil(IS_SAVED, "the crop saved", SYSTEM_TIMEOUT_MS);
+
+    const [saved = "", ...others] = await savedPanels();
+    expect(others).toEqual([]);
+    expect(await readFile(saved)).toEqual(shown);
+    await nothingIsLeftHandedOver();
+    await rm(saved);
+  },
+);
+
+test(
+  "goes back to the crop when Files is cancelled, and leaves no file",
+  { timeout: TEST_TIMEOUT_MS },
+  async () => {
+    const savedBefore = await savedPanels();
+
+    await press(SAVE);
+    await filesAsksForAPlace(appSession());
+    expect((await handedOver()).map((file) => basename(file))).toEqual([PANEL]);
+    await cancelInFiles(appSession());
+
+    await expectBackInTheCrop();
+    await nothingIsLeftHandedOver();
+    expect(await savedPanels()).toEqual(savedBefore);
+  },
+);
+
+test(
+  "goes back to the crop when the share sheet is closed, and leaves no file",
+  { timeout: TEST_TIMEOUT_MS },
+  async () => {
+    await press(SHARE);
+    await shareSheetOpens(appSession());
+    expect((await handedOver()).map((file) => basename(file))).toEqual([PANEL]);
+    await closeShareSheet(appSession());
+
+    await expectBackInTheCrop();
+    await nothingIsLeftHandedOver();
+  },
+);
+
+test(
+  "closes the share sheet once Screenshot mode turns on, and leaves no file",
+  { timeout: TEST_TIMEOUT_MS },
+  async () => {
+    await press(SHARE);
+    await shareSheetOpens(appSession());
+
+    await appSession().run(screenshotMode(true));
+
+    await shareSheetCloses(appSession());
+    await nothingIsLeftHandedOver();
+  },
+);
+
+test(
+  "closes Files once Screenshot mode turns on, and leaves no file",
+  { timeout: TEST_TIMEOUT_MS },
+  async () => {
+    await press(SAVE);
+    await filesAsksForAPlace(appSession());
+
+    await appSession().run(screenshotMode(true));
+
+    await filesCloses(appSession());
+    await nothingIsLeftHandedOver();
+  },
+);

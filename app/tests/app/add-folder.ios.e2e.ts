@@ -9,8 +9,6 @@ import {
   openLibrarySettings,
   useAppSession,
 } from "./app-session.ts";
-import { capability } from "./app-under-test.ts";
-import { runExplained } from "./explained-command.ts";
 import {
   cancelPicker,
   closeAnyPicker,
@@ -22,15 +20,11 @@ import {
   RECENT_TAB,
   warmUpFilesPicker,
 } from "./files-picker.ts";
-import { relaunchOnSimulator } from "./ios-app-data.ts";
+import { onMyDeviceFolder, relaunchOnSimulator } from "./ios-app-data.ts";
 import { noteWhenShown } from "./passing-notice.ts";
 import { SAMPLE_LIBRARY, writeSampleLibrary } from "./sample-library.ts";
 import { xpath } from "./webdriver.ts";
 
-const FILES_APP = "com.apple.DocumentsApp";
-const ON_MY_DEVICE_GROUP = "group.com.apple.FileProvider.LocalStorage";
-const ON_MY_DEVICE_FOLDER = "File Provider Storage";
-const SIMCTL_TIMEOUT_MS = 30_000;
 const SCAN_TIMEOUT_MS = 60_000;
 const PICKER_TEST_TIMEOUT_MS = 220_000;
 
@@ -44,29 +38,6 @@ const UP_TO_DATE_REPORT = xpath(
 const SCAN_REPORT = `Added ${String(SAMPLE_LIBRARY.books)} books from ${SAMPLE_LIBRARY.name}`;
 
 const appSession = useAppSession(closePickerLeftBy);
-
-/** Finds where the Simulator keeps On My iPhone, which the Files app only lists as a group container. */
-async function onMyDeviceFolder(): Promise<string> {
-  const stdout = await runExplained(
-    "xcrun",
-    [
-      "simctl",
-      "get_app_container",
-      capability("appium:udid"),
-      FILES_APP,
-      "groups",
-    ],
-    { timeout: SIMCTL_TIMEOUT_MS },
-  );
-  const group = stdout
-    .split("\n")
-    .map((line) => line.split("\t"))
-    .find(([identifier]) => identifier === ON_MY_DEVICE_GROUP)?.[1];
-  if (group === undefined) {
-    throw new Error("the Simulator has no On My iPhone storage");
-  }
-  return join(group.trim(), ON_MY_DEVICE_FOLDER);
-}
 
 async function addSampleLibrary(): Promise<string> {
   await openLibrarySettings(appSession());
