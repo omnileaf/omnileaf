@@ -43,7 +43,7 @@ describeOnEmulator("app lock and the photo picker", (appSession) => {
 
   beforeAll(async () => {
     await pushFlatPage(PICTURES, PICTURE);
-    await listPictures();
+    await indexThePicture();
     removeScreenLock = await setScreenLock();
     await turnAppLockOn(appSession(), "immediately");
   }, TEST_TIMEOUT_MS);
@@ -51,19 +51,18 @@ describeOnEmulator("app lock and the photo picker", (appSession) => {
   afterAll(async () => {
     await turnAppLockOff(appSession()).finally(removeScreenLock);
     await adbShell("rm", "-r", PICTURES);
-    await listPictures();
+    await indexThePicture();
   }, TEST_TIMEOUT_MS);
 
-  async function listPictures(): Promise<void> {
+  /** The photo picker shows what Android's index of pictures holds. */
+  async function indexThePicture(): Promise<void> {
     await adbShell(
-      "content",
-      "call",
-      "--method",
-      "scan_volume",
-      "--uri",
-      "content://media",
-      "--arg",
-      "external_primary",
+      "am",
+      "broadcast",
+      "-a",
+      "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+      "-d",
+      `file://${PICTURES}/001.jpg`,
     );
   }
 
