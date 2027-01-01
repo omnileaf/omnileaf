@@ -199,20 +199,29 @@ test("spreads the three actions evenly across the bar on an Android phone", asyn
   );
 });
 
-test("keeps Delete in the floating card on an iPhone and an Android tablet", async () => {
-  for (const [platform, size] of [
-    ["ios", PHONE],
-    ["android", TABLET],
-  ] as const) {
-    document.body.replaceChildren();
-    followCorePlatform(platform);
-    await drawBar(2, size);
+test("keeps Delete in the floating card on an iPhone", async () => {
+  followCorePlatform("ios");
+  await drawBar(2);
 
-    await expect
-      .element(page.getByRole("button", { name: "Delete" }))
-      .toBeInTheDocument();
-    await expect
-      .element(page.getByRole("button", { name: "More" }))
-      .not.toBeInTheDocument();
-  }
+  await expect
+    .element(page.getByRole("button", { name: "Delete" }))
+    .toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "More" }))
+    .not.toBeInTheDocument();
+});
+
+test("draws the phone's three buttons, without words, on an Android tablet on its side", async () => {
+  followCorePlatform("android");
+  await drawBar(2, TABLET);
+
+  const buttons = page.getByRole("button").elements();
+  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(
+    ANDROID_ACTIONS,
+  );
+  expect(buttons.map((button) => button.textContent.trim())).toEqual([
+    "",
+    "",
+    "",
+  ]);
 });

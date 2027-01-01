@@ -407,15 +407,19 @@ test.describe(
       await expect(bookCheckbox(page, 1)).toHaveCount(0);
     });
 
-    test("hands the bars over when the window grows past a phone, and takes them back", async ({
+    test("keeps the picks as the window grows past a phone and back, with the bars kept on Android and handed over on an iPad", async ({
       page,
+      platform,
     }) => {
       const phone = page.viewportSize() ?? { width: 390, height: 844 };
       await openSeries(page);
       await startPickingFrom(page, 1);
 
       await page.setViewportSize(TABLET);
-      await expect(page.locator("[data-picking-bar]")).toHaveCount(0);
+      await expect(navigation(page)).toBeVisible();
+      await expect(page.locator("[data-picking-bar]")).toHaveCount(
+        platform === "android" ? 1 : 0,
+      );
       await expect(page.getByRole("alertdialog")).toHaveCount(0);
       await page.setViewportSize(phone);
 
@@ -1762,7 +1766,8 @@ test.describe(
       ).toEqual([]);
     });
 
-    test("keeps today's picking on a tablet", async ({ page }) => {
+    test("keeps today's picking on an iPad", async ({ page, platform }) => {
+      test.skip(platform !== "ios", "an Android tablet picks as its phone");
       await page.setViewportSize(TABLET);
       await openSeries(page);
 

@@ -17,6 +17,7 @@
     phoneOf,
   } from "#lib/page/platform.ts";
   import {
+    WIDE_SERIES_BAR,
     ANDROID_TOP_APP_BAR,
     backIcon,
     NATIVE_TOP_BAR,
@@ -103,7 +104,7 @@
     if (isIphone) {
       return "pbs-safe-top pbe-sm";
     }
-    return isAndroidPhone ? ANDROID_TOP_APP_BAR : "pbs-series-bar-top pbe-sm";
+    return isAndroidPhone ? ANDROID_TOP_APP_BAR : WIDE_SERIES_BAR;
   });
   const TODAYS_SCROLLED =
     "border-border bg-background ios:border-ios-separator ios:bg-ios-material ios:backdrop-blur-ios";

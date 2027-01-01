@@ -32,6 +32,7 @@
     look,
     selection,
     marksPicks,
+    keepsReadMark,
     picksSettle,
     showsNew,
     showsPages = false,
@@ -45,6 +46,8 @@
     look: SectionTileLook;
     selection: Selection<PickKey> | undefined;
     marksPicks: boolean;
+    /** Whether a read book keeps its tick while covers are being picked. */
+    keepsReadMark: boolean;
     picksSettle: PicksSettle<PickKey>;
     showsNew: boolean;
     showsPages?: boolean;
@@ -95,16 +98,14 @@
       class={[look.cover, isPicked && look.pickedCover, isAway && look.away]}
     >
       <CoverImage {cover} {coverUrl} />
-      {#if isSelecting}
-        {#if marksPicks}
-          <SelectionMark
-            isOn={isPicked}
-            class={look.mark}
-            onClass={look.markOn}
-            offClass={look.markOff}
-          />
-        {/if}
-      {:else if book.reading.state === "read"}
+      {#if isSelecting && marksPicks}
+        <SelectionMark
+          isOn={isPicked}
+          class={look.mark}
+          onClass={look.markOn}
+          offClass={look.markOff}
+        />
+      {:else if book.reading.state === "read" && (!isSelecting || keepsReadMark)}
         <span
           {@attach acknowledgement?.words(book.id)}
           data-read-mark

@@ -7,7 +7,7 @@ import { closingOf, selectorList } from "./css-selectors.ts";
 
 type FormPlatform = "android" | "ios";
 
-/** The pages each platform keeps in the phone's form in a wider window, and the layouts around them. */
+/** The pages each platform keeps in the phone's form in a wider window, the layouts around them, and the parts that take that form on any other page. */
 export const PAGES_IN_PHONE_FORM: Record<FormPlatform, readonly string[]> = {
   android: [
     "/src/routes/+layout.svelte",
@@ -15,6 +15,8 @@ export const PAGES_IN_PHONE_FORM: Record<FormPlatform, readonly string[]> = {
     "/src/routes/(app)/+page.svelte",
     "/src/routes/(app)/history/+page.svelte",
     "/src/routes/read/[book]/+page.svelte",
+    "/src/lib/series/PickingTopBar.svelte",
+    "/src/lib/series/PickingToolbar.svelte",
   ],
   ios: [
     "/src/routes/+layout.svelte",

@@ -195,6 +195,7 @@
   import { keepFocusThrough } from "#lib/page/kept-focus.svelte.ts";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
+  import { PickingWidth } from "#lib/page/picking-width.ts";
   import {
     hasTopTabBar,
     isPhone,
@@ -301,6 +302,7 @@
   const continueReading = new ContinueBooks(keptSections.takeContinueRow());
   const pagerPlace = new PagerPlace();
   const tabMotion = new AndroidMotion("navigation");
+  const pickingMotion = new AndroidMotion("navigation", new PickingWidth());
   const tabArrival = new TabArrival();
   const coversMakeWay = new CoversMakeWay();
   const coversArrive = new CoversArrive(tabMotion, {
@@ -875,6 +877,13 @@
       : filtersOn(chosenListing.filter, filterChoices.tagAliases, adultSeen),
   );
   const isListingFiltered = $derived(filtersCount > 0);
+  const isPickingOnAndroid = $derived(
+    data.appInfo.platform === "android" && selection.isSelecting,
+  );
+  /** Draws a tablet's covers up to the bar of picking, from beside them, as a margin of their own that changes has the browser lose their place. */
+  const drawsCoversUp = $derived(
+    isPickingOnAndroid && !androidPhone.isOn && !isListingFiltered,
+  );
   const coversGap = $derived(
     isListingFiltered ? COVERS_GAP_UNDER_FILTERS : COVERS_GAP,
   );
@@ -1550,7 +1559,11 @@
     if (isSelecting !== wasSelecting) {
       wasSelecting = isSelecting;
       untrack(() => {
-        coversMakeWay.after(pagerPlace.track, tabMotion.allowed, !isSelecting);
+        coversMakeWay.after(
+          pagerPlace.track,
+          pickingMotion.allowed,
+          !isSelecting,
+        );
       });
     }
   });
@@ -2264,6 +2277,7 @@
   class={[
     keepsHeadRoom && "opacity-38",
     showsCategoryRow && "ios:max-medium:-mbe-lg",
+    drawsCoversUp && "-mbe-sm",
     "desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end",
     pinnedRow !== undefined && [
       ANDROID_PINNED_HEAD.row,
@@ -2533,7 +2547,7 @@
             {/if}
           </div>
         </div>
-        {#if emptyCause === undefined && selection.isSelecting && (selection.count > 0 || androidPhone.isOn) && !commandsOnTop && !isMac}
+        {#if emptyCause === undefined && selection.isSelecting && (selection.count > 0 || isPickingOnAndroid) && !commandsOnTop && !isMac}
           {#if isIos}
             <IosSelectionActions
               {keepsLabels}

@@ -16,9 +16,9 @@
   import { DragSelect } from "#lib/library/drag-select.svelte.ts";
   import { MAY_LAPSE, noticeFailure } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { openMenuFromKeys } from "#lib/page/menu-keys.ts";
   import { marksPicking } from "#lib/page/page-marks.ts";
+  import { PickingWidth } from "#lib/page/picking-width.ts";
   import { currentPlatform, isPointer, phoneOf } from "#lib/page/platform.ts";
   import { Selection } from "#lib/page/selection.svelte.ts";
   import { isPersonsBack } from "#lib/navigation/back-goes-up.ts";
@@ -107,13 +107,15 @@
   );
   const platform = currentPlatform();
   const actsAsTheRows = platform === "android" || isPointer(platform);
-  const width = new WindowWidth();
+  const width = new PickingWidth();
   const countId = $props.id();
   const phoneLook = phonePickingLook(platform);
-  const isPhone = $derived(phoneOf(platform, width.current) !== undefined);
-  const isPhonePicking = $derived(isPhone && selection.isSelecting);
+  const hasPickingBars = $derived(
+    phoneOf(platform, width.current) !== undefined,
+  );
+  const picksWithBars = $derived(hasPickingBars && selection.isSelecting);
   const isAllPicked = $derived(
-    isPhonePicking &&
+    picksWithBars &&
       phoneLook.hasDeselectAll &&
       covers.isComplete &&
       selection.hasAll(pickKeysOf(tiles)),
@@ -131,7 +133,8 @@
     notices,
     usesStandIns: () => covers.usesStandIns,
     onShown: (shown) => {
-      outcome = shown.kind === "failed" && isPhone ? { kind: "none" } : shown;
+      outcome =
+        shown.kind === "failed" && hasPickingBars ? { kind: "none" } : shown;
     },
   });
   const pickedBookmark: BookmarkAction = $derived({
@@ -143,7 +146,7 @@
 
   $effect(() => {
     if (
-      isPhonePicking &&
+      picksWithBars &&
       phoneLook.endsWhenNonePicked &&
       selection.count === 0 &&
       !isPickingAll
@@ -308,7 +311,7 @@
       isPickingAll = false;
     }
     await tick();
-    if (!isPhonePicking) {
+    if (!picksWithBars) {
       outcome = { kind: "pickedAll", count: pickedBooks.length };
     }
   }
@@ -457,7 +460,7 @@
   }
 
   function failMarking(round: number): void {
-    if (!isPhone && isStillPicking(round)) {
+    if (!hasPickingBars && isStillPicking(round)) {
       outcome = { kind: "failed", action: "mark" };
       return;
     }
@@ -520,7 +523,7 @@
 
 <div
   bind:this={area}
-  {@attach isPhonePicking && marksPicking}
+  {@attach picksWithBars && marksPicking}
   class="contents"
   onfocusin={noteTile}
   {@attach notesTouchedTile}
@@ -556,7 +559,7 @@
   {:else}
     {@render coversWithDragBox()}
   {/if}
-  {#if isPhonePicking}
+  {#if picksWithBars}
     <PickingTopBar
       bind:element={topBar}
       bind:countElement={pickedCount}

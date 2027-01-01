@@ -156,7 +156,10 @@ async function pick(page: Page, first: number, ...others: number[]) {
   for (const volume of others) {
     await pickBox(page, volume).click();
   }
-  await expect(bar(page)).toContainText(String(1 + others.length));
+  await expect(
+    covers(page).getByRole("checkbox", { checked: true }),
+  ).toHaveCount(1 + others.length);
+  await expect(bar(page)).toBeVisible();
 }
 
 for (const tablet of TABLETS) {
@@ -176,11 +179,11 @@ for (const tablet of TABLETS) {
         await pick(page, 1);
 
         const buttons = bar(page).getByRole("button");
-        await expect(buttons).toHaveCount(ACTIONS.length + 1);
+        await expect(buttons).toHaveCount(ACTIONS.length);
         for (const [index, name] of ACTIONS.entries()) {
           await expect(buttons.nth(index)).toHaveAccessibleName(name);
         }
-        await expect(buttons.last()).toHaveAccessibleName(CLEAR);
+        await expect(page.getByRole("button", { name: CLEAR })).toBeVisible();
       });
 
       test("asks before it removes the picked books, and removes only them, leaving their files", async ({
@@ -288,7 +291,9 @@ for (const tablet of TABLETS) {
         await page.getByRole("searchbox", { name: "Find a book" }).fill("3");
         await expect(covers(page).getByRole("listitem")).toHaveCount(1);
 
-        await expect(bar(page)).toContainText("1 book");
+        await expect(
+          page.getByText("1 selected", { exact: true }),
+        ).toBeVisible();
         await action(page, "Delete").click();
         await expect(question(page)).toContainText(
           "1 book leaves your library.",

@@ -685,6 +685,7 @@
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
     {...phoneForm}
+    data-frames-picks={platform === "android" || undefined}
   >
     <TitleTooltip
       isOn={canHover.current}
@@ -835,6 +836,7 @@
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
     {...phoneForm}
+    data-frames-picks={platform === "android" || undefined}
   >
     <SeriesLink
       {...coverPress}
@@ -960,6 +962,7 @@
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
     {...phoneForm}
+    data-frames-picks={platform === "android" || undefined}
   >
     <SeriesLink
       {...coverPress}
