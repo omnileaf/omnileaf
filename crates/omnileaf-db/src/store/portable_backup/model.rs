@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use omnileaf_imaging::{has_bare_cover_form, is_bare_cover};
 use omnileaf_sync_proto::{
     BookId, CategoryId, ChosenCover, PictureName, SeriesId, TagId, Value, norm,
 };
@@ -131,11 +132,12 @@ pub(super) struct SeriesEdit {
     pub(super) edits: SeriesEdits,
 }
 
-/// The cover chosen for a series, kept as its register holds it, so one of a kind only a later version knows travels too.
+/// The cover chosen for a series, kept as its register holds it, so one only a later version reads travels too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Cover {
     pub(super) series: SeriesId,
-    pub(super) value: Value,
+    /// The CBOR of the value, which takes far less memory than a list of many small items.
+    written: Vec<u8>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -196,7 +198,6 @@ impl LibraryData {
             edit.edits = writable_edits(std::mem::take(&mut edit.edits));
         }
         self.series_edits.retain(|edit| !edit.edits.is_empty());
-        self.covers.retain(Cover::is_valid);
         for folder in &mut self.folders {
             folder.name = writable_name(&folder.name);
             folder.place = cleaned_within(&folder.place, MOST_NAME_BYTES);
@@ -419,11 +420,15 @@ impl LibraryData {
         if u64::try_from(bytes).is_ok_and(|bytes| bytes > MOST_COVER_PICTURES_BYTES) {
             return Err(Error::PortableBackupTooLarge);
         }
-        let shown: BTreeSet<PictureName> = self.covers.iter().filter_map(Cover::picture).collect();
+        let shown: BTreeSet<PictureName> = self
+            .covers
+            .iter()
+            .filter_map(Cover::chosen)
+            .map(|cover| cover.picture())
+            .collect();
         let is_valid = self
             .covers
             .is_sorted_by(|one, next| one.series < next.series)
-            && self.covers.iter().all(Cover::is_valid)
             && self
                 .cover_pictures
                 .is_sorted_by(|one, next| one.name() < next.name())
@@ -515,13 +520,39 @@ impl FolderHint {
 }
 
 impl Cover {
-    /// The picture shown for it, unless it is of a kind only a later version knows.
-    pub(super) fn picture(&self) -> Option<PictureName> {
-        ChosenCover::read(&self.value).map(|cover| cover.picture())
+    /// Nothing for a value that tells no kind of cover or is longer than one may be.
+    pub(super) fn new(series: SeriesId, value: &Value) -> Option<Self> {
+        let written = value.to_cbor();
+        (ChosenCover::is_cover(value) && written.len() <= MOST_COVER_VALUE_BYTES)
+            .then_some(Self { series, written })
     }
 
-    fn is_valid(&self) -> bool {
-        ChosenCover::is_cover(&self.value) && self.value.to_cbor().len() <= MOST_COVER_VALUE_BYTES
+    /// Reads what `written` gives back, and nothing else.
+    pub(super) fn read(series: SeriesId, written: &[u8]) -> Option<Self> {
+        let value = Value::from_cbor(written).ok()?;
+        Self::new(series, &value).filter(|cover| cover.written == written)
+    }
+
+    pub(super) fn written(&self) -> &[u8] {
+        &self.written
+    }
+
+    pub(super) fn value(&self) -> Result<Value, Error> {
+        Value::from_cbor(&self.written).map_err(|_| Error::BackupDamaged)
+    }
+
+    /// The cover chosen, unless only a later version reads it.
+    pub(super) fn chosen(&self) -> Option<ChosenCover> {
+        ChosenCover::read(&self.value().ok()?)
+    }
+}
+
+/// Whether the app could have drawn this picture of a cover; one that is still what its name was made from was decoded before it was named.
+pub(super) fn is_drawn_cover(picture: &CoverPicture) -> bool {
+    if picture.is_the_one_named() {
+        has_bare_cover_form(picture.jpeg())
+    } else {
+        is_bare_cover(picture.jpeg())
     }
 }
 

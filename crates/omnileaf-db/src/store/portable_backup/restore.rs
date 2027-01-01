@@ -203,10 +203,7 @@ pub(super) fn write_registers(
         }
     }
     for cover in &data.covers {
-        set(
-            SeriesEditKey::Cover(cover.series).into(),
-            cover.value.clone(),
-        )?;
+        set(SeriesEditKey::Cover(cover.series).into(), cover.value()?)?;
     }
     for &book in data.removed.iter().flatten() {
         set(RemovalKey::Removed(book).into(), Value::Bool(true))?;

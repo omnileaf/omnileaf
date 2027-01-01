@@ -47,16 +47,18 @@ pub enum SeriesCoverChange {
 impl CoverPicture {
     /// Names a JPEG of a size a library keeps.
     pub fn new(jpeg: Vec<u8>) -> Result<Self, Error> {
+        Self::named(PictureName::of(&jpeg), jpeg)
+    }
+
+    /// Takes a JPEG under the name its cover has elsewhere, where the same page may have been drawn to other bytes.
+    pub fn named(name: PictureName, jpeg: Vec<u8>) -> Result<Self, Error> {
         if jpeg.is_empty() || jpeg.len() > MAX_COVER_PICTURE_BYTES {
             return Err(Error::CoverPictureSize {
                 bytes: jpeg.len(),
                 max: MAX_COVER_PICTURE_BYTES,
             });
         }
-        Ok(Self {
-            name: PictureName::of(&jpeg),
-            jpeg,
-        })
+        Ok(Self { name, jpeg })
     }
 
     #[must_use]
@@ -67,6 +69,11 @@ impl CoverPicture {
     #[must_use]
     pub fn jpeg(&self) -> &[u8] {
         &self.jpeg
+    }
+
+    /// Whether it is, byte for byte, the picture drawn where its cover was chosen.
+    pub(crate) fn is_the_one_named(&self) -> bool {
+        PictureName::of(&self.jpeg) == self.name
     }
 }
 
@@ -97,7 +104,7 @@ impl CoverOrigin {
     }
 }
 
-/// Puts other bytes under a name that is already kept, as damage to the library's file would.
+/// Puts other bytes under a name that is already kept, as damage to the library's file or another drawing of the page would.
 #[cfg(test)]
 pub(super) fn damage(
     connection: &Connection,
@@ -126,7 +133,14 @@ pub fn keeps_cover_picture(connection: &Connection, name: PictureName) -> Result
         .query_row([name.as_bytes()], |row| row.get(0))?)
 }
 
+/// Keeps a picture in place of another under its name, unless that one is the picture the name was made from and this is not.
 pub(crate) fn keep(connection: &Connection, picture: &CoverPicture) -> Result<(), Error> {
+    if !picture.is_the_one_named()
+        && cover_picture(connection, picture.name)?
+            .is_some_and(|held| PictureName::of(&held) == picture.name)
+    {
+        return Ok(());
+    }
     connection
         .prepare_cached(KEEP)?
         .execute((picture.name.as_bytes(), &picture.jpeg))?;

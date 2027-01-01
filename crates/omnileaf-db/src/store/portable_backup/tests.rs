@@ -54,7 +54,7 @@ pub(super) async fn version_one(store: &Store) -> Vec<u8> {
                     v2::limits::MOST_SESSIONS,
                     FORMAT_LIMITS.budget,
                 )?
-                .0,
+                .data,
             )
         })
         .await
@@ -1109,7 +1109,7 @@ async fn bounds_the_cumulative_note_record_bytes_while_reading_a_snapshot() {
     let checked = |budget| {
         store.database().read(move |connection| {
             let profile = ProfileId::default_profile();
-            export::read(connection, profile, 0, budget).map(|(data, _)| data.notes.len())
+            export::read(connection, profile, 0, budget).map(|read| read.data.notes.len())
         })
     };
 

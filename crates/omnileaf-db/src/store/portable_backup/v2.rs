@@ -412,7 +412,7 @@ pub(super) fn read_header(source: impl Read, format: u8) -> Result<BackupHeader,
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ReadFor {
     Header,
-    /// Every record, each picture known by its name alone.
+    /// Every record, a picture that is the one its name was made from not decoded.
     Check,
     /// Every record, each picture decoded too.
     Restore,

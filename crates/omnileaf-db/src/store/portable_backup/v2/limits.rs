@@ -35,8 +35,8 @@ pub(in crate::store::portable_backup) const MOST_SERIES_EDITS: usize = 100_000;
 pub(in crate::store::portable_backup) const MOST_REMOVED_BOOKS: usize = 1_000_000;
 pub(in crate::store::portable_backup) const MOST_FOLDERS: usize = 1_000;
 pub(in crate::store::portable_backup) const MOST_COVERS: usize = 100_000;
-/// The bytes a chosen cover's value may take, seven more than the longest this version writes.
-pub(in crate::store::portable_backup) const MOST_COVER_VALUE_BYTES: usize = 64;
+/// The bytes a chosen cover's value may ever take, with room for what later versions add to one.
+pub(in crate::store::portable_backup) const MOST_COVER_VALUE_BYTES: usize = 256;
 pub(in crate::store::portable_backup) const MOST_COVER_PICTURES: usize = 10_000;
 pub(in crate::store::portable_backup) const MOST_COVER_PICTURE_BYTES: usize = 1024 * 1024;
 /// Every cover picture of one file together, half of what a whole file may hold.
@@ -149,7 +149,7 @@ mod tests {
                 MOST_COVER_PICTURES,
                 MOST_COVER_PICTURE_BYTES
             ],
-            [100_000, 64, 10_000, 1_048_576]
+            [100_000, 256, 10_000, 1_048_576]
         );
         assert_eq!(MOST_COVER_PICTURES_BYTES, 134_217_728);
         assert_eq!(MOST_UTC_OFFSET_MINUTES, 1_080);

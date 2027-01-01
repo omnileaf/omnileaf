@@ -3,7 +3,6 @@ use std::{
     fmt::Debug,
 };
 
-use omnileaf_imaging::has_bare_cover_form;
 use omnileaf_sync_proto::{ChosenCover, PictureName, ProfileId, SeriesId, Value};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
@@ -25,6 +24,7 @@ use super::{
     model::{
         Bookmark, Category, CategoryMember, Cover, FolderHint, FolderKind, HiddenBook, History,
         LibraryData, NotedBookmark, Preferences, Reading, SeriesEdit, Session, Tag, TagMember,
+        is_drawn_cover,
     },
     v2::{
         cover_picture_wire_bytes,
@@ -69,15 +69,23 @@ const FOLDERS: &str = concat!(
     " FROM library_root ORDER BY id"
 );
 
-/// Reads the library's data with its newest `most_sessions` sessions, telling how many older ones it left out.
+/// The library's data, and what stays out of a backup because its format can't hold it.
+pub(super) struct Read {
+    pub(super) data: LibraryData,
+    pub(super) sessions_left_out: u64,
+    pub(super) covers_left_out: u32,
+}
+
+/// Reads the library's data with its newest `most_sessions` sessions, all but the pictures of its covers.
 pub(super) fn read(
     connection: &Connection,
     profile: ProfileId,
     most_sessions: usize,
     budget: u64,
-) -> Result<(LibraryData, u64), Error> {
-    let (history, left_out) = read_history(connection, profile, most_sessions)?;
+) -> Result<Read, Error> {
+    let (history, sessions_left_out) = read_history(connection, profile, most_sessions)?;
     let taken_off = taken_off_since(connection, profile)?;
+    let (covers, covers_left_out) = read_covers(connection, &taken_off)?;
     let data = LibraryData {
         reading: rows(connection, READING, MOST_READING, |row| {
             let position: Option<u32> = row.get(1)?;
@@ -112,7 +120,7 @@ pub(super) fn read(
         category_members: read_category_members(connection, &taken_off)?,
         tag_members: read_tag_members(connection, &taken_off)?,
         series_edits: read_series_edits(connection, &taken_off)?,
-        covers: read_covers(connection, &taken_off)?,
+        covers,
         cover_pictures: Vec::new(),
         preferences: Preferences {
             view: library_view(connection)?,
@@ -130,7 +138,11 @@ pub(super) fn read(
         )?),
         folders: read_folders(connection)?,
     };
-    Ok((data, left_out))
+    Ok(Read {
+        data,
+        sessions_left_out,
+        covers_left_out,
+    })
 }
 
 fn read_history(
@@ -273,23 +285,33 @@ fn read_series_edits(
     Ok(edits)
 }
 
-/// Every cover chosen, also one whose picture is not here yet, and none of a series back to its own.
-fn read_covers(connection: &Connection, taken_off: &BTreeSet<Key>) -> Result<Vec<Cover>, Error> {
+/// Every cover chosen, also one whose picture is not here yet, and none of a series back to its own, with how many series hold a value no backup can.
+fn read_covers(
+    connection: &Connection,
+    taken_off: &BTreeSet<Key>,
+) -> Result<(Vec<Cover>, u32), Error> {
     let mut statement = connection.prepare(COVERS)?;
     let mut found = statement.query([ProfileId::shared().as_bytes()])?;
     let mut covers = Vec::new();
+    let mut left_out = 0_u32;
     while let Some(row) = found.next()? {
         let series: SeriesId = id(row, 0)?;
         let value = Value::from_cbor(&row.get::<_, Vec<u8>>(1)?).ok();
-        let is_kept = !taken_off.contains(&Key::SeriesEdit(SeriesEditKey::Cover(series)));
-        if let Some(value) = value.filter(|value| is_kept && ChosenCover::is_cover(value)) {
-            if covers.len() == MOST_COVERS {
-                return Err(Error::PortableBackupTooLarge);
-            }
-            covers.push(Cover { series, value });
+        if value == Some(Value::Null)
+            || taken_off.contains(&Key::SeriesEdit(SeriesEditKey::Cover(series)))
+        {
+            continue;
         }
+        let Some(cover) = value.and_then(|value| Cover::new(series, &value)) else {
+            left_out = left_out.saturating_add(1);
+            continue;
+        };
+        if covers.len() == MOST_COVERS {
+            return Err(Error::PortableBackupTooLarge);
+        }
+        covers.push(cover);
     }
-    Ok(covers)
+    Ok((covers, left_out))
 }
 
 /// Reads the pictures of the covers that fit in `room`, the picked ones before those drawn from a page, which can be drawn again, and tells how many series go without theirs.
@@ -300,7 +322,7 @@ pub(super) fn read_cover_pictures(
 ) -> Result<u32, Error> {
     let mut series_of: BTreeMap<PictureName, (bool, u32)> = BTreeMap::new();
     for cover in &data.covers {
-        if let Some(chosen) = ChosenCover::read(&cover.value) {
+        if let Some(chosen) = cover.chosen() {
             let (is_from_page, series) = series_of.entry(chosen.picture()).or_insert((true, 0));
             *is_from_page &= matches!(chosen, ChosenCover::Page { .. });
             *series += 1;
@@ -323,8 +345,8 @@ pub(super) fn read_cover_pictures(
             bytes <= bytes_left && taken <= room && data.cover_pictures.len() < MOST_COVER_PICTURES;
         let picture = if has_room {
             cover_picture(connection, name)?
-                .and_then(|jpeg| CoverPicture::new(jpeg).ok())
-                .filter(|picture| picture.name() == name && has_bare_cover_form(picture.jpeg()))
+                .and_then(|jpeg| CoverPicture::named(name, jpeg).ok())
+                .filter(is_drawn_cover)
         } else {
             None
         };

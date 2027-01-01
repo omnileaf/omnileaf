@@ -59,7 +59,7 @@ pub struct BackupCounts {
 pub struct ExportedBackup<W> {
     pub out: W,
     pub history_left_out: Option<HistoryLeftOut>,
-    /// How many series come back with the cover of their own files, as the pictures chosen for them had no room.
+    /// How many series come back with the cover of their own files, as what was chosen for them doesn't fit a backup.
     pub covers_left_out: u32,
 }
 
@@ -484,11 +484,14 @@ struct Contents {
 /// Reads within the caller's transaction, so every record comes from one snapshot of the library.
 fn read_contents(transaction: &Connection, limits: ExportLimits) -> Result<Contents, Error> {
     let profile = require_default_profile(transaction)?;
-    let (mut data, left_out) =
-        export::read(transaction, profile, limits.most_sessions, limits.budget)?;
+    let export::Read {
+        mut data,
+        sessions_left_out,
+        covers_left_out,
+    } = export::read(transaction, profile, limits.most_sessions, limits.budget)?;
     data.make_writable();
     let room = v2::room_left(&data, limits.budget)?;
-    let covers_left_out = export::read_cover_pictures(transaction, &mut data, room)?;
+    let without_picture = export::read_cover_pictures(transaction, &mut data, room)?;
     data.validate().map_err(|error| match error {
         Error::BackupDamaged => Error::PortableBackupUnwritable,
         other => other,
@@ -496,8 +499,8 @@ fn read_contents(transaction: &Connection, limits: ExportLimits) -> Result<Conte
     Ok(Contents {
         data,
         profile,
-        left_out,
-        covers_left_out,
+        left_out: sessions_left_out,
+        covers_left_out: covers_left_out.saturating_add(without_picture),
     })
 }
 

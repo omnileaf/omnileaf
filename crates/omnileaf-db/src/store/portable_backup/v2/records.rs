@@ -1,5 +1,5 @@
-use omnileaf_imaging::{has_bare_cover_form, is_bare_cover};
-use omnileaf_sync_proto::{CategoryId, ChosenCover, PictureName, ProfileId, Value};
+use omnileaf_imaging::is_bare_cover;
+use omnileaf_sync_proto::{CategoryId, PictureName, ProfileId};
 
 use crate::{
     adult_content::StoredAdultContent,
@@ -27,7 +27,7 @@ use super::{
 
 use super::super::model::{
     Bookmark, Category, CategoryMember, Cover, FolderHint, HiddenBook, NotedBookmark, Preferences,
-    Reading, SeriesEdit, Session, Tag, TagMember,
+    Reading, SeriesEdit, Session, Tag, TagMember, is_drawn_cover,
 };
 
 const HAS_TITLE: u8 = 1;
@@ -373,17 +373,12 @@ fn listed_name(body: &mut Body<'_>, names_left: &mut usize) -> Result<String, Re
 
 pub(super) fn put_cover(out: &mut Vec<u8>, cover: &Cover) {
     out.extend_from_slice(cover.series.as_bytes());
-    out.extend_from_slice(&cover.value.to_cbor());
+    out.extend_from_slice(cover.written());
 }
 
 pub(super) fn cover(body: &mut Body<'_>) -> Result<Cover, ReadFailure> {
     let series = body.id()?;
-    let written = body.rest();
-    Value::from_cbor(written)
-        .ok()
-        .filter(|value| ChosenCover::is_cover(value) && value.to_cbor() == written)
-        .map(|value| Cover { series, value })
-        .ok_or(ReadFailure::Damaged)
+    Cover::read(series, body.rest()).ok_or(ReadFailure::Damaged)
 }
 
 pub(super) fn put_cover_picture(out: &mut Vec<u8>, picture: &CoverPicture) {
@@ -391,21 +386,21 @@ pub(super) fn put_cover_picture(out: &mut Vec<u8>, picture: &CoverPicture) {
     out.extend_from_slice(picture.jpeg());
 }
 
-/// Takes only the picture its name tells, which a restore also decodes once, so it keeps only covers the app could have drawn.
+/// Takes only a cover the app could have drawn, which a restore always decodes once.
 pub(super) fn cover_picture(
     body: &mut Body<'_>,
     decodes: bool,
 ) -> Result<CoverPicture, ReadFailure> {
     let name: PictureName = body.id()?;
-    let jpeg = body.rest();
-    let is_cover = if decodes {
-        is_bare_cover(jpeg)
-    } else {
-        has_bare_cover_form(jpeg)
-    };
-    CoverPicture::new(jpeg.to_vec())
+    CoverPicture::named(name, body.rest().to_vec())
         .ok()
-        .filter(|picture| is_cover && picture.name() == name)
+        .filter(|picture| {
+            if decodes {
+                is_bare_cover(picture.jpeg())
+            } else {
+                is_drawn_cover(picture)
+            }
+        })
         .ok_or(ReadFailure::Damaged)
 }
 

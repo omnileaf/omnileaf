@@ -1,4 +1,4 @@
-use omnileaf_sync_proto::{CategoryId, ChosenCover, PictureName, ProfileId, TagId};
+use omnileaf_sync_proto::{CategoryId, PictureName, ProfileId, TagId};
 use rusqlite::{Connection, types::Value};
 
 use super::{
@@ -8,10 +8,10 @@ use super::{
         self,
         limits::{
             MOST_APP_VERSION_BYTES, MOST_BOOKMARKS, MOST_CATEGORIES, MOST_CATEGORY_ORDER,
-            MOST_COVERS, MOST_DECOMPRESSED_BYTES, MOST_DEVICE_BYTES, MOST_FOLDERS,
-            MOST_HIDDEN_FROM_HISTORY, MOST_LISTED_NAMES, MOST_MEMBERS, MOST_NAMES_IN_EDITS,
-            MOST_PAGES, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSION_MS,
-            MOST_SESSIONS, MOST_SUMMARY_BYTES, MOST_TAGS, MOST_TIME_MS,
+            MOST_COVER_VALUE_BYTES, MOST_COVERS, MOST_DECOMPRESSED_BYTES, MOST_DEVICE_BYTES,
+            MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY, MOST_LISTED_NAMES, MOST_MEMBERS,
+            MOST_NAMES_IN_EDITS, MOST_PAGES, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS,
+            MOST_SESSION_MS, MOST_SESSIONS, MOST_SUMMARY_BYTES, MOST_TAGS, MOST_TIME_MS,
         },
         test_stream,
     },
@@ -1226,8 +1226,12 @@ fn costliest_file() -> (Vec<u8>, RecordCounts, u32, u64) {
     let tag_member = |number: u32| [id(4, number / 2), id(3, number % count(MOST_TAGS))].concat();
     let cover = |number: u32| {
         let picture = PictureName::of(&number.to_be_bytes());
-        let value = omnileaf_sync_proto::Value::from(ChosenCover::Picture(picture)).to_cbor();
-        [&id(4, number)[..], &value].concat()
+        let value = omnileaf_sync_proto::Value::List(vec![
+            omnileaf_sync_proto::Value::Unsigned(1),
+            omnileaf_sync_proto::Value::Bytes(picture.as_bytes().to_vec()),
+            omnileaf_sync_proto::Value::Bytes(vec![0; MOST_COVER_VALUE_BYTES - 21]),
+        ]);
+        [&id(4, number)[..], &value.to_cbor()].concat()
     };
     let removed = |number: u32| id(5, number).to_vec();
     let folder = |_: u32| vec![1, 1, b'f', 0];

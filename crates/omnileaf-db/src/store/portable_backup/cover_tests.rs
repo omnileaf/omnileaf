@@ -38,32 +38,31 @@ const PICTURE: u8 = 0x36;
 const SERIES: u32 = 5;
 const END_OF_IMAGE: usize = 2;
 
+fn cover(series_number: u32, value: &Value) -> Cover {
+    Cover::new(series(series_number), value).unwrap()
+}
+
 pub(super) fn picked(series_number: u32, jpeg: &[u8]) -> Cover {
-    Cover {
-        series: series(series_number),
-        value: ChosenCover::Picture(PictureName::of(jpeg)).into(),
-    }
+    cover(
+        series_number,
+        &ChosenCover::Picture(PictureName::of(jpeg)).into(),
+    )
 }
 
 pub(super) fn from_a_page(series_number: u32, index: u32, jpeg: &[u8]) -> Cover {
-    Cover {
-        series: series(series_number),
-        value: ChosenCover::Page {
-            book: book(series_number, 2),
-            index,
-            placement: CoverPlacement::new(100_000, 50_000, 600_000).unwrap(),
-            picture: PictureName::of(jpeg),
-        }
-        .into(),
-    }
+    let page = ChosenCover::Page {
+        book: book(series_number, 2),
+        index,
+        placement: CoverPlacement::new(100_000, 50_000, 600_000).unwrap(),
+        picture: PictureName::of(jpeg),
+    };
+    cover(series_number, &page.into())
 }
 
 /// A kind of cover only a later version knows.
 pub(super) fn later_kind(series_number: u32) -> Cover {
-    Cover {
-        series: series(series_number),
-        value: Value::List(vec![Value::Unsigned(2), Value::Text("later".into())]),
-    }
+    let value = Value::List(vec![Value::Unsigned(2), Value::Text("later".into())]);
+    cover(series_number, &value)
 }
 
 pub(super) fn with_covers(data: LibraryData, covers: Vec<Cover>, jpegs: &[&[u8]]) -> LibraryData {
@@ -110,6 +109,21 @@ fn undrawable() -> Vec<u8> {
         .unwrap();
     let length = usize::from(u16::from_be_bytes([FIRST[marker + 2], FIRST[marker + 3]]));
     [&FIRST[..marker], &FIRST[marker + 2 + length..]].concat()
+}
+
+/// The cover of `named` as another drawing of it.
+fn drawn_again(named: &[u8], jpeg: &[u8]) -> CoverPicture {
+    CoverPicture::named(PictureName::of(named), jpeg.to_vec()).unwrap()
+}
+
+/// Puts other bytes under the name of a cover the library keeps.
+async fn put_under(store: &Store, named: &[u8], jpeg: &[u8]) {
+    let (name, jpeg) = (PictureName::of(named), jpeg.to_vec());
+    store
+        .database()
+        .write(move |transaction| series_cover::damage(transaction, name, &jpeg))
+        .await
+        .unwrap();
 }
 
 /// One series with this picture, in a file nothing else is wrong with.
@@ -402,13 +416,22 @@ async fn a_kept_picture_that_no_reader_would_take_is_left_out_and_told() {
 }
 
 #[tokio::test]
-async fn a_kept_picture_that_changed_since_it_was_named_is_left_out_and_told() {
-    let (_folder, store) = store_with("backup-covers-changed", &library_with_covers()).await;
-    store
-        .database()
-        .write(|transaction| series_cover::damage(transaction, PictureName::of(FIRST), SECOND))
-        .await
-        .unwrap();
+async fn a_cover_this_device_drew_itself_is_backed_up_under_the_name_it_has_elsewhere() {
+    let (_folder, store) = store_with("backup-covers-redrawn", &library_with_covers()).await;
+    put_under(&store, FIRST, SECOND).await;
+
+    let exported = export_within(&store, FORMAT_LIMITS.budget).await;
+
+    assert_eq!(exported.covers_left_out, 0);
+    let again = parsed(&exported.out).unwrap();
+    assert!(again.cover_pictures.contains(&drawn_again(FIRST, SECOND)));
+    assert!(PortableBackup::check(&exported.out[..], None).is_ok());
+}
+
+#[tokio::test]
+async fn a_kept_picture_that_was_damaged_is_left_out_and_told() {
+    let (_folder, store) = store_with("backup-covers-damaged", &library_with_covers()).await;
+    put_under(&store, FIRST, &undrawable()).await;
 
     let exported = export_within(&store, FORMAT_LIMITS.budget).await;
 
@@ -418,23 +441,82 @@ async fn a_kept_picture_that_changed_since_it_was_named_is_left_out_and_told() {
 }
 
 #[tokio::test]
-async fn a_restore_repairs_a_picture_that_was_damaged_here() {
+async fn a_restore_keeps_the_picture_a_cover_was_named_by_over_any_other_drawing_of_it() {
+    let original = library_with_covers();
+    let mut redrawn = original.clone();
+    for picture in &mut redrawn.cover_pictures {
+        if picture.name() == PictureName::of(FIRST) {
+            *picture = drawn_again(FIRST, SECOND);
+        }
+    }
+    let damaged = undrawable();
+    let cases: [(&[u8], &LibraryData, &[u8]); 4] = [
+        (SECOND, &original, FIRST),
+        (&damaged, &original, FIRST),
+        (FIRST, &redrawn, FIRST),
+        (&damaged, &redrawn, SECOND),
+    ];
+    for (at, (held, backup, kept)) in cases.into_iter().enumerate() {
+        let (_folder, store) = store_with(&format!("backup-covers-kept-{at}"), &original).await;
+        put_under(&store, FIRST, held).await;
+
+        restored(&store, backup).await;
+
+        let jpeg = store
+            .database()
+            .read(|connection| cover_picture(connection, PictureName::of(FIRST)))
+            .await
+            .unwrap();
+        assert!(jpeg.as_deref() == Some(kept), "{at}");
+    }
+}
+
+#[tokio::test]
+async fn a_value_no_backup_can_hold_is_left_out_and_told_and_never_fails_it() {
     let data = library_with_covers();
-    let (_folder, store) = store_with("backup-covers-repaired", &data).await;
+    let (_folder, store) = store_with("backup-covers-too-long", &data).await;
+    let too_long = Value::List(vec![
+        Value::Unsigned(2),
+        Value::Bytes(vec![0; MOST_COVER_VALUE_BYTES]),
+    ]);
     store
         .database()
-        .write(|transaction| series_cover::damage(transaction, PictureName::of(FIRST), SECOND))
+        .write(move |transaction| {
+            transaction.execute(
+                "UPDATE sync_register SET value = ?2
+                 WHERE entity = 'series' AND field = 'cover' AND id = ?1",
+                rusqlite::params![series(3).as_bytes(), too_long.to_cbor()],
+            )?;
+            Ok(())
+        })
         .await
         .unwrap();
 
-    restored(&store, &data).await;
+    let exported = export_within(&store, FORMAT_LIMITS.budget).await;
 
-    let jpeg = store
-        .database()
-        .read(|connection| cover_picture(connection, PictureName::of(FIRST)))
-        .await
-        .unwrap();
-    assert_eq!(jpeg.as_deref(), Some(FIRST));
+    assert_eq!(exported.covers_left_out, 1);
+    let mut rest = data.covers;
+    rest.retain(|cover| cover.series != series(3));
+    assert_eq!(parsed(&exported.out).unwrap().covers, rest);
+}
+
+#[test]
+fn carries_a_cover_later_versions_added_to_and_one_this_version_cannot_read() {
+    let later = Value::Bytes(vec![7; 32]);
+    let added_to = Value::List(vec![
+        Value::Unsigned(1),
+        Value::Bytes(PictureName::of(FIRST).as_bytes().to_vec()),
+        later.clone(),
+        later,
+    ]);
+    let unread = Value::List(vec![Value::Unsigned(0), Value::Unsigned(u64::MAX)]);
+    let data = with_covers(
+        invented_library(SERIES),
+        vec![cover(0, &added_to), cover(1, &unread)],
+        &[FIRST],
+    );
+
+    assert_eq!(parsed(&written(&data, true)).unwrap(), data);
 }
 
 #[test]
@@ -451,20 +533,31 @@ fn checking_a_written_backup_tells_what_reading_it_does_without_drawing_its_pict
 }
 
 #[test]
-fn checking_refuses_a_picture_that_is_not_the_one_its_name_tells() {
-    let misnamed = changed(&file_with(FIRST), |bodies| {
-        let at = first_of(bodies, PICTURE);
-        bodies[at].1.truncate(16);
-        bodies[at].1.extend_from_slice(SECOND);
-    });
-    let other = file_with(b"not a picture");
+fn checking_takes_another_drawing_under_a_name_only_once_it_decodes() {
+    let under_the_first = |picture: &[u8]| {
+        changed(&file_with(FIRST), |bodies| {
+            let at = first_of(bodies, PICTURE);
+            bodies[at].1.truncate(PICTURE_NAME_LENGTH);
+            bodies[at].1.extend_from_slice(picture);
+        })
+    };
+    let redrawn = under_the_first(SECOND);
 
-    for file in [&misnamed, &other] {
+    assert_eq!(
+        parsed(&redrawn).unwrap().cover_pictures,
+        [drawn_again(FIRST, SECOND)]
+    );
+    assert!(PortableBackup::check(&redrawn[..], None).is_ok());
+    for file in [
+        under_the_first(&undrawable()),
+        under_the_first(b"not a picture"),
+        file_with(b"not a picture"),
+    ] {
         assert!(matches!(
             PortableBackup::check(&file[..], None),
             Err(Error::BackupDamaged)
         ));
-        assert!(is_damaged(file));
+        assert!(is_damaged(&file));
     }
 }
 
@@ -536,8 +629,8 @@ fn refuses_hostile_covers_and_pictures() {
         ("a mark", Value::Bool(true)),
         ("no kind", Value::List(Vec::new())),
         (
-            "a known kind cut short",
-            Value::List(vec![Value::Unsigned(1)]),
+            "no number for its kind",
+            Value::List(vec![Value::Text("1".into())]),
         ),
     ];
     for (case, value) in values {
@@ -588,7 +681,7 @@ fn refuses_covers_and_pictures_twice_out_of_order_or_without_each_other() {
 }
 
 #[test]
-fn takes_a_value_of_64_bytes_and_a_picture_of_a_mebibyte_and_none_longer() {
+fn takes_a_value_of_256_bytes_and_a_picture_of_a_mebibyte_and_none_longer() {
     let value = |bytes: usize| {
         let text = "a".repeat(bytes - 4);
         Value::List(vec![Value::Unsigned(2), Value::Text(text)])
@@ -597,27 +690,28 @@ fn takes_a_value_of_64_bytes_and_a_picture_of_a_mebibyte_and_none_longer() {
         value(MOST_COVER_VALUE_BYTES).to_cbor().len(),
         MOST_COVER_VALUE_BYTES
     );
-    let with_first = |value: Value| {
-        let covers = vec![
-            picked(0, FIRST),
-            Cover {
-                series: series(1),
-                value,
-            },
-        ];
-        written(
-            &with_covers(LibraryData::default(), covers, &[FIRST]),
-            false,
-        )
-    };
+    let covers = vec![picked(0, FIRST), later_kind(1)];
+    let bare = written(
+        &with_covers(LibraryData::default(), covers, &[FIRST]),
+        false,
+    );
     let file = |value: Value, picture: &[u8]| {
-        changed(&with_first(value), |bodies| {
-            let cover = first_of(bodies, COVER);
-            bodies[cover].1.truncate(16);
+        changed(&bare, |bodies| {
             let named = Value::from(ChosenCover::Picture(PictureName::of(picture)));
-            bodies[cover].1.extend_from_slice(&named.to_cbor());
-            let drawn = first_of(bodies, PICTURE);
-            bodies[drawn].1 = [&PictureName::of(picture).as_bytes()[..], picture].concat();
+            for (kind, body) in bodies.iter_mut() {
+                let is_first = body.starts_with(series(0).as_bytes());
+                match *kind {
+                    COVER => {
+                        body.truncate(16);
+                        let value = if is_first { &named } else { &value };
+                        body.extend_from_slice(&value.to_cbor());
+                    }
+                    PICTURE => {
+                        *body = [&PictureName::of(picture).as_bytes()[..], picture].concat();
+                    }
+                    _ => {}
+                }
+            }
         })
     };
     let (longest, largest) = (
