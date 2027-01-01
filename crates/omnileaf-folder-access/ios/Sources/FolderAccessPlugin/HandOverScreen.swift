@@ -130,7 +130,7 @@ final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
 
 /// The share sheet names an activity only once one was chosen.
 @MainActor
-final class OfferedFile: NSObject, UIActivityItemSource {
+final class OfferedFile: NSObject, @preconcurrency UIActivityItemSource {
   private let file: URL
   var chosen: () -> Void = {}
 
