@@ -323,7 +323,7 @@ async function holdSlidesAt(page: Page, share: number): Promise<void> {
 
 async function slowSlides(page: Page): Promise<void> {
   await page.addStyleTag({
-    content: `:root, :root * { --native-duration-slide: ${String(SLOW_SLIDE_MS)}ms !important; }`,
+    content: `:root, :root * { --native-duration-slide: ${String(SLOW_SLIDE_MS)}ms !important; --native-duration-fast-spatial: ${String(SLOW_SLIDE_MS)}ms !important; }`,
   });
 }
 
@@ -2139,9 +2139,11 @@ test.describe("turning between books", () => {
   let previousBookOpened: Promise<void> = Promise.resolve();
   let seriesRead: Promise<void> = Promise.resolve();
   let isNextBookMadeReady = true;
+  let nextBookReadied: Promise<void> = Promise.resolve();
 
   test.afterEach(() => {
     isNextBookMadeReady = true;
+    nextBookReadied = Promise.resolve();
     seriesRead = Promise.resolve();
     nextBookOpened = Promise.resolve();
     nextBookFailsWith = undefined;
@@ -2152,7 +2154,10 @@ test.describe("turning between books", () => {
   test.use({
     backend: {
       ...DEFAULT_BACKEND,
-      readyBook: () => isNextBookMadeReady,
+      readyBook: async () => {
+        await nextBookReadied;
+        return isNextBookMadeReady;
+      },
       seriesOverview: async (id) => {
         await seriesRead;
         return DEFAULT_BACKEND.seriesOverview(id);
@@ -2694,6 +2699,66 @@ test.describe("turning between books", () => {
     await page.clock.runFor(1);
     await expect(words).toBeVisible();
   });
+
+  async function countWordsTakenAway(
+    page: Page,
+    words: Locator,
+  ): Promise<() => Promise<number>> {
+    const taken = await words.evaluateHandle((said) => {
+      const seen = { count: 0 };
+      new MutationObserver(() => {
+        seen.count += said.checkVisibility() ? 0 : 1;
+      }).observe(document.body, {
+        attributes: true,
+        childList: true,
+        subtree: true,
+      });
+      return seen;
+    });
+    return async () => {
+      await framesPassed(page);
+      await framesPassed(page);
+      return taken.evaluate(({ count }) => count);
+    };
+  }
+
+  for (const { turned, begin } of [
+    {
+      turned: "a key turned to it",
+      begin: async (page: Page) => {
+        await page.keyboard.press("ArrowRight");
+        await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+      },
+    },
+    {
+      turned: "a finger began to drag it in",
+      begin: (page: Page) => dragBy(page, -DRAG_PX),
+    },
+  ]) {
+    test(
+      `keeps saying that the next book is loading when that is got ready after ${turned}`,
+      { tag: "@native" },
+      async ({ page }) => {
+        const readied = Promise.withResolvers<undefined>();
+        nextBookReadied = readied.promise;
+        nextBookOpened = new Promise(() => undefined);
+        await onUpNextOnAPausedClock(page);
+        const words = page.locator(`${BOOK_LOADING} p`);
+        await begin(page);
+        await page.clock.runFor(SPINNER_DELAY_MS);
+        await expect(words).toBeVisible();
+        const wordsTakenAway = await countWordsTakenAway(page, words);
+
+        readied.resolve(undefined);
+        await page.clock.resume();
+
+        expect(await wordsTakenAway()).toBe(0);
+        await page.mouse.up();
+        expect(await wordsTakenAway()).toBe(0);
+        await expect(words).toBeVisible();
+      },
+    );
+  }
 
   test("goes on at once from where a swipe let go of it, though the next book opens late", async ({
     page,

@@ -3757,7 +3757,13 @@
     class="flex flex-col items-center justify-center px-xl text-center block-full inline-full"
   >
     {#if view.isOnScreen}
-      <div {@attach (words: HTMLElement) => showWhenSlow(words, saidAfterMs)}>
+      <div
+        {@attach (words: HTMLElement) =>
+          showWhenSlow(
+            words,
+            untrack(() => saidAfterMs),
+          )}
+      >
         <PageLoading {label} surface={look.background} />
       </div>
     {/if}
@@ -3772,7 +3778,8 @@
   {@render bookLoading(
     {
       isCurrent,
-      isOnScreen: isOnScreen && (leaving === "next" || !isNextBookReady),
+      isOnScreen:
+        isOnScreen && (leaving === "next" || !untrack(() => isNextBookReady)),
     },
     nextLoading,
     isNextBookReady
