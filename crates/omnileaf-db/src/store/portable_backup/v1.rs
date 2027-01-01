@@ -432,6 +432,8 @@ impl TryFrom<Backup> for model::LibraryData {
                 })
             })?,
             series_edits: ids(backup.series_edits, model::SeriesEdit::try_from)?,
+            covers: Vec::new(),
+            cover_pictures: Vec::new(),
             preferences: backup.preferences.try_into()?,
             history: None,
             removed: None,

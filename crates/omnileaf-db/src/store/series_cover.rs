@@ -1,3 +1,5 @@
+use std::fmt;
+
 use omnileaf_sync_proto::{
     BookId, ChosenCover, CoverPlacement, PictureName, PictureNameError, SeriesId,
 };
@@ -5,7 +7,8 @@ use rusqlite::{Connection, OptionalExtension, Row, types::Type};
 
 use crate::{Error, limits::MAX_COVER_PICTURE_BYTES};
 
-const KEEP: &str = "INSERT OR IGNORE INTO series_cover_picture (name, jpeg) VALUES (?1, ?2)";
+const KEEP: &str = "INSERT INTO series_cover_picture (name, jpeg) VALUES (?1, ?2)
+    ON CONFLICT (name) DO UPDATE SET jpeg = excluded.jpeg WHERE jpeg <> excluded.jpeg";
 const KEPT: &str = "SELECT jpeg FROM series_cover_picture WHERE name = ?1";
 const IS_KEPT: &str = "SELECT EXISTS (SELECT 1 FROM series_cover_picture WHERE name = ?1)";
 const SHOWN: &str = "SELECT name, jpeg FROM series_cover_picture
@@ -67,6 +70,15 @@ impl CoverPicture {
     }
 }
 
+impl fmt::Debug for CoverPicture {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("CoverPicture")
+            .field("bytes", &self.jpeg.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl CoverOrigin {
     pub(crate) const fn showing(self, picture: PictureName) -> ChosenCover {
         match self {
@@ -83,6 +95,20 @@ impl CoverOrigin {
             Self::Picture => ChosenCover::Picture(picture),
         }
     }
+}
+
+/// Puts other bytes under a name that is already kept, as damage to the library's file would.
+#[cfg(test)]
+pub(super) fn damage(
+    connection: &Connection,
+    name: PictureName,
+    bytes: &[u8],
+) -> Result<(), Error> {
+    connection.execute(
+        "UPDATE series_cover_picture SET jpeg = ?2 WHERE name = ?1",
+        rusqlite::params![name.as_bytes(), bytes],
+    )?;
+    Ok(())
 }
 
 /// Reads the JPEG kept for a chosen cover.

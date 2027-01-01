@@ -1,6 +1,10 @@
-use std::{collections::BTreeSet, fmt::Debug};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Debug,
+};
 
-use omnileaf_sync_proto::{ProfileId, SeriesId};
+use omnileaf_imaging::has_bare_cover_form;
+use omnileaf_sync_proto::{ChosenCover, PictureName, ProfileId, SeriesId, Value};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
@@ -12,20 +16,22 @@ use crate::{
     library_tabs::library_tabs,
     library_view::library_view,
     store::{
-        BookmarkNote, Key, LabelKey, SeriesEditKey, series_carry::taken_off_since,
-        series_edit::series_edits,
+        BookmarkNote, CoverPicture, Key, LabelKey, SeriesEditKey, cover_picture,
+        series_carry::taken_off_since, series_edit::series_edits,
     },
 };
 
 use super::{
     model::{
-        Bookmark, Category, CategoryMember, FolderHint, FolderKind, HiddenBook, History,
+        Bookmark, Category, CategoryMember, Cover, FolderHint, FolderKind, HiddenBook, History,
         LibraryData, NotedBookmark, Preferences, Reading, SeriesEdit, Session, Tag, TagMember,
     },
     v2::{
+        cover_picture_wire_bytes,
         limits::{
-            MOST_BOOKMARKS, MOST_CATEGORIES, MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY, MOST_MEMBERS,
-            MOST_NAME_BYTES, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_TAGS,
+            MOST_BOOKMARKS, MOST_CATEGORIES, MOST_COVER_PICTURES, MOST_COVER_PICTURES_BYTES,
+            MOST_COVERS, MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY, MOST_MEMBERS, MOST_NAME_BYTES,
+            MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_TAGS,
         },
         rules::{cleaned, cleaned_within},
     },
@@ -46,6 +52,9 @@ const TAG_MEMBERS: &str = "SELECT series_id, membership.tag_id
     FROM series_label_tag AS membership JOIN label_tag USING (tag_id)
     ORDER BY series_id, membership.tag_id";
 const EDITED_SERIES: &str = "SELECT series_id FROM series_edit ORDER BY series_id";
+const COVERS: &str = "SELECT id, value FROM sync_register
+    WHERE profile = ?1 AND entity = 'series' AND field = 'cover' ORDER BY id";
+const PICTURE_BYTES: &str = "SELECT length(jpeg) FROM series_cover_picture WHERE name = ?1";
 const NEWEST_SESSIONS: &str = "SELECT book_id, started_at_ms, ended_at_ms, utc_offset_minutes,
         first_page, page, page_count
     FROM reading_session WHERE profile = ?1 ORDER BY started_at_ms DESC, id DESC LIMIT ?2";
@@ -103,6 +112,8 @@ pub(super) fn read(
         category_members: read_category_members(connection, &taken_off)?,
         tag_members: read_tag_members(connection, &taken_off)?,
         series_edits: read_series_edits(connection, &taken_off)?,
+        covers: read_covers(connection, &taken_off)?,
+        cover_pictures: Vec::new(),
         preferences: Preferences {
             view: library_view(connection)?,
             listing: library_listing(connection)?,
@@ -260,6 +271,73 @@ fn read_series_edits(
         }
     }
     Ok(edits)
+}
+
+/// Every cover chosen, also one whose picture is not here yet, and none of a series back to its own.
+fn read_covers(connection: &Connection, taken_off: &BTreeSet<Key>) -> Result<Vec<Cover>, Error> {
+    let mut statement = connection.prepare(COVERS)?;
+    let mut found = statement.query([ProfileId::shared().as_bytes()])?;
+    let mut covers = Vec::new();
+    while let Some(row) = found.next()? {
+        let series: SeriesId = id(row, 0)?;
+        let value = Value::from_cbor(&row.get::<_, Vec<u8>>(1)?).ok();
+        let is_kept = !taken_off.contains(&Key::SeriesEdit(SeriesEditKey::Cover(series)));
+        if let Some(value) = value.filter(|value| is_kept && ChosenCover::is_cover(value)) {
+            if covers.len() == MOST_COVERS {
+                return Err(Error::PortableBackupTooLarge);
+            }
+            covers.push(Cover { series, value });
+        }
+    }
+    Ok(covers)
+}
+
+/// Reads the pictures of the covers that fit in `room`, the picked ones before those drawn from a page, which can be drawn again, and tells how many series go without theirs.
+pub(super) fn read_cover_pictures(
+    connection: &Connection,
+    data: &mut LibraryData,
+    mut room: u64,
+) -> Result<u32, Error> {
+    let mut series_of: BTreeMap<PictureName, (bool, u32)> = BTreeMap::new();
+    for cover in &data.covers {
+        if let Some(chosen) = ChosenCover::read(&cover.value) {
+            let (is_from_page, series) = series_of.entry(chosen.picture()).or_insert((true, 0));
+            *is_from_page &= matches!(chosen, ChosenCover::Page { .. });
+            *series += 1;
+        }
+    }
+    let mut wanted: Vec<_> = series_of.into_iter().collect();
+    wanted.sort_by_key(|&(name, (is_from_page, _))| (is_from_page, name));
+    let mut bytes_left = MOST_COVER_PICTURES_BYTES;
+    let mut left_out = 0_u32;
+    let mut size_of = connection.prepare(PICTURE_BYTES)?;
+    for (name, (_, series)) in wanted {
+        let Some(bytes) = size_of
+            .query_row([name.as_bytes()], |row| row.get::<_, u64>(0))
+            .optional()?
+        else {
+            continue;
+        };
+        let taken = cover_picture_wire_bytes(bytes);
+        let has_room =
+            bytes <= bytes_left && taken <= room && data.cover_pictures.len() < MOST_COVER_PICTURES;
+        let picture = if has_room {
+            cover_picture(connection, name)?
+                .and_then(|jpeg| CoverPicture::new(jpeg).ok())
+                .filter(|picture| picture.name() == name && has_bare_cover_form(picture.jpeg()))
+        } else {
+            None
+        };
+        if let Some(picture) = picture {
+            bytes_left -= bytes;
+            room -= taken;
+            data.cover_pictures.push(picture);
+        } else {
+            left_out = left_out.saturating_add(series);
+        }
+    }
+    data.cover_pictures.sort_by_key(CoverPicture::name);
+    Ok(left_out)
 }
 
 fn id<T>(row: &Row<'_>, column: usize) -> rusqlite::Result<T>

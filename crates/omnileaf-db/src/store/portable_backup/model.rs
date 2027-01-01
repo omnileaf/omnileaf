@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use omnileaf_sync_proto::{BookId, CategoryId, SeriesId, TagId, norm};
+use omnileaf_sync_proto::{
+    BookId, CategoryId, ChosenCover, PictureName, SeriesId, TagId, Value, norm,
+};
 
 use crate::{
     Error,
@@ -8,7 +10,7 @@ use crate::{
     catalog::SeriesListing,
     library_tabs::{StoredTab, TabPlace},
     library_view::StoredLibraryView,
-    store::{BookmarkNote, EditedPerson, SeriesEdits},
+    store::{BookmarkNote, CoverPicture, EditedPerson, SeriesEdits},
 };
 
 pub(super) use crate::store::session::PastSession as Session;
@@ -19,6 +21,7 @@ use super::{
         RecordCounts,
         limits::{
             DESKTOP_COVERS_PER_ROW, MOST_BOOKMARKS, MOST_CATEGORIES, MOST_CATEGORY_ORDER,
+            MOST_COVER_PICTURES, MOST_COVER_PICTURES_BYTES, MOST_COVER_VALUE_BYTES, MOST_COVERS,
             MOST_FOLDERS, MOST_HIDDEN_FILE_TYPES, MOST_HIDDEN_FROM_HISTORY, MOST_LISTED_NAMES,
             MOST_MEMBERS, MOST_NAME_BYTES, MOST_NAMES_IN_EDITS, MOST_NOTE_CHARACTERS, MOST_PAGES,
             MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSION_MS, MOST_SESSIONS,
@@ -39,6 +42,9 @@ pub(super) struct LibraryData {
     pub(super) category_members: Vec<CategoryMember>,
     pub(super) tag_members: Vec<TagMember>,
     pub(super) series_edits: Vec<SeriesEdit>,
+    pub(super) covers: Vec<Cover>,
+    /// The pictures of chosen covers the library holds and the file has room for.
+    pub(super) cover_pictures: Vec<CoverPicture>,
     pub(super) preferences: Preferences,
     /// Reading history, which a version 1 file never held and so leaves as it is.
     pub(super) history: Option<History>,
@@ -125,6 +131,13 @@ pub(super) struct SeriesEdit {
     pub(super) edits: SeriesEdits,
 }
 
+/// The cover chosen for a series, kept as its register holds it, so one of a kind only a later version knows travels too.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Cover {
+    pub(super) series: SeriesId,
+    pub(super) value: Value,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Preferences {
     pub(super) view: Option<StoredLibraryView>,
@@ -162,6 +175,7 @@ impl LibraryData {
             && self.categories.is_empty()
             && self.tags.is_empty()
             && self.series_edits.is_empty()
+            && self.covers.is_empty()
             && self.removed.as_ref().is_none_or(Vec::is_empty)
             && self
                 .folders
@@ -182,6 +196,7 @@ impl LibraryData {
             edit.edits = writable_edits(std::mem::take(&mut edit.edits));
         }
         self.series_edits.retain(|edit| !edit.edits.is_empty());
+        self.covers.retain(Cover::is_valid);
         for folder in &mut self.folders {
             folder.name = writable_name(&folder.name);
             folder.place = cleaned_within(&folder.place, MOST_NAME_BYTES);
@@ -283,6 +298,8 @@ impl LibraryData {
             category_members: count(self.category_members.len()),
             tag_members: count(self.tag_members.len()),
             series_edits: count(self.series_edits.len()),
+            covers: count(self.covers.len()),
+            cover_pictures: count(self.cover_pictures.len()),
             removed_books: count(self.removed.as_ref().map_or(0, Vec::len)),
             folders: count(self.folders.len()),
         }
@@ -314,6 +331,8 @@ impl LibraryData {
             (self.category_members.len(), MOST_MEMBERS),
             (self.tag_members.len(), MOST_MEMBERS),
             (self.series_edits.len(), MOST_SERIES_EDITS),
+            (self.covers.len(), MOST_COVERS),
+            (self.cover_pictures.len(), MOST_COVER_PICTURES),
             (
                 self.removed.as_ref().map_or(0, Vec::len),
                 MOST_REMOVED_BOOKS,
@@ -349,6 +368,7 @@ impl LibraryData {
                 .map(|member| (member.series, member.tag)),
         )?;
         unique(self.series_edits.iter().map(|edit| edit.series))?;
+        self.validate_covers()?;
         unique(self.removed.iter().flatten())?;
         if let Some(history) = history {
             history.validate()?;
@@ -387,6 +407,35 @@ impl LibraryData {
             return Err(Error::BackupDamaged);
         }
         self.preferences.validate(&categories)
+    }
+
+    /// Covers and their pictures in ascending order, each picture that of a cover in the file.
+    fn validate_covers(&self) -> Result<(), Error> {
+        let bytes: usize = self
+            .cover_pictures
+            .iter()
+            .map(|picture| picture.jpeg().len())
+            .sum();
+        if u64::try_from(bytes).is_ok_and(|bytes| bytes > MOST_COVER_PICTURES_BYTES) {
+            return Err(Error::PortableBackupTooLarge);
+        }
+        let shown: BTreeSet<PictureName> = self.covers.iter().filter_map(Cover::picture).collect();
+        let is_valid = self
+            .covers
+            .is_sorted_by(|one, next| one.series < next.series)
+            && self.covers.iter().all(Cover::is_valid)
+            && self
+                .cover_pictures
+                .is_sorted_by(|one, next| one.name() < next.name())
+            && self
+                .cover_pictures
+                .iter()
+                .all(|picture| shown.contains(&picture.name()));
+        if is_valid {
+            Ok(())
+        } else {
+            Err(Error::BackupDamaged)
+        }
     }
 
     fn validate_notes(&self, bookmarks: &BTreeSet<(BookId, u32)>) -> Result<(), Error> {
@@ -462,6 +511,17 @@ impl Session {
 impl FolderHint {
     fn is_valid(&self) -> bool {
         is_clean_name(&self.name) && is_clean_text(&self.place, MOST_NAME_BYTES)
+    }
+}
+
+impl Cover {
+    /// The picture shown for it, unless it is of a kind only a later version knows.
+    pub(super) fn picture(&self) -> Option<PictureName> {
+        ChosenCover::read(&self.value).map(|cover| cover.picture())
+    }
+
+    fn is_valid(&self) -> bool {
+        ChosenCover::is_cover(&self.value) && self.value.to_cbor().len() <= MOST_COVER_VALUE_BYTES
     }
 }
 

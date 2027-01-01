@@ -29,6 +29,7 @@ pub(super) use v2::limits::MOST_PAGES as BOOKMARK_NOTE_PAGE_LIMIT;
 
 pub use model::{FolderHint, FolderKind};
 pub use restore_mark::RestoreId;
+use v2::ReadFor;
 pub use v2::{BackupHeader, BackupPassword, RecordCounts};
 
 pub struct PortableBackup {
@@ -53,11 +54,13 @@ pub struct BackupCounts {
     pub tags: u32,
 }
 
-/// A backup written into `out`, and whether older reading history was left out to keep it within the format's limits.
+/// A backup written into `out`, and what was left out to keep it within the format's limits.
 #[derive(Debug)]
 pub struct ExportedBackup<W> {
     pub out: W,
     pub history_left_out: Option<HistoryLeftOut>,
+    /// How many series come back with the cover of their own files, as the pictures chosen for them had no room.
+    pub covers_left_out: u32,
 }
 
 /// Reading sessions a backup left out, the oldest first, so a later screen can say so once.
@@ -94,20 +97,32 @@ pub struct BackupMaking {
 impl PortableBackup {
     /// Reads a whole backup of any format this build knows, refusing it before anything is written when any part fails its check.
     pub fn read(source: impl Read) -> Result<Self, Error> {
-        Self::open(source, None)
+        Self::open(source, None, ReadFor::Restore)
     }
 
     /// Reads a backup sealed with a password, or one without, which ignores the password.
     pub fn read_with_password(source: impl Read, password: &BackupPassword) -> Result<Self, Error> {
-        Self::open(source, Some(password))
+        Self::open(source, Some(password), ReadFor::Restore)
     }
 
-    fn open(mut source: impl Read, password: Option<&BackupPassword>) -> Result<Self, Error> {
+    /// Tells what a backup this app wrote holds, refusing it as a read does, except that its pictures are known by their names and not decoded, so nothing is handed back to restore.
+    pub fn check(
+        source: impl Read,
+        password: Option<&BackupPassword>,
+    ) -> Result<BackupSummary, Error> {
+        Self::open(source, password, ReadFor::Check).map(|backup| backup.summary())
+    }
+
+    fn open(
+        mut source: impl Read,
+        password: Option<&BackupPassword>,
+        purpose: ReadFor,
+    ) -> Result<Self, Error> {
         let format = read_format(&mut source)?;
         let (header, data) = match format {
             v1::VERSION => (None, v1::read(source)?),
-            v2::FORMAT | v2::FORMAT_WITH_NOTES => {
-                let (header, data) = v2::read(source, password, format)?;
+            v2::FORMAT | v2::FORMAT_WITH_NOTES | v2::FORMAT_WITH_COVERS => {
+                let (header, data) = v2::read(source, password, format, purpose)?;
                 (Some(header), data)
             }
             0 => return Err(Error::BackupDamaged),
@@ -180,7 +195,9 @@ fn home_tree_of(connection: &Connection) -> Result<Option<String>, Error> {
 pub fn read_backup_header(mut source: impl Read) -> Result<Option<BackupHeader>, Error> {
     match read_format(&mut source)? {
         v1::VERSION => Ok(None),
-        format @ (v2::FORMAT | v2::FORMAT_WITH_NOTES) => v2::read_header(source, format).map(Some),
+        format @ (v2::FORMAT | v2::FORMAT_WITH_NOTES | v2::FORMAT_WITH_COVERS) => {
+            v2::read_header(source, format).map(Some)
+        }
         0 => Err(Error::BackupDamaged),
         format => Err(Error::BackupFromNewerApp { format }),
     }
@@ -355,7 +372,8 @@ pub(super) fn restore_on(
 ) -> Result<(), Error> {
     let profile = require_default_profile(transaction)?;
     let preferences = {
-        let data = backup.data;
+        let mut data = backup.data;
+        restore::keep_cover_pictures(transaction, std::mem::take(&mut data.cover_pictures))?;
         restore::clear_registers(transaction, data.removed.is_some())?;
         restore::write_registers(transaction, &data, now)?;
         restore::replace_notes(transaction, profile, &data.notes)?;
@@ -460,6 +478,7 @@ struct Contents {
     data: model::LibraryData,
     profile: ProfileId,
     left_out: u64,
+    covers_left_out: u32,
 }
 
 /// Reads within the caller's transaction, so every record comes from one snapshot of the library.
@@ -468,6 +487,8 @@ fn read_contents(transaction: &Connection, limits: ExportLimits) -> Result<Conte
     let (mut data, left_out) =
         export::read(transaction, profile, limits.most_sessions, limits.budget)?;
     data.make_writable();
+    let room = v2::room_left(&data, limits.budget)?;
+    let covers_left_out = export::read_cover_pictures(transaction, &mut data, room)?;
     data.validate().map_err(|error| match error {
         Error::BackupDamaged => Error::PortableBackupUnwritable,
         other => other,
@@ -476,6 +497,7 @@ fn read_contents(transaction: &Connection, limits: ExportLimits) -> Result<Conte
         data,
         profile,
         left_out,
+        covers_left_out,
     })
 }
 
@@ -512,6 +534,7 @@ fn write_contents<W: Write>(
         mut data,
         profile,
         mut left_out,
+        covers_left_out,
     } = contents;
     loop {
         let header = header(making, profile, &data);
@@ -532,6 +555,7 @@ fn write_contents<W: Write>(
     Ok(ExportedBackup {
         out,
         history_left_out,
+        covers_left_out,
     })
 }
 
@@ -591,6 +615,12 @@ mod golden_v2;
 
 #[cfg(test)]
 mod golden_v3;
+
+#[cfg(test)]
+mod golden_v4;
+
+#[cfg(test)]
+mod cover_tests;
 
 #[cfg(test)]
 mod format_tests;

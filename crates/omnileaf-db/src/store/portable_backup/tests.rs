@@ -598,6 +598,8 @@ fn limit_sized(from_book: u32, page: u32) -> model::LibraryData {
         category_members: Vec::new(),
         tag_members: Vec::new(),
         series_edits: Vec::new(),
+        covers: Vec::new(),
+        cover_pictures: Vec::new(),
         preferences: model::Preferences {
             view: None,
             listing: None,

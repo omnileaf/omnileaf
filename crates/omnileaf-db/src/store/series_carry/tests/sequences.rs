@@ -176,7 +176,6 @@ impl<const DEVICES: usize> Sequences<'_, DEVICES> {
         let expected = Shown {
             title: Some(winning_title(DEVICES, order, syncing).to_owned()),
             is_marked: shown.is_marked || !is_unmarked,
-            cover: shown.cover,
             ..Shown::everything()
         };
         assert_eq!(shown, expected, "{order:?} {syncing:?}");

@@ -1,4 +1,4 @@
-use omnileaf_sync_proto::{CategoryId, ProfileId, TagId};
+use omnileaf_sync_proto::{CategoryId, ChosenCover, PictureName, ProfileId, TagId};
 use rusqlite::{Connection, types::Value};
 
 use super::{
@@ -8,10 +8,10 @@ use super::{
         self,
         limits::{
             MOST_APP_VERSION_BYTES, MOST_BOOKMARKS, MOST_CATEGORIES, MOST_CATEGORY_ORDER,
-            MOST_DECOMPRESSED_BYTES, MOST_DEVICE_BYTES, MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY,
-            MOST_LISTED_NAMES, MOST_MEMBERS, MOST_NAMES_IN_EDITS, MOST_PAGES, MOST_READING,
-            MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSION_MS, MOST_SESSIONS,
-            MOST_SUMMARY_BYTES, MOST_TAGS, MOST_TIME_MS,
+            MOST_COVERS, MOST_DECOMPRESSED_BYTES, MOST_DEVICE_BYTES, MOST_FOLDERS,
+            MOST_HIDDEN_FROM_HISTORY, MOST_LISTED_NAMES, MOST_MEMBERS, MOST_NAMES_IN_EDITS,
+            MOST_PAGES, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSION_MS,
+            MOST_SESSIONS, MOST_SUMMARY_BYTES, MOST_TAGS, MOST_TIME_MS,
         },
         test_stream,
     },
@@ -566,7 +566,7 @@ fn tells_a_file_that_is_not_a_backup_from_a_damaged_one_and_one_from_a_newer_app
         assert_refused(&file, is_damaged, case);
     }
     for (case, file) in [
-        ("format four", with(format_at, 4)),
+        ("format five", with(format_at, 5)),
         ("the last format a byte holds", with(format_at, u8::MAX)),
         ("a flag no format 2 file has", with(format_at + 1, 2)),
         ("another codec", with(format_at + 2, 2)),
@@ -1224,6 +1224,11 @@ fn costliest_file() -> (Vec<u8>, RecordCounts, u32, u64) {
     let category_member =
         |number: u32| [id(4, number / 2), id(2, number % count(MOST_CATEGORIES))].concat();
     let tag_member = |number: u32| [id(4, number / 2), id(3, number % count(MOST_TAGS))].concat();
+    let cover = |number: u32| {
+        let picture = PictureName::of(&number.to_be_bytes());
+        let value = omnileaf_sync_proto::Value::from(ChosenCover::Picture(picture)).to_cbor();
+        [&id(4, number)[..], &value].concat()
+    };
     let removed = |number: u32| id(5, number).to_vec();
     let folder = |_: u32| vec![1, 1, b'f', 0];
     let preferences = vec![0, 0, 0, 0, 0];
@@ -1234,6 +1239,7 @@ fn costliest_file() -> (Vec<u8>, RecordCounts, u32, u64) {
         + u64::from(count(MOST_CATEGORIES)) * length(0x30, &category(0))
         + u64::from(count(MOST_TAGS)) * 18
         + u64::from(count(MOST_SERIES_EDITS)) * length(0x34, &edit(0))
+        + u64::from(count(MOST_COVERS)) * length(0x35, &cover(0))
         + length(0x50, &preferences)
         + 64;
     let mut room = MOST_DECOMPRESSED_BYTES - fixed;
@@ -1266,6 +1272,7 @@ fn costliest_file() -> (Vec<u8>, RecordCounts, u32, u64) {
         category_members,
         tag_members,
         series_edits: count(MOST_SERIES_EDITS),
+        covers: count(MOST_COVERS),
         removed_books,
         folders,
         ..RecordCounts::default()
@@ -1290,11 +1297,12 @@ fn costliest_file() -> (Vec<u8>, RecordCounts, u32, u64) {
         .chain((0..category_members).map(|number| (0x32, category_member(number))))
         .chain((0..tag_members).map(|number| (0x33, tag_member(number))))
         .chain((0..counts.series_edits).map(|number| (0x34, edit(number))))
+        .chain((0..counts.covers).map(|number| (0x35, cover(number))))
         .chain((0..removed_books).map(|number| (0x40, removed(number))))
         .chain((0..folders).map(|number| (0x41, folder(number))))
         .chain(std::iter::once((0x50, preferences)));
     (
-        test_stream::file_of_records(v2::FORMAT_WITH_NOTES, records),
+        test_stream::file_of_records(v2::FORMAT_WITH_COVERS, records),
         counts,
         notes,
         decompressed,
