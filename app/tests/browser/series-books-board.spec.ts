@@ -235,7 +235,8 @@ for (const platform of ["android", "ios"] as const) {
     }) => {
       const isPhone = viewportOf(page).width < MEDIUM_MIN_WIDTH;
 
-      await openBooks(page);
+      await openSeries(page);
+      await showChoice(page, "All").scrollIntoViewIfNeeded();
 
       await expect(showChoice(page, "All")).toHaveCSS(
         "font-weight",

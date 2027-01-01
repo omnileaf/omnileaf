@@ -19,7 +19,7 @@ const IPAD: FakeBackend = { ...DEFAULT_BACKEND, ...onPlatform("ios").backend };
 const ICON = 41;
 const TITLE = "22px";
 const LARGE_BUTTON = 50;
-const CENTRE_TOLERANCE = 0.25;
+const CENTRE_TOLERANCE = 0.05;
 
 function failure(): never {
   throw new CommandFailure({
@@ -159,9 +159,8 @@ test.describe("an address that leads nowhere", () => {
     await expect(
       page.getByRole("navigation", { name: "Main" }).getByRole("link"),
     ).toHaveCount(4);
-    expect(problem.y).toBeGreaterThan(height * CENTRE_TOLERANCE);
-    expect(problem.y + problem.height).toBeLessThan(
-      height * (1 - CENTRE_TOLERANCE),
+    expect(Math.abs(problem.y + problem.height / 2 - height / 2)).toBeLessThan(
+      height * CENTRE_TOLERANCE,
     );
     expect(
       (
