@@ -4,4 +4,4 @@ area: series
 credit: [kaiserbh]
 ---
 
-On iPad, the top of a series held upright is plain instead of tinted by its cover, a volume's details keep their words beside the cover on its side too, and the lines under chapter covers are smaller, as on iPhone.
+On iPad, the top of a series held upright is plain instead of tinted by its cover, and a volume's details stay beside its cover on its side too. On iPhone and iPad, the line under a chapter's cover takes a second line instead of being cut off.
