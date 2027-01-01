@@ -67,19 +67,22 @@ impl FileInStorage {
     }
 
     pub(crate) fn open(&self, expected: Option<BookId>) -> Result<Book, FormatError> {
+        let Some(expected) = expected else {
+            return open_book_in(Arc::clone(&self.storage), &self.path, &Limits::default());
+        };
+        self.open_as(expected)?.ok_or_else(|| FormatError::Read {
+            path: self.path.clone(),
+            source: io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the file no longer holds the catalog book",
+            ),
+        })
+    }
+
+    /// Opens the file as a book, or answers nothing once it holds another one.
+    pub(crate) fn open_as(&self, expected: BookId) -> Result<Option<Book>, FormatError> {
         let mut book = open_book_in(Arc::clone(&self.storage), &self.path, &Limits::default())?;
-        if let Some(expected) = expected
-            && !is_the_book(&mut book, expected)?
-        {
-            return Err(FormatError::Read {
-                path: self.path.clone(),
-                source: io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "the file no longer holds the catalog book",
-                ),
-            });
-        }
-        Ok(book)
+        Ok(is_the_book(&mut book, expected)?.then_some(book))
     }
 }
 

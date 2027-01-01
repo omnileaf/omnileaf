@@ -207,15 +207,11 @@ impl ResourceRouter {
         let Some(file) = library.book_file(&found) else {
             return Ok(CoverPages::OutOfReach);
         };
-        let (known, expected) = (
-            found.page_count,
-            found.needs_verification.then_some(found.id),
-        );
-        let app = file.app.clone();
+        let (app, listed) = (file.app.clone(), found.id);
         let count = self
             .thumbnails()
-            .run(app.as_ref(), move |_| page_count(&file, known, expected))
-            .await?;
+            .run(app.as_ref(), move |_| page_count(&file, listed))
+            .await??;
         let Some(count) = count else {
             return Ok(CoverPages::OutOfReach);
         };
@@ -304,12 +300,12 @@ async fn page_cover(
     let file = library
         .book_file(&found)
         .ok_or(LibraryError::CoverPageGone)?;
-    let expected = found.needs_verification.then_some(found.id);
     let app = file.app.clone();
     let picture = thumbnails
         .run(app.as_ref(), move |decodes| {
             let index = usize::try_from(page.index).unwrap_or(usize::MAX);
-            let image = file.open(expected)?.read_page(index)?;
+            let mut book = file.open_as(found.id)?.ok_or(LibraryError::CoverPageGone)?;
+            let image = book.read_page(index)?;
             drawn(&image, placement, decodes)
         })
         .await??;
@@ -341,15 +337,106 @@ fn drawn(
     Ok(CoverPicture::new(cover.jpeg).map_err(LibraryError::from)?)
 }
 
-/// How many pages the file holds, or nothing when it can't be reached.
+/// How many pages the book has in its file, or nothing when the file can't be reached.
 fn page_count(
     file: &FileInStorage,
-    known: Option<u32>,
-    expected: Option<omnileaf_sync_proto::BookId>,
-) -> Option<u32> {
-    if known.is_some() {
-        return file.storage.details(&file.path).ok().and(known);
+    listed: omnileaf_sync_proto::BookId,
+) -> Result<Option<u32>, SeriesCoverError> {
+    match file.open_as(listed) {
+        Ok(Some(book)) => Ok(u32::try_from(book.pages().len()).ok()),
+        Ok(None) => Err(LibraryError::CoverPageGone.into()),
+        Err(error) if !error.has_timed_out() && file.storage.details(&file.path).is_err() => {
+            Ok(None)
+        }
+        Err(error) => Err(error.into()),
     }
-    let book = file.open(expected).ok()?;
-    u32::try_from(book.pages().len()).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    #![expect(
+        clippy::unwrap_used,
+        reason = "the test builds its own scratch library, so a failed set-up should stop it"
+    )]
+
+    use omnileaf_testkit::{PageShape, ScratchFolder, page_png};
+
+    use super::*;
+    use crate::{DetailEdits, LibraryListing, SeriesBookListing, SystemClock};
+
+    const PLACEMENT: CoverPlacement = CoverPlacement {
+        left: 0,
+        top: 0,
+        width: 500_000,
+    };
+
+    #[tokio::test]
+    async fn writes_nothing_once_the_book_changed_after_its_page_was_drawn() {
+        let folder = ScratchFolder::new("cover-drawn-and-changed");
+        let page_of = |seed| page_png(seed, 0, PageShape::Portrait).unwrap();
+        folder.write("library/Sample Series 01/v01/001.png", &page_of(1));
+        let library = Library::open(folder.path().join("home"), SystemClock)
+            .await
+            .unwrap();
+        let router = ResourceRouter::open(&folder.path().join("cache")).unwrap();
+        library
+            .add_folder(folder.path().join("library"))
+            .await
+            .unwrap();
+        let listing = LibraryListing::default();
+        let series = library.series(listing, None).await.unwrap().series[0].id;
+        let books = library
+            .series_books(series, SeriesBookListing::default(), None)
+            .await
+            .unwrap();
+        let CoverPages::Listed { pages } = router
+            .cover_pages(&library, books.books[0].id)
+            .await
+            .unwrap()
+        else {
+            panic!("the book is out of reach");
+        };
+        let choice = CoverChoice::Page {
+            page: pages[0].path,
+            placement: PLACEMENT,
+        };
+        let submission = DetailSubmission {
+            editor: library.begin_detail_edit(series).await.unwrap(),
+            revision: 1,
+            edits: DetailEdits {
+                title: None,
+                people: None,
+                tags: None,
+                summary: None,
+                is_marked_adult: false,
+            },
+            fields: Vec::new(),
+            cover: Some(choice),
+        };
+        let drawn = [
+            router.drawn_cover(&library, series, choice).await.unwrap(),
+            router.drawn_cover(&library, series, choice).await.unwrap(),
+        ];
+
+        folder.write("library/Sample Series 01/v01/001.png", &page_of(2));
+        library.rescan_folders().await.unwrap();
+        let [alone, with_details] = drawn;
+        let refused = [
+            write_cover(&library.store, series, alone).await.map(drop),
+            library
+                .recent_undo
+                .save_details(&library.store, series, (submission, Some(with_details)))
+                .await
+                .map(drop),
+        ];
+
+        for refused in refused {
+            assert!(
+                matches!(refused, Err(LibraryError::CoverPageGone)),
+                "{refused:?}"
+            );
+        }
+        let overview = library.series_overview(series).await.unwrap();
+        assert!(!overview.has_chosen_cover);
+    }
 }

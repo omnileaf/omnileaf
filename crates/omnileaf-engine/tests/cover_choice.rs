@@ -363,6 +363,55 @@ async fn refuses_a_page_listed_before_its_book_was_written_anew() {
 }
 
 #[tokio::test]
+async fn refuses_a_page_of_a_file_replaced_since_it_was_listed_and_not_scanned_again() {
+    let shelf = Shelf::new("cover-page-replaced").await;
+    let (series, original) = (shelf.series().await, shelf.cover().await);
+    let book = shelf.book(SERIES_01).await.id;
+    let choice = CoverChoice::Page {
+        page: shelf.pages(SERIES_01).await[0].path,
+        placement: PLACEMENT,
+    };
+    let submission = shelf.submission(choice).await;
+    write_book(&book_in(shelf.comics.path(), SERIES_01), PICTURE_SEED);
+
+    let listed = shelf.router.cover_pages(&shelf.library, book).await;
+    let changed = shelf
+        .router
+        .change_series_cover(&shelf.library, series, choice)
+        .await;
+    let saved = shelf
+        .library
+        .edit_series_details_undoable(Some(&shelf.router), series, submission)
+        .await;
+
+    for refused in [listed.map(drop), changed.map(drop), saved.map(drop)] {
+        assert!(
+            matches!(
+                refused,
+                Err(SeriesCoverError::Library(LibraryError::CoverPageGone))
+            ),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(shelf.cover().await, original);
+    assert_eq!(shelf.summary().await, None);
+}
+
+#[tokio::test]
+async fn tells_a_book_it_cannot_read_apart_from_one_out_of_reach() {
+    let shelf = Shelf::new("cover-pages-damaged").await;
+    let book = shelf.book(SERIES_01).await.id;
+    fs::write(book_in(shelf.comics.path(), SERIES_01), b"a text").unwrap();
+
+    let listed = shelf.router.cover_pages(&shelf.library, book).await;
+
+    assert!(
+        matches!(listed, Err(SeriesCoverError::Page(_))),
+        "{listed:?}"
+    );
+}
+
+#[tokio::test]
 async fn holds_a_picked_picture_until_it_is_used() {
     let shelf = Shelf::new("cover-picture").await;
     let series = shelf.series().await;
