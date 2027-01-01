@@ -73,6 +73,8 @@
   const READ_SUMMARY =
     "text-small text-muted android:tracking-native-row-subtitle";
   const ACTION_ICON_SIZE = 20;
+  const STUCK_BAR =
+    "sticky -inset-bs-page-top z-series-bar -mx-page-start bg-background px-page-start pbs-series-bar-top pbe-xs";
   const MARKS = [
     { mark: "read", icon: Eye, label: m.series_mark_read },
     { mark: "unread", icon: EyeOff, label: m.series_mark_unread },
@@ -168,7 +170,7 @@
   const phoneLook = $derived(phonePickingLook(platform));
   const isPhonePicking = $derived(phone !== undefined && selection.isSelecting);
   const isPickingInFlow = $derived(
-    selection.isSelecting && phone === undefined,
+    selection.isSelecting && phone === undefined && platform !== "windows",
   );
   const notices = getNotices();
   const hidesHeading = $derived(isWide && platform !== "ios");
@@ -209,7 +211,7 @@
   let toolbar: HTMLElement | undefined = $state();
   let heading: HTMLElement | null = $state(null);
   let topBar: HTMLElement | undefined = $state();
-  let topBarCount: HTMLElement | null = $state(null);
+  let pickedCount: HTMLElement | null = $state(null);
   let selectAllBox: HTMLElement | null = $state(null);
 
   const isPicking = $derived(selection.isSelecting || selection.count > 0);
@@ -236,7 +238,7 @@
     outcome = { kind: "none" };
     selection.begin(book.id);
     await tick();
-    (topBarCount ?? heading)?.focus();
+    (pickedCount ?? heading)?.focus();
   }
 
   function isFocusHereOrLost(): boolean {
@@ -525,8 +527,7 @@
     <div
       class={[
         "flex items-center gap-sm min-block-series-back",
-        isPickingInFlow &&
-          "sticky -inset-bs-page-top z-series-bar -mx-page-start bg-background px-page-start pbs-series-bar-top pbe-xs",
+        isPickingInFlow && STUCK_BAR,
       ]}
     >
       {#if isPickingInFlow}
@@ -585,7 +586,7 @@
   {#if isPhonePicking}
     <PickingTopBar
       bind:element={topBar}
-      bind:countElement={topBarCount}
+      bind:countElement={pickedCount}
       picking={phoneLook}
       count={pickedBooks.length}
       countId={topBarCountId}
@@ -596,10 +597,13 @@
       onPickNone={pickNone}
     />
   {/if}
-  {#if platform === "windows" && selection.count > 0}
+  {#if platform === "windows" && isPicking}
     <WindowsSelectionBar
       bind:element={toolbar}
+      bind:countElement={pickedCount}
+      class={isWide ? undefined : STUCK_BAR}
       count={pickedBooks.length}
+      onPickAll={isWide ? undefined : pickAllShown}
       onMark={(read: ReadMark) => {
         void mark(read);
       }}
@@ -750,7 +754,7 @@
         bookmark={pickedBookmark}
         onDelete={askToRemove}
       />
-    {:else if selection.isSelecting && selection.count > 0}
+    {:else if isPickingInFlow && selection.count > 0}
       <Card
         role="group"
         aria-label={m.series_selection_toolbar()}
