@@ -46,7 +46,7 @@
             !splitsBand && "bg-native-progress-idle-track",
           ]
         : NATIVE_TRACKS[determinateTrack]
-      : "bg-accent/20",
+      : "bg-accent/20 linux:bg-chip",
     value === null
       ? "windows:bg-native-progress-idle-track windows:block-native-progress-thickness"
       : WINDOWS_DETERMINATE,
