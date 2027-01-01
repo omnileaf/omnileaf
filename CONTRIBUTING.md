@@ -112,7 +112,17 @@ The `rust` group runs on every platform in CI, because its answer can differ bet
 
 Each timing budget is measured with the testkit's `SpeedTrial`: one untimed warm-up pass, then three timed passes, holding the fastest pass to the budget. A stall on a shared runner only ever adds time, so the fastest pass is the closest to the real cost, and the log shows every pass so a spread between them stays visible. Write a new speed test the same way rather than timing a single pass. When a sample leaves work running after it, such as pages read ahead, `run_isolated` sets each sample up before its timing starts and drops it after its timing ends, so that work never slows the next sample.
 
-The timing budgets hold exactly on your machine and on CI's Linux runner. The macOS and Windows runners are shared and sometimes stall, so CI sets `OMNILEAF_BUDGET_SLACK=2` there: a timing fails only beyond twice its budget, while the log still shows each measured time against the budget.
+The timing budgets hold exactly on your machine. The macOS and Windows runners are shared and sometimes stall, so CI sets `OMNILEAF_BUDGET_SLACK=2` there: a timing fails only beyond twice its budget, while the log still shows each measured time against the budget.
+
+CI's Linux runners differ too much in speed for a budget alone to tell a slower change from a slower machine. Each Linux job therefore builds the commit the change starts from beside the change and times both, main first, with `cargo xtask speed`:
+
+- on a processor the budgets were set on, the EPYC 9V45 and 9V74, a reading over its budget fails whatever main takes;
+- on any other processor, known or not, a reading over its budget fails only when the change also takes more than a tenth longer than main there. Otherwise it passes as `slow machine`, with what main took;
+- a test that decides something and looks more than a twentieth slower is timed once more on both sides, and all four measurements count;
+- a test of ten cases or more whose middle case takes more than a tenth longer than main, within its budget, is reported and doesn't fail yet;
+- a main that is missing, doesn't build, fails or prints no readings fails the job. A check or a case main doesn't have is held to its budget alone.
+
+The log and the job's summary give each of these one line, with the budget, both readings, how many times main it took and the processor. The nightly run compares main with itself, which shows how often the comparison is wrong, and with main of a week ago, which shows a slow climb in small steps. To compare a change on your own machine, run `git worktree add --detach ../main origin/main`, then `cargo xtask speed --main ../main --step "page speed"`.
 
 The `portable` group holds the Rust checks whose answer is the same everywhere, so CI runs it once, on Linux:
 
@@ -164,7 +174,7 @@ A pull request sits under another when another open pull request from this repos
 
 A pull request into `main` that changes only test files runs only what those files can affect. One whose base is another branch narrows nothing this way, because the top pull request of a stack is the one that proves the stack, whatever it changes. When every changed file is a spec file (`*.spec.ts`) under `app/tests/browser`, the shards run those spec files on every project, screen checks included where a changed spec declares them, and the `speed` timing does not run. CI names those files to Playwright instead of using `--only-changed`, which leaves out a test that a spec declares through a helper, as the screen checks are. When every changed file is under `app/tests/browser` and one is not a spec file, any spec may import it, so the whole browser suite runs. Either way the desktop `app` jobs do nothing, and the `android` and `ios` jobs run only with the `mobile` label. When every changed file is under `app/tests/app`, no browser shard runs, apart from a change to `app/tests/app/json.ts`, which the shard scripts import. The `full-browser-tests` label still runs the whole browser suite, and pushes to `main`, the nightly run and the merge queue narrow nothing either. `cargo xtask changes --base <commit> --base-branch main --labels '[]'` prints what such a pull request would run as `browser-run`, `browser-specs`, `device-tests` and `desktop-app`.
 
-Once the rest pass, the `speed` project opens the library of 10,000 series nine times in desktop Chromium, with nothing else running, and checks that the median time from the click to the first painted rows is 200 ms or less. `pnpm --dir app test:e2e --project speed --no-deps` runs it on its own. A shard or a group leaves it out, so CI runs it in a job of its own.
+Once the rest pass, the `speed` project opens the library of 10,000 series nine times in desktop Chromium, with nothing else running, and checks that the median time from the click to the first painted rows is 200 ms or less. `pnpm --dir app test:e2e --project speed --no-deps` runs it on its own. A shard or a group leaves it out, so CI runs it in a job of its own. That job times main's interface too and judges both as it does the Rust timing budgets, with `cargo xtask speed --interface`. A speed spec prints and checks its reading with `holdToBudget`.
 
 ### App tests
 
