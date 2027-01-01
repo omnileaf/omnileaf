@@ -6,6 +6,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   EXPANDED_MIN_WIDTH,
+  settle,
   test,
   viewportOf,
 } from "./fixtures.ts";
@@ -14,8 +15,12 @@ import {
   BOOK_TITLE,
   NOT_STARTED,
   PAGE_COUNT,
+  PAGE_HEIGHT,
+  PAGE_WIDTH,
+  pressControl,
   readerBackend,
   readerBook,
+  READER_MORE,
   servePages,
 } from "./reader-book.ts";
 
@@ -84,6 +89,46 @@ test.describe("a book opened for the first time", () => {
       const violations = await accessibilityViolations(page);
 
       expect(violations).toEqual([]);
+    });
+  }
+});
+
+test.describe("the guide of a book read in parts", { tag: "@native" }, () => {
+  test.use({
+    hasSeenReaderGuide: false,
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      pagePanels: () => ({
+        kind: "panels",
+        size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
+        panels: [
+          { x: 0, y: 0, width: 700, height: 900 },
+          { x: 900, y: 300, width: 800, height: 1200 },
+        ],
+      }),
+    },
+  });
+
+  for (const mode of ["Guided panels", "Split spread"]) {
+    test(`makes way for ${mode}, and waits for the next opening without it`, async ({
+      page,
+    }) => {
+      await openBook(page);
+      await expect(guide(page)).toBeVisible();
+
+      await pressControl(page.getByRole("button", { name: READER_MORE }));
+      await settle(page.locator("[role=dialog], [role=menu]").first());
+      await page.getByText(mode, { exact: true }).click();
+      const bar = page.getByRole("group", { name: mode, exact: true });
+      await expect(bar).toBeVisible();
+      await expect(guide(page)).toBeHidden();
+
+      await bar.getByRole("button", { name: "Full page" }).click();
+      await expect(bar).toBeHidden();
+      await expect(guide(page)).toBeHidden();
+
+      await page.reload();
+      await expect(guide(page)).toBeVisible();
     });
   }
 });
