@@ -43,6 +43,7 @@ import {
   MEDIUM_MIN_WIDTH,
   onPlatform,
   settle,
+  viewportOf,
 } from "./fixtures.ts";
 import { goToStep } from "./first-launch-steps.ts";
 import { arriveToCapture, takeReportPicture } from "./report-picture.ts";
@@ -468,6 +469,19 @@ export function sampleTitleOf(number: number): string {
 
 function heading(name: string | RegExp): Shown {
   return (page) => page.getByRole("heading", { level: 1, name, exact: true });
+}
+
+function editDetailsHeading(page: Page, platform: Platform): Locator {
+  const isIpad =
+    platform === "ios" && viewportOf(page).width >= MEDIUM_MIN_WIDTH;
+  const place = isIpad
+    ? page.getByRole("dialog", { name: english.series_edit_details })
+    : page;
+  return place.getByRole("heading", {
+    level: isIpad ? 2 : 1,
+    name: english.series_edit_details,
+    exact: true,
+  });
 }
 
 function text(shown: string): Shown {
@@ -934,14 +948,13 @@ export const SCREENS: readonly Screen[] = [
     [heading(LONG_TITLE)],
   ),
   sampleScreen("series details", `/series/${SAMPLE_SERIES}/edit`, [
-    heading(english.series_edit_details),
+    editDetailsHeading,
   ]),
   {
     ...sampleScreen("series details adding a person", "/", []),
     open: async (page) => {
       await page.goto(`/series/${SAMPLE_SERIES}/edit`);
       await page
-        .getByRole("group", { name: english.edit_details_people })
         .getByRole("button", { name: english.edit_details_add_person })
         .click();
     },

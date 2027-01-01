@@ -13,6 +13,7 @@
   import { getBackGoesUp } from "#lib/navigation/back-goes-up.ts";
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import {
+    navigateByItself,
     navigateTo,
     navigationStartedTo,
   } from "#lib/navigation/navigate-to.ts";
@@ -41,6 +42,7 @@
   import { AddingPerson } from "#lib/series/adding-person.svelte.ts";
   import { AddingTag } from "#lib/series/adding-tag.svelte.ts";
   import AddPersonDialog from "#lib/series/AddPersonDialog.svelte";
+  import { askToEditDetails } from "#lib/series/asked-to-edit.ts";
   import {
     changesBetween,
     type DetailDraft,
@@ -71,6 +73,10 @@
   const width = new WindowWidth();
   const isIosPhone = $derived(
     phoneOf(currentPlatform(), width.current) === "ios",
+  );
+  /** An iPad edits in a sheet over the series' own page. */
+  const editsOverSeries = untrack(
+    () => currentPlatform() === "ios" && !isIosPhone,
   );
   const isAndroid = currentPlatform() === "android";
 
@@ -177,7 +183,12 @@
   $effect(() => {
     const id = offersEditing ? seriesIdIn(data.id) : undefined;
     untrack(() => {
-      if (id !== undefined) {
+      if (id !== undefined && editsOverSeries) {
+        askToEditDetails(data.id);
+        void navigateByItself(resolve("/(app)/series/[id]", { id: data.id }), {
+          replace: true,
+        });
+      } else if (id !== undefined) {
         void load(id);
       }
     });
@@ -268,7 +279,7 @@
 
 <svelte:window onpopstate={askAfterRestoringEditor} />
 
-{#if offersEditing}
+{#if offersEditing && !editsOverSeries}
   <div
     data-report-capture-refuses="editing"
     data-ground={isIosPhone ? "grouped" : undefined}

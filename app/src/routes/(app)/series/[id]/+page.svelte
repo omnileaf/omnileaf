@@ -86,6 +86,7 @@
     listedSeriesBooks,
   } from "#lib/series/listed-series-books.svelte.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
+  import { takeAskToEditDetails } from "#lib/series/asked-to-edit.ts";
   import {
     SERIES_OVERVIEW,
     type SeriesShown,
@@ -368,6 +369,18 @@
   let labelsFrom = $state<LabelsFrom>("categories");
   const showsFolders = $derived(SHOWS_FOLDERS.includes(data.appInfo.platform));
   let editedSeries = $state<EditedSeries | undefined>();
+  let isAskedToEdit = $state(untrack(() => takeAskToEditDetails(data.id)));
+  $effect(() => {
+    if (
+      isAskedToEdit &&
+      keepsDetailEdits &&
+      found !== undefined &&
+      cover !== undefined
+    ) {
+      isAskedToEdit = false;
+      untrack(editDetails);
+    }
+  });
   $effect(() => {
     if (!offersNameEditing(screenshotMode.isOn)) {
       editedSeries = undefined;
