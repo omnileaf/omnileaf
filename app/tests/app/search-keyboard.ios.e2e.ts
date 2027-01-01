@@ -15,6 +15,7 @@ import {
   putTheKeyboardAway,
   watchThePageMove,
 } from "./ios-keyboard.ts";
+import { recordsTheScreen } from "./screen-recording.ts";
 import { xpath } from "./webdriver.ts";
 
 const SCAN_TIMEOUT_MS = 60_000;
@@ -48,6 +49,7 @@ const FIRST_RESULT = `document.querySelector("main a[href^='/series/']")`;
 const TITLE_TOP = `return ${PAGE_TITLE}?.getBoundingClientRect().top;`;
 
 const appSession = useAppSession();
+recordsTheScreen("search");
 
 async function expectInSight(parts: string): Promise<void> {
   await expect

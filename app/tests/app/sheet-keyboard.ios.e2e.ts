@@ -17,6 +17,7 @@ import {
   waitForTheKeyboard,
   watchThePageMove,
 } from "./ios-keyboard.ts";
+import { recordsTheScreen } from "./screen-recording.ts";
 import { xpath } from "./webdriver.ts";
 
 const SCAN_TIMEOUT_MS = 60_000;
@@ -60,6 +61,7 @@ if (field.bottom + ${String(LEAST_ROOM_UNDER_A_FIELD)} > visualViewport.height) 
 return faults;`;
 
 const appSession = useAppSession(relaunchIntoTheLibrary);
+recordsTheScreen("sheets");
 
 async function removeTheSeries(): Promise<void> {
   await rm(join(await onMyIphoneOmnileaf(), SERIES), {

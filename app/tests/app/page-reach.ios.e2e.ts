@@ -19,6 +19,7 @@ import { waitForTheKeyboard } from "./ios-keyboard.ts";
 import { moveTwoFingers } from "./ios-pinch.ts";
 import { screenshotOnSimulator } from "./ios-screenshot.ts";
 import { skipReaderGuides, tapReaderControl } from "./ios-reader.ts";
+import { recordsTheScreen } from "./screen-recording.ts";
 import { brightnessAt, isFootOfScreenDark } from "./status-bar.ts";
 import { type Session, xpath } from "./webdriver.ts";
 
@@ -94,6 +95,7 @@ describe("a page pinched in the reader", () => {
   const PAGE_NUMBER = `document.querySelector("[role=dialog] input")`;
   const SAME_BRIGHTNESS = 8;
   const appSession = useAppSession(relaunchIntoTheLibrary);
+  recordsTheScreen("pinched-page");
 
   /** How bright the picture of the screen is in the middle of what shows of the page-number field. */
   async function brightnessOfTheField(): Promise<number> {
@@ -291,6 +293,7 @@ describe("first launch at the largest text", () => {
       await session.relaunchApp(startAsBefore);
     }
   });
+  recordsTheScreen("first-launch");
 
   beforeAll(async () => {
     textSizeBefore = await textSize();

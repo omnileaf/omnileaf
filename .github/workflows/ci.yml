@@ -1223,7 +1223,7 @@ jobs:
         run: cargo xtask check --only ios
 
       - name: Keep the Appium log of failed tests
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-appium-log
