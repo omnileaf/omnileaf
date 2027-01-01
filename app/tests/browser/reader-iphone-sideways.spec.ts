@@ -163,19 +163,26 @@ async function pressedUnderSafeAreas(page: Page): Promise<string[]> {
     .map(({ name }) => name);
 }
 
-/** Shows an iPhone's keyboard, which shortens the part of the page in view and leaves the page's own height. */
-function showKeyboard(page: Page, height: number): Promise<void> {
-  return page.evaluate((covered) => {
-    const viewport = window.visualViewport;
-    if (viewport === null) {
-      throw new Error("the page has no visual viewport");
-    }
-    Object.defineProperty(viewport, "height", {
-      configurable: true,
-      get: () => innerHeight - covered,
-    });
-    viewport.dispatchEvent(new Event("resize"));
-  }, height);
+/** Shows an iPhone's keyboard, which shortens the part of the page in view and leaves the page's own height; WebKit may have scrolled the page up for it by as much as `scrolled`. */
+function showKeyboard(page: Page, height: number, scrolled = 0): Promise<void> {
+  return page.evaluate(
+    ({ covered, top }) => {
+      const viewport = window.visualViewport;
+      if (viewport === null) {
+        throw new Error("the page has no visual viewport");
+      }
+      Object.defineProperty(viewport, "height", {
+        configurable: true,
+        get: () => innerHeight - covered,
+      });
+      Object.defineProperty(viewport, "offsetTop", {
+        configurable: true,
+        get: () => top,
+      });
+      viewport.dispatchEvent(new Event("resize"));
+    },
+    { covered: height, top: scrolled },
+  );
 }
 
 /** Keeps a notice up however long the test takes, as it would go after a few seconds. */
@@ -338,6 +345,23 @@ test.describe("an iPhone on its side", { tag: "@native" }, () => {
             .click();
           await expect(dialog.getByRole("alert")).not.toBeEmpty();
           await expect.poll(() => jumpFaults(dialog)).toEqual([]);
+        });
+
+        test(`stays in the part of the page in view once WebKit has scrolled it up, at ${percent(scale)}`, async ({
+          page,
+        }) => {
+          await setTextScale(page, scale);
+          await openPaged(page);
+          const dialog = await openJump(page);
+          await settle(dialog);
+
+          await showKeyboard(page, KEYBOARD, KEYBOARD);
+
+          await expect
+            .poll(async () => (await boxOf(dialog)).y)
+            .toBeGreaterThanOrEqual(KEYBOARD);
+          const box = await boxOf(dialog);
+          expect(box.y + box.height).toBeLessThanOrEqual(size.height);
         });
       }
     });

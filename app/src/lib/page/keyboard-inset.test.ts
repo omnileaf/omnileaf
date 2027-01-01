@@ -20,28 +20,77 @@ class FakeViewport extends EventTarget {
 
 const root = document.documentElement;
 
-function inset(): string {
-  return root.style.getPropertyValue("--keyboard-inset");
+function sizes(): { inset: string; height: string } {
+  return {
+    inset: root.style.getPropertyValue("--keyboard-inset"),
+    height: root.style.getPropertyValue("--keyboard-height"),
+  };
 }
 
 afterEach(() => {
   root.style.removeProperty("--keyboard-inset");
+  root.style.removeProperty("--keyboard-height");
 });
 
-test("names what the keyboard covers below the visual viewport, and forgets it once stopped", () => {
+test("names the keyboard's height, and how much of it the page's foot is still under once WebKit has scrolled the page for it", () => {
   const layoutHeight = root.clientHeight;
   const viewport = new FakeViewport(layoutHeight);
   const stop = followKeyboard(viewport, root);
-  const seen = [inset()];
+  const seen = [sizes()];
 
-  viewport.moveTo(layoutHeight - 336, 0);
-  seen.push(inset());
-  viewport.moveTo(layoutHeight - 336, 336);
-  seen.push(inset());
+  viewport.moveTo(layoutHeight - 335, 0);
+  seen.push(sizes());
+  viewport.moveTo(layoutHeight - 335, 200);
+  seen.push(sizes());
+  viewport.moveTo(layoutHeight - 335, 335);
+  seen.push(sizes());
+  viewport.moveTo(layoutHeight, 0);
+  seen.push(sizes());
   stop();
-  seen.push(inset());
+  seen.push(sizes());
 
-  expect(seen).toEqual(["0px", "336px", "0px", ""]);
+  expect(seen).toEqual([
+    { inset: "0px", height: "0px" },
+    { inset: "335px", height: "335px" },
+    { inset: "135px", height: "335px" },
+    { inset: "0px", height: "335px" },
+    { inset: "0px", height: "0px" },
+    { inset: "", height: "" },
+  ]);
+});
+
+test.each([
+  {
+    page: "a page as high as the screen, before WebKit scrolls it",
+    client: 874,
+    offsetTop: 0,
+    expected: { inset: "335px", height: "335px" },
+  },
+  {
+    page: "a page as high as the screen, scrolled up for the keyboard",
+    client: 874,
+    offsetTop: 335,
+    expected: { inset: "0px", height: "335px" },
+  },
+  {
+    page: "a page without the safe areas, scrolled up for the keyboard",
+    client: 778,
+    offsetTop: 239,
+    expected: { inset: "0px", height: "239px" },
+  },
+])("measures the keyboard under $page", ({ client, offsetTop, expected }) => {
+  const page = document.createElement("div");
+  Object.defineProperty(page, "clientHeight", { value: client });
+  const viewport = new FakeViewport(539);
+  viewport.offsetTop = offsetTop;
+
+  const stop = followKeyboard(viewport, page);
+
+  expect({
+    inset: page.style.getPropertyValue("--keyboard-inset"),
+    height: page.style.getPropertyValue("--keyboard-height"),
+  }).toEqual(expected);
+  stop();
 });
 
 test("leaves the inset alone while the keyboard stays where it was", () => {
