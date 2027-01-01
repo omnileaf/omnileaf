@@ -1,5 +1,6 @@
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { entry } from "./history-entries.ts";
+import { holdToBudget } from "./hold-to-budget.ts";
 import { median } from "./median.ts";
 
 const ROWS = 50;
@@ -73,8 +74,12 @@ test("restyles one row inserted into fifty History rows within the budget", asyn
     timed: TIMED_INSERTS,
   });
 
-  const description = `median ${median(timings).toFixed(2)} ms over ${String(TIMED_INSERTS)} inserts, budget ${String(RESTYLE_BUDGET_MS)} ms`;
-  test.info().annotations.push({ type: "row insert restyle", description });
-  process.stdout.write(`row insert restyle: ${description}\n`);
-  expect(median(timings), description).toBeLessThanOrEqual(RESTYLE_BUDGET_MS);
+  holdToBudget({
+    name: "row insert restyle",
+    statistic: "median",
+    figure: median(timings),
+    unit: "ms",
+    detail: `over ${String(TIMED_INSERTS)} inserts`,
+    budget: RESTYLE_BUDGET_MS,
+  });
 });
