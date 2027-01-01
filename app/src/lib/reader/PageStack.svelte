@@ -26,6 +26,7 @@
   import { framePanel, type GuidedPanel } from "#lib/reader/guided-panels.ts";
   import { fittedTo, type Size } from "#lib/reader/page-fit.ts";
   import {
+    type PageSurface,
     BLANK_PAGE_LOOK,
     pageCellOf,
     READER_GROUNDS,
@@ -119,6 +120,8 @@
   ]);
   /** WebKit lets a sticky grid item go sideways with a page read from right to left, so what stays over the page sticks inside a plain box filling the page's cell. */
   const OVER_THE_PAGE = "col-start-1 row-start-1";
+  const MOVES_WITH_PAGE =
+    "pointer-events-none fixed inset-s-none inset-bs-none overflow-hidden";
 
   let {
     pages,
@@ -799,6 +802,24 @@
     );
   }
 
+  /** The failed pages sliding past the one shown, each keeping what it says until it is out of sight. */
+  const failedBeside = $derived(
+    isAtRest
+      ? []
+      : cells.flatMap(({ spread: pagesIn, offset }) => {
+          const index = pagesIn.find((one) => failed.has(one));
+          return offset === 0 || index === undefined || !isPainted(offset)
+            ? []
+            : [{ offset, index }];
+        }),
+  );
+
+  function surfaceUnder(index: number | undefined): PageSurface {
+    return index !== undefined && isLeftOnGround(index)
+      ? background
+      : pageCell.surface;
+  }
+
   function isLoadingSaidAtRest(index: number): boolean {
     return isAtRest && spread.includes(index);
   }
@@ -914,13 +935,19 @@
     }
     const { carried } = leaving;
     const timing = carried?.timing ?? slideTiming(scroller, leaving, pageTurn);
-    const painted = [...scroller.querySelectorAll<HTMLElement>("[data-turns]")];
+    const painted = [
+      ...scroller.querySelectorAll<HTMLElement>(
+        "[data-turns], [data-moves-with-page]",
+      ),
+    ];
     if (timing.duration <= 0 || painted.length === 0) {
       land();
       return;
     }
     const batch = painted.map((cell) => {
-      const rest = restOf(Number(cell.dataset.turns));
+      const rest = restOf(
+        Number(cell.dataset.turns ?? cell.dataset.movesWithPage),
+      );
       return cell.animate(
         [
           { translate: `${String(rest + leaving.from)}px 0` },
@@ -2161,6 +2188,31 @@
         {/each}
       </div>
     {/each}
+    {#each failedBeside as { offset, index } (index)}
+      <div
+        aria-hidden="true"
+        inert
+        data-moves-with-page={offset}
+        dir={uiDirection}
+        class={MOVES_WITH_PAGE}
+        style:translate={placeOf(offset)}
+        style:width="{spaceWidth}px"
+        style:height="{spaceHeight}px"
+      >
+        <PageProblem
+          failedPage={index}
+          retryingPage={undefined}
+          slowPage={undefined}
+          isLate={late.has(index)}
+          surface={surfaceUnder(index)}
+          {bookTitle}
+          {areBarsShown}
+          onTryAgain={tryAgain}
+          {onNextPage}
+          {onFocusLeft}
+        />
+      </div>
+    {/each}
     <div class={OVER_THE_PAGE}>
       <div
         class="sticky inset-s-none inset-bs-none"
@@ -2169,15 +2221,20 @@
       >
         {#if !isWaiting}
           {@render overlay()}
-          <div dir={uiDirection} class="contents">
+          <div
+            data-moves-with-page={problemPage === undefined ? undefined : 0}
+            dir={uiDirection}
+            class={MOVES_WITH_PAGE}
+            style:translate={placeOf(0)}
+            style:width="{spaceWidth}px"
+            style:height="{spaceHeight}px"
+          >
             <PageProblem
               failedPage={failedInSpread}
               retryingPage={retryingInSpread}
               slowPage={isSlowSaid ? loadingInSpread : undefined}
               isLate={failedInSpread !== undefined && late.has(failedInSpread)}
-              surface={problemPage !== undefined && isLeftOnGround(problemPage)
-                ? background
-                : pageCell.surface}
+              surface={surfaceUnder(problemPage)}
               {bookTitle}
               {areBarsShown}
               onTryAgain={tryAgain}
