@@ -57,6 +57,8 @@ const THEMES = ["light", "dark"] as const;
 const STATUS_BAR = 24;
 const SYSTEM_BAR = 24;
 const ACTION_ROW = 64;
+const ACTION_GAP = 4;
+const BAR_END = 16;
 const TOUCH_TARGET = 48;
 const COVERS_UNDER_BAR = 8;
 const MANY = 40;
@@ -661,6 +663,27 @@ test.describe(
       ]) {
         await expect(gone).toHaveCount(0);
       }
+    });
+
+    test("spreads the actions evenly, 16px in from both ends", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+
+      await pickCovers(page);
+
+      const foot = await boxOf(actions(page));
+      const [first, second, last] = await Promise.all(
+        SERIES_ACTIONS.map((name) =>
+          boxOf(actions(page).getByRole("button", { name })),
+        ),
+      );
+      if (first === undefined || second === undefined || last === undefined) {
+        throw new Error("The bar has fewer than three actions.");
+      }
+      const between = second.x - end(first) - ACTION_GAP;
+      expect(first.x - foot.x).toBeCloseTo(BAR_END + between, 0);
+      expect(end(foot) - end(last)).toBeCloseTo(BAR_END + between, 0);
     });
 
     test("starts the covers 8px under the bar, the first row whole", async ({

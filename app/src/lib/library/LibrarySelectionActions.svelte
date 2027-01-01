@@ -126,7 +126,14 @@
       DOCKED_BAR,
     ]}
   >
-    <ul class="flex items-center px-lg {rowSpacing} {DOCKED_ROW}">
+    <ul
+      class={[
+        "flex items-center px-lg",
+        rowSpacing,
+        DOCKED_ROW,
+        isOnWidePage && "max-medium:px-lg",
+      ]}
+    >
       {#each androidActions as { name, iconName, label, act } (name)}
         <li class="flex min-inline-none">
           <Button
