@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { FoundSeries } from "../../src/lib/ipc/bindings.ts";
 import type { Wire } from "../../src/lib/ipc/fake-backend.ts";
+import { refused } from "./failed-actions.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
@@ -220,6 +221,28 @@ test.describe("on Linux", () => {
       quickOpen(page).getByRole("option", { selected: true }),
     ).toContainText("Chapter 1 · The Harbour Gate");
     await expect(quickOpen(page).getByRole("status")).toHaveText("");
+  });
+
+  test.describe("with the chapter search failing", () => {
+    test.use({
+      backend: {
+        ...BACKEND,
+        librarySearchChapters: (search) => {
+          chaptersAsked.push(search.text);
+          return refused();
+        },
+      },
+    });
+
+    test("still lists the series found", async ({ page }) => {
+      await open(page, "harbour");
+
+      await expect(group(page, "Series").getByRole("option")).toHaveCount(2);
+      expect(chaptersAsked).toContain("harbour");
+      await expect(group(page, "Actions")).toBeVisible();
+      await expect(group(page, "Chapters")).toHaveCount(0);
+      await expect(page.getByText(/couldn’t/i)).toHaveCount(0);
+    });
   });
 
   test("marks what was typed in the titles found", async ({ page }) => {
