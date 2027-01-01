@@ -77,6 +77,10 @@
     </div>
     <SettingSwitch
       label={m.accessibility_bold_text()}
+      description={phoneOrTablet(
+        m.accessibility_bold_text_help_iphone,
+        m.accessibility_bold_text_help_ipad,
+      )}
       isOn={boldTextChoice.isBold}
       onToggle={() => {
         boldTextChoice.choose(!boldTextChoice.isBold);
@@ -98,7 +102,10 @@
     />
     <SettingSwitch
       label={m.accessibility_solid_reader_bars()}
-      description={m.accessibility_solid_reader_bars_help()}
+      description={phoneOrTablet(
+        m.accessibility_solid_reader_bars_help_iphone,
+        m.accessibility_solid_reader_bars_help_ipad,
+      )}
       isOn={solidReaderBars.isChosen}
       onToggle={() => {
         solidReaderBars.choose(!solidReaderBars.isChosen);

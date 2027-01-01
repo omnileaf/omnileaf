@@ -97,3 +97,30 @@ test("tells bars turned off apart from bars never chosen", () => {
 
   expect(store.getItem("omnileaf.solidReaderBars")).toBe("off");
 });
+
+test.each([true, false])(
+  "keeps solid bars %s once chosen, whatever the system asks for",
+  (isSolid) => {
+    const store = memoryPreferenceStore();
+    new SolidReaderBars(store, drawnAt(undefined)).choose(isSolid);
+    const next = new SolidReaderBars(store, drawnAt(undefined));
+
+    next.followSystem(!isSolid);
+
+    expect(next.isChosen).toBe(isSolid);
+    expect(document.documentElement.dataset.readerBars).toBe(
+      isSolid ? "solid" : undefined,
+    );
+  },
+);
+
+test("follows the system again once the choice matches it", () => {
+  const bars = new SolidReaderBars(memoryPreferenceStore(), drawnAt(undefined));
+  bars.followSystem(true);
+  bars.choose(false);
+  bars.choose(true);
+
+  bars.followSystem(false);
+
+  expect(bars.isChosen).toBe(false);
+});

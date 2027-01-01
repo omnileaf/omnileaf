@@ -49,6 +49,24 @@ const SHORT_HOLD_MS = 350;
 const PAUSED_AHEAD_MS = 10_000;
 const LIBRARY = sampleSeries(6);
 
+interface Reports {
+  send: (isOn: boolean) => Promise<void>;
+}
+
+let boldTextReports: Reports | undefined;
+let transparencyReports: Reports | undefined;
+
+const FOLLOWS_SYSTEM = {
+  watchSystemBoldText: (channel: Reports) => {
+    boldTextReports = channel;
+    return null;
+  },
+  watchSystemReducedTransparency: (channel: Reports) => {
+    transparencyReports = channel;
+    return null;
+  },
+};
+
 let settingsOpened = 0;
 let opensSettings = true;
 
@@ -58,6 +76,7 @@ test.use({
   platform: "ios",
   backend: {
     ...DEFAULT_BACKEND,
+    ...FOLLOWS_SYSTEM,
     appInfo: onPlatform("ios").backend.appInfo,
     librarySeries: () => ({ series: LIBRARY, next: null }),
     librarySeriesCount: () => LIBRARY.length,
@@ -77,6 +96,8 @@ test.use({
 test.beforeEach(async ({ page }) => {
   settingsOpened = 0;
   opensSettings = true;
+  boldTextReports = undefined;
+  transparencyReports = undefined;
   await page.emulateMedia({
     colorScheme: "light",
     contrast: "no-preference",
@@ -87,6 +108,16 @@ test.beforeEach(async ({ page }) => {
 async function openAccessibility(page: Page): Promise<void> {
   await page.goto("/settings/accessibility");
   await expect(title(page)).toBeVisible();
+}
+
+async function systemAsksForBoldText(isBold: boolean): Promise<void> {
+  await expect.poll(() => boldTextReports).toBeDefined();
+  await boldTextReports?.send(isBold);
+}
+
+async function systemReducesTransparency(isReduced: boolean): Promise<void> {
+  await expect.poll(() => transparencyReports).toBeDefined();
+  await transparencyReports?.send(isReduced);
 }
 
 function title(page: Page): Locator {
@@ -154,18 +185,19 @@ test.describe(
       ).toBeChecked();
     });
 
-    test("promises to follow only the settings the app can read", async ({
+    test("says which of the system's settings each choice starts from", async ({
       page,
     }) => {
       await openAccessibility(page);
 
-      for (const name of [BOLD_TEXT, LARGER_TARGETS]) {
-        await expect(toggle(page, name)).not.toHaveAttribute(
-          "aria-describedby",
-        );
-      }
+      await expect(toggle(page, LARGER_TARGETS)).not.toHaveAttribute(
+        "aria-describedby",
+      );
+      await expect(toggle(page, BOLD_TEXT)).toHaveAccessibleDescription(
+        /Bold Text setting\.$/u,
+      );
       await expect(toggle(page, SOLID_BARS)).toHaveAccessibleDescription(
-        "Reader controls get a solid background.",
+        /^Reader controls get a solid background\. .*Reduce Transparency setting\.$/u,
       );
       await expect(toggle(page, HIGHER_CONTRAST)).toHaveAccessibleDescription(
         /Increase Contrast setting\.$/u,
@@ -295,6 +327,51 @@ test.describe(
 
       await expect(toggle(page, HIGHER_CONTRAST)).not.toBeChecked();
       expect(await rootMark(page, "data-contrast")).toBeNull();
+    });
+
+    test("starts from the system's Bold Text, follows it while the app is open, and keeps a choice over it", async ({
+      page,
+    }) => {
+      await openAccessibility(page);
+      await systemAsksForBoldText(true);
+      await expect(toggle(page, BOLD_TEXT)).toBeChecked();
+      expect(await rootMark(page, "data-bold-text")).toBe("");
+
+      await systemAsksForBoldText(false);
+      await expect(toggle(page, BOLD_TEXT)).not.toBeChecked();
+
+      await systemAsksForBoldText(true);
+      await toggle(page, BOLD_TEXT).click();
+      boldTextReports = undefined;
+      await page.reload();
+      await systemAsksForBoldText(true);
+
+      await expect(toggle(page, BOLD_TEXT)).not.toBeChecked();
+      expect(await rootMark(page, "data-bold-text")).toBeNull();
+    });
+
+    test("starts from the system's Reduce Transparency, follows it while the app is open, and keeps a choice over it", async ({
+      page,
+    }) => {
+      await openAccessibility(page);
+      await systemReducesTransparency(true);
+      await expect(toggle(page, SOLID_BARS)).toBeChecked();
+      expect(await rootMark(page, "data-transparency")).toBe("reduced");
+      expect(await rootMark(page, "data-reader-bars")).toBe("solid");
+
+      await systemReducesTransparency(false);
+      await expect(toggle(page, SOLID_BARS)).not.toBeChecked();
+      expect(await rootMark(page, "data-transparency")).toBeNull();
+
+      await systemReducesTransparency(true);
+      await toggle(page, SOLID_BARS).click();
+      transparencyReports = undefined;
+      await page.reload();
+      await systemReducesTransparency(true);
+
+      await expect(toggle(page, SOLID_BARS)).not.toBeChecked();
+      expect(await rootMark(page, "data-reader-bars")).toBeNull();
+      expect(await rootMark(page, "data-transparency")).toBe("reduced");
     });
 
     test("turns every animation off and on with Reduce motion", async ({
@@ -464,6 +541,7 @@ test.describe("the reader with Solid bars", { tag: "@native" }, () => {
   test.use({
     backend: {
       ...readerBackend(DEFAULT_BACKEND),
+      ...FOLLOWS_SYSTEM,
       appInfo: onPlatform("ios").backend.appInfo,
       openBook: () => ({ ...readerBook(NOT_STARTED), bookmarkedPages: [] }),
     },

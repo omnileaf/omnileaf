@@ -33,6 +33,7 @@ import { followSystemBoldText } from "#lib/page/system-bold-text.ts";
 import { followSystemContrast } from "#lib/page/system-contrast.ts";
 import { followSystemFontScale } from "#lib/page/system-font-scale.ts";
 import { followSystemReducedMotion } from "#lib/page/system-reduced-motion.ts";
+import { followSystemReducedTransparency } from "#lib/page/system-reduced-transparency.ts";
 import { followSystemTextSize } from "#lib/page/system-text-size.ts";
 
 import type { LayoutLoad } from "./$types";
@@ -90,6 +91,7 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
   boldTextChoice.markDocument();
   void followSystemBoldText(appInfo.platform);
   void followSystemReducedMotion(appInfo.platform);
+  void followSystemReducedTransparency(appInfo.platform);
   void followSystemFontScale(appInfo.platform);
   touchChoices.markDocument();
   solidReaderBars.markDocument();

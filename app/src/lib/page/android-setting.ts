@@ -23,9 +23,15 @@ export async function followAndroidSetting<Value>(
   watch: WatchSetting<Value>,
   follow: (value: Value) => void,
 ): Promise<void> {
-  if (!followsAndroidSettings(platform)) {
-    return;
+  if (followsAndroidSettings(platform)) {
+    await followSetting(watch, follow);
   }
+}
+
+export async function followSetting<Value>(
+  watch: WatchSetting<Value>,
+  follow: (value: Value) => void,
+): Promise<void> {
   const watched = await watch(follow);
   if (watched.status === "error") {
     reportError(watched.error);

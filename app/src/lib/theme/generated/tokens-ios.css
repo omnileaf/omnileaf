@@ -882,7 +882,6 @@
 :root[data-platform="ios"][data-transparency="reduced"],
 :root[data-platform="ios"][data-transparency="reduced"] [data-theme="light"] {
   --native-color-top-bar-scrolled: #f2f2f3;
-  --native-color-reader-bar-fill: var(--native-color-tab-bar);
   --native-color-tab-bar: #f2f2f3;
   --native-color-cover-badge: #f2f2f3;
   --native-color-dialog: #f2f2f2;
@@ -895,7 +894,6 @@
 :root[data-platform="ios"][data-transparency="reduced"][data-theme="dark"],
 :root[data-platform="ios"][data-transparency="reduced"] [data-theme="dark"] {
   --native-color-top-bar-scrolled: #141414;
-  --native-color-reader-bar-fill: var(--native-color-tab-bar);
   --native-color-tab-bar: #141414;
   --native-color-cover-badge: #141414;
   --native-color-dialog: #141414;

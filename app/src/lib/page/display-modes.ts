@@ -26,6 +26,12 @@ export function followContrast(contrast: Contrast | undefined): void {
   markRoot("data-contrast", contrast);
 }
 
+export function followTransparency(
+  transparency: Transparency | undefined,
+): void {
+  markRoot("data-transparency", transparency);
+}
+
 export function followBoldText(isBold: boolean): void {
   markRoot("data-bold-text", isBold ? "" : undefined);
 }
@@ -64,7 +70,7 @@ export function followDisplayModes({
   transparency,
 }: DisplayModes): void {
   followContrast(contrast);
-  markRoot("data-transparency", transparency);
+  followTransparency(transparency);
 }
 
 function oneOf<Choice extends string>(
