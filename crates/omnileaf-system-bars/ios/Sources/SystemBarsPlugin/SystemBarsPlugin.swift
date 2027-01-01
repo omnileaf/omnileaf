@@ -42,6 +42,8 @@ enum ShowStyleError: LocalizedError {
   }
 }
 
+@MainActor private var pageInPlace: NSKeyValueObservation?
+
 final class SystemBarsPlugin: Plugin {
   private let boldText = MainActor.assumeIsolated {
     SettingFollower(changes: UIAccessibility.boldTextStatusDidChangeNotification) {
@@ -59,6 +61,7 @@ final class SystemBarsPlugin: Plugin {
     let style = InterfaceStyle.remembered
     MainActor.assumeIsolated {
       fillScreen(webview)
+      pageInPlace = keepPageInPlace(webview.scrollView)
       do {
         try show(style, in: root)
       } catch {
@@ -123,6 +126,21 @@ private func fillScreen(_ webview: WKWebView) {
   let frame = webview.frame
   webview.frame.size.height += 1
   webview.frame = frame
+}
+
+/// WebKit scrolls the whole page up for a field under an iPhone's keyboard, which takes the page's top off the screen, where the page lifts the field over the keyboard itself.
+@MainActor
+private func keepPageInPlace(_ scrollView: UIScrollView) -> NSKeyValueObservation? {
+  guard UIDevice.current.userInterfaceIdiom == .phone else {
+    return nil
+  }
+  return scrollView.observe(\.contentOffset) { scrollView, _ in
+    MainActor.assumeIsolated {
+      if scrollView.contentOffset != .zero {
+        scrollView.contentOffset = .zero
+      }
+    }
+  }
 }
 
 /// The status bar takes the root view controller's style, so it is restyled after the window.
