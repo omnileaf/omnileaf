@@ -937,7 +937,11 @@
     isOriginalFit && (paged?.canPanAcross() ?? false),
   );
   const isPinched = $derived(isZoomedIn(viewportScale));
+  /** Whether the browser's pinch began on a framed page, whose frame it then leaves alone. */
+  let isFramePinched = $state(false);
   const isPagePanning = $derived(isPinched || zoom > 1);
+  /** A touch browser's pinch carries the bars off the glass with everything else, and only the ends of a strip bring them back. */
+  const hasBarsOffTheGlass = $derived(isPinched && !isPointer(platform));
   /** The zoom the page is drawn at under two fingers, until they lift. */
   let pinchedZoom: number | undefined = $state();
   let isHeldByFingers = $state(false);
@@ -1168,7 +1172,7 @@
     showsGuidance ? book.pages[turner.shown]?.path : undefined,
   );
   const canFramePage = $derived(
-    !isPagePanning &&
+    (!isPagePanning || (isFramePinched && zoom <= 1)) &&
       !isSliderHeld &&
       look.fit === "screen" &&
       crop === "whole" &&
@@ -1790,6 +1794,13 @@
       autoScroll = "paused";
       return;
     }
+    if (hasBarsOffTheGlass && isPointerClick(event) && tappedWith !== "mouse") {
+      onWaitedTap(
+        event,
+        zone === "toggleControls" ? toggleOnWaitingTap : dropWaitingTap,
+      );
+      return;
+    }
     onZone(event, zone);
   }
 
@@ -1851,6 +1862,11 @@
         turnTo(pageCount - 1);
         return;
       case "toggleControls":
+        if (hasBarsOffTheGlass) {
+          fitPinch();
+          controls.show();
+          return;
+        }
         controls.toggle();
         return;
       case "fullScreen":
@@ -2714,11 +2730,14 @@
       !isWaitingForSplitImage &&
       !isFramed,
   );
-  /** Android's browser pinch enlarges whatever lies over a page too, even a sheet still closing, so it is locked away unless a strip or a framed page needs it, and a page it unframed keeps it until it is let go. */
+  /** Android's browser pinch enlarges whatever lies over a page too, even a sheet still closing, so it is locked away unless a strip or a framed page needs it with nothing open over it. */
   const takesBrowserPinch = $derived(
     platform !== "android" ||
       (!isOffPages &&
-        (isStripShown || isFramed || (isPinched && showsGuidance))),
+        !controls.isHeld &&
+        !isModalOpen() &&
+        !reportCapture.isActive &&
+        (isStripShown || isFramed)),
   );
 
   $effect(() => {
@@ -2979,21 +2998,42 @@
       ? { stood: control.getBoundingClientRect(), pageFollowed: 0 }
       : undefined;
     dragFrom = 0;
-    const isInWindow = tapWindow.isSecondTap(notePress(event)) && !isOffPages;
-    const isSecondTap = isInWindow && waitingTap !== undefined;
+    const press = readerPressOf(event);
     const { pointerId, clientX: x, clientY: y } = event;
     glideStopper = glide.isStoppedBy(event) ? pointerId : undefined;
     if (glideStopper === undefined) {
-      presses = [{ pointerId, isInWindow, isSecondTap }, ...presses];
+      presses = [press, ...presses];
     }
     fingerPan = zoomLanding === undefined ? undefined : { pointerId, x, y };
     fingerSpeed.landed(tapPointOf(event));
     if (zoomLanding === "moving") {
       paged?.catchZoom({ x, y });
     }
-    if (isSecondTap) {
+    if (press.isSecondTap) {
       dropWaitingTap();
     }
+  }
+
+  function onStripPress(event: PointerEvent): void {
+    if (showsStripGuide) {
+      return;
+    }
+    tappedWith = event.pointerType;
+    const press = readerPressOf(event);
+    presses = isPinched ? [press, ...presses] : [];
+    if (press.isSecondTap) {
+      dropWaitingTap();
+    }
+    pauseOnTouch();
+  }
+
+  function readerPressOf(event: PointerEvent): ReaderPress {
+    const isInWindow = tapWindow.isSecondTap(notePress(event)) && !isOffPages;
+    return {
+      pointerId: event.pointerId,
+      isInWindow,
+      isSecondTap: isInWindow && waitingTap !== undefined,
+    };
   }
 
   /** Times a tap by when the finger moved, since a busy page can handle it long after. */
@@ -3336,6 +3376,9 @@
   onMount(() => {
     const viewport = window.visualViewport;
     const followScale = (): void => {
+      if (!isPinched) {
+        isFramePinched = isFramed;
+      }
       viewportScale = viewport?.scale ?? viewportScale;
     };
     followScale();
@@ -3480,14 +3523,9 @@
       !showsStripGuide && !isPinched && "touch-pan-y touch-pinch-zoom",
     ]}
     onclickcapture={closeStripGuideOnClick}
-    onpointerdown={(event) => {
-      if (showsStripGuide) {
-        return;
-      }
-      notePress(event);
-      pauseOnTouch();
-    }}
+    onpointerdown={onStripPress}
     onpointerup={noteLift}
+    onpointercancel={dropPress}
     ontouchstart={onStripTouchStart}
     ontouchmove={(event) => {
       stripEndSwipe.moved(event);

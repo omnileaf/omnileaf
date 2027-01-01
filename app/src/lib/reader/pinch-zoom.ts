@@ -7,6 +7,15 @@ function withoutScaleLocks(content: string): string {
     .join(",");
 }
 
+/** Sets how far the page may be zoomed and has the browser lay it out at once, for which something in it must have changed, as Chromium holds to new limits only from its next layout. */
+function limitScale(viewport: HTMLMetaElement, content: string): void {
+  viewport.content = content;
+  const added = document.createElement("div");
+  document.body.append(added);
+  added.getBoundingClientRect();
+  added.remove();
+}
+
 /** Lets the page be pinched to zoom while the reader is open, and returns what locks the interface's scale again. */
 export function allowPinchZoom(): () => void {
   const root = document.documentElement;
@@ -16,12 +25,12 @@ export function allowPinchZoom(): () => void {
   const locked = viewport?.content;
   root.dataset.pinchZoom = "";
   if (viewport !== null && locked !== undefined) {
-    viewport.content = withoutScaleLocks(locked);
+    limitScale(viewport, withoutScaleLocks(locked));
   }
   return () => {
     delete root.dataset.pinchZoom;
     if (viewport !== null && locked !== undefined) {
-      viewport.content = locked;
+      limitScale(viewport, locked);
     }
   };
 }
@@ -35,10 +44,10 @@ export function fitPinch(): void {
     return;
   }
   const allowed = viewport.content;
-  viewport.content = `${allowed}, maximum-scale=1`;
+  limitScale(viewport, `${allowed}, maximum-scale=1`);
   requestAnimationFrame(() => {
     if (document.documentElement.dataset.pinchZoom !== undefined) {
-      viewport.content = allowed;
+      limitScale(viewport, allowed);
     }
   });
 }

@@ -879,6 +879,32 @@ test.describe(
       });
     }
 
+    test("keeps a panel framed while the browser draws it larger, and fits it on a double tap", async ({
+      page,
+    }) => {
+      holdsPanelsBack = true;
+      await openReader(page);
+      await chooseGuidedPanels(page);
+      await expect(moreSheet(page)).toHaveCount(0);
+      await hideControls(page);
+      await expect.poll(() => panelsCome !== undefined).toBe(true);
+      panelsCome?.();
+      await expect(page.getByText("Panel 1 of 2").first()).toBeVisible();
+      const framed = await rested(page);
+
+      await pinch(page, await pointAt(page, 0.5, 0.5), CLOSE_GAP, OPEN_GAP);
+      const scale = (await browserScale(page)) ?? 1;
+      const larger = await rested(page);
+
+      expect(scale).toBeGreaterThan(1.5);
+      expect(larger.width / framed.width).toBeCloseTo(scale, 1);
+
+      await pastDoubleTap(page);
+      await doubleTap(page, await pointAt(page, 0.5, 0.5));
+      await expect.poll(() => browserScale(page)).toBe(1);
+      expectSamePlace(await rested(page), framed);
+    });
+
     for (const { name, layout, number } of [
       { name: "without panels", layout: "one", number: 1 },
       { name: "beside another", layout: "two", number: 2 },

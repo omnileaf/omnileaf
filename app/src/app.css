@@ -3865,6 +3865,13 @@
     touch-action: manipulation;
   }
 
+  /* Android's own pinch enlarges everything on the glass, so the reader's bars and cards leave it to the pages. */
+  :root[data-platform="android"][data-pinch-zoom]
+    main
+    > :not([data-reader-preview]) {
+    touch-action: pan-x pan-y;
+  }
+
   :where([data-lucide-size]) {
     inline-size: var(--lucide-size);
     block-size: var(--lucide-size);

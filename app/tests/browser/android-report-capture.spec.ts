@@ -16,9 +16,9 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { holdScriptedAnimations } from "./held-animations.ts";
-import { takeReportPicture } from "./report-picture.ts";
+import { reportCaptureControls, takeReportPicture } from "./report-picture.ts";
 import { targetsTooSmall } from "./target-sizes.ts";
-import { devToolsFinger } from "./touch-finger.ts";
+import { devToolsFinger, twoFingersOn } from "./touch-finger.ts";
 import {
   sampleBookId,
   sampleSeriesId,
@@ -1276,6 +1276,55 @@ test.describe(
       ).toBeVisible();
 
       expect(await coveredByTheControl(page)).toEqual([]);
+    });
+
+    test("two fingers leave a long strip and the capture control at their own size", async ({
+      page,
+      browserName,
+      isMobile,
+    }) => {
+      test.skip(
+        browserName !== "chromium" || !isMobile,
+        "real touches go through Chromium's DevTools protocol",
+      );
+      await page.addInitScript((series) => {
+        localStorage.setItem(
+          `omnileaf.readingDirection.${series}`,
+          "longStrip",
+        );
+        localStorage.setItem("omnileaf.readerGuide.strip", "seen");
+      }, sampleSeriesId(SERIES));
+      await serveSampleArt(page);
+      await page.goto(REPORT);
+      await page.getByRole("button", { name: "Add a screenshot" }).click();
+      const book = `/read/${sampleBookId(SERIES, 1)}`;
+      await page.evaluate((href) => {
+        const link = document.createElement("a");
+        link.href = href;
+        document.body.append(link);
+        link.click();
+        link.remove();
+      }, book);
+      await expect(page).toHaveURL((url) => url.pathname === book);
+      await expect(page.locator("[data-strip]")).toBeVisible();
+      await settleOnceAnswered(page);
+
+      for (const pinched of [
+        page.locator("[data-strip]"),
+        reportCaptureControls(page),
+      ]) {
+        const { x, y, width, height } = await boxOf(pinched);
+        const fingers = await twoFingersOn(
+          page,
+          { x: x + width / 2, y: y + height / 2 },
+          12,
+        );
+        await fingers.spreadTo(150);
+        await fingers.release();
+        expect(await page.evaluate(() => visualViewport?.scale)).toBe(1);
+      }
+
+      await takeReportPicture(page);
     });
   },
 );
