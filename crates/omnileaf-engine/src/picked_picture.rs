@@ -24,6 +24,8 @@ const HANDLE_LENGTH: usize = 16;
 pub const MAX_PICKED_PICTURE_BYTES: u64 = 64 * MEBIBYTE as u64;
 /// How long a picked picture is held when nothing touches it, as long as a backup chosen for a restore.
 const KEPT_FOR: Duration = Duration::from_mins(10);
+/// A picture already placed, beside the one being placed over it.
+const HELD_AT_ONCE: usize = 2;
 
 /// Where the interface finds a picture picked for a cover, relative to the app's `omni` protocol, by a handle that tells nothing of its file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -43,13 +45,13 @@ pub struct PickedPicture {
     pub height: u32,
 }
 
-/// The one picture picked for a cover, held in memory alone so that no copy of it stays behind.
+/// The pictures picked for a cover, the first picked first, held in memory alone so that no copy of them stays behind.
 #[derive(Default)]
 pub(crate) struct PickedPictures(Arc<Mutex<Pictures>>);
 
 #[derive(Default)]
 struct Pictures {
-    held: Option<Held>,
+    held: Vec<Held>,
     pages_ended: u64,
 }
 
@@ -74,6 +76,14 @@ impl PickedPicturePath {
     }
 }
 
+impl Pictures {
+    /// Leaves room for one more picture, letting go of the first picked first.
+    fn leave_room(&mut self) {
+        let too_many = (self.held.len() + 1).saturating_sub(HELD_AT_ONCE);
+        self.held.drain(..too_many);
+    }
+}
+
 impl PickedPictures {
     fn begin(&self) -> CoverPick {
         CoverPick {
@@ -89,23 +99,26 @@ impl PickedPictures {
             if pictures.pages_ended != pick.pages_ended {
                 return false;
             }
-            pictures.held = Some(picture);
+            pictures.leave_room();
+            pictures.held.push(picture);
         }
         tokio::spawn(let_go_once_idle(Arc::downgrade(&self.0), path));
         true
     }
 
-    /// Lets go of the picture held unless the page that began the pick is gone, and tells whether it is still there.
+    /// Keeps only the picture picked last unless the page that began the pick is gone, and tells whether it is still there.
     fn make_room(&self, pick: CoverPick) -> bool {
         let mut pictures = self.pictures();
         let is_there = pictures.pages_ended == pick.pages_ended;
-        pictures.held.take_if(|_| is_there);
+        if is_there {
+            pictures.leave_room();
+        }
         is_there
     }
 
     fn end_page(&self) {
         let mut pictures = self.pictures();
-        pictures.held = None;
+        pictures.held.clear();
         pictures.pages_ended += 1;
     }
 
@@ -118,12 +131,12 @@ impl PickedPictures {
     }
 
     pub(crate) fn forget(&self, path: PickedPicturePath) {
-        self.pictures().held.take_if(|held| held.path == path);
+        self.pictures().held.retain(|held| held.path != path);
     }
 
     fn touch<T>(&self, path: PickedPicturePath, read: impl FnOnce(&Held) -> T) -> Option<T> {
         let mut pictures = self.pictures();
-        let held = pictures.held.as_mut().filter(|held| held.path == path)?;
+        let held = pictures.held.iter_mut().find(|held| held.path == path)?;
         held.touched = Instant::now();
         Some(read(held))
     }
@@ -136,8 +149,8 @@ impl PickedPictures {
 async fn let_go_once_idle(pictures: Weak<Mutex<Pictures>>, path: PickedPicturePath) {
     while let Some(until) = pictures.upgrade().and_then(|pictures| {
         let held = &mut pictures.lock().unwrap_or_else(PoisonError::into_inner).held;
-        held.take_if(|held| held.path == path && held.touched.elapsed() >= KEPT_FOR);
-        let picture = held.as_ref().filter(|held| held.path == path)?;
+        held.retain(|held| held.path != path || held.touched.elapsed() < KEPT_FOR);
+        let picture = held.iter().find(|held| held.path == path)?;
         picture.touched.checked_add(KEPT_FOR)
     }) {
         sleep_until(until).await;
@@ -151,7 +164,7 @@ impl ResourceRouter {
         self.picked_pictures().begin()
     }
 
-    /// Reads a picture picked for a cover and holds it, letting go of the one picked before first, so the two are never in memory together.
+    /// Reads a picture picked for a cover and holds it, letting go of all but the one picked before first, so no more than two are ever in memory together.
     #[tracing::instrument(skip_all)]
     pub async fn hold_cover_picture(
         &self,
@@ -192,12 +205,12 @@ impl ResourceRouter {
         self.picked_pictures().forget(picture);
     }
 
-    /// Lets go of whatever picture a page that is gone had picked, and of the one it is still picking once that comes.
+    /// Lets go of whatever pictures a page that is gone had picked, and of the one it is still picking once that comes.
     pub fn forget_cover_pictures(&self) {
         self.picked_pictures().end_page();
     }
 
-    /// Lets go of the picture picked before, once another was picked that couldn't be opened.
+    /// Lets go of all but the picture picked before, once another was picked that couldn't be opened.
     pub fn replace_cover_picture(&self, pick: CoverPick) {
         self.picked_pictures().make_room(pick);
     }
@@ -283,6 +296,7 @@ mod tests {
     const ALMOST_THAT_LONG: Duration = KEPT_FOR.saturating_sub(A_SECOND);
     const FIRST: PickedPicturePath = PickedPicturePath([1; HANDLE_LENGTH]);
     const SECOND: PickedPicturePath = PickedPicturePath([2; HANDLE_LENGTH]);
+    const THIRD: PickedPicturePath = PickedPicturePath([3; HANDLE_LENGTH]);
 
     fn holding(path: PickedPicturePath) -> PickedPictures {
         let pictures = PickedPictures::default();
@@ -300,7 +314,7 @@ mod tests {
     }
 
     fn is_held(pictures: &PickedPictures) -> bool {
-        pictures.pictures().held.is_some()
+        !pictures.pictures().held.is_empty()
     }
 
     #[tokio::test]
@@ -355,6 +369,20 @@ mod tests {
 
         assert!(pictures.original(FIRST).is_none());
         assert!(pictures.original(SECOND).is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn holds_the_picture_picked_before_beside_the_newest_one_alone() {
+        let pictures = holding(FIRST);
+
+        pictures.hold(pictures.begin(), picture(SECOND));
+        let first_beside_second = pictures.original(FIRST).is_some();
+        pictures.hold(pictures.begin(), picture(THIRD));
+
+        assert!(first_beside_second);
+        assert!(pictures.original(FIRST).is_none());
+        assert!(pictures.original(SECOND).is_some());
+        assert!(pictures.original(THIRD).is_some());
     }
 
     proptest! {

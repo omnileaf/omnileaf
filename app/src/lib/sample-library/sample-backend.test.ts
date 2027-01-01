@@ -1509,6 +1509,39 @@ test("uses a picked picture once and saves it with the details beside it", async
   expect((await backend.seriesDetails(id)).title.edited).toBeNull();
 });
 
+test("holds the picture picked before beside the newest one alone", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const picked = [
+    await backend.pickCoverPicture(),
+    await backend.pickCoverPicture(),
+    await backend.pickCoverPicture(),
+  ].flatMap((pick) =>
+    pick.kind === "picked"
+      ? [
+          {
+            kind: "picture",
+            picture: pick.picture.path,
+            placement: SAMPLE_PLACEMENT,
+          } as const,
+        ]
+      : [],
+  );
+
+  const set: string[] = [];
+  for (const cover of picked) {
+    const change = async () => backend.changeSeriesCover(id, cover);
+    set.push(
+      await change().then(
+        () => "set",
+        () => "gone",
+      ),
+    );
+  }
+
+  expect(set).toEqual(["gone", "set", "set"]);
+});
+
 test("leaves a cover alone that was changed again before its undo", async () => {
   const { backend } = backendFor();
   const id = sampleSeriesId(4);

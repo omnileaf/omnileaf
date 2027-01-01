@@ -1255,11 +1255,15 @@ export function sampleBackend(
 
   const chosenCovers = new Map<number, string>();
   let pickedPictures = 0;
-  let heldPicture: string | undefined;
+  let heldPictures: readonly string[] = [];
   const coverVersions = new Map<number, number>();
 
   const shownCoverOf = (series: SampleSeries): string | null =>
     chosenCovers.get(series.number) ?? seriesCoverOf(series);
+
+  function letGoOfPicture(picture: string): void {
+    heldPictures = heldPictures.filter((held) => held !== picture);
+  }
 
   function pickedCoverOf(
     series: SampleSeries,
@@ -1276,7 +1280,7 @@ export function sampleBackend(
         return `covers/${String(series.number)}-${String((series.art + page) % SAMPLE_ARTS)}-${String(page)}`;
       }
       case "picture": {
-        if (choice.picture !== heldPicture) {
+        if (!heldPictures.includes(choice.picture)) {
           throw failure(
             "pickedPictureGone",
             "the picked picture is no longer held",
@@ -2773,7 +2777,7 @@ export function sampleBackend(
         pickedCoverOf(series, choice),
       );
       if (choice.kind === "picture") {
-        heldPicture = undefined;
+        letGoOfPicture(choice.picture);
       }
       if (undoCover === undefined) {
         return null;
@@ -2810,16 +2814,15 @@ export function sampleBackend(
     },
     pickCoverPicture: () => {
       pickedPictures += 1;
-      heldPicture = `pages/0-3-1-${String(pickedPictures)}`;
+      const path = `pages/0-3-1-${String(pickedPictures)}`;
+      heldPictures = [...heldPictures.slice(-1), path];
       return {
         kind: "picked",
-        picture: { path: heldPicture, ...SAMPLE_PICTURE_SIZE },
+        picture: { path, ...SAMPLE_PICTURE_SIZE },
       };
     },
     forgetCoverPicture: (picture) => {
-      if (picture === heldPicture) {
-        heldPicture = undefined;
-      }
+      letGoOfPicture(picture);
     },
     editSeriesDetails: async (id, edits) => {
       await seriesReady();
@@ -2878,7 +2881,7 @@ export function sampleBackend(
       const undoCover =
         cover == null ? undefined : writeCover(series.number, picked);
       if (cover?.kind === "picture") {
-        heldPicture = undefined;
+        letGoOfPicture(cover.picture);
       }
       const changed = writeDetails(
         series.number,

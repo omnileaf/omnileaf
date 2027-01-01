@@ -668,26 +668,24 @@ async fn holds_a_picked_picture_until_it_is_used() {
 }
 
 #[tokio::test]
-async fn lets_go_of_a_picked_picture_when_told_or_when_another_is_picked() {
+async fn lets_go_of_a_picked_picture_when_told_and_not_when_another_is_picked() {
     let shelf = Shelf::new("cover-picture-let-go").await;
     let first = shelf.pick().await;
     let second = shelf.pick().await;
+    shelf.router.forget_cover_picture(second.path);
     let after_another = [
         shelf.serve(String::from(first.path)).await,
         shelf.serve(String::from(second.path)).await,
     ];
 
     shelf.router.forget_cover_picture(first.path);
-    let still_held = shelf.serve(String::from(second.path)).await;
-    shelf.router.forget_cover_picture(second.path);
-    let forgotten = shelf.serve(String::from(second.path)).await;
+    let forgotten = shelf.serve(String::from(first.path)).await;
     let third = shelf.pick().await;
     shelf.router.forget_cover_pictures();
     let with_every_other = shelf.serve(String::from(third.path)).await;
 
-    assert_eq!(after_another[0], Resource::NotFound);
-    assert!(matches!(after_another[1], Resource::Volatile { .. }));
-    assert!(matches!(still_held, Resource::Volatile { .. }));
+    assert!(matches!(after_another[0], Resource::Volatile { .. }));
+    assert_eq!(after_another[1], Resource::NotFound);
     assert_eq!(
         [forgotten, with_every_other],
         [Resource::NotFound, Resource::NotFound]
@@ -695,7 +693,7 @@ async fn lets_go_of_a_picked_picture_when_told_or_when_another_is_picked() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn lets_go_of_the_first_picture_before_it_reads_the_second() {
+async fn lets_go_of_the_first_picture_before_it_reads_the_third() {
     struct Waiting(mpsc::Sender<()>, mpsc::Receiver<()>);
     impl Read for Waiting {
         fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
@@ -704,24 +702,29 @@ async fn lets_go_of_the_first_picture_before_it_reads_the_second() {
             Ok(0)
         }
     }
-    let shelf = Shelf::new("cover-picture-second").await;
+    let shelf = Shelf::new("cover-picture-third").await;
     let first = shelf.pick().await;
+    let second = shelf.pick().await;
     let (reading, is_reading) = mpsc::channel();
     let (go_on, may_go_on) = mpsc::channel();
 
-    let second = shelf
+    let third = shelf
         .router
         .hold_cover_picture(shelf.router.begin_cover_pick(), Waiting(reading, may_go_on));
     let while_reading = async {
         tokio::task::block_in_place(|| is_reading.recv()).unwrap();
-        let served = shelf.serve(String::from(first.path)).await;
+        let served = [
+            shelf.serve(String::from(first.path)).await,
+            shelf.serve(String::from(second.path)).await,
+        ];
         go_on.send(()).unwrap();
         served
     };
-    let (second, while_reading) = tokio::join!(second, while_reading);
+    let (third, while_reading) = tokio::join!(third, while_reading);
 
-    assert_eq!(while_reading, Resource::NotFound);
-    assert!(matches!(second, Err(SeriesCoverError::Draw(_))));
+    assert_eq!(while_reading[0], Resource::NotFound);
+    assert!(matches!(while_reading[1], Resource::Volatile { .. }));
+    assert!(matches!(third, Err(SeriesCoverError::Draw(_))));
 }
 
 #[tokio::test]
