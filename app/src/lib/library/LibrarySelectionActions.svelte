@@ -17,9 +17,9 @@
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import {
     FINE_POINTER_QUERY,
-    isAndroidTablet,
     keepsPhoneForm,
     takePhoneForm,
+    WindowWidth,
   } from "#lib/page/breakpoints.ts";
   import { marksPickingBar } from "#lib/page/page-marks.ts";
   import SelectionToolbar from "#lib/page/SelectionToolbar.svelte";
@@ -97,8 +97,11 @@
     ...keptActions.filter(({ name }) => name === "read"),
     deleteAction,
   ]);
+  const windowWidth = new WindowWidth({ isOwn: true });
   /** A page that keeps its own form leaves more room at its end than one in the phone's. */
-  const isOnWidePage = $derived(isAndroidTablet() && !keepsPhoneForm());
+  const isOnWidePage = $derived(
+    windowWidth.current !== "compact" && !keepsPhoneForm(),
+  );
   const rowSpacing = $derived(
     androidActions.length >= FEWEST_ACTIONS_SPREAD
       ? "justify-evenly gap-xs"
