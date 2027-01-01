@@ -318,10 +318,6 @@ async fn goes_on_with_what_a_stopped_fill_in_left() {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn finds_nothing_lacking_over_2_000_joined_series_within_100_ms() {
     let trial = SpeedTrial {
@@ -350,6 +346,5 @@ async fn finds_nothing_lacking_over_2_000_joined_series_within_100_ms() {
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }

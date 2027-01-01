@@ -40,10 +40,6 @@ fn sampling() -> Sampling {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn opens_the_next_book_made_ready_on_up_next_to_its_first_page_within_4_ms_at_p95() {
     let trial = SpeedTrial {
@@ -68,15 +64,10 @@ async fn opens_the_next_book_made_ready_on_up_next_to_its_first_page_within_4_ms
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn opens_the_book_continue_names_made_ready_on_its_series_page_within_4_ms_at_p95() {
     let trial = SpeedTrial {
@@ -105,15 +96,10 @@ async fn opens_the_book_continue_names_made_ready_on_its_series_page_within_4_ms
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the timing report includes the cold-open margin when speculation is still blocked"
-)]
 #[ignore = "a timing budget means something only in an optimised build"]
 async fn opens_the_next_book_within_the_cold_open_budget_when_preparation_is_held() {
     let trial = SpeedTrial {
@@ -149,6 +135,5 @@ async fn opens_the_next_book_within_the_cold_open_budget_when_preparation_is_hel
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }

@@ -27,10 +27,6 @@ const LARGE_SERIES: GeneratedLibrary = GeneratedLibrary {
 };
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the comparison records each optimised sample"
-)]
 #[ignore = "compare the optimised rescan against the base in an exclusive timing window"]
 async fn rescans_one_renamed_series_among_990_books_whose_metadata_needs_refreshing() {
     let trial = SpeedTrial {
@@ -87,8 +83,7 @@ async fn rescans_one_renamed_series_among_990_books_whose_metadata_needs_refresh
             },
         )
         .await;
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }
 
 #[derive(Clone, Copy)]
@@ -99,10 +94,6 @@ enum RescanMoves {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the comparison logs each optimised sample"
-)]
 #[ignore = "compare the optimised rescans against the base in an exclusive timing window"]
 async fn compares_rescanning_a_large_folder_rename_a_split_and_ordinary_file_moves() {
     for (layout, kind, measured) in [
@@ -191,7 +182,6 @@ async fn compares_rescanning_a_large_folder_rename_a_split_and_ordinary_file_mov
                 },
             )
             .await;
-        eprintln!("{outcome}");
-        assert!(outcome.is_within_budget(), "{outcome}");
+        outcome.hold_to_budget();
     }
 }

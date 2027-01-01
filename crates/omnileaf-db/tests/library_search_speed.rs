@@ -291,10 +291,6 @@ enum Read {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn searches_10_000_series_within_10_ms_at_p95() {
     let trial = SpeedTrial {
@@ -329,14 +325,10 @@ async fn searches_10_000_series_within_10_ms_at_p95() {
                         },
                     )
                     .await;
-                let line = format!(
-                    "{} of {text:?} through {filter:?}: {outcome}",
+                over_budget.extend(outcome.over_budget(format_args!(
+                    "{} of {text:?} through {filter:?}",
                     target.name()
-                );
-                eprintln!("{line}");
-                if !outcome.is_within_budget() {
-                    over_budget.push(line);
-                }
+                )));
             }
         }
     }
@@ -396,10 +388,6 @@ async fn assert_no_series_listed(database: &Database, text: &str) {
 }
 
 /// Times the first page, the page after it and the count each on its own, since only the page reads why each series is listed.
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 async fn time_dense_titles(database: &Database, texts: &[&'static str]) -> Vec<String> {
     let trial = SpeedTrial {
         measured: "a search of 100,000 chapter titles most of which share a word",
@@ -434,11 +422,10 @@ async fn time_dense_titles(database: &Database, texts: &[&'static str]) -> Vec<S
                         },
                     )
                     .await;
-                let line = format!("{name} of {text:?} through {:?}: {outcome}", search.filter);
-                eprintln!("{line}");
-                if !outcome.is_within_budget() {
-                    over_budget.push(line);
-                }
+                over_budget.extend(outcome.over_budget(format_args!(
+                    "{name} of {text:?} through {:?}",
+                    search.filter
+                )));
             }
         }
     }
@@ -493,10 +480,6 @@ async fn add_long_series(database: &Database) {
     .await;
 }
 
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 async fn time_spellings(
     database: &Database,
     texts: &[&'static str],
@@ -522,11 +505,9 @@ async fn time_spellings(
                         },
                     )
                     .await;
-                let case = format!("spelling {text:?} by {arm:?} while {hiding:?}");
-                eprintln!("{case}: {outcome}");
-                if !outcome.is_within_budget() {
-                    over_budget.push(format!("{case}: {outcome}"));
-                }
+                over_budget.extend(outcome.over_budget(format_args!(
+                    "spelling {text:?} by {arm:?} while {hiding:?}"
+                )));
             }
         }
     }
@@ -543,10 +524,6 @@ fn whole_spelling_filters() -> [SeriesFilter; 3] {
 }
 
 /// Asking for a spelling of text that finds something ends once it is known to, so its time is that of asking whether any series is found.
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 async fn time_whether_any_is_found(database: &Database, texts: &[&'static str]) -> Vec<String> {
     let trial = SpeedTrial {
         measured: "whether a search of 100,000 books finds any series",
@@ -566,19 +543,12 @@ async fn time_whether_any_is_found(database: &Database, texts: &[&'static str]) 
                 },
             )
             .await;
-        let case = format!("whether any series is found by {text:?}");
-        eprintln!("{case}: {outcome}");
-        if !outcome.is_within_budget() {
-            over_budget.push(format!("{case}: {outcome}"));
-        }
+        over_budget
+            .extend(outcome.over_budget(format_args!("whether any series is found by {text:?}")));
     }
     over_budget
 }
 
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 async fn time_whole_spellings(database: &Database) -> Vec<String> {
     let trial = SpeedTrial {
         measured: "a whole spelling suggestion over 100,000 books",
@@ -600,11 +570,9 @@ async fn time_whole_spellings(database: &Database) -> Vec<String> {
                     },
                 )
                 .await;
-            let case = format!("whole spelling {text:?} through {filter:?}");
-            eprintln!("{case}: {outcome}");
-            if !outcome.is_within_budget() {
-                over_budget.push(format!("{case}: {outcome}"));
-            }
+            over_budget.extend(
+                outcome.over_budget(format_args!("whole spelling {text:?} through {filter:?}")),
+            );
         }
     }
     over_budget

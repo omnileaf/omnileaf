@@ -267,3 +267,23 @@ fn shows_a_single_sample_pass_by_its_time_alone() {
          over the 30ms budget"
     );
 }
+
+#[test]
+fn gives_back_what_it_printed_for_a_case_only_when_it_is_over_the_budget() {
+    let outcome = |took| TrialOutcome::from_passes(once(), vec![millis([took])]);
+    let over = outcome(31);
+
+    assert_eq!(outcome(30).over_budget("a case"), None);
+    assert_eq!(over.over_budget("a case"), Some(format!("a case: {over}")));
+}
+
+#[test]
+#[should_panic(expected = "over the 30ms budget")]
+fn stops_a_test_whose_only_reading_is_over_the_budget() {
+    TrialOutcome::from_passes(once(), vec![millis([31])]).hold_to_budget();
+}
+
+#[test]
+fn lets_a_test_whose_only_reading_is_within_the_budget_go_on() {
+    TrialOutcome::from_passes(once(), vec![millis([30])]).hold_to_budget();
+}

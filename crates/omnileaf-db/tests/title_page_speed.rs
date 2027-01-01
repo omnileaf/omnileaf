@@ -23,10 +23,6 @@ const PAGES: usize = (SERIES_COUNT / PAGE_SIZE as u32) as usize;
 const BUDGET: Duration = Duration::from_millis(2);
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn reads_each_title_page_of_10_000_series_within_2_ms_at_p95() {
     let trial = SpeedTrial {
@@ -48,8 +44,7 @@ async fn reads_each_title_page_of_10_000_series_within_2_ms_at_p95() {
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }
 
 async fn read_title_page(database: &Database, after: Option<Cursor>) -> Option<Cursor> {

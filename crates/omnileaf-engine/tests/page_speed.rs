@@ -16,10 +16,6 @@ const FOLDER: &str = "Scanned Library";
 const BUDGET: Duration = Duration::from_millis(150);
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn opens_a_book_never_opened_before_to_its_first_page_within_150_ms_at_p95() {
     let trial = SpeedTrial {
@@ -50,6 +46,5 @@ async fn opens_a_book_never_opened_before_to_its_first_page_within_150_ms_at_p95
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }
