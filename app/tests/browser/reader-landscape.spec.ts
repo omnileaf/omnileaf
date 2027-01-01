@@ -1,6 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { startAutoScroll } from "./auto-scroll.ts";
+import {
+  CAMERA,
+  CAMERA_SIDES,
+  keepClearOf,
+  type Sides,
+  sidesKept,
+  SYSTEM_BAR,
+} from "./camera-room.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
@@ -66,8 +74,6 @@ const KEYBOARD = 280;
 const NARROW_WINDOW = { width: 240, height: 640 };
 const FOCUS_RING = 4;
 const WITH_KEYBOARD = { width: 952, height: 196 };
-const CAMERA = 68;
-const SYSTEM_BAR = 24;
 const PLATFORM_GAP = 8;
 const SETTINGS_BUTTON = /^Reading settings$/;
 
@@ -86,16 +92,6 @@ interface AndroidTextSize {
   readonly app: "system" | "largest";
   readonly phone: number;
 }
-
-interface Sides {
-  readonly left: number;
-  readonly right: number;
-}
-
-const CAMERA_SIDES: readonly Sides[] = [
-  { left: CAMERA, right: 0 },
-  { left: 0, right: CAMERA },
-];
 
 function withBookmarks(backend: FakeBackend = DEFAULT_BACKEND): FakeBackend {
   return {
@@ -124,29 +120,6 @@ const FIELDS = [
     },
   },
 ] as const;
-
-async function keepClearOf(page: Page, sides: Sides): Promise<void> {
-  const session = await page.context().newCDPSession(page);
-  await session.send("Emulation.setSafeAreaInsetsOverride", {
-    insets: { top: SYSTEM_BAR, bottom: SYSTEM_BAR, ...sides },
-  });
-}
-
-/** The room the page is told to keep at its sides, read from the page so a check never passes for want of it. */
-function sidesKept(page: Page): Promise<Sides> {
-  return page.evaluate(() => {
-    const probe = document.createElement("div");
-    probe.style.paddingLeft = "env(safe-area-inset-left)";
-    probe.style.paddingRight = "env(safe-area-inset-right)";
-    document.body.append(probe);
-    const { paddingLeft, paddingRight } = getComputedStyle(probe);
-    probe.remove();
-    return {
-      left: Number.parseFloat(paddingLeft),
-      right: Number.parseFloat(paddingRight),
-    };
-  });
-}
 
 async function openReader(page: Page, look: object = {}): Promise<void> {
   await markStripSeen(page, {
