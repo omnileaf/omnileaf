@@ -174,6 +174,23 @@ test.describe("on a desktop", () => {
 
     expect(row.height).toBe(POINTER_ROW_HEIGHT);
   });
+
+  test("marks each language's own name with that language", async ({
+    page,
+  }) => {
+    await page.goto("/settings/general");
+    const options = page
+      .getByRole("combobox", { name: "Language" })
+      .locator("option");
+
+    await expect(options.filter({ hasText: /^English$/ })).toHaveAttribute(
+      "lang",
+      "en",
+    );
+    await expect(
+      options.filter({ hasText: "Use the system language" }),
+    ).not.toHaveAttribute("lang");
+  });
 });
 
 for (const platform of ["android", "ios", "linux"] as const) {

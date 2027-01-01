@@ -4,6 +4,8 @@ export interface SelectChoice<Value extends string> {
   readonly value: Value;
   readonly label: string;
   readonly disabled?: boolean;
+  /** The language its words are written in, when that isn't the page's. */
+  readonly lang?: string | undefined;
 }
 
 export function choiceOf<Value extends string>(

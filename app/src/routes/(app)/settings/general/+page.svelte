@@ -78,6 +78,7 @@
       value: choice,
       label:
         choice === "system" ? m.language_use_system() : languageName(choice),
+      lang: choice === "system" ? undefined : choice,
     })),
   );
 

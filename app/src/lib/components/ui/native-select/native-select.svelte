@@ -68,7 +68,8 @@
       ? { "aria-labelledby": fieldAttributes["aria-labelledby"] }
       : { "aria-label": fieldAttributes["aria-label"] },
   );
-  const chosenLabel = $derived(choiceOf(choices, value)?.label ?? "");
+  const chosen = $derived(choiceOf(choices, value));
+  const chosenLabel = $derived(chosen?.label ?? "");
 
   const settling = new ChoiceSettling(() => onChoiceSettled?.());
 
@@ -110,7 +111,7 @@
         {#if chosenLabel === "" && placeholder !== undefined}
           <span class="truncate text-muted">{placeholder}</span>
         {:else}
-          <span class="truncate">{chosenLabel}</span>
+          <span lang={chosen?.lang} class="truncate">{chosenLabel}</span>
         {/if}
       </SelectPrimitive.Trigger>
       <SelectMenu
@@ -133,7 +134,7 @@
         <option value="" disabled>{placeholder}</option>
       {/if}
       {#each choices as choice (choice.value)}
-        <option value={choice.value}>{choice.label}</option>
+        <option value={choice.value} lang={choice.lang}>{choice.label}</option>
       {/each}
     </select>
   {/if}
