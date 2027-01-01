@@ -12,7 +12,6 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
-  hasPhoneForm,
   onPlatform,
   pixelAt,
   pixelOf,
@@ -50,13 +49,6 @@ const BADGE_INSET = {
 } as const satisfies Record<ScreenSize, number>;
 
 const ANDROID_BADGE = {
-  height: 24,
-  minWidth: 24,
-  fontSize: "12px",
-  padding: ["0px", "6px", "0px", "6px"],
-} as const;
-
-const ANDROID_PHONE_BADGE = {
   height: 16,
   minWidth: 16,
   fontSize: "11px",
@@ -70,14 +62,7 @@ const LINUX_BADGE = {
   padding: ["2px", "8px", "2px", "8px"],
 } as const;
 
-const UNREAD_BADGES = {
-  android: {
-    phone: ANDROID_PHONE_BADGE,
-    tablet: ANDROID_BADGE,
-    desktop: ANDROID_BADGE,
-  },
-  linux: { phone: LINUX_BADGE, tablet: LINUX_BADGE, desktop: LINUX_BADGE },
-} as const satisfies Record<string, Record<ScreenSize, object>>;
+const UNREAD_BADGES = { android: ANDROID_BADGE, linux: LINUX_BADGE } as const;
 
 const FIRST_TITLE = "Sample Series 0001";
 const SECOND_TITLE = "Sample Series 0002";
@@ -236,10 +221,7 @@ test.describe("unread count", () => {
       test("draws a cover's unread count as a badge in medium type", async ({
         page,
       }) => {
-        const expected =
-          UNREAD_BADGES[platform][
-            hasPhoneForm(page, platform) ? "phone" : screenSizeOf(page)
-          ];
+        const expected = UNREAD_BADGES[platform];
         await openWith(page, {});
         const badge = unreadBadge(seriesNamed(page, FIRST_TITLE), FIRST_UNREAD);
 

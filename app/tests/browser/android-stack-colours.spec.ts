@@ -604,7 +604,7 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
     expect(artRequests.get(REPLACEMENT)).toBe(1);
   });
 
-  test("keeps the system border in forced colours and returns to neutral sheets on a tablet on its side", async ({
+  test("keeps the system border in forced colours and the cover's colours on a tablet on its side", async ({
     page,
     artRequests,
   }) => {
@@ -627,7 +627,14 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
     await page.emulateMedia({ forcedColors: "none" });
     await page.setViewportSize(TABLET_ON_ITS_SIDE);
 
-    await expectNeutral(page, tile);
+    await expectTint(page, sheets(tile).first(), {
+      art: COVERS[0],
+      percent: FAR_MIX,
+    });
+    await expectTint(page, sheets(tile).last(), {
+      art: COVERS[0],
+      percent: NEAR_MIX,
+    });
     expect([...artRequests.entries()]).toEqual(requests);
   });
 
