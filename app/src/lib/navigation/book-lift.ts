@@ -306,8 +306,12 @@ export class BookLift {
     this.#left = { page, box };
   }
 
-  /** Shrinks the page just left into the book's cover on the screen gone back to, and says whether that cover is there to shrink into. */
-  shrinkInto(screen: HTMLElement, book: string | undefined): boolean {
+  /** Shrinks the page just left into the book's cover on the screen gone back to, which may still have some way to scroll, and says whether that cover is there to shrink into. */
+  shrinkInto(
+    screen: HTMLElement,
+    book: string | undefined,
+    leftToScroll = 0,
+  ): boolean {
     const left = this.#left;
     this.stop();
     if (left === undefined || book === undefined || left.page.isConnected) {
@@ -324,7 +328,7 @@ export class BookLift {
       width: box.width * scale,
       height: box.height * scale,
       left: cover.left + (cover.width - box.width * scale) / 2,
-      top: cover.top + (cover.height - box.height * scale) / 2,
+      top: cover.top - leftToScroll + (cover.height - box.height * scale) / 2,
     };
     const layer = layerAt(box, pictureFrom(page));
     layer.dataset.returningPage = "";

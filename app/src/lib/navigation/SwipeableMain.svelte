@@ -42,6 +42,7 @@
   import {
     holdScrollPlace,
     holdScrollTop,
+    leftToScroll,
     placeAmongRows,
     placeOf,
     type ScrollPlace,
@@ -390,7 +391,7 @@
       }
     }
     if (leftReader && swiped.element !== undefined) {
-      settleInFromReader(swiped.element, from.params?.book);
+      settleInFromReader(swiped.element, from.params?.book, restored);
     }
     if (hasArrivedInShell) {
       previousScreens.forgetAllBut(waysBackFromShownScreen());
@@ -405,9 +406,17 @@
     main: HTMLElement,
     book: string | undefined,
   ): void {
+    place: ScrollPlace | undefined,
     const motion = motionBetweenScreens();
     readerVeil.lift(bookPresence.ground ?? DEFAULT_LOOK.background, motion);
-    if (coverMotion() === "allowed" && bookLift.shrinkInto(main, book)) {
+    if (
+      coverMotion() === "allowed" &&
+      bookLift.shrinkInto(
+        main,
+        book,
+        place === undefined ? 0 : leftToScroll(main, place),
+      )
+    ) {
       screenTransition.playAroundCover(main, "back");
     } else if (motion === "shared-axis") {
       screenTransition.play(main, "back", motion, undefined);
