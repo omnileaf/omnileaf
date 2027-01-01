@@ -69,6 +69,17 @@ pub(super) enum Standing {
     TakenBack,
 }
 
+impl Standing {
+    /// A picture taken back counts as that even once its time is up, since only that closes an app that was chosen.
+    pub(super) fn of(may_leave: bool, is_time_up: bool) -> Self {
+        match (may_leave, is_time_up) {
+            (false, _) => Self::TakenBack,
+            (true, true) => Self::TimeUp,
+            (true, false) => Self::Allowed,
+        }
+    }
+}
+
 /// Takes the picture back once it may not leave any more, and still waits for the screen, since the picture can have left just before.
 pub(super) async fn answered<Answer, Closing: Future<Output = ()>>(
     answer: impl Future<Output = Answer>,
@@ -223,6 +234,52 @@ mod tests {
 
             assert_eq!(ending, CLOSED);
         }
+    }
+
+    #[test]
+    fn a_picture_taken_back_counts_as_that_even_once_its_time_is_up() {
+        let standings = [(true, false), (true, true), (false, false), (false, true)]
+            .map(|(may_leave, is_time_up)| Standing::of(may_leave, is_time_up));
+
+        assert_eq!(
+            standings,
+            [
+                Standing::Allowed,
+                Standing::TimeUp,
+                Standing::TakenBack,
+                Standing::TakenBack
+            ]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_screen_left_open_past_its_time_closes_once_the_picture_is_taken_back() {
+        let outbox = ScratchFolder::new("handed-past-its-time");
+        let (closed, closing) = oneshot::channel();
+        let closed = RefCell::new(Some(closed));
+        let started = tokio::time::Instant::now();
+        let standing = || {
+            let open_for = started.elapsed();
+            Standing::of(
+                open_for < Duration::from_mins(9),
+                open_for >= Duration::from_mins(5),
+            )
+        };
+
+        let ending = answered(
+            async { closing.await.unwrap() },
+            handed(&outbox),
+            standing,
+            async |told| {
+                if told == Standing::TakenBack {
+                    closed.take().unwrap().send(CLOSED).unwrap();
+                }
+            },
+        )
+        .await;
+
+        assert_eq!(ending, CLOSED);
+        assert_eq!(started.elapsed().as_secs() / 60, 9);
     }
 
     #[tokio::test(start_paused = true)]

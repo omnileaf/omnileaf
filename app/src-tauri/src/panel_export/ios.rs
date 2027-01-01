@@ -36,10 +36,7 @@ pub(super) async fn save(
     preview: Arc<Preview>,
 ) -> Result<Option<SavedPanel>, PanelExportOutcome> {
     let previews = app.state::<Arc<PanelPreviews>>();
-    let standing = || match previews.live(&preview.token) {
-        Some(_) => Standing::Allowed,
-        None => Standing::TakenBack,
-    };
+    let standing = || Standing::of(previews.live(&preview.token).is_some(), false);
     match hand_over(app, HandOverScreen::Files, &preview, name, standing).await {
         HandOver::Saved { place } => {
             previews.finish(&preview.token);
@@ -66,16 +63,12 @@ pub(super) async fn share(
     let previews = app.state::<Arc<PanelPreviews>>();
     let ends = Instant::now() + SHARE_LIFETIME;
     let standing = || {
-        if Instant::now() >= ends {
-            Standing::TimeUp
-        } else if previews.is_shared(&preview.token) {
-            Standing::Allowed
-        } else {
-            Standing::TakenBack
-        }
+        let is_time_up = Instant::now() >= ends;
+        Standing::of(previews.is_shared(&preview.token), is_time_up)
     };
     let name = name.to_owned();
     let handed = hand_over(app, HandOverScreen::Share, &preview, name, standing).await;
+    previews.forget_share(&preview.token);
     if matches!(handed, HandOver::Shared) {
         previews.finish(&preview.token);
     }

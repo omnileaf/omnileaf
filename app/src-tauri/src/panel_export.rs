@@ -44,6 +44,12 @@ const PREVIEW_LIFETIME: Duration = Duration::from_mins(5);
 const SHARE_LIFETIME: Duration = Duration::from_mins(5);
 /// How long after a share ends its book is still watched, since a share's time starts only once its file is written.
 const WATCHED_AFTER: Duration = Duration::from_mins(1);
+/// How long a shared book is watched at most, without a limit on iOS, where a share lasts for as long as its sheet is open.
+const SHARE_WATCHED_FOR: Option<Duration> = if cfg!(target_os = "ios") {
+    None
+} else {
+    Some(SHARE_LIFETIME.saturating_add(WATCHED_AFTER))
+};
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Deserialize, Type)]
@@ -418,14 +424,14 @@ pub(crate) async fn share_panel_export<R: Runtime>(
     };
     let name = file_name(&app, &preview).await;
     let previews = app.state::<Arc<PanelPreviews>>();
-    let ends = Instant::now() + SHARE_LIFETIME + WATCHED_AFTER;
+    let ends = SHARE_WATCHED_FOR.map(|time| Instant::now() + time);
     let Some(seen) = previews.share(&token, ends) else {
         return Ok(PanelExportOutcome::Expired);
     };
     let kept = serde_json::to_string(&seen).map_err(|error| IpcError::internal(&error))?;
     let outcome = destination::share(&app, preview, &name, &kept).await;
     if outcome != PanelExportOutcome::Shared {
-        previews.share_failed(&token);
+        previews.forget_share(&token);
     }
     Ok(outcome)
 }
