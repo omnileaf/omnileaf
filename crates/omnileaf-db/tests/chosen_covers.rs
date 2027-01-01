@@ -723,6 +723,31 @@ async fn changes_a_cover_and_other_details_at_once_and_takes_them_back_at_once()
 }
 
 #[tokio::test]
+async fn undoing_other_details_keeps_no_picture_of_a_cover_they_left_alone() {
+    let library = Library::open("chosen-cover-undo-unchanged").await;
+    library.choose(SERIES[0], b"first").await;
+    let series = id_of(SERIES[0]);
+    let undo = library
+        .store
+        .write(move |writer| {
+            let edits = SeriesEdits {
+                title: Some("Sample Series Renamed".to_owned()),
+                ..SeriesEdits::default()
+            };
+            let fields = [SeriesEditKey::Title(series)];
+            writer.edit_series_undoable(series, edits, &fields, Some(&chosen(b"first")))
+        })
+        .await
+        .unwrap();
+    library.use_original(SERIES[0]).await;
+
+    let restored = library.undo(undo.unwrap()).await;
+
+    assert_eq!(restored, RestoredChange::Restored);
+    assert_eq!(library.kept().await, BTreeSet::new());
+}
+
+#[tokio::test]
 async fn tells_whether_a_listed_page_is_still_that_page() {
     let library = Library::open("chosen-cover-page").await;
     let [first, second] = [SERIES[0], SERIES[1]];
