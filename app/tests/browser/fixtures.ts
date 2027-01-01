@@ -886,7 +886,8 @@ async function startingStyleLetGo(locator: Locator): Promise<void> {
   }
 }
 
-async function finishAnimationsWithin(locator: Locator): Promise<void> {
+/** Ends whatever moves in a part right now without waiting for a frame, which a test that holds the page's clock never gets. */
+export async function finishAnimationsWithin(locator: Locator): Promise<void> {
   await locator.evaluate((element) => {
     for (const animation of element.getAnimations({ subtree: true })) {
       if (
