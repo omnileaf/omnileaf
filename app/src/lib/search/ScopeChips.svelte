@@ -42,7 +42,7 @@
   const platform = currentPlatform();
   const width = new WindowWidth();
   const phone = $derived(phoneOf(platform, width.current));
-  const isNative = $derived(phone === "ios");
+  const isNative = platform === "ios";
   const isMaterial = platform === "android";
   const isMac = platform === "macos";
 

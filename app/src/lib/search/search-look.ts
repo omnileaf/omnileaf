@@ -18,7 +18,6 @@ import { ANDROID_LIST_COVER } from "#lib/library/list-row-look.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { FLOATING_GLASS } from "#lib/navigation/tab-bar.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
-import { phoneOf } from "#lib/page/platform.ts";
 import { GROUP_PLATE } from "#lib/page/plates.ts";
 
 export interface NotConnectedResultLook {
@@ -94,12 +93,14 @@ export const NATIVE_SEARCH_LOOK: SearchLook = {
   line: ROW_SUBTITLE_MUTED_TYPE,
 };
 
-const IOS_PHONE_SEARCH_LOOK: SearchLook = {
+const IOS_ROWS_LOOK: SearchLook = {
   ...NATIVE_SEARCH_LOOK,
   heading: GROUPED_GROUP_LOOK.heading,
   title: `line-clamp-2 ${ROW_TITLE_TYPE}`,
   section: "flex flex-col",
   grid: `row-rules grid-cols-1 overflow-hidden [--native-spacing-row-rule-start:var(--spacing-result-text-start)] ${GROUP_PLATE}`,
+  coversFit: "",
+  coversPerRow: "",
   cover: "box-border! shrink-0 rounded-result-cover inline-result-cover-phone",
   result:
     "flex cursor-default items-center min-inline-none has-data-picked:bg-native-row-selected has-data-picked:[--secondary-text:var(--native-color-on-row-selected-muted)] has-data-picked:[--accent-ink:color-mix(in_oklab,var(--native-color-on-button-link)_75%,var(--foreground))]",
@@ -108,7 +109,7 @@ const IOS_PHONE_SEARCH_LOOK: SearchLook = {
 
 const ANDROID_COVER_OPENS = `flex flex-1 flex-col items-stretch gap-sm self-stretch rounded-cover text-start min-inline-none active:bg-accent-soft ${ROW_FOCUS_RING}`;
 
-const IOS_PHONE_OPENS = `flex flex-1 items-center gap-native-row-gap self-stretch ps-native-row-start py-native-row-block text-start min-block-native-row-two min-inline-none active:bg-native-row-selected active:[--secondary-text:var(--native-color-on-row-selected-muted)] ${ROW_FOCUS_RING}`;
+const IOS_ROW_OPENS = `flex flex-1 items-center gap-native-row-gap self-stretch ps-native-row-start py-native-row-block text-start min-block-native-row-two min-inline-none active:bg-native-row-selected active:[--secondary-text:var(--native-color-on-row-selected-muted)] ${ROW_FOCUS_RING}`;
 
 const LISTED_OPENS = `flex flex-1 items-center gap-md self-stretch rounded-card text-start min-inline-none active:bg-accent-soft large:flex-col large:items-stretch large:gap-sm large:rounded-cover ${ROW_FOCUS_RING}`;
 
@@ -201,21 +202,16 @@ const APPLE_RESULTS = {
   notConnected: APPLE_NOT_CONNECTED_RESULT,
 } as const;
 
-export const IPHONE_SEARCH_LOOK: SearchLook = {
-  ...IOS_PHONE_SEARCH_LOOK,
+export const IOS_SEARCH_LOOK: SearchLook = {
+  ...IOS_ROWS_LOOK,
   ...APPLE_RESULTS,
-  opens: `${IOS_PHONE_OPENS} pe-native-row-end`,
+  opens: `${IOS_ROW_OPENS} pe-native-row-end`,
   notConnected: {
     ...APPLE_NOT_CONNECTED_RESULT,
-    opens: `${IOS_PHONE_OPENS} pe-[calc(var(--native-spacing-row-end)/var(--text-scale))]`,
+    opens: `${IOS_ROW_OPENS} pe-[calc(var(--native-spacing-row-end)/var(--text-scale))]`,
     findButton: `${APPLE_NOT_CONNECTED_RESULT.findButton} transition-none ps-[calc(var(--native-spacing-target)-var(--native-spacing-button))] before:block-native-button before:inline-native-button`,
     tag: `${NOT_CONNECTED_RESULT.tag} [--background:var(--native-color-group)]`,
   },
-};
-
-export const IPAD_SEARCH_LOOK: SearchLook = {
-  ...TODAYS_SEARCH_LOOK,
-  ...APPLE_RESULTS,
 };
 
 function androidSearchLook(width: WidthClass, isLarge: boolean): SearchLook {
@@ -257,9 +253,7 @@ export function searchLook(
     return androidSearchLook(width, isLarge);
   }
   if (platform === "ios") {
-    return phoneOf(platform, width) === "ios"
-      ? IPHONE_SEARCH_LOOK
-      : IPAD_SEARCH_LOOK;
+    return IOS_SEARCH_LOOK;
   }
   return TODAYS_SEARCH_LOOK;
 }
@@ -325,7 +319,7 @@ export const NATIVE_START_LOOK: StartLook = {
   rows: `row-rules overflow-hidden ${GROUP_PLATE}`,
   row: `${ITEM_LOOKS.row} ${ROW_FOCUS_RING}`,
   staticRow: ITEM_LOOKS["row-static"],
-  soonRow: "opacity-38",
+  soonRow: "text-muted",
   lead: "flex shrink-0 items-center justify-center text-muted inline-native-row-lead",
   note: "text-detail text-muted",
   iconSize: 20,

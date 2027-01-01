@@ -69,7 +69,7 @@
   } from "#lib/page/top-bar.ts";
   import { hasTopTabBar, phoneOf } from "#lib/page/platform.ts";
   import BottomEdge from "#lib/page/BottomEdge.svelte";
-  import { GROUPED_GROUND } from "#lib/page/plates.ts";
+  import { PAGE_GROUND } from "#lib/page/plates.ts";
   import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { browserPreferenceStore } from "#lib/preferences/stored-preference.ts";
@@ -274,6 +274,7 @@
   const isMacToolbar = $derived(
     hasToolbar && data.appInfo.platform === "macos",
   );
+  const isIos = $derived(data.appInfo.platform === "ios");
   const isIPhone = $derived(
     phoneOf(data.appInfo.platform, width.current) === "ios",
   );
@@ -1208,21 +1209,38 @@
   </PageToolbar>
 {/if}
 <div
-  {@attach isIPhone && marksGroupedGround}
-  data-ground={isIPhone ? "grouped" : undefined}
+  {@attach isIos && marksGroupedGround}
+  data-ground={isIos ? "grouped" : undefined}
   data-search-view={isAndroidPhone || undefined}
   class={[
     "flex flex-col android:shrink-0",
-    !isIPhone && "min-block-full",
+    !isIos && "min-block-full",
     isAndroid ? "gap-xs" : "gap-search-gap",
     isAndroidPhone && ANDROID_SEARCH_VIEW.ground,
     isAndroidPhone && isLookingFor && ANDROID_SEARCH_VIEW.results,
     hasToolbar && !(isMacToolbar && isLookingFor) && "pbs-xl",
-    hasTabsAtTop && "pbs-below-top-tab-bar",
-    isIPhone && GROUPED_GROUND,
+    isIos && PAGE_GROUND,
   ]}
 >
-  <h1 class="sr-only">{m.search_title()}</h1>
+  {#if hasTabsAtTop}
+    <header class="flex flex-col items-start">
+      <div class="block-top-tab-bar-row flex items-center">
+        <a
+          href={resolve(SECTION_ROUTE_IDS.library)}
+          aria-label={m.search_back()}
+          data-back-link
+          class={["flex items-center justify-center", NATIVE_TOP_BAR.barButton]}
+        >
+          <Icon name={backIcon("ios")} class="rtl:-scale-x-100" />
+        </a>
+      </div>
+      <h1 class={["mbs-native-large-title-above", NATIVE_TOP_BAR.largeTitle]}>
+        {m.search_title()}
+      </h1>
+    </header>
+  {:else}
+    <h1 class="sr-only">{m.search_title()}</h1>
+  {/if}
   {#if isIPhone}
     <p
       aria-hidden="true"
@@ -1248,7 +1266,7 @@
           : ["gap-sm large:gap-md android:gap-md", IOS_SEARCH.bar],
       ]}
     >
-      {#if !hasToolbar}
+      {#if !hasToolbar && !hasTabsAtTop}
         <Tooltip label={m.search_back()}>
           {#snippet child({ props })}
             <a
@@ -1286,7 +1304,7 @@
     <SearchStart
       recent={screenshotMode.isOn ? [] : recent.entries}
       nowMs={Date.now()}
-      isGrouped={isIPhone}
+      isGrouped={isIos}
       onRun={type}
       onClear={() => {
         recent.clear();

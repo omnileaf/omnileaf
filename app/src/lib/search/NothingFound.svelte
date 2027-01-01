@@ -11,8 +11,7 @@
   } from "#lib/components/ui/empty/index.ts";
   import { ROW_SUBTITLE_MUTED_TYPE } from "#lib/components/ui/item/looks.ts";
   import type { SpellingSuggestion } from "#lib/ipc/bindings.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { nothingFoundTitle } from "./nothing-found";
@@ -43,9 +42,7 @@
 
   const titleId = $props.id();
   const platform = currentPlatform();
-  const width = new WindowWidth();
-  const phone = $derived(phoneOf(platform, width.current));
-  const isNative = $derived(phone === "ios");
+  const isNative = platform === "ios";
   const isMaterial = platform === "android";
   const [beforeSuggestion, afterSuggestion] = $derived(
     m

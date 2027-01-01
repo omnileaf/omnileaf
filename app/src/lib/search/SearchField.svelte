@@ -291,7 +291,7 @@
       {/snippet}
     </Tooltip>
   {/if}
-  {#if platform !== "android"}
+  {#if platform !== "android" && platform !== "ios"}
     <Kbd aria-hidden="true" class="hidden large:inline macos:in-toolbar:hidden">
       {m.search_escape_key()}
     </Kbd>

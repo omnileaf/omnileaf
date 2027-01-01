@@ -489,11 +489,11 @@ test.each(["light", "dark"] as const)(
 );
 
 test.each([
-  ["iPhone", 390, 17],
-  ["iPad", 900, 22],
+  ["iPhone", 390],
+  ["iPad", 900],
 ] as const)(
   "ends an away result on an %s with a green 17 point folder icon in a 44 point button",
-  async (_device, width, iconFromEnd) => {
+  async (_device, width) => {
     const screen = await renderAway("ios", {}, width);
 
     const find = screen
@@ -511,7 +511,7 @@ test.each([
       ink: resolvedColour("var(--text-color-accent, var(--primary))", "color"),
       button: [44, 44],
       icon: [17, 17],
-      iconFromEnd,
+      iconFromEnd: 17,
     });
   },
 );
