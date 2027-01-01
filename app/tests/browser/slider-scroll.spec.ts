@@ -9,6 +9,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { SLOW_MOVE_MS } from "./held-animations.ts";
 import {
   BOOK_ID,
   openLongStrip,
@@ -21,7 +22,12 @@ import {
   showReadingSettingsTab,
   sliderValue,
 } from "./reading-settings-tabs.ts";
-import { devToolsFinger, handOn, type Point } from "./touch-finger.ts";
+import {
+  devToolsFinger,
+  type Finger,
+  handOn,
+  type Point,
+} from "./touch-finger.ts";
 
 const SHARED_KEY = "omnileaf.readerSettings.all";
 const LIGHT_OFF = { isOn: false, brightness: 80, warmth: 20 };
@@ -81,8 +87,6 @@ const PHONES = [
   },
 ] as const;
 const PULL_PX = 50;
-/** Leaves time to land on a sheet before it is back, however busy the machine is. */
-const SLOWED = 0.05;
 const PULLED_AT = 0.5;
 /** Far enough for the sheet to take the finger, too short for the browser to start a scroll of its own. */
 const TAKEN_PX = 11;
@@ -116,6 +120,26 @@ const NEXT_TOUCHES = [
     },
   },
 ] as const;
+
+/** Keeps a sheet halfway back from a pull and still moving, however busy the machine is. */
+async function releaseHalfwayBack(pull: Finger, sheet: Locator): Promise<void> {
+  await sheet.page().addStyleTag({
+    content: `:root, :root * { --native-duration-sheet-in: ${String(SLOW_MOVE_MS)}ms !important; }`,
+  });
+  await pull.release();
+  await expect
+    .poll(() =>
+      sheet.evaluate((element) => {
+        const moves = element.getAnimations();
+        for (const move of moves) {
+          move.currentTime =
+            Number(move.effect?.getComputedTiming().duration) / 2;
+        }
+        return moves.map(({ playState }) => playState);
+      }),
+    )
+    .toEqual(["running"]);
+}
 
 async function openSpeedSheet(page: Page): Promise<Locator> {
   await page.clock.install();
@@ -394,6 +418,7 @@ for (const { name: phone, platform, viewport } of PHONES) {
           await openLight(page);
           const slider = settings(page).getByRole("slider", { name });
           await placeOn(slider, at);
+          const rest = await boxOf(settings(page));
           const { x, y, width, height } = await boxOf(
             settings(page).getByRole("heading", { name: "Reading settings" }),
           );
@@ -403,16 +428,10 @@ for (const { name: phone, platform, viewport } of PHONES) {
             MOVES,
           );
           await pull.to(0, PULL_PX);
-          const moves = await page.context().newCDPSession(page);
-          await moves.send("Animation.enable");
-          await moves.send("Animation.setPlaybackRate", {
-            playbackRate: SLOWED,
-          });
-          await pull.release();
-          const pulled = await boxOf(settings(page));
-          await expect
-            .poll(async () => (await boxOf(settings(page))).y)
-            .toBeLessThan(pulled.y);
+          await releaseHalfwayBack(pull, settings(page));
+          const halfway = await boxOf(settings(page));
+          expect(halfway.y).toBeGreaterThan(rest.y);
+          expect(halfway.y).toBeLessThan(rest.y + PULL_PX);
 
           const landing = await devToolsFinger(
             page,
@@ -425,7 +444,6 @@ for (const { name: phone, platform, viewport } of PHONES) {
           await expect(lightSwitch(page)).not.toBeChecked();
           expect(await sliderValue(slider)).toBe(value);
 
-          await moves.send("Animation.setPlaybackRate", { playbackRate: 1 });
           await settle(settings(page));
           const atRest = await spotOn(slider, at);
           await page.touchscreen.tap(atRest.x, atRest.y);
