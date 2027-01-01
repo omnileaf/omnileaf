@@ -1,0 +1,41 @@
+diff --git a/dist/bits/slider/slider.svelte.js b/dist/bits/slider/slider.svelte.js
+index 0d0d070f9b77d4d2abac4f84fb719efa325b5481..6de8d1b5c72788559fae7ee60bf18d1475d5fe28 100644
+--- a/dist/bits/slider/slider.svelte.js
++++ b/dist/bits/slider/slider.svelte.js
+@@ -117,6 +117,8 @@ class SliderBaseRootState {
+ class SliderSingleRootState extends SliderBaseRootState {
+     opts;
+     isMulti = false;
++    // the pointer that moves the thumb, which keeps it until it lifts
++    #heldBy;
+     constructor(opts) {
+         super(opts);
+         this.opts = opts;
+@@ -203,7 +205,7 @@ class SliderSingleRootState extends SliderBaseRootState {
+         this.opts.value.current = snapValueToCustomSteps(newValue, this.normalizedSteps);
+     };
+     handlePointerMove = (e) => {
+-        if (!this.isActive || this.opts.disabled.current)
++        if (!this.isActive || this.opts.disabled.current || e.pointerId !== this.#heldBy)
+             return;
+         e.preventDefault();
+         e.stopPropagation();
+@@ -253,12 +255,16 @@ class SliderSingleRootState extends SliderBaseRootState {
+         if (!isElementOrSVGElement(target) || !sliderNode.contains(target))
+             return;
+         e.preventDefault();
++        // a second finger is never primary, and a primary touch means the one before it is over, heard or not
++        if (this.isActive && e.pointerId !== this.#heldBy && !e.isPrimary)
++            return;
+         closestThumb.focus();
+         this.isActive = true;
++        this.#heldBy = e.pointerId;
+         this.handlePointerMove(e);
+     };
+-    handlePointerUp = () => {
+-        if (this.opts.disabled.current)
++    handlePointerUp = (e) => {
++        if (this.opts.disabled.current || e.pointerId !== this.#heldBy)
+             return;
+         if (this.isActive) {
+             this.opts.onValueCommit.current(untrack(() => this.opts.value.current));
