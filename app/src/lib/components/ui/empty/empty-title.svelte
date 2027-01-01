@@ -25,7 +25,11 @@
   bind:this={ref}
   tabindex={level === 1 ? -1 : undefined}
   data-slot="empty-title"
-  class={cn("mbs-sm font-medium tracking-tight", look.title, className)}
+  class={cn(
+    "mbs-sm font-medium tracking-tight wrap-break-word max-inline-full",
+    look.title,
+    className,
+  )}
   {...restProps}
 >
   {@render children?.()}
