@@ -669,6 +669,8 @@ pub(crate) const STEPS: &[Step] = &[
             "--package",
             "omnileaf-icon-actions",
             "--package",
+            "omnileaf-screen-orientation",
+            "--package",
             "omnileaf-app",
             "--target",
             "aarch64-apple-ios-sim",

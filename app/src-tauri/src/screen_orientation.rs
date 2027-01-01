@@ -1,23 +1,13 @@
-use serde::{Deserialize, Serialize};
-use specta::Type;
-
 #[cfg(target_os = "android")]
 pub(crate) use android::{orient, plugin, supported};
+#[cfg(target_os = "ios")]
+pub(crate) use ios::{orient, supported};
+pub(crate) use omnileaf_screen_orientation::ScreenOrientation;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum ScreenOrientation {
-    FollowDevice,
-    /// Upright on phones and turning with the device on tablets, as the rest of the app is laid out.
-    PortraitOnPhones,
-    Portrait,
-    Landscape,
-}
-
-#[cfg(not(target_os = "android"))]
+#[cfg(desktop)]
 #[expect(
     clippy::unused_async,
-    reason = "only Android waits for its activity to turn the screen"
+    reason = "only a phone's screen takes time to turn"
 )]
 pub(crate) async fn orient(
     _app: &tauri::AppHandle,
@@ -34,10 +24,10 @@ pub(crate) async fn orient(
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(desktop)]
 #[expect(
     clippy::unused_async,
-    reason = "only Android queries its activity for orientation support"
+    reason = "only a phone asks its system for orientation support"
 )]
 pub(crate) async fn supported(_app: &tauri::AppHandle) -> Result<bool, crate::ipc_error::IpcError> {
     Ok(false)
@@ -119,19 +109,32 @@ mod android {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::ScreenOrientation;
+#[cfg(target_os = "ios")]
+mod ios {
+    use omnileaf_screen_orientation::Screen;
+    use tauri::{AppHandle, Manager, State, Wry};
 
-    #[test]
-    fn reader_and_app_policies_have_distinct_android_command_values() {
-        for (orientation, value) in [
-            (ScreenOrientation::FollowDevice, "followDevice"),
-            (ScreenOrientation::PortraitOnPhones, "portraitOnPhones"),
-            (ScreenOrientation::Portrait, "portrait"),
-            (ScreenOrientation::Landscape, "landscape"),
-        ] {
-            assert_eq!(serde_json::to_value(orientation).unwrap(), value);
-        }
+    use super::ScreenOrientation;
+    use crate::ipc_error::IpcError;
+
+    pub(crate) async fn orient(
+        app: &AppHandle,
+        orientation: ScreenOrientation,
+    ) -> Result<(), IpcError> {
+        screen(app)
+            .turn(orientation)
+            .await
+            .map_err(|error| IpcError::internal(&error))
+    }
+
+    pub(crate) async fn supported(app: &AppHandle) -> Result<bool, IpcError> {
+        screen(app)
+            .supports_manual_orientation()
+            .await
+            .map_err(|error| IpcError::internal(&error))
+    }
+
+    fn screen(app: &AppHandle) -> State<'_, Screen<Wry>> {
+        app.state()
     }
 }

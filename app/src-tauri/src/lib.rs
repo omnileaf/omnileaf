@@ -176,7 +176,8 @@ pub fn run() {
         .plugin(omnileaf_folder_access::init())
         .plugin(omnileaf_system_bars::init())
         .plugin(omnileaf_edge_swipe::init())
-        .plugin(omnileaf_icon_actions::init());
+        .plugin(omnileaf_icon_actions::init())
+        .plugin(omnileaf_screen_orientation::init());
     #[cfg(all(desktop, feature = "e2e"))]
     let app = app
         .manage(e2e::PickedFolder::from_environment())

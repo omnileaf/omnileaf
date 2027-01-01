@@ -3563,6 +3563,7 @@ dependencies = [
  "omnileaf-panel-export",
  "omnileaf-relay",
  "omnileaf-relay-proto",
+ "omnileaf-screen-orientation",
  "omnileaf-system-bars",
  "omnileaf-testkit",
  "omnileaf-windows-probes",
@@ -3797,6 +3798,17 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.24",
+]
+
+[[package]]
+name = "omnileaf-screen-orientation"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "specta",
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]

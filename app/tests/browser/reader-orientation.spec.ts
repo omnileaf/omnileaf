@@ -4,8 +4,11 @@ import { CommandFailure } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   expect,
+  MEDIUM_MIN_WIDTH,
   onPlatform,
   test,
+  testOnlyInItsWebview,
+  viewportOf,
 } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -551,3 +554,77 @@ for (const platform of ["android", "ios", "linux"] as const) {
     });
   });
 }
+
+test.describe("reader orientation on an iPhone and iPad", () => {
+  const requests: string[] = [];
+  let supported = true;
+
+  testOnlyInItsWebview("ios");
+  test.use({
+    backend: {
+      ...readerBackend(onPlatform("ios").backend),
+      screenOrientationSupported: () => supported,
+      orientScreen: (orientation) => {
+        requests.push(orientation);
+        return null;
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    requests.length = 0;
+    supported = true;
+  });
+
+  test("holds the way chosen in the iPhone's Orientation row until the book is left", async ({
+    page,
+  }) => {
+    test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "iPhones only");
+    await openReader(page);
+    await openSettings(page);
+    const row = page.getByRole("combobox", {
+      name: "Orientation",
+      exact: true,
+    });
+    await expect(row).toHaveText("System");
+    await expect(page.getByText("Until you leave the reader.")).toHaveCount(0);
+    await expect(
+      page.locator("[data-reader-orientation] [data-slot=setting-row]"),
+    ).toHaveCSS("border-top-width", "0px");
+
+    await row.click();
+    await expect(page.getByRole("option")).toHaveText([
+      "System",
+      "Portrait",
+      "Landscape",
+    ]);
+    await page.getByRole("option", { name: "Portrait" }).click();
+
+    await expect(row).toHaveText("Portrait");
+    expect(requests).toEqual(["followDevice", "portrait"]);
+    expect(await accessibilityViolations(page)).toEqual([]);
+
+    await page.keyboard.press("Escape");
+    await expect(row).toHaveCount(0);
+    await clickReaderControl(
+      page,
+      page.getByRole("link", { name: /^Back to Sample Series/ }),
+    );
+    await expect
+      .poll(() => requests)
+      .toEqual(["followDevice", "portrait", "portraitOnPhones"]);
+  });
+
+  test("leaves the row out where the screen can't be held, with no room kept for it", async ({
+    page,
+  }) => {
+    supported = false;
+    await openReader(page);
+    await openSettings(page);
+
+    await expect(
+      page.getByRole("switch", { name: "Keep the screen on" }),
+    ).toBeVisible();
+    await expect(page.locator("[data-reader-orientation]")).toHaveCount(0);
+  });
+});

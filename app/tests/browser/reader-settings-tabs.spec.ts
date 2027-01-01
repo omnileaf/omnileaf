@@ -112,7 +112,7 @@ const PAGED_ROWS: Readonly<
     { role: "combobox", name: "Page turn" },
     { role: "switch", name: "Volume keys turn pages", only: "android" },
     { role: "combobox", name: "Controls" },
-    { role: "combobox", name: "Orientation", only: "android" },
+    { role: "combobox", name: "Orientation" },
     { role: "switch", name: "Keep the screen on" },
   ],
   Session: [
@@ -140,7 +140,7 @@ const STRIP_ROWS: typeof PAGED_ROWS = {
     { role: "combobox", name: "Tap to scroll" },
     { role: "combobox", name: "Speed", segmentsOn: "ios" },
     { role: "switch", name: "Pause auto scroll at the end of a book" },
-    { role: "combobox", name: "Orientation", only: "android" },
+    { role: "combobox", name: "Orientation" },
     { role: "switch", name: "Keep the screen on" },
   ],
   Session: [

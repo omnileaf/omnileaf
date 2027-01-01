@@ -210,7 +210,7 @@
 {/snippet}
 
 {#snippet orientationRow()}
-  {#if orientation !== undefined}
+  {#if orientation?.isSupported || orientation?.becameUnavailable}
     <ReaderOrientationChoice
       {orientation}
       control={control === "rows" ? "rows" : "pills"}
