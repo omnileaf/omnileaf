@@ -38,6 +38,7 @@ const RESTORED: RestoreOutcome = {
   safetyCopy: null,
   foldersToLink: [FOLDER],
   historyLeftOut: null,
+  coversLeftOut: null,
 };
 
 function chosen(handle: string): ChosenBackup {

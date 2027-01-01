@@ -2568,6 +2568,7 @@ fn sample_record() -> BackupRecord {
             sessions: 3,
             kept_from_ms: Some(1_797_000_000_000),
         }),
+        covers_left_out: 4,
         written: vec![kept(
             BackupPlace::HomeBackups,
             Some(tree),
@@ -2628,6 +2629,7 @@ fn a_record_from_before_contents_were_kept_reads_with_its_backups_unidentified()
     expected.attempting_since_ms = None;
     expected.folder_problem = None;
     expected.history_left_out = None;
+    expected.covers_left_out = 0;
     expected.unfinished = Vec::new();
     if let Some(success) = &mut expected.last_success {
         success.folder = None;
@@ -4088,18 +4090,20 @@ fn a_folder_request_and_its_reply_cross_as_tagged_json() {
 }
 
 #[test]
-fn a_status_without_counts_keeps_when_history_was_left_out_but_not_how_much() {
+fn a_status_without_counts_keeps_that_something_was_left_out_but_not_how_much() {
     let record = BackupRecord {
         history_left_out: Some(crate::HistoryLeftOut {
             sessions: 12,
             kept_from_ms: Some(FIRST_RUN_MS),
         }),
+        covers_left_out: 4,
         ..BackupRecord::default()
     };
     let status = BackupStatus::of(AutomaticBackups::default(), &record, FIRST_RUN_MS);
 
-    let told = status.history_left_out;
-    let withheld = status.without_counts().history_left_out;
+    let (told, told_covers) = (status.history_left_out, status.covers_left_out);
+    let without = status.without_counts();
+    let withheld = without.history_left_out;
 
     assert_eq!(told.and_then(|left_out| left_out.sessions), Some(12));
     assert_eq!(withheld.and_then(|left_out| left_out.sessions), None);
@@ -4107,6 +4111,20 @@ fn a_status_without_counts_keeps_when_history_was_left_out_but_not_how_much() {
         withheld.and_then(|left_out| left_out.kept_from_ms),
         Some(FIRST_RUN_MS)
     );
+    assert_eq!(
+        told_covers,
+        Some(crate::CoversLeftOutShown { series: Some(4) })
+    );
+    assert_eq!(
+        without.covers_left_out,
+        Some(crate::CoversLeftOutShown { series: None })
+    );
+    let nothing = BackupStatus::of(
+        AutomaticBackups::default(),
+        &BackupRecord::default(),
+        FIRST_RUN_MS,
+    );
+    assert_eq!(nothing.covers_left_out, None);
 }
 
 #[tokio::test]

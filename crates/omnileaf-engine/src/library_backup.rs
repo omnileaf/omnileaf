@@ -69,12 +69,13 @@ pub struct BackupHolds {
     pub tags: u32,
 }
 
-/// A restore that wrote its safety copy first, the folders the restored backup names, and the oldest history the safety copy left out to stay within the format's limits, which Undo cannot bring back.
+/// A restore that wrote its safety copy first, the folders the restored backup names, and the oldest history and the chosen covers the safety copy left out to stay within the format's limits, which Undo cannot bring back.
 #[derive(Debug)]
 pub struct Restored<K> {
     pub kept: K,
     pub folders: Vec<BackupFolder>,
     pub history_left_out: Option<HistoryLeftOut>,
+    pub covers_left_out: u32,
 }
 
 /// A backup of the library as it is, handed over to be kept before a restore replaces it.
@@ -83,6 +84,8 @@ pub struct SafetyCopy {
     pub bytes: Vec<u8>,
     /// The oldest history the copy leaves out to stay within the format's limits.
     pub history_left_out: Option<HistoryLeftOut>,
+    /// How many series' chosen covers it had no room for.
+    pub covers_left_out: u32,
 }
 
 /// Why a restore that keeps a safety copy first changed nothing, giving back what it was handed so it can be tried again.
@@ -360,7 +363,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_restore_tells_how_much_history_its_safety_copy_left_out() {
+    async fn a_restore_tells_how_much_its_safety_copy_left_out() {
         let folder = omnileaf_testkit::ScratchFolder::new("restore-history-left-out");
         let library = crate::Library::open(folder.path().to_path_buf(), crate::SystemClock)
             .await
@@ -386,6 +389,21 @@ mod tests {
             )
             .await
             .unwrap();
+        let (series, unreadable) = (
+            omnileaf_sync_proto::SeriesId::local("Sample Series").unwrap(),
+            omnileaf_db::store::CoverPicture::new(b"not a picture".to_vec()).unwrap(),
+        );
+        library
+            .store
+            .write(move |writer| {
+                writer.choose_series_cover(
+                    series,
+                    omnileaf_db::store::CoverOrigin::Picture,
+                    &unreadable,
+                )
+            })
+            .await
+            .unwrap();
 
         let restored = library
             .restore_backup_keeping_sessions(
@@ -404,6 +422,7 @@ mod tests {
                 kept_from_ms: Some(1_789_100_000_000),
             })
         );
+        assert_eq!(restored.covers_left_out, 1);
     }
 
     #[test]

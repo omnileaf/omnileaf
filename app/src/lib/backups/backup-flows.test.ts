@@ -56,6 +56,7 @@ const NEVER_BACKED_UP: BackupStatus = {
   late: false,
   folderProblem: null,
   historyLeftOut: null,
+  coversLeftOut: null,
   stoppedSinceMs: null,
 };
 

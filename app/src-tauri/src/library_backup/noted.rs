@@ -61,12 +61,12 @@ where
             backup.marked_as(RestoreId::from_bytes(mark)),
             making,
             |copy| async move {
-                if let Some(left_out) = copy.history_left_out {
-                    let left_out = HistoryLeftOut {
+                if copy.history_left_out.is_some() || copy.covers_left_out > 0 {
+                    let history = copy.history_left_out.map(|left_out| HistoryLeftOut {
                         sessions: left_out.sessions,
                         kept_from_ms: left_out.kept_from_ms,
-                    };
-                    save(data_folder, note.leaving_out(Some(left_out))).await;
+                    });
+                    save(data_folder, note.leaving_out(history, copy.covers_left_out)).await;
                 }
                 let kept = keep(copy).await;
                 if kept.is_ok() {
@@ -198,6 +198,7 @@ pub(super) async fn untold(library: &Library, data_folder: &Path) -> Option<(Res
             Replacing::Restore {
                 folders,
                 history_left_out,
+                covers_left_out,
                 older_day,
                 ..
             },
@@ -211,6 +212,7 @@ pub(super) async fn untold(library: &Library, data_folder: &Path) -> Option<(Res
                         kept_from_ms: left_out.kept_from_ms,
                     }
                 }),
+                covers_left_out,
             },
             older_day,
         },

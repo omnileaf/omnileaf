@@ -498,7 +498,8 @@ export class RestoreFlow {
         this.tellUndone("undone");
         return;
       case "restored": {
-        const { safetyCopy, historyLeftOut } = outcome;
+        const { safetyCopy } = outcome;
+        const loses = this.offersUndo() ? undoLosesWords(outcome) : undefined;
         const own = this.manner.restoredNotice?.();
         if (own !== undefined) {
           this.notices().show(own);
@@ -511,9 +512,7 @@ export class RestoreFlow {
         } else {
           this.notices().offerUndo({
             title: m.backups_restored(),
-            ...(historyLeftOut === null || !this.offersUndo()
-              ? {}
-              : { body: undoLosesWords(historyLeftOut) }),
+            ...(loses === undefined ? {} : { body: loses }),
             undo: () => {
               void this.undo(safetyCopy);
             },

@@ -28,6 +28,7 @@ pub struct BackupStatus {
     /// Why backups go inside the app instead of the folder they are meant for, and since when.
     pub folder_problem: Option<HomeFolderProblem>,
     pub history_left_out: Option<HistoryLeftOutShown>,
+    pub covers_left_out: Option<CoversLeftOutShown>,
     /// When backups began failing, finding no folder or running late, whichever came first, crossing as a plain number.
     #[specta(type = Option<i32>)]
     pub stopped_since_ms: Option<i64>,
@@ -43,6 +44,24 @@ pub struct HistoryLeftOutShown {
     /// When the oldest session the backup kept started, crossing as a plain number.
     #[specta(type = Option<i32>)]
     pub kept_from_ms: Option<i64>,
+}
+
+/// Chosen covers a backup had no room for, as the app may tell them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CoversLeftOutShown {
+    /// How many series' covers, left out while 18+ series are hidden or Screenshot mode is on.
+    pub series: Option<u32>,
+}
+
+impl CoversLeftOutShown {
+    /// Nothing when none was left out.
+    #[must_use]
+    pub fn of(series: u32, tells_counts: bool) -> Option<Self> {
+        (series > 0).then(|| Self {
+            series: tells_counts.then_some(series),
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -178,6 +197,7 @@ impl BackupStatus {
                 sessions: Some(left_out.sessions),
                 kept_from_ms: left_out.kept_from_ms,
             }),
+            covers_left_out: CoversLeftOutShown::of(record.covers_left_out, true),
             stopped_since_ms,
         }
     }
@@ -187,6 +207,9 @@ impl BackupStatus {
     pub fn without_counts(mut self) -> Self {
         if let Some(left_out) = &mut self.history_left_out {
             left_out.sessions = None;
+        }
+        if let Some(left_out) = &mut self.covers_left_out {
+            left_out.series = None;
         }
         self
     }

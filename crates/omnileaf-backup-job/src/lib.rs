@@ -43,7 +43,8 @@ pub use run::{
 };
 pub use settings::{AutomaticBackups, BackupSettingsChange, Every, Keep};
 pub use status::{
-    BackupStatus, HistoryLeftOutShown, HomeFolderProblem, LastBackup, failing_since_ms,
+    BackupStatus, CoversLeftOutShown, HistoryLeftOutShown, HomeFolderProblem, LastBackup,
+    failing_since_ms,
 };
 pub use trees_in_use::{forget_begun_out_of_reach, trees_in_use, trees_in_use_at_launch};
 

@@ -15,6 +15,7 @@
     recentTitle,
     shownPlaces,
     statusWords,
+    withoutCounts,
   } from "#lib/backups/backup-words.ts";
   import { BackupsPage } from "#lib/backups/backups-page.svelte.ts";
   import BackupStatusBlock from "#lib/backups/BackupStatusBlock.svelte";
@@ -293,12 +294,7 @@
     status === undefined || places === undefined
       ? undefined
       : statusWords(
-          screenshotMode.isOn && status.historyLeftOut !== null
-            ? {
-                ...status,
-                historyLeftOut: { ...status.historyLeftOut, sessions: null },
-              }
-            : status,
+          screenshotMode.isOn ? withoutCounts(status) : status,
           places,
           clock,
         ),

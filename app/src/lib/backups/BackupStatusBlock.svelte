@@ -86,7 +86,7 @@
       {m.backups_battery_settings()}
     </Button>
   {/if}
-  {#if words.leftOut !== undefined}
-    <p class={[LINE, "mbs-sm text-muted"]}>{words.leftOut}</p>
-  {/if}
+  {#each words.leftOut as line (line)}
+    <p class={[LINE, "mbs-sm text-muted"]}>{line}</p>
+  {/each}
 </section>

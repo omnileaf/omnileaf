@@ -625,10 +625,12 @@ impl Library {
             Ok(exported) => crate::SafetyCopy {
                 bytes: exported.out,
                 history_left_out: exported.history_left_out,
+                covers_left_out: exported.covers_left_out,
             },
             Err(error) => return Err(Refused::NotExported(error.into(), Box::new(backup))),
         };
         let history_left_out = safety_copy.history_left_out;
+        let covers_left_out = safety_copy.covers_left_out;
         if let Err(error) = crate::library_backup::checked_backup(&safety_copy.bytes, None) {
             return Err(Refused::NotExported(error, Box::new(backup)));
         }
@@ -644,6 +646,7 @@ impl Library {
             kept,
             folders,
             history_left_out,
+            covers_left_out,
         })
     }
 

@@ -116,6 +116,7 @@ const SAMPLE_BACKUPS_MADE: SampleBackupsMade = {
   alwaysNamesFolders: true,
 };
 const LEFT_OUT_SESSIONS = 1_240;
+const LEFT_OUT_COVERS = 12;
 const LATE_DAYS = 4;
 const LATE_AFTER_DAYS = 3;
 /** How many days old the last backup is in the states where it is not today's. */
@@ -147,6 +148,7 @@ export function automaticBackupsWith(settings: AutomaticBackups): BackupStatus {
     late: false,
     folderProblem: null,
     historyLeftOut: null,
+    coversLeftOut: null,
     stoppedSinceMs: null,
   };
 }
@@ -260,6 +262,7 @@ export function sampleBackupStatus(
           sessions: hidesAdult ? null : LEFT_OUT_SESSIONS,
           keptFromMs: LAST_BACKUP_MS - 400 * DAY_MS,
         },
+        coversLeftOut: { series: hidesAdult ? null : LEFT_OUT_COVERS },
       };
   }
 }
@@ -482,6 +485,7 @@ export function sampleBackupCommands(
         safetyCopy: null,
         foldersToLink: foldersToLink.folders,
         historyLeftOut: null,
+        coversLeftOut: null,
       };
     }
     const madeAt = made.beforeRestoreAtMs;
@@ -505,6 +509,10 @@ export function sampleBackupCommands(
               sessions: choice.hidesAdult() ? null : LEFT_OUT_SESSIONS,
               keptFromMs: LAST_BACKUP_MS - 400 * DAY_MS,
             }
+          : null,
+      coversLeftOut:
+        choice.restore === "trimmed"
+          ? { series: choice.hidesAdult() ? null : LEFT_OUT_COVERS }
           : null,
     };
   };

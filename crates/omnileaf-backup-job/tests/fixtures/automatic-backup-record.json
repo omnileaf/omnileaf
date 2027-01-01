@@ -15,6 +15,7 @@
     "tree": "content://com.android.externalstorage.documents/tree/home"
   },
   "historyLeftOut": { "sessions": 3, "keptFromMs": 1797000000000 },
+  "coversLeftOut": 4,
   "written": [
     {
       "place": "homeBackups",

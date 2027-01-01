@@ -36,7 +36,7 @@ const AT_REST: StatusWords = {
   lineTone: "plain",
   lineAction: undefined,
   isLate: false,
-  leftOut: undefined,
+  leftOut: [],
 };
 
 async function statusBlock(

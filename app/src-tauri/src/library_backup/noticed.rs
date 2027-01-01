@@ -339,6 +339,7 @@ mod tests {
             safety_copy: None,
             folders_to_link: Vec::new(),
             history_left_out: None,
+            covers_left_out: None,
         });
         let recent = BackupWorkKind::Restoring {
             source: BackupSource::Recent {
