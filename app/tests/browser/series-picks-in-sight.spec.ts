@@ -9,7 +9,11 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
-import { SectionShelf, type ShelvedBook } from "./series-sections-shelf.ts";
+import {
+  chapters,
+  SectionShelf,
+  type ShelvedBook,
+} from "./series-sections-shelf.ts";
 import { BOOKS_PER_PAGE, FakeShelf, SERIES_ID } from "./series-shelf.ts";
 import { showChoices } from "./show-row-fit.ts";
 
@@ -45,7 +49,7 @@ test.beforeEach(() => {
     { state: "notStarted" },
     { state: "notStarted" },
   ]);
-  tiles = new SectionShelf(FIRST_COVERS);
+  tiles = new SectionShelf([...FIRST_COVERS, ...chapters(99)]);
   marked = [];
   bookmarked = [];
   removed = [];

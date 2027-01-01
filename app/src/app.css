@@ -112,6 +112,16 @@
     @slot;
   }
 }
+@custom-variant book-columns-dropped {
+  @container (width < 36em) {
+    @slot;
+  }
+}
+@custom-variant facts-stacked {
+  @container (width < 14em) {
+    @slot;
+  }
+}
 @custom-variant heading-crowded (&:where([data-crowded] *));
 @custom-variant more-contrast (&:where([data-contrast="more"] *));
 @custom-variant picked (&:where([data-picked] *));
@@ -1635,6 +1645,11 @@
 :root {
   @variant linux {
     --radius-shadcn-button: 9999px;
+    --spacing-series-row-check: 2rem;
+    --spacing-series-row-actions: 3rem;
+    --spacing-series-column-added: calc(6.5rem * var(--text-scale));
+    --spacing-series-column-pages: calc(4rem * var(--text-scale));
+    --spacing-series-column-progress: calc(6.75rem * var(--text-scale));
     --radius-control: var(--radius-xl);
     --radius-button: 9999px;
     --radius-small-control: 9999px;
@@ -2592,6 +2607,68 @@
 
 @utility scroll-anchor-none {
   overflow-anchor: none;
+}
+
+/** Draws the ring and resting shadow of a card as tall as a whole list: as a shadow at its two ends and as plain gradients down its sides, since WebKit draws a full-height shadow again in every frame it scrolls. */
+@utility tall-card-shadow {
+  --end: 6rem;
+  --reach: 0.5rem;
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline: calc(-1 * var(--reach));
+  padding-block: calc(var(--end) / 2);
+  overflow-anchor: none;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--card-ring) 0 0) left calc(var(--reach) - 1px) top /
+      1px 100% no-repeat content-box,
+    linear-gradient(var(--card-ring) 0 0) right calc(var(--reach) - 1px) top /
+      1px 100% no-repeat content-box,
+    linear-gradient(
+        to left,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.414)) 0.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.242)) 1.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.134)) 2.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.07)) 3.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.034)) 4.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.015)) 5.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.006)) 6.5px,
+        transparent 8px
+      )
+      left / var(--reach) 100% no-repeat content-box,
+    linear-gradient(
+        to right,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.414)) 0.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.242)) 1.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.134)) 2.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.07)) 3.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.034)) 4.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.015)) 5.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.006)) 6.5px,
+        transparent 8px
+      )
+      right / var(--reach) 100% no-repeat content-box;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: var(--reach);
+    block-size: var(--end);
+    border-radius: var(--radius-shadcn-card);
+    box-shadow: var(--card-rest-shadow);
+  }
+
+  &::before {
+    inset-block-start: 0;
+    clip-path: inset(-1rem -1rem 50% -1rem);
+  }
+
+  &::after {
+    inset-block-end: 0;
+    clip-path: inset(50% -1rem -1rem -1rem);
+  }
 }
 
 @utility bg-stand-in-pattern {

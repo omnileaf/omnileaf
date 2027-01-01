@@ -7,10 +7,10 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
-import { SectionShelf, volumes } from "./series-sections-shelf.ts";
+import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID } from "./series-shelf.ts";
 
-const shelf = new SectionShelf(volumes(1, 2));
+const shelf = new SectionShelf([...volumes(1, 2), ...chapters(99)]);
 
 test.use({
   backend: {

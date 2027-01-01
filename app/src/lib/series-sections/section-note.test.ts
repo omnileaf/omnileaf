@@ -145,3 +145,12 @@ test("counts the missing volumes without their numbers in Screenshot mode", () =
     "3 books aren’t in the folder. The gaps keep the others in place.",
   ]);
 });
+
+test("only names the missing volumes where no gap holds their place", () => {
+  expect(sectionNote("volumes", WITH_GAPS, false, false)).toBe(
+    "Volumes 5 and 6 aren’t in the folder.",
+  );
+  expect(sectionNote("volumes", WITH_GAPS, true, false)).toBe(
+    "2 books aren’t in the folder.",
+  );
+});

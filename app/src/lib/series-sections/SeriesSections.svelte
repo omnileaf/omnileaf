@@ -22,6 +22,7 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import type { ListState } from "#lib/paging/paged-list.svelte.ts";
   import BookSearchBar from "#lib/series/BookSearchBar.svelte";
+  import BooksTools from "#lib/series/BooksTools.svelte";
   import { SeriesView } from "#lib/series/series-view.svelte.ts";
   import type { CoverBookCommands } from "#lib/series/picked-books.svelte.ts";
   import {
@@ -42,7 +43,7 @@
   import { holdScrollPlace } from "./scroll-place";
   import { numberedSections, sectionHeading } from "./section-heading";
   import { tabWords } from "./section-names";
-  import { showsSectionNotes } from "./section-note";
+  import { sectionNote, showsSectionNotes } from "./section-note";
   import SectionCountLine from "./SectionCountLine.svelte";
   import SectionHeading from "./SectionHeading.svelte";
   import type { ListedBooks } from "./listed-books";
@@ -104,6 +105,7 @@
   );
   const hasHeading = $derived(hasSectionHeading(kinds, screen));
   const countsOverCovers = $derived(tabsLook.controls === "countLine");
+  const hasToolsBeside = $derived(tabsLook.controls === "toolsBeside");
   const headingId = $props.id();
   const findFieldId = `${headingId}-find`;
   const namedLastVolume = $derived(usesStandIns ? null : lastVolume);
@@ -139,6 +141,12 @@
   let isSorting = $state(false);
   let findField = $state<HTMLInputElement | null>(null);
   let findButton = $state<HTMLButtonElement | null>(null);
+  let tools = $state<{ closeSearch: () => Promise<void> }>();
+  const notedSeries = $derived({
+    sections: kinds,
+    missingVolumes,
+    lastVolume: namedLastVolume,
+  });
   const headedSection = $derived(
     sections.find((shown) => shown.section === section),
   );
@@ -211,16 +219,36 @@
       }
     },
   });
-  const booksControls = $derived<BooksControls>(
-    hasHeading
-      ? {
-          kind: "above",
-          headingId,
-          search: pageView.bookSearch,
-          onSearch: choices.onSearch,
-        }
-      : OWN_CONTROLS,
+  const noteOverTable = $derived(
+    hasToolsBeside &&
+      screen.width === "expanded" &&
+      tabs.length === 0 &&
+      section !== undefined
+      ? sectionNote(section, notedSeries, usesStandIns, false)
+      : undefined,
   );
+  const booksControls = $derived.by<BooksControls>(() => {
+    if (hasHeading) {
+      return {
+        kind: "above",
+        headingId,
+        search: pageView.bookSearch,
+        onSearch: choices.onSearch,
+      };
+    }
+    if (hasToolsBeside && tabs.length > 0) {
+      return {
+        kind: "beside",
+        search: pageView.bookSearch,
+        onClearSearch: () => {
+          void tools?.closeSearch();
+        },
+      };
+    }
+    return noteOverTable === undefined
+      ? OWN_CONTROLS
+      : { kind: "own", note: noteOverTable };
+  });
 
   let wasHeadingShown: boolean | undefined;
 
@@ -242,7 +270,7 @@
         ? section
         : undefined,
     view,
-    series: { sections: kinds, missingVolumes, lastVolume: namedLastVolume },
+    series: notedSeries,
     chapterVolumes,
     direction: shownDirection ?? listing.direction,
     shown: listing.shown,
@@ -262,6 +290,10 @@
     onClearSearch: () => {
       if (countsOverCovers) {
         void closeSearch();
+        return;
+      }
+      if (tools !== undefined) {
+        void tools.closeSearch();
         return;
       }
       pageView.bookSearch = "";
@@ -378,6 +410,21 @@
   </div>
 {/snippet}
 
+{#snippet tabList()}
+  <TabsList aria-label={m.series_sections()} class={tabsLook.list}>
+    {#each tabs as tab (tab.section)}
+      {const words = $derived(tabWords(tab))}
+      <TabsTrigger
+        value={tab.section}
+        data-label={words.text}
+        aria-label={words.label}
+      >
+        {words.text}
+      </TabsTrigger>
+    {/each}
+  </TabsList>
+{/snippet}
+
 {#if tabs.length > 0 && section !== undefined}
   <Tabs
     bind:ref={tabsArea}
@@ -405,18 +452,21 @@
       {:else if countedSection !== undefined}
         {@render countLine(countedSection)}
       {/if}
-      <TabsList aria-label={m.series_sections()} class={tabsLook.list}>
-        {#each tabs as tab (tab.section)}
-          {const words = $derived(tabWords(tab))}
-          <TabsTrigger
-            value={tab.section}
-            data-label={words.text}
-            aria-label={words.label}
-          >
-            {words.text}
-          </TabsTrigger>
-        {/each}
-      </TabsList>
+      {#if hasToolsBeside}
+        <BooksTools
+          bind:this={tools}
+          direction={choices.direction}
+          search={choices.search}
+          onSearch={choices.onSearch}
+          onChoose={onListing}
+          bind:isFinding={pageView.isFindingBooks}
+          shownInMenu={view === "books" ? listing.shown : undefined}
+        >
+          {@render tabList()}
+        </BooksTools>
+      {:else}
+        {@render tabList()}
+      {/if}
       {#if tabsLook.controls === "choicesAfter" && view === "covers"}
         <SectionListingChoices {...choices} />
       {:else if hasHeading && pageView.isFindingBooks}

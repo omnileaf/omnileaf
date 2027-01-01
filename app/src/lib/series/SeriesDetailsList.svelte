@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import type {
     SeriesCreator,
     SeriesDetailSources,
@@ -9,9 +11,11 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
+
   import { roleWordsWording } from "./creator-role.ts";
   import CreatorNames from "./CreatorNames.svelte";
-  import { creatorsByWord } from "./credits.ts";
+  import { creatorsByJointWords, creatorsByWord } from "./credits.ts";
   import { detailedChapters, detailedVolumes } from "./detail-numbering.ts";
   import { type SourceLine, sourceLine } from "./detail-source.ts";
 
@@ -36,7 +40,15 @@
   const phone = $derived(phoneOf(platform, width.current));
   const isAndroidPhone = $derived(phone === "android");
 
-  const credits = $derived(creatorsByWord(creators));
+  const hasOneLineFacts = platform === "linux";
+  const credits = $derived(
+    hasOneLineFacts
+      ? creatorsByJointWords(creators)
+      : creatorsByWord(creators).map(({ word, creators: people }) => ({
+          words: word === null ? [] : [word],
+          creators: people,
+        })),
+  );
   const titleSource = $derived(sourceLine(sources?.title));
   const peopleSource = $derived(sourceLine(sources?.creators));
   const yearSource = $derived(sourceLine(sources?.year));
@@ -75,21 +87,39 @@
   </span>
 {/snippet}
 
+{#snippet sourced(line: SourceLine | undefined, fact: Snippet)}
+  {#if line === undefined}
+    {@render fact()}
+  {:else if hasOneLineFacts}
+    <Tooltip label={line.words} align="start">
+      {#snippet child({ props })}
+        <span {...props} tabindex="-1">{@render fact()}</span>
+      {/snippet}
+    </Tooltip>
+    <span class="sr-only">{line.words}</span>
+  {:else}
+    {@render fact()}
+    {@render source(line)}
+  {/if}
+{/snippet}
+
 {#snippet yearRow()}
   {#if overview.year !== null}
     <div class={ROW}>
       <dt class={TERM}>{m.series_detail_year()}</dt>
       <dd class={VALUE}>
-        {overview.year}
-        {#if yearSource !== undefined}
-          {@render source(yearSource)}
-        {/if}
+        {#snippet year()}{overview.year}{/snippet}
+        {@render sourced(yearSource, year)}
       </dd>
     </div>
   {/if}
 {/snippet}
 
-<div bind:this={ref} tabindex="-1" class="outline-none">
+<div
+  bind:this={ref}
+  tabindex="-1"
+  class="outline-none linux:@container linux:text-small"
+>
   {#if hasOrderLineAbove}
     <p
       class="ps-native-row-start pe-native-row-start pbe-sm text-native-row-subtitle tracking-native-row-subtitle text-muted"
@@ -98,35 +128,33 @@
     </p>
   {/if}
   <dl
-    class="grid grid-cols-details items-baseline gap-x-md gap-y-sm text-small ios:row-rules ios:flex ios:flex-col ios:items-stretch ios:gap-none android:max-medium:flex android:max-medium:flex-col android:max-medium:items-stretch android:max-medium:gap-none"
+    class="grid grid-cols-details items-baseline gap-x-md gap-y-sm text-small ios:row-rules ios:flex ios:flex-col ios:items-stretch ios:gap-none android:max-medium:flex android:max-medium:flex-col android:max-medium:items-stretch android:max-medium:gap-none linux:facts-stacked:grid-cols-1 linux:facts-stacked:gap-y-2xs"
   >
     <div class={ROW}>
       <dt class={TERM}>{m.series_detail_title()}</dt>
       <dd class={["wrap-anywhere", VALUE]}>
-        {overview.title}
-        {#if titleSource !== undefined}
-          {@render source(titleSource)}
-        {/if}
+        {#snippet title()}{overview.title}{/snippet}
+        {@render sourced(titleSource, title)}
       </dd>
     </div>
     {#if isAndroidPhone}
       {@render yearRow()}
     {/if}
-    {#each credits as { word, creators: people } (word)}
+    {#each credits as { words, creators: people } (words.join())}
       <div class={ROW}>
         <dt class={TERM}>
-          {word === null ? m.series_detail_by() : roleWordsWording([word])}
+          {words.length === 0 ? m.series_detail_by() : roleWordsWording(words)}
         </dt>
         <dd class={["wrap-anywhere", VALUE]}>
-          <CreatorNames
-            creators={people}
-            from={overview.id}
-            {usesStandIns}
-            isPlain={platform === "ios"}
-          />
-          {#if peopleSource !== undefined}
-            {@render source(peopleSource)}
-          {/if}
+          {#snippet names()}
+            <CreatorNames
+              creators={people}
+              from={overview.id}
+              {usesStandIns}
+              isPlain={platform === "ios"}
+            />
+          {/snippet}
+          {@render sourced(peopleSource, names)}
         </dd>
       </div>
     {/each}
@@ -159,10 +187,8 @@
       <div class={ROW}>
         <dt class={TERM}>{m.series_detail_format()}</dt>
         <dd class={["wrap-anywhere", VALUE]}>
-          {overview.format}
-          {#if formatSource !== undefined}
-            {@render source(formatSource)}
-          {/if}
+          {#snippet format()}{overview.format}{/snippet}
+          {@render sourced(formatSource, format)}
         </dd>
       </div>
     {/if}

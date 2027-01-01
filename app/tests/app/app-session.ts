@@ -165,7 +165,7 @@ export async function addSampleLibrary(session: Session): Promise<void> {
   await openLibraryPage(session);
 }
 
-function hasNativeScreen(app: AppUnderTest): boolean {
+export function hasNativeScreen(app: AppUnderTest): boolean {
   return app.capabilities.platformName !== undefined;
 }
 

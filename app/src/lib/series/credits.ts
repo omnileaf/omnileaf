@@ -69,6 +69,39 @@ export function creatorsByWord(
     .filter((credit) => credit.creators.length > 0);
 }
 
+/** The words one after another that credit the very same people, so a list can name those people once. */
+export interface JointCredit {
+  readonly words: readonly RoleWord[];
+  readonly creators: readonly SeriesCreator[];
+}
+
+function nameSamePeople(
+  one: readonly SeriesCreator[],
+  other: readonly SeriesCreator[],
+): boolean {
+  return (
+    one.length === other.length &&
+    one.every((creator, place) => creator === other[place])
+  );
+}
+
+export function creatorsByJointWords(
+  creators: readonly SeriesCreator[],
+): JointCredit[] {
+  return creatorsByWord(creators).reduce<JointCredit[]>(
+    (joint, { word, creators: people }) => {
+      const last = joint.at(-1);
+      if (word === null) {
+        return [...joint, { words: [], creators: people }];
+      }
+      return last !== undefined && nameSamePeople(last.creators, people)
+        ? [...joint.slice(0, -1), { ...last, words: [...last.words, word] }]
+        : [...joint, { words: [word], creators: people }];
+    },
+    [],
+  );
+}
+
 export function creditsOf(
   creators: readonly SeriesCreator[],
 ): Credits | undefined {

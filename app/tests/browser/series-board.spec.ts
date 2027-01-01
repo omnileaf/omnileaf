@@ -558,16 +558,10 @@ test.describe("a series with one creator, a summary and tags", () => {
     const list = about(page).getByRole("definition");
     await expect(about(page).getByRole("term")).toHaveText([
       "Title",
-      "Story",
-      "Art",
+      "Story and art",
       "Format",
     ]);
-    await expect(list).toHaveText([
-      SERIES_TITLE,
-      "Author A",
-      "Author A",
-      "Manga",
-    ]);
+    await expect(list).toHaveText([SERIES_TITLE, "Author A", "Manga"]);
   });
 
   test.describe("with the details' sources known", () => {
@@ -594,7 +588,7 @@ test.describe("a series with one creator, a summary and tags", () => {
       },
     });
 
-    test("says under each value where it came from", async ({ page }) => {
+    test("says beside each value where it came from", async ({ page }) => {
       await openSeries(page);
       const details = about(page).getByRole("button", {
         name: "Details",
@@ -614,8 +608,7 @@ test.describe("a series with one creator, a summary and tags", () => {
       ).toBeVisible();
       await expect(about(page).getByRole("term")).toHaveText([
         "Title",
-        "Story",
-        "Art",
+        "Story and art",
         "Year",
         "Format",
       ]);

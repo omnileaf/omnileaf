@@ -14,7 +14,6 @@
   } from "#lib/components/ui/dropdown-menu/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
-  import { LINUX_FIELD } from "#lib/components/ui/input/linux-field.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import {
     ToggleGroup,
@@ -39,6 +38,7 @@
     SHOWN_OPTIONS,
   } from "./book-listing";
   import BookSearchBar from "./BookSearchBar.svelte";
+  import BooksTools from "./BooksTools.svelte";
 
   interface PhoneTools {
     readonly variant: ButtonVariant;
@@ -104,6 +104,7 @@
     searchPlace,
     isSearching = $bindable(false),
     head,
+    line = "",
     hasShownChoices = true,
   }: {
     phone: PhonePlatform | undefined;
@@ -115,6 +116,8 @@
     searchPlace: SearchPlace;
     isSearching?: boolean;
     head?: Snippet | undefined;
+    /** What the list holds, where the row has room for it in place of the choices. */
+    line?: string;
     hasShownChoices?: boolean;
   } = $props();
 
@@ -296,7 +299,7 @@
                 {...props}
                 look="outline"
                 aria-label={m.series_sort({ order })}
-                class="flex shrink-0 items-center justify-center gap-sm rounded-shadcn-button font-medium block-touch-target max-expanded:shadow-raised max-expanded:inline-touch-target expanded:ms-auto expanded:rounded-shadcn-button expanded:border-transparent expanded:bg-transparent expanded:px-md expanded:text-small expanded:font-medium expanded:block-pointer-button expanded:hover:bg-hover linux:max-expanded:shadow-none"
+                class="flex shrink-0 items-center justify-center gap-sm rounded-shadcn-button font-medium block-touch-target max-expanded:shadow-raised max-expanded:inline-touch-target expanded:ms-auto expanded:rounded-shadcn-button expanded:border-transparent expanded:bg-transparent expanded:px-md expanded:text-small expanded:font-medium expanded:block-pointer-button expanded:hover:bg-hover"
               >
                 <ArrowDownUp size={ICON_SIZE} aria-hidden="true" />
                 <span class="grid max-expanded:hidden">
@@ -332,7 +335,39 @@
   </DropdownMenu>
 {/snippet}
 
-{#if head !== undefined && phonePlatform !== undefined && phone !== undefined}
+{#snippet shownToggles()}
+  <ToggleGroup
+    aria-label={m.series_show()}
+    class="max-expanded:flex-1"
+    bind:value={() => listing.shown, chooseShown}
+  >
+    {#each SHOWN_OPTIONS as shown (shown)}
+      <ToggleGroupItem
+        value={shown}
+        data-label={SHOWN_LABELS[shown]()}
+        class="max-expanded:grow"
+      >
+        {SHOWN_LABELS[shown]()}
+      </ToggleGroupItem>
+    {/each}
+  </ToggleGroup>
+{/snippet}
+
+{#if platform === "linux"}
+  <BooksTools
+    direction={listing.direction}
+    {onChoose}
+    {search}
+    {onSearch}
+    bind:isFinding={isSearching}
+  >
+    {#if hasShownChoices}
+      {@render shownToggles()}
+    {:else}
+      <p class="text-small text-muted">{line}</p>
+    {/if}
+  </BooksTools>
+{:else if head !== undefined && phonePlatform !== undefined && phone !== undefined}
   <div class="flex flex-col gap-md">
     <div class="flex items-center gap-sm min-block-native-target">
       {@render head()}
@@ -353,7 +388,6 @@
       <InputGroup
         class={[
           "gap-sm rounded-shadcn-control border border-border bg-background px-md text-muted shadow-raised block-pointer-button inline-series-search focus-within:border-accent max-expanded:order-last max-expanded:block-touch-target max-expanded:inline-full windows:rounded-input-group windows:border-input-group-edge windows:border-be-windows-stroke-strong windows:bg-input-group windows:shadow-none windows:focus-within:border-be-2 windows:focus-within:border-be-accent",
-          LINUX_FIELD,
           !isSearching && "max-expanded:hidden",
         ]}
       >
@@ -416,21 +450,7 @@
       {/if}
     {:else}
       {#if hasShownChoices}
-        <ToggleGroup
-          aria-label={m.series_show()}
-          class="max-expanded:flex-1"
-          bind:value={() => listing.shown, chooseShown}
-        >
-          {#each SHOWN_OPTIONS as shown (shown)}
-            <ToggleGroupItem
-              value={shown}
-              data-label={SHOWN_LABELS[shown]()}
-              class="max-expanded:grow"
-            >
-              {SHOWN_LABELS[shown]()}
-            </ToggleGroupItem>
-          {/each}
-        </ToggleGroup>
+        {@render shownToggles()}
       {/if}
       {#if !isWide}
         <Tooltip
@@ -448,7 +468,7 @@
             <Button
               {...props}
               look="outline"
-              class="flex shrink-0 items-center justify-center rounded-shadcn-button font-medium shadow-raised block-touch-target inline-touch-target linux:shadow-none"
+              class="flex shrink-0 items-center justify-center rounded-shadcn-button font-medium shadow-raised block-touch-target inline-touch-target"
             >
               <Search size={ICON_SIZE} aria-hidden="true" />
             </Button>

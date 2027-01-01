@@ -1,4 +1,7 @@
-import { addSampleLibrary } from "./app-session.ts";
+import { inject } from "vitest";
+
+import { addSampleLibrary, hasNativeScreen } from "./app-session.ts";
+import type { AppUnderTest } from "./app-under-test.ts";
 import { scrollPage } from "./scroll-page.ts";
 import { type Locator, type Session, xpath } from "./webdriver.ts";
 
@@ -20,15 +23,23 @@ const READER_PAGE_COUNT =
   "//main//span[@data-reader-count or @data-reader-resting-count]";
 const GOT_IT = xpath("//*[@role='note']//button[normalize-space()='Got it']");
 
-export const SHOWS_VOLUMES_AS_COVERS =
-  process.platform === "linux" || process.platform === "darwin";
-
 const VOLUME_COVERS = "ul[aria-label='Volumes']";
 const BOOKS_TABLE = "table[aria-label='Books']";
-const SHOWN_BOOKS = SHOWS_VOLUMES_AS_COVERS ? VOLUME_COVERS : BOOKS_TABLE;
+
+/** Phones and tablets draw covers whatever computer drives them; of the desktop apps only the Mac's does. */
+export function drawsVolumesAsCovers(
+  app: AppUnderTest,
+  computer: NodeJS.Platform,
+): boolean {
+  return hasNativeScreen(app) || computer === "darwin";
+}
+
+export function showsVolumesAsCovers(): boolean {
+  return drawsVolumesAsCovers(inject("appUnderTest"), process.platform);
+}
 
 export function sampleBookEntry(position: number): string {
-  return SHOWS_VOLUMES_AS_COVERS
+  return showsVolumesAsCovers()
     ? `//ul[@aria-label='Volumes']/li[${String(position)}]//a[@data-book-link]`
     : `//table[@aria-label='Books']//tr[@aria-rowindex='${String(position + 1)}']`;
 }
@@ -40,15 +51,16 @@ export function sampleBookTitle(position: number): string {
 export function sampleBookLink(position: number): Locator {
   const title = sampleBookTitle(position);
   return xpath(
-    SHOWS_VOLUMES_AS_COVERS
+    showsVolumesAsCovers()
       ? `${sampleBookEntry(position)}[.//span[normalize-space()='${title}']]`
       : `${sampleBookEntry(position)}//a[starts-with(normalize-space(), '${title}')]`,
   );
 }
 
 export async function showTheBooks(session: Session): Promise<void> {
+  const books = showsVolumesAsCovers() ? VOLUME_COVERS : BOOKS_TABLE;
   await scrollPage(session, {
-    element: `document.querySelector(${JSON.stringify(SHOWN_BOOKS)})`,
+    element: `document.querySelector(${JSON.stringify(books)})`,
     block: "start",
     tapped: "a",
     what: "the series' books in view",

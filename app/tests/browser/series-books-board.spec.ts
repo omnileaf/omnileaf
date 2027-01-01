@@ -16,9 +16,9 @@ const READ = { state: "read" } as const;
 const NOT_STARTED = { state: "notStarted" } as const;
 const ON_PAGE_14 = { state: "started", page: 14 } as const;
 const PAGE_COUNT = 192;
-const SEARCH_WIDTH = 220;
 const ROW_HEIGHT = { phone: 77, desktop: 52 };
 const DESKTOP_WINDOW_WIDTHS = [840, 1024, 1200, 1280];
+const TOOL_SIZE = { width: 36, height: 36 };
 const BOARD_WIDTH = 1280;
 const WINDOW_HEIGHT = 800;
 
@@ -279,20 +279,33 @@ test("sizes the rows as the boards do", async ({ page }) => {
   expect(row.height).toBe(isWide(page) ? ROW_HEIGHT.desktop : ROW_HEIGHT.phone);
 });
 
-test("finds a book from a field beside the show choices on desktops", async ({
+test("finds and sorts the books from two icons beside the show choices on desktops", async ({
   page,
 }) => {
   test.skip(!isWide(page), "phones open the field from a button");
   await openBooks(page);
 
-  const field = page.getByRole("searchbox", { name: "Find a book" });
+  const find = page.getByRole("button", { name: "Find a book" });
+  const table = page.getByRole("table", { name: "Books" });
+  const choices = await boxOf(page.getByRole("group", { name: "Show" }));
+  const icons = [
+    await boxOf(find),
+    await boxOf(page.getByRole("button", { name: "Sort: In order" })),
+  ];
+  for (const icon of icons) {
+    expect({ width: icon.width, height: icon.height }).toEqual(TOOL_SIZE);
+    expect(icon.y).toBeCloseTo(choices.y, 0);
+  }
 
-  expect((await boxOf(field.locator(".."))).width).toBe(SEARCH_WIDTH);
+  await find.click();
+  const field = page.getByRole("searchbox", { name: "Find a book" });
+  await expect(field).toBeFocused();
+  expect((await boxOf(field)).y).toBeGreaterThan(choices.y + choices.height);
+  await field.fill(shelf.titleOf(3));
+
   await expect(
-    page
-      .getByRole("button", { name: "Sort: In order" })
-      .getByText("Sort: In order"),
-  ).toBeVisible();
+    table.getByRole("row").filter({ has: page.getByRole("link") }),
+  ).toHaveCount(1);
 });
 
 test.describe("in a desktop window with the sidebar showing", () => {

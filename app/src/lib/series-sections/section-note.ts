@@ -12,12 +12,21 @@ export interface NotedSeries {
 function gapNote(
   missing: readonly NumberRange[],
   usesStandIns: boolean,
+  hasGapTiles: boolean,
 ): string | undefined {
   const count = missingVolumeCount(missing);
   if (count === 0) {
     return undefined;
   }
   const gaps = missing.length;
+  if (!hasGapTiles) {
+    return usesStandIns
+      ? m.stand_in_series_missing_volumes({ count })
+      : m.series_missing_volumes({
+          count,
+          volumes: missingVolumeNumbers(missing),
+        });
+  }
   return usesStandIns
     ? m.stand_in_series_gap_note({ count, gaps })
     : m.series_gap_note({
@@ -37,10 +46,11 @@ export function sectionNote(
   section: BookSection,
   series: NotedSeries,
   usesStandIns: boolean,
+  hasGapTiles = true,
 ): string | undefined {
   switch (section) {
     case "volumes":
-      return gapNote(series.missingVolumes, usesStandIns);
+      return gapNote(series.missingVolumes, usesStandIns, hasGapTiles);
     case "chapters":
       return series.sections.includes("volumes")
         ? chaptersNote(series.lastVolume)

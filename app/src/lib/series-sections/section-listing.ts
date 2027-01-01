@@ -41,6 +41,9 @@ export interface SectionScreen {
   readonly isTablet: boolean;
 }
 
+/** Where a series of one kind of book is a table whichever kind that is. */
+const TABLED_WHEN_ALONE: readonly Platform[] = ["linux"];
+
 type SectionViews = Readonly<Record<BookSection, SectionView>>;
 
 const COVERS_FOR_PICTURE_SECTIONS: SectionViews = {
@@ -88,7 +91,9 @@ export function sectionView(
   screen: SectionScreen,
 ): SectionView {
   const section = shownSection(listing, sections);
-  return section === undefined
+  const isTabled =
+    TABLED_WHEN_ALONE.includes(screen.platform) && sections.length === 1;
+  return section === undefined || isTabled
     ? "books"
     : (sectionViews(screen)?.[section] ?? "books");
 }

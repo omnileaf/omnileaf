@@ -226,3 +226,20 @@ test.each([
     expect(heading.element().getBoundingClientRect().height > 1).toBe(isShown);
   },
 );
+
+test("says on Linux that a search found nothing without an empty table under it, and brings the books back", async () => {
+  await showBooks("linux", DESKTOP);
+  await page.getByRole("button", { name: "Find a book" }).click();
+  await page.getByRole("searchbox", { name: "Find a book" }).fill("harbour");
+
+  await expect
+    .element(page.getByText("No book in this series matches “harbour”."))
+    .toBeVisible();
+  await expect.element(page.getByRole("table")).not.toBeInTheDocument();
+
+  await page
+    .getByRole("button", { name: "Clear the search", exact: true })
+    .click();
+
+  await expect.element(rowBoxes()).toHaveLength(3);
+});

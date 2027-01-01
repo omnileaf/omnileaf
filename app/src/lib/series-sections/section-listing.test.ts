@@ -232,16 +232,19 @@ for (const screen of WIDE_TABBED_WINDOWS) {
 
     expect(sectionView(listing, EVERY_SECTION, screen)).toBe(view);
   });
+}
 
-  test(`shows a series of volumes only as covers on ${screen.platform}`, () => {
+test.each([IPHONE, ANDROID_PHONE, MACOS_WINDOW, WIDE_IOS_WINDOW])(
+  "shows a series of volumes only as covers on $platform at $width width",
+  (screen) => {
     const listing = sectionListing(IN_ORDER, ["volumes"], screen);
 
     expect([listing, sectionView(listing, ["volumes"], screen)]).toEqual([
       IN_ORDER,
       "covers",
     ]);
-  });
-}
+  },
+);
 
 test("keeps the books list for chapters only and for unsorted books", () => {
   expect([
@@ -266,4 +269,21 @@ test.each<[readonly BookSection[], PhonePlatform | undefined]>([
 
 test("keeps the books list for volumes in a narrow window", () => {
   expect(sectionView(IN_ORDER, ["volumes"], NARROW_LINUX_WINDOW)).toBe("books");
+});
+
+test.each<BookSection>(["volumes", "chapters", "specials"])(
+  "lists a Linux series of %s alone as a table, with the books shown as chosen",
+  (section) => {
+    const chosen: SeriesBookListing = {
+      shown: "unread",
+      direction: "ascending",
+    };
+
+    expect(sectionView(chosen, [section], LINUX_WINDOW)).toBe("books");
+    expect(sectionListing(chosen, [section], LINUX_WINDOW)).toEqual(chosen);
+  },
+);
+
+test("keeps a macOS series of volumes alone as covers", () => {
+  expect(sectionView(IN_ORDER, ["volumes"], MACOS_WINDOW)).toBe("covers");
 });
