@@ -861,6 +861,7 @@ export const TOKEN_THEME = {
     "reader-settings-top-wide",
     "reader-sheet",
     "reader-sheet-grip",
+    "reader-sheet-title",
     "reader-shortcuts",
     "reader-shortcuts-wide",
     "reader-side-end",

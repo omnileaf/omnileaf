@@ -5,6 +5,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  LARGEST_TEXT_SCALE,
   onPlatform,
   settle,
   test,
@@ -141,3 +142,47 @@ test.describe("the page behind an iPad's upright settings", () => {
       .toBeLessThanOrEqual((await boxOf(sheet)).y);
   });
 });
+
+for (const { shownOn, size, role } of [
+  {
+    shownOn: "an iPhone",
+    size: { width: 390, height: 844 },
+    role: "dialog",
+  },
+  ...HELD.map(({ held, ...rest }) => ({ shownOn: `an iPad ${held}`, ...rest })),
+] as const) {
+  test.describe(`the header of the reading settings on ${shownOn}`, () => {
+    test.use({ viewport: size, screen: size });
+
+    test("stays as far above the tabs with the largest text", async ({
+      page,
+    }) => {
+      await opener(page).tap();
+      const settings = page.getByRole(role, { name: SETTINGS });
+      await expect(settings).toBeVisible();
+      await settle(settings);
+      const gapUnderTitle = async (): Promise<number> => {
+        const title = settings.getByRole("heading", { name: SETTINGS });
+        const { y, height } = await boxOf(title);
+        const padding = await title.evaluate((element) =>
+          Number.parseFloat(getComputedStyle(element).paddingBlockEnd),
+        );
+        const tabs = await boxOf(settings.getByRole("tablist"));
+        return tabs.y - (y + height - padding);
+      };
+      const usual = await gapUnderTitle();
+
+      await page.evaluate((scale) => {
+        document.documentElement.style.setProperty(
+          "--text-scale",
+          scale,
+          "important",
+        );
+      }, String(LARGEST_TEXT_SCALE));
+      await settle(settings);
+
+      expect(usual).toBeGreaterThan(0);
+      await expect.poll(gapUnderTitle).toBeCloseTo(usual, 0);
+    });
+  });
+}
