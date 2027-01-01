@@ -9,6 +9,7 @@ import {
   test,
   tokenColour,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   pressControl,
@@ -28,6 +29,7 @@ async function openReadingSettings(page: Page): Promise<Locator> {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   const sheet = page.getByRole("dialog", { name: "Reading settings" });
   await expect(sheet).toBeVisible();
   return sheet;

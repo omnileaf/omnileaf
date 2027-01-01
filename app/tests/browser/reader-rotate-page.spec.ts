@@ -12,6 +12,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { INSTANT_TURNS } from "./instant-turns.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -190,6 +191,7 @@ async function openSettings(page: Page): Promise<void> {
     exact: true,
   });
   await pressControl(settings);
+  await panelAtRest(page);
   await expect(rotateRow(page)).toBeVisible();
 }
 

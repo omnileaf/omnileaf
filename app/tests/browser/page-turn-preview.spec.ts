@@ -10,6 +10,7 @@ import {
   test as base,
 } from "./fixtures.ts";
 import { INSTANT_TURNS } from "./instant-turns.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   pressControl,
@@ -47,6 +48,7 @@ async function openSettings(page: Page): Promise<Locator> {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   await showReadingSettingsTab(page, "Controls");
   return page
     .getByRole("dialog", { name: "Reading settings" })

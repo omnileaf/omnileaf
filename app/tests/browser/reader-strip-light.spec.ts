@@ -7,6 +7,7 @@ import {
   expect,
   test,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   openLongStrip,
   pressControl,
@@ -43,6 +44,7 @@ async function openLightSettings(
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   await showReadingSettingsTab(page, "Page");
   await slider(page, "Warmth").scrollIntoViewIfNeeded();
 }

@@ -7,6 +7,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   openLongStrip,
   pressControl,
@@ -20,6 +21,7 @@ async function openStripSettings(page: Page): Promise<void> {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
 }
 
 test.describe(

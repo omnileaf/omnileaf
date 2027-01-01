@@ -16,6 +16,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { openJump } from "./jump-to-page.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   pressControl,
@@ -98,6 +99,7 @@ async function openBook(page: Page): Promise<void> {
 async function openReadingSettings(page: Page): Promise<void> {
   await openBook(page);
   await pressControl(button(page, "Reading settings"));
+  await panelAtRest(page);
 }
 
 async function openEditDetails(page: Page): Promise<void> {

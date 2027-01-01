@@ -22,6 +22,7 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   cropDialog,
   croppingBackend,
@@ -295,6 +296,7 @@ async function openReadingSettings(
   await page
     .getByRole("button", { name: "Reading settings", exact: true })
     .click();
+  await panelAtRest(page);
   await expect(rotateRow(page)).toBeVisible();
 }
 

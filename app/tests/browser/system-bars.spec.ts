@@ -10,6 +10,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { CommandFailure, commandsAsked } from "./fake-backend.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   NOT_STARTED,
@@ -247,6 +248,7 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
       await pressControl(
         page.getByRole("button", { name: "Reading settings", exact: true }),
       );
+      await panelAtRest(page);
       await showReadingSettingsTab(page, "Controls");
 
       const controls = new ReaderChoice(
@@ -266,6 +268,7 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
         .getByRole("button", { name: "Reading settings", exact: true })
         .click();
       await expect.poll(lastReportedStatusTheme).toBe("dark");
+      await panelAtRest(page);
       await showReadingSettingsTab(page, "Controls");
       await controls.choose("Dark");
       await page.keyboard.press("Escape");
@@ -327,6 +330,7 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
     await expect.poll(lastReportedStatusTheme).toBe("dark");
 
     await pressControl(page.getByRole("button", { name: READER_MORE }));
+    await panelAtRest(page);
     await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).click();
     const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
     await expect(sheet).toBeVisible();

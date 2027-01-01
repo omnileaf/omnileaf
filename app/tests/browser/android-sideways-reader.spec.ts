@@ -9,6 +9,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   holdControls,
@@ -145,6 +146,7 @@ async function openSettings(page: Page): Promise<void> {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
 }
 
 async function openSettingsSheet(page: Page): Promise<Locator> {

@@ -9,6 +9,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { OPEN_MENU } from "./open-menu.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
@@ -275,6 +276,7 @@ const KINDS: readonly MenuKind[] = [
       await pressControl(
         page.getByRole("button", { name: "Reading settings", exact: true }),
       );
+      await panelAtRest(page);
       const sheet = page.getByRole("dialog", { name: "Reading settings" });
       await sheet.getByRole("button", { name: "Expand", exact: true }).tap();
       await settle(sheet);

@@ -9,6 +9,7 @@ import {
   onPlatform,
   test,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
@@ -97,6 +98,7 @@ test.describe("in the reader", () => {
     await pressControl(
       page.getByRole("button", { name: "Reading settings", exact: true }),
     );
+    await panelAtRest(page);
     await smartFeatures(page).scrollIntoViewIfNeeded();
   }
 

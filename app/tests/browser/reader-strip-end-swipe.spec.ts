@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { panelAtRest } from "./panel-at-rest.ts";
 import type { WireOpening } from "./reader-book.ts";
 import { fakeProtocolRoute } from "./fake-backend.ts";
 import {
@@ -582,6 +583,7 @@ test.describe("a swipe up at the end of a strip", { tag: "@native" }, () => {
     await pressControl(
       page.getByRole("button", { name: "Reading settings", exact: true }),
     );
+    await panelAtRest(page);
     await showReadingSettingsTab(page, "Session");
     const lock = page.getByRole("switch", { name: "Lock progress" });
     await lock.press("Space");

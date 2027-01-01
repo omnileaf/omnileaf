@@ -9,6 +9,7 @@ import {
   expect,
   test,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
@@ -141,6 +142,7 @@ test("chooses the tap zones in Reading settings", async ({ page }) => {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
 
   await choose(page, "Tap zones", "L shape");
   await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(2);
@@ -225,6 +227,7 @@ test("uses the global arrangement after reload and keeps a series swap local", a
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   await page.getByRole("radio", { name: "This series" }).click();
   await choose(page, "Right", "Previous page");
 

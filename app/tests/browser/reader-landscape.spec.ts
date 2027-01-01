@@ -16,6 +16,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { INSTANT_TURNS } from "./instant-turns.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   holdControls,
@@ -635,6 +636,7 @@ test.describe("a reader turned on its side on Android", () => {
       await page.setViewportSize(SPLIT_SCREEN);
       await openReader(page);
       await pressControl(page.getByRole("button", { name: READER_MORE }));
+      await panelAtRest(page);
       await page.getByText("Guided panels", { exact: true }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       const bar = page.getByRole("group", { name: "Guided panels" });
@@ -654,6 +656,7 @@ test.describe("a reader turned on its side on Android", () => {
       await page.setViewportSize(NARROW_WINDOW);
       await openReader(page);
       await pressControl(page.getByRole("button", { name: READER_MORE }));
+      await panelAtRest(page);
       await page.getByText("Guided panels", { exact: true }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       const bar = page.getByRole("group", { name: "Guided panels" });

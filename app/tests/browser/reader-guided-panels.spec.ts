@@ -437,6 +437,7 @@ test(
     await page.keyboard.press("?");
     const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts" });
     await expect(shortcuts).toBeVisible();
+    await settle(shortcuts);
     await shortcuts
       .getByRole("button", { name: "Close keyboard shortcuts" })
       .click();

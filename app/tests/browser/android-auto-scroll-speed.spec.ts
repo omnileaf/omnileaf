@@ -6,6 +6,7 @@ import {
   expect,
   test,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_SERIES_ID,
   BOOK_SERIES_TITLE,
@@ -43,6 +44,7 @@ async function openSpeed(page: Page): Promise<Locator> {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   await showReadingSettingsTab(page, "Controls");
   return page
     .getByRole("dialog", { name: "Reading settings" })

@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   NOT_STARTED,
@@ -21,6 +22,7 @@ async function openSettings(page: Page): Promise<void> {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
 }
 
 async function closeSettings(page: Page): Promise<void> {

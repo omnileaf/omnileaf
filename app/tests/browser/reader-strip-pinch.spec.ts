@@ -10,6 +10,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -422,6 +423,7 @@ test.describe("the browser's pinch in the reader", { tag: "@native" }, () => {
           page.getByRole("button", { name: READER_MORE }),
           "tap",
         );
+        await panelAtRest(page);
         await page.getByRole("menuitem", { name: "Jump to page" }).tap();
       },
     },

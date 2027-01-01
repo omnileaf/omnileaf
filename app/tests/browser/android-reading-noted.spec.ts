@@ -10,6 +10,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   ANDROID_EFFECTS_MS,
   easingOf,
@@ -386,6 +387,7 @@ test.describe(
       await pressControl(
         page.getByRole("button", { name: "Reading settings", exact: true }),
       );
+      await panelAtRest(page);
       await showReadingSettingsTab(page, "Session");
       await page
         .getByRole("dialog", { name: "Reading settings" })

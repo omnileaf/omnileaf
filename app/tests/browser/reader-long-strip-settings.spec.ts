@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   openLongStrip,
   pressControl,
@@ -16,6 +17,7 @@ async function openSettings(page: Page): Promise<Locator> {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   return page.getByRole("region", { name: "Reading" });
 }
 
@@ -93,6 +95,7 @@ test("keeps the strip on the current page while its height changes", async ({
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   const rotate = page.getByRole("button", { name: "Rotate", exact: true });
   const preview = strip.locator('img[alt="Page 2"]');
   const centreInPage = () =>
