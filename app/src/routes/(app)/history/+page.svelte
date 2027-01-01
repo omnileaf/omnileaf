@@ -125,7 +125,7 @@
   const formats = $derived(whenFormats(dateLocale(), timeFormat.hourCycle));
   const platform = $derived(data.appInfo.platform);
   const searchesInAField = $derived(platform !== "android");
-  holdPhoneForm("android");
+  holdPhoneForm("uprightAndroidTablet");
   const width = new WindowWidth();
   const textScale = new TextScale();
   const isTextEnlarged = $derived(textScale.shown > 1);

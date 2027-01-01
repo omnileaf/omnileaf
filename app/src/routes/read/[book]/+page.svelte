@@ -62,7 +62,7 @@
 
   let { data }: PageProps = $props();
 
-  holdPhoneForm("ios");
+  holdPhoneForm("iphone");
 
   const OPENING = { kind: "opening", place: null } as const;
   type Open = typeof data.open;

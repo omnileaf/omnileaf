@@ -118,7 +118,7 @@
   const pageLook = $derived(
     firstLaunchPageLook(data.appInfo.platform, width.current),
   );
-  holdPhoneForm("ios");
+  holdPhoneForm("iphone");
 
   const fitsPicture = new MediaQuery(FIRST_LAUNCH_PICTURE_QUERY);
   drawAndroidListsWith({ isOn: currentPlatform() === "android" });
