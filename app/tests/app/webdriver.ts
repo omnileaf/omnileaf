@@ -7,6 +7,7 @@ const CLICK_INTERCEPTED = "element click intercepted";
 const UNKNOWN_COMMAND = "unknown command";
 const SCRIPT_TIMEOUT = "script timeout";
 const NO_SUCH_WINDOW = "no such window";
+const NO_SUCH_CONTEXT = "No such context";
 const NATIVE_CONTEXT = "NATIVE_APP";
 const SHOWN_BUTTON =
   /<XCUIElementTypeButton\b[^>]*\bname="([^"]*)"[^>]*\bvisible="true"/g;
@@ -135,6 +136,13 @@ function isStaleElement(error: unknown): boolean {
 function isWindowGone(error: unknown): boolean {
   return (
     error instanceof WebDriverError && error.message.includes(NO_SUCH_WINDOW)
+  );
+}
+
+/** Appium names no error code of its own for this, and also answers it for a web view that took over two seconds to list its pages. */
+function isContextGone(error: unknown): boolean {
+  return (
+    error instanceof WebDriverError && error.message.includes(NO_SUCH_CONTEXT)
   );
 }
 
@@ -428,7 +436,23 @@ export class Session {
   }
 
   private async switchToContext(name: string): Promise<void> {
-    await this.onContext("POST", { name });
+    await pollUntil(
+      () => this.isSwitchedTo(name),
+      ELEMENT_TIMEOUT_MS,
+      `the context ${name}`,
+    );
+  }
+
+  private async isSwitchedTo(name: string): Promise<true | undefined> {
+    try {
+      await this.onContext("POST", { name });
+      return true;
+    } catch (error) {
+      if (isContextGone(error)) {
+        return undefined;
+      }
+      throw error;
+    }
   }
 
   /** The Android driver hands the newer route on to its own server while native, which knows only the older one. */

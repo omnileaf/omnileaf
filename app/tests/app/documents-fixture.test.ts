@@ -44,7 +44,6 @@ vi.mock("vitest", async (importOriginal) => ({
 }));
 
 vi.mock("./app-session.ts", () => ({
-  FINISHED_SCAN_REPORT: "scan report",
   mainNavigationLink: () => "link",
   openLibraryPage: () => Promise.reject(new Error("the library never opened")),
 }));
