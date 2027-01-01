@@ -472,6 +472,10 @@ test.describe("the browser's pinch in the reader", { tag: "@native" }, () => {
         name: "Reading settings",
         open: (page: Page) => pressControl(settingsButton(page), "tap"),
       },
+      {
+        name: "Keyboard shortcuts",
+        open: (page: Page) => page.keyboard.press("?"),
+      },
     ] as const;
 
     for (const { name, open } of STILL_CLOSING) {
