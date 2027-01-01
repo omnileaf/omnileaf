@@ -637,6 +637,51 @@ test("goes back a page as the system's back gesture does", async () => {
   expect(routes).toContain("POST /session/1/back");
 });
 
+function serverTurningTheDevice(
+  turns: string[],
+  answer: { readonly status: number; readonly value: unknown },
+): Promise<URL> {
+  return serve((route, response, body) => {
+    if (route === "POST /session") {
+      reply(response, 200, { sessionId: "turns", capabilities: {} });
+    } else {
+      turns.push(`${route} ${body}`);
+      reply(response, answer.status, answer.value);
+    }
+  });
+}
+
+test("turns the device, also when the app holds its screen as it was", async () => {
+  const turns: string[] = [];
+  const session = await Session.start(
+    await serverTurningTheDevice(turns, {
+      status: 500,
+      value: { error: "unknown error", message: "Unable To Rotate Device" },
+    }),
+    {},
+  );
+
+  await session.turnDevice("LANDSCAPE");
+
+  expect(turns).toStrictEqual([
+    'POST /session/turns/orientation {"orientation":"LANDSCAPE"}',
+  ]);
+});
+
+test("reports a device that fails to turn for any other reason", async () => {
+  const session = await Session.start(
+    await serverTurningTheDevice([], {
+      status: 500,
+      value: { error: "unknown error", message: "the simulator is gone" },
+    }),
+    {},
+  );
+
+  await expect(session.turnDevice("PORTRAIT")).rejects.toThrow(
+    "the simulator is gone",
+  );
+});
+
 test("describes the page by its address, title and text", () => {
   const description = describePage({
     url: "http://tauri.localhost/",

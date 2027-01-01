@@ -8,6 +8,7 @@ const UNKNOWN_COMMAND = "unknown command";
 const SCRIPT_TIMEOUT = "script timeout";
 const NO_SUCH_WINDOW = "no such window";
 const NO_SUCH_CONTEXT = "No such context";
+const APP_DID_NOT_TURN = /Unable To Rotate Device/iu;
 const NATIVE_CONTEXT = "NATIVE_APP";
 const SHOWN_BUTTON =
   /<XCUIElementTypeButton\b[^>]*\bname="([^"]*)"[^>]*\bvisible="true"/g;
@@ -533,6 +534,20 @@ export class Session {
 
   async back(): Promise<void> {
     await send(`${this.endpoint}/back`, "POST", {});
+  }
+
+  /** Appium turns the device and then fails when the app stays as it was, which an app that holds its screen is meant to do. */
+  async turnDevice(orientation: "PORTRAIT" | "LANDSCAPE"): Promise<void> {
+    try {
+      await send(`${this.endpoint}/orientation`, "POST", { orientation });
+    } catch (error) {
+      if (
+        !(error instanceof WebDriverError) ||
+        !APP_DID_NOT_TURN.test(error.detail)
+      ) {
+        throw error;
+      }
+    }
   }
 
   async end(): Promise<void> {
