@@ -1181,8 +1181,12 @@ test.describe("while the window crosses a width", { tag: "@native" }, () => {
     await typeTagAcross(page, await openEditor(page));
   });
 
-  test("goes on typing a tag on the page of its own", async ({ page }) => {
-    await page.setViewportSize(WIDE_WINDOW);
+  test("goes on typing a tag on the page of its own", async ({
+    page,
+    platform,
+  }) => {
+    const opensOwnPageAt = platform === "ios" ? NARROW_WINDOW : WIDE_WINDOW;
+    await page.setViewportSize(opensOwnPageAt);
     await page.goto(`/series/${SERIES_ID}/edit`);
     await typeTagAcross(page, page.getByRole("main"));
   });
