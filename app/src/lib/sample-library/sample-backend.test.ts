@@ -1509,6 +1509,30 @@ test("uses a picked picture once and saves it with the details beside it", async
   expect((await backend.seriesDetails(id)).title.edited).toBeNull();
 });
 
+test.each([
+  ["content=designs", 4, "pages/"],
+  ["content=designs-strip", 20, "strips/"],
+  ["content=designs&reader=spreads", 4, "spreads/"],
+])("lists the pages %s reads for a cover", async (search, series, folder) => {
+  const { backend } = backendFor(search);
+
+  const listed = await backend.coverPages(sampleBookId(series, 1));
+
+  const first = listed.kind === "listed" ? listed.pages[0] : undefined;
+  expect(first?.path.startsWith(folder)).toBe(true);
+  expect(first?.thumbnail).toBe(`thumbnails/${String(first?.path)}`);
+});
+
+test.each([
+  ["", { kind: "picked", picture: { width: 1600, height: 2400 } }],
+  ["pickcover=small", { kind: "picked", picture: { width: 300, height: 450 } }],
+  ["pickcover=unreadable", { kind: "cannotBeOpened" }],
+])("answers a pick of a cover as %s asks", async (search, answer) => {
+  const { backend } = backendFor(search);
+
+  expect(await backend.pickCoverPicture()).toMatchObject(answer);
+});
+
 test("holds the picture picked before beside the newest one alone", async () => {
   const { backend } = backendFor();
   const id = sampleSeriesId(4);

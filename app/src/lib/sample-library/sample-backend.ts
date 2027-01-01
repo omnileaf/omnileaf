@@ -130,6 +130,8 @@ import {
   FAILING_PAGE_PREFIX,
   FOLDER_KINDS,
   type FolderKind,
+  PICKED_COVER_KINDS,
+  type PickedCoverKind,
   READER_KINDS,
   type ReaderKind,
   fileDetailsFor,
@@ -181,6 +183,7 @@ export interface SampleScenario {
   readonly updates: UpdateKind;
   readonly shownMissing: ShownMissingKind;
   readonly reader: ReaderKind;
+  readonly pickedCover: PickedCoverKind;
   readonly build: BuildKind;
   readonly capture: CaptureKind;
   readonly systemContrast: SystemContrastKind;
@@ -465,6 +468,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     content: oneOf(CONTENT_KINDS, search.get("content"), "sample"),
     updates: oneOf(UPDATE_KINDS, search.get("updates"), "none"),
     reader: oneOf(READER_KINDS, search.get("reader"), "fine"),
+    pickedCover: oneOf(PICKED_COVER_KINDS, search.get("pickcover"), "fine"),
     build: oneOf(BUILD_KINDS, search.get("build"), "development"),
     capture: oneOf(CAPTURE_KINDS, search.get("capture"), "unavailable"),
     reducesTransparency: displayModesFrom(search).transparency === "reduced",
@@ -979,7 +983,10 @@ interface DetailEditor {
 }
 
 const SAMPLE_ARTS = 9;
-const SAMPLE_PICTURE_SIZE = { width: 1600, height: 2400 } as const;
+const SAMPLE_PICTURE_SIZES = {
+  fine: { width: 1600, height: 2400 },
+  small: { width: 300, height: 450 },
+} as const;
 const DETAIL_EDITOR_LIMIT = 32;
 const MAX_DETAIL_EDIT_NUMBER = 2 ** 32 - 1;
 
@@ -1263,6 +1270,13 @@ export function sampleBackend(
 
   function letGoOfPicture(picture: string): void {
     heldPictures = heldPictures.filter((held) => held !== picture);
+  }
+
+  function pageFolderOf(series: SampleSeries): "strips" | "spreads" | "pages" {
+    if (series.isStrip) {
+      return "strips";
+    }
+    return scenario.reader === "spreads" ? "spreads" : "pages";
   }
 
   function pickedCoverOf(
@@ -2806,19 +2820,22 @@ export function sampleBackend(
       return {
         kind: "listed",
         pages: Array.from({ length: book.pageCount }, (_, page) => {
-          const path = `pages/${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
+          const path = `${pageFolderOf(series)}/${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
           return { path, thumbnail: `thumbnails/${path}` };
         }),
         readingDirection: series.readingDirection,
       };
     },
     pickCoverPicture: () => {
+      if (scenario.pickedCover === "unreadable") {
+        return { kind: "cannotBeOpened" };
+      }
       pickedPictures += 1;
       const path = `pages/0-3-1-${String(pickedPictures)}`;
       heldPictures = [...heldPictures.slice(-1), path];
       return {
         kind: "picked",
-        picture: { path, ...SAMPLE_PICTURE_SIZE },
+        picture: { path, ...SAMPLE_PICTURE_SIZES[scenario.pickedCover] },
       };
     },
     forgetCoverPicture: (picture) => {
@@ -3681,11 +3698,7 @@ export function sampleBackend(
         ? book.pageCount - DAMAGED_PAGES_LOST
         : book.pageCount;
       const pages = Array.from({ length: readablePages }, (_, page) => {
-        const kind = series.isStrip
-          ? "strips"
-          : scenario.reader === "spreads"
-            ? "spreads"
-            : "pages";
+        const kind = pageFolderOf(series);
         const named = `${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
         const fault = page === startPage ? scenario.reader : "fine";
         const path =
