@@ -113,6 +113,18 @@ test.describe("small moves on Android", { tag: "@native" }, () => {
   test.describe("on a sideways tablet", () => {
     test.use({ viewport: sideways.viewport });
 
+    test("starts the list of Settings sections at the top, as the page beside it", async ({
+      page,
+    }) => {
+      await page.goto("/settings/reading");
+      const sections = page.getByRole("navigation", {
+        name: english.settings_sections_label,
+      });
+      await expect(sections).toBeVisible();
+
+      expect((await boxOf(sections.locator(".."))).y).toBe(0);
+    });
+
     test("keeps the list of Settings sections in place while a page scrolls", async ({
       page,
     }) => {
