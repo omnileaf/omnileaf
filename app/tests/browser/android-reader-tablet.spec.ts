@@ -278,6 +278,7 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
         ).toBeAttached();
         for (const tab of TABS) {
           await panel.getByRole("tab", { name: tab }).tap();
+          await settle(panel);
           expect(await sidewaysOverflow(page)).toEqual([]);
           expect(await accessibilityViolations(page)).toEqual([]);
         }

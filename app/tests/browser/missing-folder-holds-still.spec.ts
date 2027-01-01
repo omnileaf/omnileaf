@@ -254,11 +254,14 @@ test.describe("a missing folder on a phone", { tag: "@native" }, () => {
     await page.goto("/");
     const cover = coverOf(page, pressed.title);
     await expect(cover).toBeVisible();
-    const before = await boxOf(cover);
+    const place = page
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("link", { name: pressed.title }) });
+    const before = await boxOf(place);
 
     await pressOn(page, cover);
     await hearThatComicsWent(page);
-    const during = await boxOf(cover);
+    const during = await boxOf(place);
     await page.mouse.up();
 
     expect(during).toEqual(before);

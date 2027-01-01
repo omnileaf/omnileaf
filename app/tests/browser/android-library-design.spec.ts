@@ -8,6 +8,7 @@ import {
   pixelAt,
   screenshotPixels,
   setTextScale,
+  settle,
   test,
 } from "./fixtures.ts";
 import { serveSampleArt } from "./screens.ts";
@@ -134,6 +135,7 @@ test.describe("the library as designed", { tag: "@native" }, () => {
       const picked = tile.getByRole("checkbox");
       await picked.click();
       await expect(picked).toBeChecked();
+      await settle(tile);
 
       const cell = await boxOf(tile);
       expect(cell.height).toBe(before.height);

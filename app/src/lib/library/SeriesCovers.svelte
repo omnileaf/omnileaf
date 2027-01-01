@@ -82,6 +82,7 @@
   import NotConnectedTag from "./NotConnectedTag.svelte";
   import type { SeriesId } from "#lib/series/series-id.ts";
   import { MENU_ICON_SIZE, type SeriesMenuActions } from "./series-menu";
+  import { PicksSettle } from "./picks-settle.ts";
   import PickedSeriesMenu from "./PickedSeriesMenu.svelte";
   import SelectionMark from "./SelectionMark.svelte";
   import TileCheck from "./TileCheck.svelte";
@@ -338,6 +339,14 @@
     !usesStandIns && animations?.moves("navigation") === true,
   );
   const moves = new CoverMoves();
+  const picksSettle = new PicksSettle<SeriesId>();
+
+  $effect.pre(() => {
+    if (selection?.count !== undefined) {
+      void tick().then(untrack(() => picksSettle.from(viewMotion.allowed)));
+    }
+  });
+
   let viewFade: Animation | undefined;
   let drawnSeries = untrack(() => series);
   let drawnView = untrack(() => view);
@@ -706,6 +715,7 @@
             isDimmed={away}
           />
           <div
+            {@attach picksSettle.cover(one.id)}
             aria-hidden={tileName !== undefined || undefined}
             class={[
               "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
@@ -849,6 +859,7 @@
         isDimmed={away}
       />
       <div
+        {@attach picksSettle.cover(one.id)}
         aria-hidden={tileName !== undefined || undefined}
         class={[
           "@container relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
@@ -962,6 +973,7 @@
     >
       <CoverSheets look={stack} bookCount={one.bookCount} />
       <div
+        {@attach picksSettle.cover(one.id)}
         title={shown.title}
         class={[
           "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",

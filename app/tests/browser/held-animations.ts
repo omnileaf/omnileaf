@@ -21,6 +21,9 @@ export async function holdScriptedAnimations(page: Page): Promise<void> {
     window.heldAnimations = [];
     Element.prototype.animate = function held(keyframes, options) {
       const animation = animate.call(this, keyframes, options);
+      if (animation.playState === "finished") {
+        return animation;
+      }
       animation.pause();
       const timing =
         typeof options === "number" ? { duration: options } : (options ?? {});

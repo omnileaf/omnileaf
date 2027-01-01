@@ -4,7 +4,7 @@ const REVEAL = "data-selection-reveal";
 const ANIMATION = "library-selection-reveal";
 
 export const SELECTION_REVEAL_LOOK =
-  "data-selection-reveal:motion-navigation:animate-library-selection-reveal android:max-medium:data-selection-reveal:motion-navigation:animate-library-selection-reveal-android";
+  "data-selection-reveal:motion-navigation:animate-library-selection-reveal";
 
 export function selectionReveal(): Attachment {
   let hasRevealed = false;

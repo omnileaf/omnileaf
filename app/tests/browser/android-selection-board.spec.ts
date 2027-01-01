@@ -13,6 +13,7 @@ import {
   expect,
   lengthOf,
   selectByLongPress,
+  settle,
   tabTo,
   targetOf,
   test,
@@ -67,6 +68,7 @@ async function startSelecting(page: Page): Promise<void> {
   );
   await selectByLongPress(page, seriesList(page).getByRole("listitem").nth(1));
   await expect(page.getByText("1 selected").first()).toBeVisible();
+  await settle(page.locator("body"));
 }
 
 test.describe(
@@ -498,9 +500,11 @@ test.describe(
       ).toBeVisible();
       await page.getByRole("button", { name: "More for the library" }).click();
       await page.getByRole("menuitem", { name: "Select series" }).click();
+      await settle(page.locator("body"));
       const chosen = seriesList(page).getByRole("checkbox").nth(1);
       await chosen.click();
       await expect(chosen).toBeChecked();
+      await settle(page.locator("body"));
 
       const [bar, row, picked] = await Promise.all([
         boxOf(topBar(page)),

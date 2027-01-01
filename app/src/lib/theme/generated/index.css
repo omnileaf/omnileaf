@@ -50,6 +50,7 @@
   --ease-in-out: var(--native-ease-in-out);
   --ease-activity: var(--native-ease-activity);
   --ease-steady: var(--native-ease-steady);
+  --delay-press: var(--native-delay-press);
   --delay-scroll-mark: var(--native-delay-scroll-mark);
   --delay-ready-check: var(--native-delay-ready-check);
   --delay-ready-leaf: var(--native-delay-ready-leaf);

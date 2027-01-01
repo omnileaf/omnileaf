@@ -18,6 +18,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { holdScriptedAnimations } from "./held-animations.ts";
 import { followInApp } from "./follow-in-app.ts";
 import {
   expectClearOfHomeBar,
@@ -570,6 +571,31 @@ test.describe(
       );
     });
 
+    test("trades Android's tab bar for the toolbar as picking starts, under a count that fades in", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's docked toolbar");
+      await holdScriptedAnimations(page);
+      await openSeries(page);
+
+      await startPickingFrom(page, 1);
+      await expect(selectedBooks(page)).toBeAttached();
+
+      const moves = await page.evaluate(() =>
+        document
+          .getAnimations()
+          .map(({ id }) => id)
+          .filter((id) => /^(bar|count)-/.test(id)),
+      );
+      expect(moves.sort()).toEqual([
+        "bar-slides-away",
+        "bar-slides-in",
+        "count-fades-in",
+      ]);
+      await expect(page.locator("[data-leaving-bar]")).toHaveCount(1);
+    });
+
     test("picks with real touches on an Android phone: a long press starts, a tap picks another, close ends", async ({
       page,
       platform,
@@ -681,6 +707,7 @@ test.describe(
       await expect(actions.nth(2)).toHaveAccessibleName("Bookmark");
       await expect(actions.last()).toHaveAccessibleName("Delete");
       await expect(actions.first()).toHaveText("");
+      await settle(selectedBooks(page));
       const toolbar = await boxOf(selectedBooks(page));
       expect(
         Math.abs(toolbar.y + toolbar.height - (tabBar.y + tabBar.height)),

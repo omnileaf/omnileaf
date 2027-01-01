@@ -7,12 +7,14 @@
   import { Card } from "#lib/components/ui/card/index.ts";
   import { Icon as MaterialIcon } from "#lib/components/ui/icon/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
+  import { tradesWithTabBar } from "#lib/navigation/bar-trade.ts";
   import { DOCKED_BAR, DOCKED_ROW } from "#lib/navigation/tab-bar.ts";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import {
     DOCKED_BAR_TOAST_ROOM,
     makesToastRoom,
   } from "#lib/notices/toast-room.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { FINE_POINTER_QUERY } from "#lib/page/breakpoints.ts";
   import { marksPickingBar } from "#lib/page/page-marks.ts";
   import SelectionToolbar from "#lib/page/SelectionToolbar.svelte";
@@ -55,6 +57,7 @@
   } = $props();
 
   const android = new AndroidPhone();
+  const motion = new AndroidMotion("navigation");
   const hasFinePointer = new MediaQuery(FINE_POINTER_QUERY);
   const FEWEST_ACTIONS_SPREAD = 3;
   const keptActions = $derived(
@@ -101,9 +104,9 @@
     role="group"
     aria-label={m.library_selection_toolbar()}
     {@attach marksPickingBar}
-    {@attach reveal}
     {@attach makesToastRoom(DOCKED_BAR_TOAST_ROOM)}
-    class="sticky -inset-be-xl z-tab-bar -mx-page-start -me-page-end -mbe-xl shrink-0 rounded-ss-native-sheet rounded-se-native-sheet bg-bar pbe-safe-bottom {DOCKED_BAR} {SELECTION_REVEAL_LOOK}"
+    {@attach tradesWithTabBar(() => motion.allowed)}
+    class="sticky -inset-be-xl z-tab-bar -mx-page-start -me-page-end -mbe-xl shrink-0 rounded-ss-native-sheet rounded-se-native-sheet bg-bar pbe-safe-bottom {DOCKED_BAR}"
   >
     <ul class="flex items-center px-lg {rowSpacing} {DOCKED_ROW}">
       {#each androidActions as { name, iconName, label, act } (name)}

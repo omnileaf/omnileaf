@@ -62,7 +62,7 @@ export const FAKE_STATUS_KEY = "fake-status-key";
 
 export const MEDIUM_MIN_WIDTH = 600;
 const LONGEST_PRESS_MS = 800;
-const LONG_PRESS_TOUCH = {
+export const LONG_PRESS_TOUCH = {
   pointerType: "touch",
   pointerId: 3,
   isPrimary: true,
@@ -886,7 +886,8 @@ async function startingStyleLetGo(locator: Locator): Promise<void> {
   }
 }
 
-async function finishAnimationsWithin(locator: Locator): Promise<void> {
+/** Ends whatever moves in a part right now without waiting for a frame, which a test that holds the page's clock never gets. */
+export async function finishAnimationsWithin(locator: Locator): Promise<void> {
   await locator.evaluate((element) => {
     for (const animation of element.getAnimations({ subtree: true })) {
       if (
@@ -1169,16 +1170,44 @@ export async function openFakeApp(
 /** Its pages are timed, so nothing may be attached to them. */
 const SPEED_PROJECT = "speed";
 
+/** Puts the covers a page opens with in their places at once, as a test that measures or presses them means them at rest. */
+async function finishArrivals(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const { animate } = Element.prototype as {
+      animate: (
+        this: Element,
+        ...args: Parameters<Element["animate"]>
+      ) => Animation;
+    };
+    Element.prototype.animate = function finishing(keyframes, options) {
+      const animation = animate.call(this, keyframes, options);
+      if (animation.id === "covers-arrive") {
+        animation.finish();
+      }
+      return animation;
+    };
+  });
+}
+
 export const test = base.extend<{
   backend: FakeBackend;
+  watchesArrivals: boolean;
   hasSeenReaderGuide: boolean;
   platform: Platform | undefined;
 }>({
   backend: [DEFAULT_BACKEND, { option: true }],
+  watchesArrivals: [false, { option: true }],
   hasSeenReaderGuide: [true, { option: true }],
   platform: [undefined, { option: true }],
   page: async (
-    { page, backend, hasSeenReaderGuide, platform, browserName },
+    {
+      page,
+      backend,
+      watchesArrivals,
+      hasSeenReaderGuide,
+      platform,
+      browserName,
+    },
     use,
     testInfo,
   ) => {
@@ -1188,6 +1217,9 @@ export const test = base.extend<{
       ? await watchForAStuckPage(page)
       : undefined;
     drawAfterEachResize(page);
+    if (!watchesArrivals) {
+      await finishArrivals(page);
+    }
     if (hasSeenReaderGuide) {
       await markReaderGuideSeen(page);
     }

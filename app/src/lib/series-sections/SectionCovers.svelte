@@ -1,7 +1,11 @@
 <script lang="ts">
+  import { tick, untrack } from "svelte";
+
   import type { ResolvedPathname } from "$app/types";
   import type { SeriesBook, SortDirection } from "#lib/ipc/bindings.ts";
   import type { ShownCover } from "#lib/library/series-look.ts";
+  import { PicksSettle } from "#lib/library/picks-settle.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
@@ -56,6 +60,14 @@
   const marksPicks = $derived(!isAndroidPhone);
   const marksAway = marksBooksNotConnected(platform);
   const pickOrder = () => pickKeysOf(tiles);
+  const motion = new AndroidMotion("navigation");
+  const picksSettle = new PicksSettle<PickKey>();
+
+  $effect.pre(() => {
+    if (selection?.count !== undefined) {
+      void tick().then(untrack(() => picksSettle.from(motion.allowed)));
+    }
+  });
 
   function shownCover(book: SeriesBook): ShownCover {
     if (usesStandIns) {
@@ -84,6 +96,7 @@
       {look}
       {selection}
       {marksPicks}
+      {picksSettle}
       order={pickOrder}
     />
   {:else if tile.kind === "volume"}
@@ -95,6 +108,7 @@
       isStandIn={usesStandIns}
       {selection}
       {marksPicks}
+      {picksSettle}
       order={pickOrder}
     />
   {:else}

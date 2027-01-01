@@ -61,6 +61,7 @@
     shareFolderRemovals,
   } from "#lib/library/folder-removals.ts";
   import { followPressRipples } from "#lib/components/ui/ripple/press-ripple.ts";
+  import { followPressSinks } from "#lib/components/ui/ripple/press-sink.ts";
   import { followTouches } from "#lib/haptics/touch-response.ts";
   import {
     followHistoryForBack,
@@ -114,6 +115,7 @@
     undoSettingForDocument,
   } from "#lib/notices/undo-setting.svelte.ts";
   import { afterNextPaint } from "#lib/page/after-next-paint.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import OwnForm from "#lib/page/OwnForm.svelte";
   import { SeenPage } from "#lib/page/seen-page.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
@@ -264,6 +266,7 @@
   setOpensOnSetting(opensOnSettingForDocument());
   const timeFormat = setTimeFormatSetting(timeFormatSettingForDocument());
   const animations = setAnimationsSetting(animationsSettingForDocument());
+  const pressMotion = new AndroidMotion("navigation");
   setSwipeActionsSetting(swipeActionsSettingForDocument());
   const undo = setUndoSetting(undoSettingForDocument());
   shareFolderRemovals(new FolderRemovals());
@@ -387,6 +390,9 @@
     data.appInfo.platform === "android"
       ? followPressRipples(document)
       : undefined,
+  );
+  $effect(() =>
+    pressMotion.isInPhoneForm ? followPressSinks(document) : undefined,
   );
   $effect(() =>
     isPointer(data.appInfo.platform) ? undefined : followTouches(document),

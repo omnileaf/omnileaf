@@ -6,6 +6,7 @@
   import CoverImage from "#lib/library/CoverImage.svelte";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import PickableLink from "#lib/library/PickableLink.svelte";
+  import type { PicksSettle } from "#lib/library/picks-settle.ts";
   import SelectionMark from "#lib/library/SelectionMark.svelte";
   import type { ShownCover } from "#lib/library/series-look.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
@@ -27,6 +28,7 @@
     isStandIn,
     selection,
     marksPicks,
+    picksSettle,
     order,
   }: {
     tile: Extract<SectionTile, { kind: "volume" }>;
@@ -36,6 +38,7 @@
     isStandIn: boolean;
     selection: Selection<PickKey> | undefined;
     marksPicks: boolean;
+    picksSettle: PicksSettle<PickKey>;
     order: () => readonly PickKey[];
   } = $props();
 
@@ -65,7 +68,10 @@
     data-volume-link
     class={look.link}
   >
-    <span class={[look.cover, isPicked && look.pickedCover]}>
+    <span
+      {@attach picksSettle.cover(key)}
+      class={[look.cover, isPicked && look.pickedCover]}
+    >
       <CoverImage {cover} {coverUrl} />
       {#if isSelecting}
         {#if marksPicks}

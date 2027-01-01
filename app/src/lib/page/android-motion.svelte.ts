@@ -7,7 +7,8 @@ import {
 import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
 import { durationMs } from "#lib/library/settle-row.ts";
 
-import { lookWidth } from "./look-width.ts";
+import { isAndroidTabletUpright } from "./breakpoints.ts";
+import { type LookWidth, lookWidth } from "./look-width.ts";
 
 export type AndroidMotionAllowed = "moves" | "fades" | "still";
 
@@ -50,31 +51,60 @@ export function feedbackTiming(
     : timingOf(element, "fade-reduced", "out");
 }
 
-/** What one group of animations may do on an Android phone, and nothing anywhere else, where the other platforms keep their own motion. It is made while a component initialises. */
+/** How something on an Android phone fades away: Material's faster effects spring, so it is gone before what takes its place. */
+export function leaveTiming(element: Element): MotionTiming {
+  return timingOf(element, "fast-effects", "effects");
+}
+
+/** How a screenful of things arrives one after another on an Android phone: each takes Material's effects spring, and the last is there within its fast spatial one. */
+export function arriveTiming(element: Element): {
+  readonly each: number;
+  readonly within: number;
+  readonly easing: string;
+} {
+  const { duration: each, easing } = timingOf(element, "effects", "effects");
+  return { each, within: rearrangeTiming(element).duration, easing };
+}
+
+/** What one group of animations may do on an Android phone or a tablet held upright, and nothing anywhere else, where the other platforms keep their own motion. It is made while a component initialises. */
 export class AndroidMotion {
-  readonly #phone = new AndroidPhone(lookWidth());
+  readonly #phone: AndroidPhone;
   readonly #animations: AnimationsSetting | undefined = hasAnimationsSetting()
     ? getAnimationsSetting()
     : undefined;
   readonly #group: AnimationGroup;
 
-  constructor(group: AnimationGroup) {
+  constructor(group: AnimationGroup, width: LookWidth = lookWidth()) {
     this.#group = group;
+    this.#phone = new AndroidPhone(width);
+  }
+
+  get isInPhoneForm(): boolean {
+    return this.#phone.isOn || isAndroidTabletUpright();
   }
 
   get allowed(): AndroidMotionAllowed {
-    if (!this.#phone.isOn || this.#animations?.isOn(this.#group) !== true) {
+    if (!this.isInPhoneForm || this.#animations?.isOn(this.#group) !== true) {
       return "still";
     }
     return this.#animations.isMotionReduced ? "fades" : "moves";
   }
 }
 
-/** Fades an element in as one named animation, and says nothing played when the phone allows none. */
+/** Fades an element, or a layer it draws itself, in as one named animation, and says nothing played when the phone allows none. */
 export function fadeIn(
   element: Element,
   id: string,
   allowed: AndroidMotionAllowed,
+  {
+    from = 0,
+    to = 1,
+    pseudoElement,
+  }: {
+    readonly from?: number;
+    readonly to?: number;
+    readonly pseudoElement?: "::before";
+  } = {},
 ): Animation | undefined {
   if (allowed === "still") {
     return undefined;
@@ -82,9 +112,10 @@ export function fadeIn(
   const { duration, easing } = feedbackTiming(element, allowed);
   return duration === 0
     ? undefined
-    : element.animate([{ opacity: 0 }, { opacity: 1 }], {
+    : element.animate([{ opacity: from }, { opacity: to }], {
         id,
         duration,
         easing,
+        ...(pseudoElement === undefined ? {} : { pseudoElement }),
       });
 }

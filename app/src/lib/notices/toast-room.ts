@@ -3,6 +3,7 @@ import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
+import { stillToRise } from "#lib/navigation/bar-trade.ts";
 import { EXPANDED_QUERY, MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
 import { currentPlatform } from "#lib/page/platform.ts";
 import { safeAreaInsets } from "#lib/page/safe-area.ts";
@@ -81,7 +82,8 @@ function watchRoomBelow(
 ): () => void {
   const measure = (): void => {
     const box = element.getBoundingClientRect();
-    report(box.height === 0 ? 0 : Math.max(0, window.innerHeight - box.top));
+    const top = box.top - stillToRise(element);
+    report(box.height === 0 ? 0 : Math.max(0, window.innerHeight - top));
   };
   measure();
   const resizes = new ResizeObserver(measure);

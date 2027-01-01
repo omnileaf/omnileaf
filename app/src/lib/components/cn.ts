@@ -1279,7 +1279,6 @@ export const TOKEN_THEME = {
     "indicator-shape",
     "indicator-turn",
     "library-selection-reveal",
-    "library-selection-reveal-android",
     "nav-pop",
     "needle-sway",
     "pill-grow",

@@ -1,4 +1,5 @@
 import { RIPPLE_OVER } from "#lib/components/ui/ripple/press-ripple.ts";
+import { SINKS } from "#lib/components/ui/ripple/press-sink.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 
 import { ACCENT_COVER_RING, ACCENT_TITLE } from "./accent-selection-look.ts";
@@ -353,7 +354,7 @@ const COVER_TILE_LOOKS = {
     ...NATIVE_TILE,
     cover: ANDROID_COVER,
     cell: "max-medium:flex max-medium:flex-col max-medium:block-full",
-    link: `max-medium:flex max-medium:flex-col ${ANDROID_PICKED_TILE} ${ANDROID_PRESS_LAYER}`,
+    link: `max-medium:flex max-medium:flex-col ${ANDROID_PICKED_TILE} ${ANDROID_PRESS_LAYER} ${SINKS}`,
     captionedLink: "max-medium:gap-sm",
     tags: "max-medium:z-over-ripple max-medium:gap-xs max-medium:inset-e-xs max-medium:inset-bs-xs @max-cover-disc:max-medium:inset-s-xs @max-cover-disc:max-medium:justify-end",
     progressRoom: "max-medium:block",

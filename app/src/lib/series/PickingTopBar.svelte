@@ -2,6 +2,8 @@
   import { Portal } from "bits-ui";
   import type { ComponentProps } from "svelte";
 
+  import { fadesInOverTitle } from "#lib/navigation/bar-trade.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { marksPickingBar } from "#lib/page/page-marks.ts";
   import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -23,10 +25,18 @@
     element?: HTMLElement | undefined;
     countElement?: HTMLElement | null;
   } = $props();
+
+  const motion = new AndroidMotion("navigation");
+  const fadesIn = fadesInOverTitle(() => motion.allowed);
 </script>
 
 <Portal to="main">
-  <div bind:this={element} {@attach marksPickingBar} class={picking.overTopBar}>
+  <div
+    bind:this={element}
+    {@attach marksPickingBar}
+    {@attach fadesIn}
+    class={picking.overTopBar}
+  >
     <BarControls controls={picking.leading} {...controls} />
     <h2
       bind:this={countElement}

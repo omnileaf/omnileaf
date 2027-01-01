@@ -6,12 +6,14 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  framesPassed,
   LARGEST_TEXT_SCALE,
   selectByLongPress,
   setTextScale,
   settle,
   test,
 } from "./fixtures.ts";
+import { holdScriptedAnimations } from "./held-animations.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import { SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
@@ -74,6 +76,7 @@ function snackbar(page: Page, words: string): Locator {
 async function gapAbove(bar: Locator, card: Locator): Promise<number> {
   await expect(card).toBeVisible();
   await settle(card.locator(".."));
+  await settle(bar);
   const box = await boxOf(card);
   return (await boxOf(bar)).y - (box.y + box.height);
 }
@@ -92,7 +95,29 @@ async function selectASeries(page: Page): Promise<Locator> {
   return bar;
 }
 
-function barsWithoutRoom(page: Page): Promise<string[]> {
+/** Picks the first cover once more, on whichever page is open. */
+async function pickAgain(page: Page): Promise<void> {
+  const covers = page.getByRole("list", { name: /^(Series|Volumes)$/ });
+  await selectByLongPress(page, covers.getByRole("listitem").first());
+  await expect(
+    page.getByRole("group", { name: /^Selected (series|books)$/ }),
+  ).toBeVisible();
+}
+
+function finishScriptedAnimations(page: Page): Promise<void> {
+  return page.evaluate(() => {
+    for (const animation of document.getAnimations()) {
+      if (animation.constructor === Animation) {
+        animation.finish();
+      }
+    }
+  });
+}
+
+/** The bar that picking takes the place of is still on its way off the screen at first. */
+async function barsWithoutRoom(page: Page): Promise<string[]> {
+  await expect(page.locator("[data-leaving-bar]")).toHaveCount(0);
+  await settle(page.locator("[data-picking-bar]"));
   return page.evaluate(() => {
     const isPicking = document.querySelector("[data-picking-bar]") !== null;
     if (!isPicking) {
@@ -183,6 +208,42 @@ test.describe(
           GAP,
           0,
         );
+      });
+    }
+
+    for (const { name, pick } of [
+      { name: "the Library's covers", pick: selectInTheLibrary },
+      { name: "the series page's covers", pick: pickACover },
+    ]) {
+      test(`leaves its place alone while ${name} are picked and let go`, async ({
+        page,
+      }) => {
+        await holdScriptedAnimations(page);
+        await pick(page);
+        const card = snackbar(page, LOW_SPACE);
+        await expect(card).toBeVisible();
+        await finishScriptedAnimations(page);
+        await settle(card.locator(".."));
+        await framesPassed(page);
+        const stood = (await boxOf(card)).y;
+
+        await page
+          .getByRole("button", {
+            name: /^(Cancel selecting|Clear the selection)$/,
+          })
+          .click();
+        await expect(
+          page.getByRole("navigation", { name: "Main" }),
+        ).toBeAttached();
+        await framesPassed(page);
+        const asTheTabsArrive = (await boxOf(card)).y;
+        await finishScriptedAnimations(page);
+        await pickAgain(page);
+        await framesPassed(page);
+        const asTheActionsArrive = (await boxOf(card)).y;
+
+        expect(Math.abs(asTheTabsArrive - stood)).toBeLessThanOrEqual(1);
+        expect(Math.abs(asTheActionsArrive - stood)).toBeLessThanOrEqual(1);
       });
     }
 

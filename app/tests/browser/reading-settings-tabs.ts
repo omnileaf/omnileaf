@@ -1,6 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, MEDIUM_MIN_WIDTH, viewportOf } from "./fixtures.ts";
+import {
+  expect,
+  finishAnimationsWithin,
+  MEDIUM_MIN_WIDTH,
+  viewportOf,
+} from "./fixtures.ts";
 
 export type ReadingSettingsTab = "Page" | "Controls" | "Session" | "Notes";
 
@@ -58,6 +63,7 @@ export async function showReadingSettingsTab(
   const tab = readingSettingsTab(page, name);
   await tab.click();
   await expect(tab).toHaveAttribute("aria-selected", "true");
+  await finishAnimationsWithin(page.locator("[data-reader-settings]"));
 }
 
 /** One of the reader's settings, which a phone's sheet mostly draws as a drop-down and every wider window as radio buttons. */

@@ -48,6 +48,7 @@
     readAgainAfterUndo,
   } from "#lib/history/history-undo.ts";
   import { getOpenGroupsMemory } from "#lib/history/open-groups.ts";
+  import { RowsCloseUp } from "#lib/history/rows-close-up.ts";
   import {
     deviceLocale,
     firstDayOfWeek,
@@ -55,6 +56,7 @@
     weekStartOf,
   } from "#lib/history/local-date.ts";
   import { commands, type HistoryEntry } from "#lib/ipc/bindings.ts";
+  import { CoversArrive } from "#lib/library/covers-arrive.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
@@ -68,6 +70,7 @@
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
@@ -269,7 +272,7 @@
       );
       return;
     }
-    await history.load();
+    await reloadClosingUp();
     if (nextFocus !== undefined) {
       await restoreRemovalFocus({ previous: nextFocus, origin });
     }
@@ -279,6 +282,23 @@
       { book: entry.book, mark: removed.data },
       whereUndoIsOff(),
     );
+  }
+
+  const motion = new AndroidMotion("navigation");
+  const rowsCloseUp = new RowsCloseUp();
+  const rowsArrive = new CoversArrive(motion, {
+    isDue: returned === undefined,
+  });
+  let closesUp = false;
+
+  async function reloadClosingUp(): Promise<void> {
+    closesUp = true;
+    try {
+      await history.load();
+      await tick();
+    } finally {
+      closesUp = false;
+    }
   }
 
   async function clear(): Promise<void> {
@@ -348,6 +368,32 @@
         pinRows(area, "[data-history-book], [data-history-series]"),
       );
     }
+  });
+
+  $effect.pre(() => {
+    if (listed !== undefined && closesUp && rowsArea !== null) {
+      const area = rowsArea;
+      void tick().then(untrack(() => rowsCloseUp.from(area, motion.allowed)));
+    }
+  });
+
+  $effect(() => {
+    if (listed !== undefined) {
+      const area = rowsArea;
+      untrack(() => {
+        rowsArrive.play(area, "[data-history-day], section > ul > li");
+      });
+    }
+  });
+
+  onMount(() => {
+    const stopWatchingMask = screenshotMode.onMaskChanged(() => {
+      rowsCloseUp.stop();
+    });
+    return () => {
+      stopWatchingMask();
+      rowsCloseUp.stop();
+    };
   });
 
   const HISTORY_FOCUS_TARGETS =
@@ -471,7 +517,7 @@
 
   onMount(() => {
     void (returned === undefined ? history.start() : catchUp());
-    const stopReadingAfterUndo = readAgainAfterUndo(() => history.load());
+    const stopReadingAfterUndo = readAgainAfterUndo(reloadClosingUp);
     const stopListening = listenForLibraryChanges(readAgain, reportFailure);
     return () => {
       stopReadingAfterUndo();
@@ -711,12 +757,12 @@
       role="presentation"
       data-place-rows
       style:overflow-anchor={places === undefined ? undefined : "none"}
-      class={entryLook.day.days}
+      class={[android.isOn && "relative", entryLook.day.days]}
       onkeydown={moveThroughEntries}
     >
       {#each groups as group, index (group.name)}
         <section aria-labelledby={`${headingId}-${String(index)}`}>
-          <div class={entryLook.day.head}>
+          <div data-history-day class={entryLook.day.head}>
             <h2
               id={`${headingId}-${String(index)}`}
               class={entryLook.day.heading}

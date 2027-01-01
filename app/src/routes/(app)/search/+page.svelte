@@ -29,7 +29,9 @@
     type SpellingSuggestion,
   } from "#lib/ipc/bindings.ts";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
+  import { CoversArrive } from "#lib/library/covers-arrive.ts";
   import { CountFailures } from "#lib/library/count-failures.svelte.ts";
+  import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import type { MissingFolderLookup } from "#lib/library/folder-finder.svelte.ts";
@@ -499,6 +501,18 @@
       stop();
       fade.cancel();
     };
+  });
+  const coversArrive = new CoversArrive(new AndroidMotion("navigation"), {
+    isDue: returnedTo === undefined,
+    mayFade: false,
+  });
+  $effect(() => {
+    const pane = answerPane;
+    if (seriesFoundIn(drawnAnswer?.series).length > 0) {
+      untrack(() => {
+        coversArrive.play(pane, "li");
+      });
+    }
   });
   let suggestion = $state<{
     readonly key: string;

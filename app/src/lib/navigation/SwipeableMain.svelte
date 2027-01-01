@@ -348,8 +348,7 @@
   afterNavigate((navigation) => {
     const { type, from, to } = navigation;
     const leftReader =
-      isAndroid &&
-      width.current === "compact" &&
+      movesAsOnPhone &&
       from?.route.id === READER_ROUTE_ID &&
       androidBack.phase === "resting";
     const landedOn = previousScreens.landedOn(page.url.pathname)?.scrollTop;
