@@ -119,6 +119,11 @@
   /** On Linux large text drops two columns, and a spacing row across all six would keep room for them. */
   const spacedColumns = $derived(isLinux ? 1 : shownColumns);
   const marksJustRead = isLinux;
+  const columnName = $derived(
+    isLinux && books.length > 0 && books.every(({ kind }) => kind === "chapter")
+      ? m.series_column_chapter()
+      : m.series_column_book(),
+  );
   const foundBook = foundBookReturn();
 
   let menuBook: SeriesBook | undefined = $state();
@@ -212,7 +217,7 @@
                   }}
                 />
               </TableHead>
-              <TableHead scope="col">{m.series_column_book()}</TableHead>
+              <TableHead scope="col">{columnName}</TableHead>
               {#if !folded.dates}
                 <TableHead
                   scope="col"
@@ -256,6 +261,9 @@
         {#snippet row(book: SeriesBook, rowIndex: number)}
           {const isPicked = $derived(selection.has(book.id))}
           {const isJustRead = $derived(marksJustRead && book.id === justRead)}
+          {const isNameMuted = $derived(
+            book.reading.state === "read" && !isPicked && !isJustRead,
+          )}
           {const detailTone = $derived(
             isPicked || isJustRead ? "text-foreground" : "text-muted",
           )}
@@ -304,9 +312,7 @@
                     draggable="false"
                     class={[
                       "truncate font-medium",
-                      book.reading.state === "read" && !isPicked && !isJustRead
-                        ? "text-muted"
-                        : "text-foreground",
+                      isNameMuted ? "text-muted" : "text-foreground",
                       isPicked && "macos:text-inherit",
                     ]}
                   >
@@ -324,7 +330,10 @@
                     <NotConnectedTag />
                   </button>
                 {/if}
-                <BookMarks {book} />
+                <BookMarks
+                  {book}
+                  class={isNameMuted ? "linux:text-muted" : undefined}
+                />
                 {#if isJustRead}
                   <JustReadBadge />
                 {/if}

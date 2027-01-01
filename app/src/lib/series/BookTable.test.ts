@@ -351,3 +351,44 @@ test("moves the added date and the pages under the book's name on Linux once lar
     .element(page.getByText(/1970 · 180 pages/).first())
     .toBeVisible();
 });
+
+test("names the first column after the chapters when a Linux table lists nothing else", async () => {
+  const chapters = BOOKS.map((book) => ({
+    ...book,
+    kind: "chapter" as const,
+    section: "chapters" as const,
+  }));
+  await linuxTable({ books: chapters });
+  expect(headerWords()[1]).toBe("Chapter");
+
+  document.body.replaceChildren();
+  await linuxTable({ books: [] });
+  expect(headerWords()[1]).toBe("Book");
+
+  document.body.replaceChildren();
+  await linuxTable({ books: [...chapters, bookNumbered(5)] });
+  expect(headerWords()[1]).toBe("Book");
+});
+
+test("greys a read book's bookmark with its name on Linux, and not an unread one's", async () => {
+  const [first, second] = BOOKS;
+  if (first === undefined || second === undefined) {
+    throw new Error("the table has no books");
+  }
+  await linuxTable({
+    books: [
+      { ...first, reading: { state: "read" }, isBookmarked: true },
+      { ...second, isBookmarked: true },
+    ],
+  });
+
+  const inks = page
+    .getByRole("img", { name: "Bookmarked" })
+    .elements()
+    .map((mark) => getComputedStyle(mark).color);
+
+  expect(inks).toEqual([
+    resolvedColour("--color-muted", "color"),
+    resolvedColour("--color-foreground", "color"),
+  ]);
+});
