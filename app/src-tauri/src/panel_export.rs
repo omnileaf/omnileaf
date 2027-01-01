@@ -271,6 +271,7 @@ fn refusal(error: &PagePanelCropError, crop: PanelCrop) -> Option<PanelPreview> 
     }
 }
 
+#[cfg(any(desktop, target_os = "android"))]
 fn size_of(preview: &Preview) -> u64 {
     u64::try_from(preview.png.len()).unwrap_or(u64::MAX)
 }
