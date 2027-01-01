@@ -2503,6 +2503,7 @@
   "series_order_newest_first": "Newest first",
   "series_ordered_line": "{order} · {line}",
   "series_column_book": "Book",
+  "series_column_chapter": "Chapter",
   "series_column_added": "Added",
   "series_column_progress": "Progress",
   "series_book_added": "Added {date}",

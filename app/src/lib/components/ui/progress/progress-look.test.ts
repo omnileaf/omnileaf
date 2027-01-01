@@ -3,6 +3,8 @@ import { render } from "vitest-browser-svelte";
 
 import "../../../../app.css";
 
+import { resolvedColour } from "../../../../../tests/components/resolved-colour";
+
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import Progress from "./progress.svelte";
@@ -250,4 +252,18 @@ test("keeps iOS's bar 8px thick", async () => {
   const bar = await renderBar(32);
 
   expect(bar.getBoundingClientRect().height).toBe(8);
+});
+
+test("leaves the rest of Linux's bar in the plain muted fill, in light and in dark", async () => {
+  followCorePlatform("linux");
+
+  for (const theme of ["light", "dark"] as const) {
+    const bar = await renderBar(32);
+    document.documentElement.dataset.theme = theme;
+
+    expect(getComputedStyle(bar).backgroundColor).toBe(
+      resolvedColour("--muted", "backgroundColor"),
+    );
+    document.body.replaceChildren();
+  }
 });

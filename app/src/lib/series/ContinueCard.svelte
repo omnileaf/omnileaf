@@ -194,7 +194,7 @@
     aria-labelledby={titleId}
     aria-busy={isWaiting || undefined}
     class={[
-      "flex flex-col gap-lg py-series-card shadow-card-rest expanded:py-xl",
+      "flex flex-col gap-lg py-series-card shadow-card-rest expanded:py-xl linux:gap-md",
       WINDOWS_CARD_PLATE,
       ANDROID_WIDE_CARD,
     ]}
@@ -202,7 +202,10 @@
     <CardHeader class="px-series-card expanded:px-xl">
       <CardTitle
         id={titleId}
-        class={["text-body expanded:text-title", ANDROID_SECTION_TITLE]}
+        class={[
+          "text-body expanded:text-title linux:expanded:text-card-title",
+          ANDROID_SECTION_TITLE,
+        ]}
       >
         {#if isWaiting}
           <span class="sr-only">{m.series_loading()}</span>

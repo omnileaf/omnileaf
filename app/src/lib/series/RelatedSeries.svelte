@@ -157,9 +157,9 @@
             </span>
             <span
               class={[
-                "flex flex-col items-start android:flex-wrap",
+                "flex flex-col items-start android:flex-wrap linux:flex-wrap",
                 booksGrid === undefined &&
-                  "gap-xs expanded:flex-row expanded:items-center expanded:gap-sm",
+                  "gap-xs expanded:flex-row expanded:items-center expanded:gap-sm linux:gap-y-xs",
               ]}
             >
               {#if platform === "ios"}

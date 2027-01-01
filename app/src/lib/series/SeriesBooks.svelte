@@ -530,7 +530,7 @@
   bind:this={section}
   {@attach (selection.isSelecting || picksWithBars) && marksPicking}
   aria-labelledby={labelledBy}
-  class={["flex flex-col", platform === "linux" ? "gap-lg" : "gap-sm"]}
+  class={["flex flex-col", platform === "linux" ? "gap-lg pbe-lg" : "gap-sm"]}
 >
   {#if showsOwnHeading}
     <div

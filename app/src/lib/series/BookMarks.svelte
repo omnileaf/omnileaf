@@ -11,9 +11,11 @@
   let {
     book,
     isJustRead = false,
+    class: className,
   }: {
     book: SeriesBook;
     isJustRead?: boolean;
+    class?: string | undefined;
   } = $props();
 </script>
 
@@ -26,6 +28,7 @@
     class={[
       "shrink-0",
       isJustRead ? "text-native-on-row-current" : "text-foreground",
+      className,
     ]}
   />
 {/if}
