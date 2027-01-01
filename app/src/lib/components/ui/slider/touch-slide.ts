@@ -3,6 +3,10 @@ import { on } from "svelte/events";
 
 import { dragStartFrom } from "../drawer/drag.ts";
 
+const GLIDE_GAP_MS = 100;
+/** One scroll alone is a jump, such as to a row that takes the focus. */
+const GLIDES_FROM = 2;
+
 type Going = "undecided" | "sideways" | "elsewhere";
 
 interface Touch {
@@ -13,11 +17,15 @@ interface Touch {
   asked: number | undefined;
 }
 
-/** Holds back what a touch asks of a slider until the finger lifts where it landed or moves sideways, so a scroll that starts on the slider leaves its value alone. */
+/** Holds back what a touch asks of a slider until the finger lifts where it landed or moves sideways, so a scroll that starts on the slider leaves its value alone, as does a finger that lands while the rows around it glide. */
 export class TouchSlide {
   readonly #change: (value: number) => void;
   #touch: Touch | undefined;
   #stopsHearing: (() => void) | undefined;
+  #isPointerHeard = false;
+  #isTouchRefused = false;
+  #scrollsInARow = 0;
+  #glideEnding: ReturnType<typeof setTimeout> | undefined;
 
   constructor(change: (value: number) => void) {
     this.#change = change;
@@ -25,6 +33,9 @@ export class TouchSlide {
 
   /** Whether the value was taken now. */
   ask(value: number): boolean {
+    if (this.#isTouchRefused) {
+      return false;
+    }
     const touch = this.#touch;
     if (touch === undefined || touch.going === "sideways") {
       this.#change(value);
@@ -38,11 +49,29 @@ export class TouchSlide {
 
   readonly follow: Attachment<HTMLElement> = (slider) => {
     const stops = [
+      on(slider, "pointerdown", this.#hearPointer),
       on(slider, "pointerdown", this.#land),
       on(slider, "pointermove", this.#move),
+      on(slider, "touchstart", this.#refuseWithoutPointer, { passive: true }),
+      on(slider, "touchend", this.#endRefusal),
+      on(slider, "touchcancel", this.#endRefusal),
+      on(
+        window,
+        "scroll",
+        ({ target }) => {
+          if (target instanceof Element && target.contains(slider)) {
+            this.#noteGlide(1);
+          }
+        },
+        { capture: true },
+      ),
+      on(window, "pointercancel", this.#noteTakenTouch, { capture: true }),
     ];
     return () => {
       this.#leave();
+      clearTimeout(this.#glideEnding);
+      this.#scrollsInARow = 0;
+      this.#endRefusal();
       for (const stop of stops) {
         stop();
       }
@@ -58,11 +87,48 @@ export class TouchSlide {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      going: "undecided",
+      going: this.#scrollsInARow >= GLIDES_FROM ? "elsewhere" : "undecided",
       asked: undefined,
     };
     this.#stopsHearing = this.#hearEndings();
   };
+
+  /** A finger and a stylus send touches after their pointer, and a mouse sends none. */
+  readonly #hearPointer = ({ pointerType }: PointerEvent): void => {
+    this.#isPointerHeard = pointerType !== "mouse";
+    this.#endRefusal();
+  };
+
+  /** A touch that no pointerdown came before is another finger's while the first one scrolls, and it moves a range input all the same. */
+  readonly #refuseWithoutPointer = (): void => {
+    this.#isTouchRefused = !this.#isPointerHeard;
+    this.#isPointerHeard = false;
+  };
+
+  readonly #endRefusal = (): void => {
+    this.#isTouchRefused = false;
+  };
+
+  /** A browser takes a touch away to scroll with it, and a busy page hears that before it hears the scrolls. */
+  readonly #noteTakenTouch = ({ pointerType }: PointerEvent): void => {
+    if (pointerType === "touch") {
+      this.#noteGlide(GLIDES_FROM);
+    }
+  };
+
+  /** A glide goes on until a frame has come without more of it, however long the frames take. */
+  #noteGlide(scrolls: number): void {
+    this.#scrollsInARow += scrolls;
+    clearTimeout(this.#glideEnding);
+    const ending = setTimeout(() => {
+      requestAnimationFrame(() => {
+        if (this.#glideEnding === ending) {
+          this.#scrollsInARow = 0;
+        }
+      });
+    }, GLIDE_GAP_MS);
+    this.#glideEnding = ending;
+  }
 
   /** A primary touch lands only when no other finger is down, so an earlier touch whose end was never heard is over. */
   #isSecondFinger(event: PointerEvent): boolean {
