@@ -45,7 +45,19 @@ pub struct PickedPicture {
 
 /// The one picture picked for a cover, held in memory alone so that no copy of it stays behind.
 #[derive(Default)]
-pub(crate) struct PickedPictures(Arc<Mutex<Option<Held>>>);
+pub(crate) struct PickedPictures(Arc<Mutex<Pictures>>);
+
+#[derive(Default)]
+struct Pictures {
+    held: Option<Held>,
+    pages_ended: u64,
+}
+
+/// A pick a page began, whose picture is held only while that page is there.
+#[derive(Clone, Copy, Debug)]
+pub struct CoverPick {
+    pages_ended: u64,
+}
 
 struct Held {
     path: PickedPicturePath,
@@ -63,14 +75,38 @@ impl PickedPicturePath {
 }
 
 impl PickedPictures {
-    fn hold(&self, path: PickedPicturePath, original: Arc<Vec<u8>>, upright: Vec<u8>) {
-        *self.held() = Some(Held {
-            path,
-            original,
-            upright,
-            touched: Instant::now(),
-        });
+    fn begin(&self) -> CoverPick {
+        CoverPick {
+            pages_ended: self.pictures().pages_ended,
+        }
+    }
+
+    /// Holds a picture unless the page that picked it is gone, and tells whether it does.
+    fn hold(&self, pick: CoverPick, picture: Held) -> bool {
+        let path = picture.path;
+        {
+            let mut pictures = self.pictures();
+            if pictures.pages_ended != pick.pages_ended {
+                return false;
+            }
+            pictures.held = Some(picture);
+        }
         tokio::spawn(let_go_once_idle(Arc::downgrade(&self.0), path));
+        true
+    }
+
+    /// Lets go of the picture held unless the page that began the pick is gone, and tells whether it is still there.
+    fn make_room(&self, pick: CoverPick) -> bool {
+        let mut pictures = self.pictures();
+        let is_there = pictures.pages_ended == pick.pages_ended;
+        pictures.held.take_if(|_| is_there);
+        is_there
+    }
+
+    fn end_page(&self) {
+        let mut pictures = self.pictures();
+        pictures.held = None;
+        pictures.pages_ended += 1;
     }
 
     pub(crate) fn original(&self, path: PickedPicturePath) -> Option<Arc<Vec<u8>>> {
@@ -82,24 +118,24 @@ impl PickedPictures {
     }
 
     pub(crate) fn forget(&self, path: PickedPicturePath) {
-        self.held().take_if(|held| held.path == path);
+        self.pictures().held.take_if(|held| held.path == path);
     }
 
     fn touch<T>(&self, path: PickedPicturePath, read: impl FnOnce(&Held) -> T) -> Option<T> {
-        let mut held = self.held();
-        let held = held.as_mut().filter(|held| held.path == path)?;
+        let mut pictures = self.pictures();
+        let held = pictures.held.as_mut().filter(|held| held.path == path)?;
         held.touched = Instant::now();
         Some(read(held))
     }
 
-    fn held(&self) -> MutexGuard<'_, Option<Held>> {
+    fn pictures(&self) -> MutexGuard<'_, Pictures> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-async fn let_go_once_idle(pictures: Weak<Mutex<Option<Held>>>, path: PickedPicturePath) {
+async fn let_go_once_idle(pictures: Weak<Mutex<Pictures>>, path: PickedPicturePath) {
     while let Some(until) = pictures.upgrade().and_then(|pictures| {
-        let mut held = pictures.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = &mut pictures.lock().unwrap_or_else(PoisonError::into_inner).held;
         held.take_if(|held| held.path == path && held.touched.elapsed() >= KEPT_FOR);
         let picture = held.as_ref().filter(|held| held.path == path)?;
         picture.touched.checked_add(KEPT_FOR)
@@ -109,12 +145,22 @@ async fn let_go_once_idle(pictures: Weak<Mutex<Option<Held>>>, path: PickedPictu
 }
 
 impl ResourceRouter {
-    /// Reads a picture picked for a cover and holds it in place of any picked before.
+    /// Begins a pick for the page that is there now, before the person is asked for a picture.
+    #[must_use]
+    pub fn begin_cover_pick(&self) -> CoverPick {
+        self.picked_pictures().begin()
+    }
+
+    /// Reads a picture picked for a cover and holds it, letting go of the one picked before first, so the two are never in memory together.
     #[tracing::instrument(skip_all)]
     pub async fn hold_cover_picture(
         &self,
+        pick: CoverPick,
         picture: impl Read + Send + 'static,
     ) -> Result<PickedPicture, SeriesCoverError> {
+        if !self.picked_pictures().make_room(pick) {
+            return Err(SeriesCoverError::PictureGone);
+        }
         let original = Arc::new(spawn_blocking(move || read_whole(picture)).await??);
         let to_draw = Arc::clone(&original);
         let UprightPicture { drawn, whole } = self
@@ -125,7 +171,15 @@ impl ResourceRouter {
             })
             .await??;
         let path = PickedPicturePath::new()?;
-        self.picked_pictures().hold(path, original, drawn.jpeg);
+        let picture = Held {
+            path,
+            original,
+            upright: drawn.jpeg,
+            touched: Instant::now(),
+        };
+        if !self.picked_pictures().hold(pick, picture) {
+            return Err(SeriesCoverError::PictureGone);
+        }
         Ok(PickedPicture {
             path,
             width: whole.width,
@@ -138,9 +192,14 @@ impl ResourceRouter {
         self.picked_pictures().forget(picture);
     }
 
-    /// Lets go of whatever picture a page that is gone had picked.
+    /// Lets go of whatever picture a page that is gone had picked, and of the one it is still picking once that comes.
     pub fn forget_cover_pictures(&self) {
-        *self.picked_pictures().held() = None;
+        self.picked_pictures().end_page();
+    }
+
+    /// Lets go of the picture picked before, once another was picked that couldn't be opened.
+    pub fn replace_cover_picture(&self, pick: CoverPick) {
+        self.picked_pictures().make_room(pick);
     }
 }
 
@@ -227,8 +286,37 @@ mod tests {
 
     fn holding(path: PickedPicturePath) -> PickedPictures {
         let pictures = PickedPictures::default();
-        pictures.hold(path, Arc::new(b"original".to_vec()), b"upright".to_vec());
+        pictures.hold(pictures.begin(), picture(path));
         pictures
+    }
+
+    fn picture(path: PickedPicturePath) -> Held {
+        Held {
+            path,
+            original: Arc::new(b"original".to_vec()),
+            upright: b"upright".to_vec(),
+            touched: Instant::now(),
+        }
+    }
+
+    fn is_held(pictures: &PickedPictures) -> bool {
+        pictures.pictures().held.is_some()
+    }
+
+    #[tokio::test]
+    async fn holds_nothing_for_a_page_that_ended_while_it_was_picking() {
+        let pictures = PickedPictures::default();
+        let pick = pictures.begin();
+        pictures.end_page();
+
+        let is_held_for_the_old_page = pictures.hold(pick, picture(FIRST));
+        let after_the_old_page = is_held(&pictures);
+        let is_held_for_the_new_page = pictures.hold(pictures.begin(), picture(SECOND));
+        let is_the_old_page_there = pictures.make_room(pick);
+
+        assert!(!is_held_for_the_old_page && !after_the_old_page);
+        assert!(is_held_for_the_new_page && !is_the_old_page_there);
+        assert!(is_held(&pictures));
     }
 
     #[tokio::test(start_paused = true)]
@@ -236,11 +324,11 @@ mod tests {
         let pictures = holding(FIRST);
 
         sleep(ALMOST_THAT_LONG).await;
-        let is_held_before = pictures.held().is_some();
+        let is_held_before = is_held(&pictures);
         sleep(A_SECOND * 2).await;
 
         assert!(is_held_before);
-        assert!(pictures.held().is_none());
+        assert!(!is_held(&pictures));
     }
 
     #[tokio::test(start_paused = true)]
@@ -253,7 +341,7 @@ mod tests {
         assert!(pictures.original(FIRST).is_some());
         sleep(KEPT_FOR + A_SECOND).await;
 
-        assert!(pictures.held().is_none());
+        assert!(!is_held(&pictures));
     }
 
     #[tokio::test(start_paused = true)]
@@ -261,7 +349,7 @@ mod tests {
         let pictures = holding(FIRST);
         advance(ALMOST_THAT_LONG).await;
 
-        pictures.hold(SECOND, Arc::default(), Vec::new());
+        pictures.hold(pictures.begin(), picture(SECOND));
         sleep(A_SECOND * 2).await;
         pictures.forget(FIRST);
 

@@ -13,6 +13,7 @@ use std::{
     fs,
     io::{self, Cursor, Read},
     path::{Path, PathBuf},
+    sync::mpsc,
 };
 
 use omnileaf_engine::{
@@ -141,7 +142,7 @@ impl Shelf {
 
     async fn pick(&self) -> PickedPicture {
         self.router
-            .hold_cover_picture(Cursor::new(picture()))
+            .hold_cover_picture(self.router.begin_cover_pick(), Cursor::new(picture()))
             .await
             .unwrap()
     }
@@ -481,6 +482,36 @@ async fn lets_go_of_a_picked_picture_when_told_or_when_another_is_picked() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn lets_go_of_the_first_picture_before_it_reads_the_second() {
+    struct Waiting(mpsc::Sender<()>, mpsc::Receiver<()>);
+    impl Read for Waiting {
+        fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
+            self.0.send(()).map_err(io::Error::other)?;
+            self.1.recv().map_err(io::Error::other)?;
+            Ok(0)
+        }
+    }
+    let shelf = Shelf::new("cover-picture-second").await;
+    let first = shelf.pick().await;
+    let (reading, is_reading) = mpsc::channel();
+    let (go_on, may_go_on) = mpsc::channel();
+
+    let second = shelf
+        .router
+        .hold_cover_picture(shelf.router.begin_cover_pick(), Waiting(reading, may_go_on));
+    let while_reading = async {
+        tokio::task::block_in_place(|| is_reading.recv()).unwrap();
+        let served = shelf.serve(String::from(first.path)).await;
+        go_on.send(()).unwrap();
+        served
+    };
+    let (second, while_reading) = tokio::join!(second, while_reading);
+
+    assert_eq!(while_reading, Resource::NotFound);
+    assert!(matches!(second, Err(SeriesCoverError::Draw(_))));
+}
+
 #[tokio::test]
 async fn tells_a_picture_it_cannot_use_apart_from_another_failure() {
     struct Broken;
@@ -490,7 +521,11 @@ async fn tells_a_picture_it_cannot_use_apart_from_another_failure() {
         }
     }
     let shelf = Shelf::new("cover-picture-unusable").await;
-    let hold = |picture: Box<dyn Read + Send>| shelf.router.hold_cover_picture(picture);
+    let hold = |picture: Box<dyn Read + Send>| {
+        shelf
+            .router
+            .hold_cover_picture(shelf.router.begin_cover_pick(), picture)
+    };
 
     let not_a_picture = hold(Box::new(Cursor::new(b"a text".to_vec()))).await;
     let endless = hold(Box::new(io::repeat(0))).await;

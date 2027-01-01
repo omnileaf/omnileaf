@@ -7,7 +7,7 @@ mod ios;
 
 use std::io::Read;
 
-use omnileaf_engine::{PickedPicture, ResourceRouter, describe_error};
+use omnileaf_engine::{CoverPick, PickedPicture, ResourceRouter, describe_error};
 use serde::Serialize;
 use specta::Type;
 use tauri::{Window, Wry};
@@ -49,19 +49,32 @@ pub(crate) async fn pick(
     window: &Window<Wry>,
     router: &ResourceRouter,
 ) -> Result<CoverPicturePick, IpcError> {
-    let file = match platform::pick(window).await? {
-        Answer::Cancelled => return Ok(CoverPicturePick::Cancelled),
-        Answer::CannotBeOpened => return Ok(CoverPicturePick::CannotBeOpened),
-        Answer::Opened(file) => file,
-    };
-    hold(router, file).await
+    let pick = router.begin_cover_pick();
+    answered(router, pick, platform::pick(window).await?).await
+}
+
+/// Keeps the picture picked before when none was picked now, and lets go of it otherwise, whatever comes of the new one.
+async fn answered<File: Read + Send + 'static>(
+    router: &ResourceRouter,
+    pick: CoverPick,
+    answer: Answer<File>,
+) -> Result<CoverPicturePick, IpcError> {
+    match answer {
+        Answer::Cancelled => Ok(CoverPicturePick::Cancelled),
+        Answer::CannotBeOpened => {
+            router.replace_cover_picture(pick);
+            Ok(CoverPicturePick::CannotBeOpened)
+        }
+        Answer::Opened(file) => hold(router, pick, file).await,
+    }
 }
 
 async fn hold(
     router: &ResourceRouter,
+    pick: CoverPick,
     file: impl Read + Send + 'static,
 ) -> Result<CoverPicturePick, IpcError> {
-    match router.hold_cover_picture(file).await {
+    match router.hold_cover_picture(pick, file).await {
         Ok(picture) => Ok(CoverPicturePick::Picked { picture }),
         Err(error) if error.is_unusable_picture() => {
             tracing::warn!(error = %describe_error(&error), "open a picture picked for a cover");
@@ -96,7 +109,9 @@ mod tests {
     }
 
     async fn picked(router: &ResourceRouter) -> Value {
-        let pick = hold(router, Cursor::new(picture())).await.unwrap();
+        let pick = hold(router, router.begin_cover_pick(), Cursor::new(picture()))
+            .await
+            .unwrap();
         serde_json::to_value(pick).unwrap()
     }
 
@@ -192,7 +207,8 @@ mod tests {
         let page = Page::open("cover-picture-told").await;
 
         let pick = picked(&page.router()).await;
-        let unusable = hold(&page.router(), Cursor::new(b"a text".to_vec())).await;
+        let (router, text) = (page.router(), Cursor::new(b"a text".to_vec()));
+        let unusable = hold(&router, router.begin_cover_pick(), text).await;
 
         let (width, height) = (PageShape::Portrait.width(), PageShape::Portrait.height());
         let path = pick["picture"]["path"].clone();
@@ -202,6 +218,26 @@ mod tests {
             json!({ "kind": "picked", "picture": { "path": path, "width": width, "height": height } })
         );
         assert_eq!(unusable, Ok(CoverPicturePick::CannotBeOpened));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn keeps_the_picture_picked_before_only_while_no_other_is_picked() {
+        let page = Page::open("cover-picture-again").await;
+        let router = page.router();
+        let first = picked(&router).await;
+        let answer =
+            |answer: Answer<Cursor<Vec<u8>>>| answered(&router, router.begin_cover_pick(), answer);
+
+        let cancelled = answer(Answer::Cancelled).await;
+        let after_cancelling = page.change(&of_picture(&first));
+        let second = picked(&router).await;
+        let unopened = answer(Answer::CannotBeOpened).await;
+        let after_another = page.change(&of_picture(&second));
+
+        assert_eq!(cancelled, Ok(CoverPicturePick::Cancelled));
+        assert!(after_cancelling.unwrap().is_u64());
+        assert_eq!(unopened, Ok(CoverPicturePick::CannotBeOpened));
+        assert_eq!(after_another.unwrap_err()["code"], "pickedPictureGone");
     }
 
     #[tokio::test(flavor = "multi_thread")]
