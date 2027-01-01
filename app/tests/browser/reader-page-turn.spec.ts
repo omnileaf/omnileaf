@@ -339,9 +339,12 @@ function slidesUnderWay(page: Page): Promise<number> {
   );
 }
 
+/** Waits for the slides to start first, as a slide moved on before its first frame has no start the next reader could go on from. */
 async function moveSlidesOnTo(page: Page, share: number): Promise<void> {
-  await page.evaluate((wanted) => {
-    for (const animation of document.getAnimations()) {
+  await page.evaluate(async (wanted) => {
+    const slides = document.getAnimations();
+    await Promise.allSettled(slides.map(({ ready }) => ready));
+    for (const animation of slides) {
       const duration = Number(animation.effect?.getTiming().duration);
       if (Number.isFinite(duration)) {
         animation.currentTime = wanted * duration;
