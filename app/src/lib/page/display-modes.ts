@@ -30,6 +30,10 @@ export function followBoldText(isBold: boolean): void {
   markRoot("data-bold-text", isBold ? "" : undefined);
 }
 
+export function followSolidReaderBars(areSolid: boolean): void {
+  markRoot("data-reader-bars", areSolid ? "solid" : undefined);
+}
+
 export type SystemMotion = "removed" | "kept";
 
 export function followSystemMotion(motion: SystemMotion): void {

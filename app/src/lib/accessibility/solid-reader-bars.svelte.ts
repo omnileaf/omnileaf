@@ -1,5 +1,8 @@
-import type { Contrast } from "#lib/page/display-modes.ts";
 import { contrastChoice } from "#lib/page/contrast-choice.svelte.ts";
+import {
+  type Contrast,
+  followSolidReaderBars,
+} from "#lib/page/display-modes.ts";
 import {
   browserPreferenceStore,
   type PreferenceStore,
@@ -39,9 +42,14 @@ export class SolidReaderBars {
     return this.isChosen || this.isKeptByContrast;
   }
 
+  markDocument(): void {
+    followSolidReaderBars(this.isChosen);
+  }
+
   choose(isSolid: boolean): void {
     this.isChosen = isSolid;
     this.#stored.writeIfPossible(isSolid);
+    followSolidReaderBars(isSolid);
   }
 }
 

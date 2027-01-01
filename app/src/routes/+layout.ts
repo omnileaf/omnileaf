@@ -3,6 +3,7 @@ import { redirect } from "@sveltejs/kit";
 import { resolve } from "$app/paths";
 import type { ResolvedPathname } from "$app/types";
 import { boldTextChoice } from "#lib/accessibility/bold-text-choice.svelte.ts";
+import { solidReaderBars } from "#lib/accessibility/solid-reader-bars.svelte.ts";
 import { textSizeChoice } from "#lib/accessibility/text-size-choice.svelte.ts";
 import { touchChoices } from "#lib/accessibility/touch-choices.svelte.ts";
 import { rememberLockWords } from "#lib/app-lock/app-lock.ts";
@@ -91,6 +92,7 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
   void followSystemReducedMotion(appInfo.platform);
   void followSystemFontScale(appInfo.platform);
   touchChoices.markDocument();
+  solidReaderBars.markDocument();
   void rememberLockWords();
   if (libraryProblem !== null) {
     return {
