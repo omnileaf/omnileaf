@@ -19,6 +19,7 @@ import {
   countHistoryBacks,
   countPressesLeftToTheWebview,
 } from "./history-backs.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   pressControl,
   pressMouseBack,
@@ -141,6 +142,7 @@ async function selectASeries(page: Page): Promise<void> {
 
 async function openFromQuickOpen(page: Page): Promise<void> {
   await page.keyboard.press("Control+k");
+  await panelAtRest(page);
   const quickOpen = page.getByRole("dialog", { name: "Quick open" });
   await quickOpen.locator("input").fill(SERIES_TITLE);
   await quickOpen
@@ -190,6 +192,7 @@ function libraryInTheBooksMenu(page: Page): Locator {
 
 async function openTheBooksMenu(page: Page): Promise<void> {
   await pressControl(page.getByRole("button", { name: READER_MORE }));
+  await panelAtRest(page);
   await expect(libraryInTheBooksMenu(page)).toBeVisible();
 }
 
@@ -333,6 +336,7 @@ test.describe(
     }) => {
       await openFrom(page, "android", HISTORY);
       await page.keyboard.press("g");
+      await panelAtRest(page);
       await page
         .getByRole("dialog")
         .locator(`a[href="${NEXT_READER}"]`)
