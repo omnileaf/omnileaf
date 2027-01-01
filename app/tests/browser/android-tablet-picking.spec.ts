@@ -777,8 +777,8 @@ test.describe(
     test("keeps the page's end where it is while the docked bar slides in", async ({
       page,
     }) => {
-      await openLibrary(page);
       await holdScriptedAnimations(page);
+      await openLibrary(page);
       await scrollBy(page, PAST_THE_END);
       const last = covers(page)
         .getByRole("listitem")
