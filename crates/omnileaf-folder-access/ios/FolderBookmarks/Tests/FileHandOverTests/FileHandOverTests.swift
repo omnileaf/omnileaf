@@ -225,4 +225,26 @@ final class FileHandOverTests: XCTestCase {
 
     XCTAssertEqual(next(&handOver, at: .open, within: second)?.step, .dismiss)
   }
+
+  func testLeavesAnotherScreenAloneOnceItsOwnHasGone() throws {
+    var handOver = opened()
+    handOver.close(evenIfChosen: true, at: .open)
+    XCTAssertEqual(next(&handOver, at: .open, within: second)?.step, .dismiss)
+    assertWaits(&handOver, at: .gone, for: 2 * second)
+
+    let answer = try XCTUnwrap(next(&handOver, at: .open, within: 10 * second))
+
+    XCTAssertEqual(answer.step, .answer(.closed))
+  }
+
+  func testHearsALateSaveBesideAnotherScreen() {
+    var handOver = opened()
+    handOver.close(evenIfChosen: true, at: .open)
+    assertWaits(&handOver, at: .gone, for: 3 * second)
+    assertWaits(&handOver, at: .open, for: second)
+
+    handOver.report(saved)
+
+    XCTAssertEqual(handOver.look(at: .open), .answer(saved))
+  }
 }

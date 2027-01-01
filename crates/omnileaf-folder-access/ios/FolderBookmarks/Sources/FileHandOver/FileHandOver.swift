@@ -41,6 +41,7 @@ public struct FileHandOver: Sendable {
   private var isChosen = false
   private var isBackFromAnApp = false
   private var isClosing = false
+  private var hasLeft = false
   private var looks = 0
 
   public init() {}
@@ -88,8 +89,11 @@ public struct FileHandOver: Sendable {
   }
 
   /// Answers only once the screen has gone, since iOS opens no other one before that.
-  public mutating func look(at screen: Screen) -> Step {
+  /// What opens after the app has closed the screen is another one, which is left alone.
+  public mutating func look(at shown: Screen) -> Step {
     looks += 1
+    hasLeft = hasLeft || (isClosing && looks >= Self.reportsWithin && shown == .gone)
+    let screen = hasLeft ? .gone : shown
     hasOpened = hasOpened || screen == .open
     if let ending {
       if screen == .gone || looks >= Self.movesWithin {
