@@ -122,6 +122,12 @@ function bottom({ y, height }: Box): number {
   return y + height;
 }
 
+function backgroundOf(locator: Locator): Promise<string> {
+  return locator.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+}
+
 function middle({ x, y, width, height }: Box): { x: number; y: number } {
   return { x: x + width / 2, y: y + height / 2 };
 }
@@ -792,20 +798,24 @@ test.describe(
     test("slides the docked bar up beside the sidebar, and down again", async ({
       page,
     }) => {
+      await holdScriptedAnimations(page);
       await openLibrary(page);
       const tabs = await boxOf(navigation(page));
-      await holdScriptedAnimations(page);
 
       await selectByLongPress(page, cover(page, 3));
       await expect
         .poll(() => moving(page))
         .toEqual(expect.arrayContaining(["bar-slides-in", "count-fades-in"]));
+      await finishMoves(page);
+      const stood = await boxOf(actions(page));
+      const colour = await backgroundOf(actions(page));
+      expect([stood.x, end(stood)]).toEqual([end(tabs), SIDEWAYS.width]);
 
       await cross(page).click();
       const leaving = page.locator("[data-leaving-bar]");
       await expect(leaving).toHaveCount(1);
-      const { x, width } = await boxOf(leaving);
-      expect([x, x + width]).toEqual([end(tabs), SIDEWAYS.width]);
+      expect(await boxOf(leaving)).toEqual(stood);
+      expect(await backgroundOf(leaving)).toBe(colour);
       expect(await boxOf(navigation(page))).toEqual(tabs);
     });
 

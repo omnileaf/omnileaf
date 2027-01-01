@@ -113,6 +113,7 @@
     ]}
   >
     <div
+      {...phoneForm}
       role="group"
       aria-label={m.library_selection_toolbar()}
       {@attach marksPickingBar}
