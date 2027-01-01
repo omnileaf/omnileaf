@@ -51,6 +51,7 @@
     onUnavailable: () => void;
   } = $props();
 
+  const PROBLEM_ICON_SIZE = 20;
   const slider = PHONE_SETTING_SLIDERS.android;
   const percent = $derived(
     new Intl.NumberFormat(getLocale(), { style: "percent" }),
@@ -101,7 +102,7 @@
     variant="plain"
     iconOnly
     label={by < 0 ? m.reader_zoom_out() : m.reader_zoom_in()}
-    class="shrink-0 text-native-on-top-bar"
+    class="shrink-0 text-muted"
     disabled={placed === undefined ||
       isSetting ||
       zoom === (by < 0 ? LEAST_ZOOM : MOST_ZOOM)}
@@ -120,7 +121,7 @@
     {/if}
     <p role="status" class="flex items-center justify-center gap-sm">
       {#if problem !== undefined}
-        <Icon name={problem.icon} class="shrink-0" />
+        <Icon name={problem.icon} size={PROBLEM_ICON_SIZE} class="shrink-0" />
         {problem.words}
       {/if}
     </p>

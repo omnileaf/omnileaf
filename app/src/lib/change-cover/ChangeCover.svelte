@@ -20,6 +20,10 @@
   import DialogPageBar from "#lib/page/DialogPageBar.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { bookListWords } from "#lib/series-sections/book-number-words.ts";
+  import {
+    DISABLED_ICON,
+    DISABLED_ROW,
+  } from "#lib/settings/setting-row-look.ts";
 
   import { coverPlacerLook } from "./change-cover-look.ts";
   import type { CoverChange, CoverStep } from "./cover-change.svelte.ts";
@@ -134,7 +138,7 @@
     onCloseAutoFocus={returnFocus}
   >
     <DialogTitle
-      class="px-lg pbe-sm text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title"
+      class="px-lg pbe-lg text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title"
     >
       {m.cover_change()}
     </DialogTitle>
@@ -150,11 +154,15 @@
           class={[
             ITEM_LOOKS.row,
             ROW_FOCUS_RING,
-            "aria-disabled:cursor-default aria-disabled:*:opacity-38 aria-disabled:hover:bg-transparent",
+            "aria-disabled:cursor-default aria-disabled:hover:bg-transparent",
           ]}
         >
-          <Icon name="book-open" size={ROW_ICON_SIZE} class="text-muted" />
-          <span class="flex flex-col">
+          <Icon
+            name="book-open"
+            size={ROW_ICON_SIZE}
+            class={["text-muted", DISABLED_ICON]}
+          />
+          <span class={["flex flex-col", DISABLED_ROW]}>
             <span data-slot="item-title">{m.cover_choose_page()}</span>
             <span data-slot="item-description" class="text-muted">
               {m.library_not_connected()}

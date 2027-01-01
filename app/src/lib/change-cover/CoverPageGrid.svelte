@@ -85,7 +85,7 @@
     type="button"
     aria-label={labelOf(index)}
     aria-disabled={page === undefined || isFailed}
-    class="group/page flex flex-col gap-xs text-center outline-none inline-full"
+    class="group/page flex flex-col gap-sm text-center outline-none inline-full"
     onclick={() => {
       if (page !== undefined && !isFailed) {
         onChoose(page.path);

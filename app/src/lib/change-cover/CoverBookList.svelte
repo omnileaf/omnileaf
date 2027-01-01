@@ -9,6 +9,10 @@
   import { m } from "#lib/paraglide/messages.js";
   import { bookListWords } from "#lib/series-sections/book-number-words.ts";
   import { SECTION_NAMES } from "#lib/series-sections/section-names.ts";
+  import {
+    DISABLED_ICON,
+    DISABLED_ROW,
+  } from "#lib/settings/setting-row-look.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import {
@@ -67,7 +71,7 @@
       class={[
         ITEM_LOOKS.row,
         ROW_FOCUS_RING,
-        "min-block-native-row-two aria-disabled:cursor-default aria-disabled:*:opacity-38 aria-disabled:hover:bg-transparent",
+        "min-block-native-row-two aria-disabled:cursor-default aria-disabled:hover:bg-transparent",
       ]}
       onclick={() => {
         if (canChoose) {
@@ -78,9 +82,17 @@
       <ListCover
         cover={coverOf(book)}
         {coverUrl}
-        class="rounded-native-cover border-0 block-cover-thumb"
+        class={[
+          "rounded-native-cover border-0 block-cover-thumb",
+          !canChoose && DISABLED_ICON,
+        ]}
       />
-      <span class="flex flex-1 flex-col min-inline-none">
+      <span
+        class={[
+          "flex flex-1 flex-col min-inline-none",
+          !canChoose && DISABLED_ROW,
+        ]}
+      >
         <span data-slot="item-title">{bookListWords(book)}</span>
         {#if line !== undefined}
           <span data-slot="item-description" class="text-muted">{line}</span>
