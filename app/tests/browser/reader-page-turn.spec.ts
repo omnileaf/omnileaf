@@ -2348,6 +2348,22 @@ test.describe("turning between books", () => {
     await slowSlides(page);
   }
 
+  async function openWithinTheWait(
+    page: Page,
+    opening: PromiseWithResolvers<undefined>,
+  ): Promise<void> {
+    await expect(page.locator(BOOK_LOADING)).toBeAttached();
+    await page.clock.runFor(LONGEST_DECODE_WAIT_MS - 1);
+    opening.resolve(undefined);
+    await expect(page.locator(BOOK_LOADING)).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(1);
+        return slidesUnderWay(page);
+      })
+      .toBeGreaterThan(0);
+  }
+
   async function onTheFirstPage(page: Page, look: object): Promise<void> {
     await openBookWith(page, look);
     await page.keyboard.press("Home");
@@ -2532,20 +2548,24 @@ test.describe("turning between books", () => {
   test("slides the next book's own first page in, never its loading page, when that book is ready", async ({
     page,
   }) => {
-    await onUpNext(page, { pageTurn: "slide" });
+    const opening = Promise.withResolvers<undefined>();
+    nextBookOpened = opening.promise;
+    await onUpNextOnAPausedClock(page);
     const area = await pageArea(page);
     await noteLoadingWords(page);
 
-    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
+    await page.keyboard.press("ArrowRight");
+    await openWithinTheWait(page, opening);
     await expect(page).toHaveURL(NEXT_BOOK_PAGE);
     await expect(shownPage(page, 1)).toBeVisible();
-    await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
-    const [upNextLeft, firstPage] = await placesNow(page, [UP_NEXT, NEXT_CELL]);
+    const firstPage = await leftOf(page.locator(NEXT_CELL));
+    const upNextLeft = await leftOf(page.locator(UP_NEXT));
+    await page.clock.resume();
     await finishSlides(page);
 
-    expect(firstPage?.x).toBeGreaterThan(area.x);
-    expect(firstPage?.x).toBeLessThanOrEqual(area.x + area.width);
-    expectNear(upNextLeft?.x, (firstPage?.x ?? Number.NaN) - area.width);
+    expect(firstPage).toBeGreaterThan(area.x);
+    expect(firstPage).toBeLessThanOrEqual(area.x + area.width);
+    expectNear(upNextLeft, firstPage - area.width);
     await expect(page.locator(UP_NEXT)).toHaveCount(0);
     await expect(page.locator(NEXT_CELL)).toHaveCount(1);
     expectNear((await placeOf(page, NEXT_CELL)).x, area.x);
@@ -2884,16 +2904,7 @@ test.describe("turning between books", () => {
     const loadingSlides = await countSlidesOf(page, BOOK_LOADING);
 
     await page.keyboard.press("ArrowRight");
-    await expect(page.locator(BOOK_LOADING)).toBeAttached();
-    await page.clock.runFor(LONGEST_DECODE_WAIT_MS - 1);
-    opening.resolve(undefined);
-    await expect(page.locator(BOOK_LOADING)).toHaveCount(0);
-    await expect
-      .poll(async () => {
-        await page.clock.runFor(1);
-        return slidesUnderWay(page);
-      })
-      .toBeGreaterThan(0);
+    await openWithinTheWait(page, opening);
 
     expect(await loadingSlides()).toBe(0);
     await expect(shownPage(page, 1)).toBeVisible();
