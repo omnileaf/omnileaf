@@ -161,14 +161,14 @@ for (const { platform, held, size } of WINDOWS) {
 const FLOATING = [
   {
     platform: "android",
-    held: "a phone on its side",
-    size: [800, 320],
-    screen: { width: 800, height: 320 },
+    held: "a low window of a phone",
+    size: [640, 280],
+    screen: { width: 640, height: 320 },
   },
   {
     platform: "ios",
     held: "a low window of an iPad",
-    size: [844, 390],
+    size: [844, 280],
     screen: { width: 1180, height: 820 },
   },
 ] as const;
@@ -214,11 +214,11 @@ for (const { platform, held, size, screen } of FLOATING) {
   });
 }
 
-test.describe("on an Android phone on its side", { tag: "@native" }, () => {
+test.describe("in a low window of an Android phone", { tag: "@native" }, () => {
   testOnlyInItsWebview("android");
   test.use({
     platform: "android",
-    viewport: { width: 800, height: 320 },
+    viewport: { width: 640, height: 280 },
     backend: backendOn("android"),
   });
 

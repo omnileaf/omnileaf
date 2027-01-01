@@ -44,6 +44,7 @@ export interface JumpListPhoneTools {
   readonly crowdedShow: CrowdedShow;
   readonly crowdedButton: ButtonVariant;
   readonly crowded: string;
+  readonly crowdedSort: string;
   readonly isCrowdedAtLargeText: boolean;
 }
 
@@ -148,6 +149,7 @@ const IOS_TOOLS: JumpListPhoneTools = {
   crowdedShow: "menu",
   crowdedButton: "secondary",
   crowded: "flex-wrap",
+  crowdedSort: "",
   isCrowdedAtLargeText: false,
 };
 
@@ -157,6 +159,8 @@ const ANDROID_TOOLS: JumpListPhoneTools = {
   crowdedShow: "own-row",
   crowdedButton: "outline",
   crowded: "grid grid-cols-2",
+  crowdedSort:
+    "col-span-full min-inline-[calc(50%-var(--spacing-xs))] justify-self-start",
   isCrowdedAtLargeText: true,
 };
 

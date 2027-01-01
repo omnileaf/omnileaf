@@ -15,7 +15,7 @@ export async function growTextTo(page: Page, scale: number): Promise<void> {
   }, scale);
 }
 
-/** Every run of words in the page's own part, not the list beside it, a notice or a field whose label rests where it fits, with its type and the height and corner of the button around it; what a selector sets apart is left out. */
+/** Every run of words in the page's own part, not the list beside it, a notice or a field whose label rests where it fits, with its type and the height and corner of the button around it; what a selector sets apart is left out, and so is the › between two folders, which ends a line on a tablet. */
 export function wordsIn(
   page: Page,
   apart?: string,
@@ -27,6 +27,7 @@ export function wordsIn(
           .filter((node) => node.nodeType === Node.TEXT_NODE)
           .map((node) => node.textContent?.trim() ?? "")
           .join(" ")
+          .replace(/^\s*›|›\s*$/gu, "")
           .trim();
         const isElsewhere = element.closest(elsewhere) !== null;
         if (words === "" || isElsewhere || !element.checkVisibility()) {

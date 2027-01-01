@@ -886,6 +886,7 @@
   );
   --spacing-sheet-slider: 13.25rem;
   --spacing-sheet-slider-room: 10rem;
+  --spacing-setting-hint: calc(9rem * var(--shown-text-scale));
   --spacing-sheet-note: calc(4.5rem * var(--shown-text-scale) + 1.625rem);
   --spacing-sheet-swatch: 1.4375rem;
   --spacing-sheet-icon-inset: 0.875rem;
@@ -2350,7 +2351,15 @@
 }
 
 @utility toast-list-width {
-  --width: var(--container-toast);
+  --width: min(
+    calc(var(--container-toast) * var(--shown-text-scale)),
+    calc(100dvw - var(--beside-the-page) - 2 * var(--spacing-notice-end))
+  );
+  --beside-the-page: max(var(--spacing-rail), var(--widest-rail));
+
+  @variant expanded {
+    --beside-the-page: var(--spacing-sidebar);
+  }
 }
 
 @utility toast-list-width-on-its-side {
@@ -2654,7 +2663,7 @@
 @utility rail-fits-names {
   inline-size: max-content;
   min-inline-size: min-content;
-  max-inline-size: calc(20vw + var(--spacing-safe-start));
+  max-inline-size: var(--widest-rail);
 
   & > ul {
     min-inline-size: calc(
@@ -3768,6 +3777,7 @@
   :root {
     --text-scale: 1;
     --shown-text-scale: calc(var(--text-scale) * var(--system-font-scale, 1));
+    --widest-rail: calc(20vw + var(--spacing-safe-start));
     --title-scale: var(--text-scale);
     --title-growth: 0px;
     --title-growth-step: 0.75rem;
