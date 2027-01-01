@@ -1,5 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 
+import { SCREENS } from "../../playwright.config.ts";
 import {
   DEFAULT_BACKEND,
   expect,
@@ -40,6 +41,7 @@ test.describe("the work picking gives an Android phone", () => {
   testOnlyInItsWebview("android");
   test.use({
     platform: "android",
+    ...SCREENS.phone,
     backend: {
       ...DEFAULT_BACKEND,
       librarySeries: pagedSeries(() => LIBRARY),
