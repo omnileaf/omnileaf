@@ -10,7 +10,7 @@ use std::{fs, time::Duration};
 
 use omnileaf_engine::{
     AndroidTree, FileChanges, FileFate, Library, LibraryListing, RemovalTarget, RescanOutcome,
-    RootLocator, TreeUri,
+    RootLocator, SavedPanel, TreeUri,
 };
 use omnileaf_testkit::{
     GENERATED_LIBRARY_NAME, GeneratedLibrary, Sampling, SpeedTrial, TimingBudget,
@@ -27,6 +27,7 @@ const LIBRARY: GeneratedLibrary = GeneratedLibrary {
 const BOOKS: u32 = LIBRARY.books();
 const BUDGET: Duration = Duration::from_secs(3);
 const UNCHANGED_RESCAN_BUDGET: Duration = Duration::from_millis(300);
+const SAVED_PANELS: u64 = 10_000;
 const REMOVED_SERIES: usize = 30;
 const REMOVED_BOOKS: u32 = 300;
 const REMOVED_RESCAN_BUDGET: Duration = Duration::from_millis(300);
@@ -97,14 +98,25 @@ async fn scans_a_first_library_of_1_000_books_within_3_s() {
 }
 
 #[tokio::test]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn rescans_an_unchanged_library_of_1_000_books_within_300_ms() {
+    rescan_unchanged("the unchanged rescan of 1,000 books", 0).await;
+}
+
+#[tokio::test]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn rescans_an_unchanged_library_once_10_000_panels_were_saved_within_300_ms() {
+    let measured = "the unchanged rescan of 1,000 books once 10,000 panels were saved";
+    rescan_unchanged(measured, SAVED_PANELS).await;
+}
+
 #[expect(
     clippy::print_stderr,
     reason = "the gate logs the measured time so each platform's margin under the budget shows on every run"
 )]
-#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
-async fn rescans_an_unchanged_library_of_1_000_books_within_300_ms() {
+async fn rescan_unchanged(measured: &'static str, saved_panels: u64) {
     let trial = SpeedTrial {
-        measured: "the unchanged rescan of 1,000 books",
+        measured,
         sampling: Sampling::Once,
         budget: TimingBudget::from_env(UNCHANGED_RESCAN_BUDGET),
     };
@@ -126,6 +138,18 @@ async fn rescans_an_unchanged_library_of_1_000_books_within_300_ms() {
         .last()
         .unwrap()
         .id;
+
+    for number in 1..=saved_panels {
+        let name = format!("Sample Series 01 Volume 1 p{number}.png");
+        library
+            .note_saved_panel(SavedPanel {
+                place: format!("/Pictures/{name}"),
+                name,
+                size_bytes: number,
+            })
+            .await
+            .unwrap();
+    }
 
     let outcome = trial
         .run(

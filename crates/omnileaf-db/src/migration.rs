@@ -124,6 +124,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0088_mark_the_series_shown_while_missing"),
     migration!("0089_remember_the_series_each_took_over_from"),
     migration!("0090_start_no_book_marked_unread_by_its_furthest_page"),
+    migration!("0091_remember_the_panels_saved"),
 ];
 
 pub(crate) fn pending(

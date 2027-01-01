@@ -22,6 +22,9 @@ internal enum class Mood {
 
     /** Saves another file under each name a file is to get, just before it gets it, and then numbers it. */
     TAKES_NAMES,
+
+    /** Never answers what a new file is called the first time it is asked. */
+    NAMES_LATE,
 }
 
 /** A mood outlives the process, which Android may end at any time. */
@@ -35,12 +38,14 @@ internal class CloudMoods(
 
     fun change(mood: Mood) = kept.writeText(mood.name)
 
-    fun waitOutSilence() {
-        while (now() == Mood.SILENT) Thread.sleep(SILENCE_STEP_MS)
+    fun waitOutSilence() = waitOut(Mood.SILENT)
+
+    fun waitOut(mood: Mood) {
+        while (now() == mood) Thread.sleep(MOOD_STEP_MS)
     }
 
     private companion object {
-        const val SILENCE_STEP_MS = 50L
+        const val MOOD_STEP_MS = 50L
     }
 }
 

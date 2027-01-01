@@ -4,6 +4,7 @@ use std::{
     sync::Arc,
 };
 
+use omnileaf_engine::SavedPanel;
 use omnileaf_panel_export::Preview;
 use tauri::{AppHandle, Runtime, Window};
 
@@ -20,8 +21,8 @@ pub(super) fn save(
     _app: &AppHandle<impl Runtime>,
     _target: Infallible,
     _preview: Arc<Preview>,
-) -> Ready<PanelExportOutcome> {
-    ready(PanelExportOutcome::Unavailable)
+) -> Ready<Result<Option<SavedPanel>, PanelExportOutcome>> {
+    ready(Err(PanelExportOutcome::Unavailable))
 }
 
 pub(super) fn loses_the_old_file_first(_app: &AppHandle<impl Runtime>) -> bool {

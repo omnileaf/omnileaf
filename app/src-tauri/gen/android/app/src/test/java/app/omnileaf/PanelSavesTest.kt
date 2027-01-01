@@ -53,7 +53,7 @@ class PanelSavesTest {
     private fun save(
         panel: PickedPanel.Usable,
         limit: Duration = LONG,
-    ) = saves.save(panel, png, limit) { true }
+    ) = saves.save(panel, PanelBytes(png), limit) { true }
 
     /** The same document picked again, which is a new object each time. */
     private fun pickedAgain(
@@ -215,7 +215,7 @@ class PanelSavesTest {
                 }
             }
 
-            val ending = PanelSaves(TimedSteps(executor)).save(PickedPanel.Made(document), png, SHORT) { true }
+            val ending = PanelSaves(TimedSteps(executor)).save(PickedPanel.Made(document), PanelBytes(png), SHORT) { true }
             release.countDown()
             executor.shutdown()
 
@@ -223,6 +223,30 @@ class PanelSavesTest {
             assertEquals(PanelEnding.Failed, ending)
             assertEquals(listOf("write"), document.changes)
         }
+    }
+
+    @Test
+    fun aPictureIsClosedOnceItIsSavedOrRefused() {
+        val pictures = List(2) { PanelBytes(png) }
+        val unstalled = PanelSaves()
+
+        unstalled.save(PickedPanel.Made(MemoryDocument()), pictures[0], LONG) { true }
+        unstalled.save(PickedPanel.Made(MemoryDocument()), pictures[1], LONG) { false }
+
+        assertEquals(listOf(1, 1), pictures.map { it.closed })
+    }
+
+    @Test
+    fun aPictureStaysOpenUntilTheStalledSaveThatReadsItHasEnded() {
+        val picture = PanelBytes(png)
+        val document = MemoryDocument()
+        document.beforeWrite = { if (document.written > 0) stall() }
+
+        saves.save(PickedPanel.Made(document), picture, SHORT) { true }
+        val closedWhileHeld = picture.closed
+        resume()
+
+        assertEquals(listOf(0, 1), listOf(closedWhileHeld, picture.closed))
     }
 
     /** What happened to a document filled again through another address while the save that made it was stalled, and what it holds. */
@@ -237,7 +261,7 @@ class PanelSavesTest {
 
         val stalled = save(PickedPanel.Made(document), SHORT)
         val again = pickedAgain(document, id = "the same through another provider")
-        val retried = saves.save(again, retry, LONG) { true }
+        val retried = saves.save(again, PanelBytes(retry), LONG) { true }
         resume()
 
         assertEquals(listOf(PanelEnding.Failed, PanelEnding.Saved), listOf(stalled, retried))

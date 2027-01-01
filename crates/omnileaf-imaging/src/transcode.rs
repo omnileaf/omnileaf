@@ -17,6 +17,8 @@ use crate::{
 
 pub(crate) const JPEG_QUALITY: u8 = 90;
 const FIRST_FRAME: usize = 0;
+/// A lossy WebP decodes into one plane of light and two of colour at a quarter of its size, padded to whole blocks.
+const LOSSY_WEBP_WORKING_BYTES_PER_PIXEL: u64 = 2;
 const MOST_CHANNELS: u64 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,7 +73,12 @@ pub(crate) fn decode_webp(page: &[u8]) -> Result<Pixels, ImagingError> {
     let (width, height) = decoder.dimensions();
     let size = Size { width, height };
     let length = decoder.output_buffer_size().map_or(u64::MAX, as_u64);
-    let working_bytes = size.pixels().saturating_mul(WEBP_WORKING_BYTES_PER_PIXEL);
+    let working_bytes = if decoder.is_lossy() && !decoder.has_alpha() {
+        size.pixels()
+            .saturating_mul(LOSSY_WEBP_WORKING_BYTES_PER_PIXEL)
+    } else {
+        size.pixels().saturating_mul(WEBP_WORKING_BYTES_PER_PIXEL)
+    };
     ensure_within_budget(size, length.saturating_add(working_bytes))?;
     let layout = if decoder.has_alpha() {
         Layout::Rgba
@@ -184,7 +191,7 @@ impl Layout {
         }
     }
 
-    const fn png_colour(self) -> PngColour {
+    pub(crate) const fn png_colour(self) -> PngColour {
         match self {
             Self::Grey => PngColour::Grayscale,
             Self::GreyAlpha => PngColour::GrayscaleAlpha,

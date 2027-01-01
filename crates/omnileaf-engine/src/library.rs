@@ -956,7 +956,12 @@ impl Library {
         on_progress(ScanProgress::Finding { found: 0 });
         let standing_before = self.standing_before_scan(&locator).await;
         let storage = Arc::clone(&files.storage);
-        let finding = find_books_in(Arc::clone(&storage), files.folder.clone(), &mut on_progress);
+        let finding = find_books_in(
+            Arc::clone(&storage),
+            files.folder.clone(),
+            self.saved_panels().await?,
+            &mut on_progress,
+        );
         let layout = self
             .unless_wanted_from_silent(&storage, finding)
             .await
@@ -3613,6 +3618,7 @@ impl Library {
         let walking = walk(
             Arc::clone(&files.storage),
             files.folder.clone(),
+            self.saved_panels().await?,
             &mut on_progress,
         );
         let Some(walked) = self
@@ -3846,7 +3852,8 @@ impl Library {
         if root.kind != RootKind::Linked {
             return Ok(BooksRemoval::Kept);
         }
-        let walking = walk(Arc::clone(&files.storage), files.folder, |_| {});
+        let saved = self.saved_panels().await?;
+        let walking = walk(Arc::clone(&files.storage), files.folder, saved, |_| {});
         let walked = self
             .unless_wanted_from_silent(&files.storage, walking)
             .await;

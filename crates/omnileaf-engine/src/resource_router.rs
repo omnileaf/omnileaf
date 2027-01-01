@@ -117,7 +117,7 @@ impl ResourceRouter {
         &self,
         library: &Library,
         request: crate::PagePanelCropRequest,
-    ) -> Result<Option<Vec<u8>>, crate::PagePanelCropError> {
+    ) -> Result<Option<crate::PanelPng>, crate::PagePanelCropError> {
         self.pages.crop_panel(library, request).await
     }
 

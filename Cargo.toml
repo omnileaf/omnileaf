@@ -106,6 +106,7 @@ zbus = { version = "6.12.0", default-features = false, features = ["tokio"] }
 zeroize = { version = "1.9.1", default-features = false, features = ["alloc"] }
 zip = { version = "9.0.4", default-features = false, features = ["deflate-flate2"] }
 zstd = { version = "0.14.6", default-features = false }
+zune-jpeg = "0.5.15"
 
 [patch.crates-io]
 wry = { path = "vendor/wry-0.58.2" }
@@ -153,3 +154,4 @@ jpeg-encoder.opt-level = 3
 miniz_oxide.opt-level = 3
 omnileaf-imaging.opt-level = 3
 png.opt-level = 3
+zune-jpeg.opt-level = 3

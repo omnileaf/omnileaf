@@ -1,41 +1,105 @@
 use std::{
-    panic, ptr,
-    sync::{Arc, OnceLock},
+    collections::HashMap,
+    panic,
+    sync::{
+        Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError,
+        atomic::{AtomicI64, Ordering},
+    },
 };
 
 use jni::{
     Env, EnvUnowned, Outcome,
     objects::{JByteArray, JObject, JString},
-    sys::{jboolean, jbyteArray},
+    sys::{jboolean, jbyte, jint, jlong},
 };
 
 use crate::{PanelPreviews, Preview};
 
 static PREVIEWS: OnceLock<Arc<PanelPreviews>> = OnceLock::new();
+/// The pictures the Android side is still reading, which it can compare with what it wrote even after their preview was taken back.
+static OPEN_PICTURES: LazyLock<Mutex<HashMap<jlong, Arc<Preview>>>> = LazyLock::new(Mutex::default);
+static LAST_OPENED: AtomicI64 = AtomicI64::new(NOT_LIVE);
+const NOT_LIVE: jlong = 0;
 
 /// Lets the Android side ask for these previews; until then every answer is that nothing may leave.
 pub fn serve(previews: Arc<PanelPreviews>) {
     PREVIEWS.get_or_init(|| previews);
 }
 
-/// The approved bytes, or null once the preview was taken back.
+/// Opens the approved picture and answers a number for it, or zero once the preview was taken back.
 #[expect(
     unsafe_code,
     reason = "the app calls into Rust through a JNI symbol, which only an unmangled function provides"
 )]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_omnileaf_NativePanelPreviews_png<'local>(
+pub extern "system" fn Java_app_omnileaf_NativePanelPreviews_openPicture<'local>(
     mut env: EnvUnowned<'local>,
     _previews: JObject<'local>,
     token: JString<'local>,
-) -> jbyteArray {
+) -> jlong {
+    answered(&mut env, |env| live(env, &token))
+        .flatten()
+        .map_or(NOT_LIVE, open)
+}
+
+#[expect(
+    unsafe_code,
+    reason = "the app calls into Rust through a JNI symbol, which only an unmangled function provides"
+)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_omnileaf_NativePanelPreviews_pictureSize<'local>(
+    _env: EnvUnowned<'local>,
+    _previews: JObject<'local>,
+    picture: jlong,
+) -> jint {
+    opened(picture)
+        .and_then(|preview| jint::try_from(preview.png.len()).ok())
+        .unwrap_or(0)
+}
+
+/// Copies a piece of an opened picture into `buffer`, answering whether it could.
+#[expect(
+    unsafe_code,
+    reason = "the app calls into Rust through a JNI symbol, which only an unmangled function provides"
+)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_omnileaf_NativePanelPreviews_copyPicture<'local>(
+    mut env: EnvUnowned<'local>,
+    _previews: JObject<'local>,
+    picture: jlong,
+    from: jint,
+    buffer: JByteArray<'local>,
+    offset: jint,
+    length: jint,
+) -> jboolean {
     answered(&mut env, |env| {
-        let preview = live(env, &token)?;
-        let made = env.byte_array_from_slice(&preview.png);
-        cleared(env, made)
+        let preview = opened(picture)?;
+        let from = usize::try_from(from).ok()?;
+        let end = from.checked_add(usize::try_from(length).ok()?)?;
+        let piece: Vec<jbyte> = preview
+            .png
+            .get(from..end)?
+            .iter()
+            .map(|byte| byte.cast_signed())
+            .collect();
+        let copied = buffer.set_region(env, offset, &piece);
+        cleared(env, copied)
     })
     .flatten()
-    .map_or(ptr::null_mut(), JByteArray::into_raw)
+    .is_some()
+}
+
+#[expect(
+    unsafe_code,
+    reason = "the app calls into Rust through a JNI symbol, which only an unmangled function provides"
+)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_omnileaf_NativePanelPreviews_closePicture<'local>(
+    _env: EnvUnowned<'local>,
+    _previews: JObject<'local>,
+    picture: jlong,
+) {
+    drop(open_pictures().remove(&picture));
 }
 
 #[expect(
@@ -79,6 +143,20 @@ fn answered<'local, T>(
         Outcome::Ok(answer) => Some(answer),
         Outcome::Err(_) | Outcome::Panic(_) => None,
     }
+}
+
+fn open_pictures() -> MutexGuard<'static, HashMap<jlong, Arc<Preview>>> {
+    OPEN_PICTURES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn open(preview: Arc<Preview>) -> jlong {
+    let picture = LAST_OPENED.fetch_add(1, Ordering::Relaxed) + 1;
+    open_pictures().insert(picture, preview);
+    picture
+}
+
+fn opened(picture: jlong) -> Option<Arc<Preview>> {
+    open_pictures().get(&picture).map(Arc::clone)
 }
 
 fn live(env: &Env<'_>, token: &JString<'_>) -> Option<Arc<Preview>> {

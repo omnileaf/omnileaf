@@ -24,6 +24,7 @@ pub mod limits;
 mod migration;
 mod reading_order;
 pub mod reading_speed;
+pub mod saved_panels;
 #[cfg(test)]
 mod scratch;
 mod sql_functions;

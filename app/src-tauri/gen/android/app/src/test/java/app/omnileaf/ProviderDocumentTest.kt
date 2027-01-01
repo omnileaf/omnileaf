@@ -120,7 +120,7 @@ class ProviderDocumentTest {
             val document = ProviderDocument(answers)
             val made = PickedPanel.Made(document)
 
-            val ending = savePanel(made, byteArrayOf(1), SavePermission(isLive = { true }))
+            val ending = savePanel(made, PanelBytes(byteArrayOf(1)), SavePermission(isLive = { true }))
             made.discard()
 
             assertEquals(PickedPanel.Unknown, document.picked { true })
@@ -171,7 +171,11 @@ class ProviderDocumentTest {
             )
 
         val ending =
-            savePanel(PickedPanel.Existing(ProviderDocument(answers)), byteArrayOf(1), SavePermission(isLive = { held.isNotEmpty() }))
+            savePanel(
+                PickedPanel.Existing(ProviderDocument(answers)),
+                PanelBytes(byteArrayOf(1)),
+                SavePermission(isLive = { held.isNotEmpty() }),
+            )
 
         assertEquals(PanelEnding.OldFileGone, ending)
     }

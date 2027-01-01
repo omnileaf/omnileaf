@@ -176,6 +176,7 @@ impl Library {
         let walking = walk_until(
             Arc::clone(&storage),
             files.folder.clone(),
+            self.saved_panels().await?,
             move || reading.is_stopping(),
             |progress| scan.step(&progress),
         );

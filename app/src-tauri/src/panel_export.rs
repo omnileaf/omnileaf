@@ -16,7 +16,8 @@ use std::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use omnileaf_engine::{
     CropTurn, Library, PLAIN_PANEL_FILE_NAME, PagePanelCropError, PagePanelCropRequest, PagePath,
-    PanelCrop, PanelCropError, PanelCropSize, PanelRect, ResourceRouter, describe_error,
+    PanelCrop, PanelCropError, PanelCropSize, PanelPng, PanelRect, ResourceRouter, SavedPanel,
+    describe_error,
 };
 use omnileaf_panel_export::{PanelPreviews, Preview, SeenBook};
 use serde::{Deserialize, Serialize};
@@ -34,7 +35,6 @@ use desktop as destination;
 #[cfg(target_os = "ios")]
 use ios as destination;
 
-const MAX_PNG_BYTES: usize = 24 * 1024 * 1024;
 /// As long as the app stays unlocked while one of its own system screens is open.
 const PREVIEW_LIFETIME: Duration = Duration::from_mins(5);
 const SHARE_LIFETIME: Duration = Duration::from_mins(5);
@@ -102,10 +102,13 @@ impl From<PanelPreviewRequest> for PagePanelCropRequest {
 #[derive(Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum PanelPreview {
+    /// The picture to look at, which is smaller than the one that is handed over when that is large.
     #[serde(rename_all = "camelCase")]
     Ready { token: String, png_base64: String },
-    /// The crop makes a larger image than the app hands over.
+    /// The page takes more memory than the app gives one picture, whichever part of it is chosen.
     TooLarge,
+    /// The picture of the chosen area takes more memory than that, which one of a smaller area may not.
+    AreaTooLarge,
     /// The page is stored in a way whose shown pixels cannot be cropped.
     Unsupported,
     /// The page was hidden, turned into another book's or closed meanwhile.
@@ -229,24 +232,21 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     if seen.followed(library.veil(book).await?).is_none() {
         return Ok(PanelPreview::Expired);
     }
-    let png = match router.crop_panel(&library, source).await {
-        Ok(Some(png)) => png,
+    let PanelPng {
+        whole: png,
+        smaller,
+    } = match router.crop_panel(&library, source).await {
+        Ok(Some(panel)) => panel,
         Ok(None) => return Ok(PanelPreview::Expired),
-        Err(PagePanelCropError::Crop(PanelCropError::Unsupported)) => {
-            return Ok(PanelPreview::Unsupported);
+        Err(error) => {
+            return refusal(&error, source.crop).ok_or_else(|| IpcError::internal(&error));
         }
-        Err(PagePanelCropError::Crop(error)) if error.is_too_large() => {
-            return Ok(PanelPreview::TooLarge);
-        }
-        Err(error) => return Err(IpcError::internal(&error)),
     };
-    if png.len() > MAX_PNG_BYTES {
-        return Ok(PanelPreview::TooLarge);
-    }
     let mut random = [0; 16];
     getrandom::fill(&mut random).map_err(|error| IpcError::internal(&error))?;
     let token = format!("{:032x}", u128::from_ne_bytes(random));
-    let png_base64 = STANDARD.encode(&png);
+    let png_base64 = STANDARD.encode(smaller.as_ref().unwrap_or(&png));
+    drop(smaller);
     let approved = rendering.approve(Preview {
         token: token.clone(),
         source,
@@ -257,6 +257,23 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
         return Ok(PanelPreview::Expired);
     }
     Ok(PanelPreview::Ready { token, png_base64 })
+}
+
+/// What to tell the reader of a page or area that cannot be cropped, or None for a failure of the app's own.
+fn refusal(error: &PagePanelCropError, crop: PanelCrop) -> Option<PanelPreview> {
+    match error {
+        PagePanelCropError::Crop(PanelCropError::Unsupported) => Some(PanelPreview::Unsupported),
+        PagePanelCropError::Crop(PanelCropError::PictureTooLarge) if !crop.is_whole_page() => {
+            Some(PanelPreview::AreaTooLarge)
+        }
+        PagePanelCropError::Crop(error) if error.is_too_large() => Some(PanelPreview::TooLarge),
+        _ => None,
+    }
+}
+
+#[cfg(any(desktop, target_os = "android"))]
+fn size_of(preview: &Preview) -> u64 {
+    u64::try_from(preview.png.len()).unwrap_or(u64::MAX)
 }
 
 /// Takes back the preview and every share once a write veils one of their books further than it was.
@@ -344,12 +361,30 @@ pub(crate) async fn save_panel_export<R: Runtime>(
             {
                 tracing::warn!(%error, "tell the interface a panel is being written");
             }
-            Ok(destination::save(app, target, preview).await)
+            Ok(match destination::save(app, target, preview).await {
+                Ok(saved) => {
+                    if let Some(panel) = saved {
+                        note_saved(app, panel).await;
+                    }
+                    PanelExportOutcome::Saved
+                }
+                Err(outcome) => outcome,
+            })
         }
         refused => {
             destination::discard(app, target).await;
             refused.map(|_| PanelExportOutcome::Expired)
         }
+    }
+}
+
+/// The picture is saved whether or not this can be written, so a failure only leaves a scan to judge it as any other image.
+async fn note_saved(app: &AppHandle<impl Runtime>, panel: SavedPanel) {
+    let Some(library) = app.try_state::<Library>() else {
+        return;
+    };
+    if let Err(error) = library.note_saved_panel(panel).await {
+        tracing::warn!(error = %describe_error(&error), "remember a saved panel");
     }
 }
 

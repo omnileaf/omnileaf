@@ -6,13 +6,14 @@ use std::{
     sync::Arc,
 };
 
+use omnileaf_engine::SavedPanel;
 use omnileaf_panel_export::{PanelPreviews, Preview};
 use tauri::{AppHandle, Manager, Runtime, Window};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 #[cfg(not(test))]
 use super::LeftOverShare;
-use super::PanelExportOutcome;
+use super::{PanelExportOutcome, size_of};
 
 pub(super) async fn pick(
     window: &Window<impl Runtime>,
@@ -43,12 +44,12 @@ pub(super) async fn save(
     app: &AppHandle<impl Runtime>,
     target: PathBuf,
     preview: Arc<Preview>,
-) -> PanelExportOutcome {
+) -> Result<Option<SavedPanel>, PanelExportOutcome> {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let previews = app.state::<Arc<PanelPreviews>>();
         if previews.live(&preview.token).is_none() {
-            return PanelExportOutcome::Expired;
+            return Err(PanelExportOutcome::Expired);
         }
         let is_live = || {
             #[cfg(test)]
@@ -56,13 +57,25 @@ pub(super) async fn save(
             previews.live(&preview.token).is_some()
         };
         let outcome = write(&target, &preview.png, is_live);
-        if outcome == PanelExportOutcome::Saved {
-            previews.finish(&preview.token);
+        if outcome != PanelExportOutcome::Saved {
+            return Err(outcome);
         }
-        outcome
+        previews.finish(&preview.token);
+        Ok(saved_as(&target, &preview))
     })
     .await
-    .unwrap_or(PanelExportOutcome::Failed)
+    .unwrap_or(Err(PanelExportOutcome::Failed))
+}
+
+/// The file by the name its folder lists it with, whose letter case and accents can differ from the ones asked for.
+fn saved_as(target: &Path, preview: &Preview) -> Option<SavedPanel> {
+    let place = fs::canonicalize(target).unwrap_or_else(|_| target.to_owned());
+    let name = place.file_name()?.to_string_lossy().into_owned();
+    Some(SavedPanel {
+        place: place.to_string_lossy().into_owned(),
+        name,
+        size_bytes: size_of(preview),
+    })
 }
 
 /// Puts the picture where the reader chose, replacing a file that stands there.

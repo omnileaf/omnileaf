@@ -189,7 +189,8 @@ impl Library {
     }
 
     async fn first_book_in(&self, folder: PathBuf) -> Result<Option<PathBuf>, LibraryError> {
-        let layout = find_books_in(self.local_storage.clone(), folder, |_| {}).await?;
+        let saved = self.saved_panels().await?;
+        let layout = find_books_in(self.local_storage.clone(), folder, saved, |_| {}).await?;
         Ok(layout.books.into_iter().map(|book| book.path).min())
     }
 

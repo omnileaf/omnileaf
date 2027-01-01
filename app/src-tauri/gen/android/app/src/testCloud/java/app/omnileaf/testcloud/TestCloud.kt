@@ -16,6 +16,7 @@ import android.system.OsConstants
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.RandomAccessFile
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.experimental.inv
 
 private const val TOP = "top"
@@ -47,6 +48,8 @@ abstract class TestCloud(
     private val moods by lazy { CloudMoods(app, cloud) }
     private val folder by lazy { CloudFolder(File(app.filesDir, "$cloud.cloud").apply { mkdirs() }, title) }
 
+    private val unnamed: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     override fun onCreate() = true
 
     override fun queryRoots(projection: Array<String>?): Cursor =
@@ -62,7 +65,11 @@ abstract class TestCloud(
     override fun queryDocument(
         documentId: String,
         projection: Array<String>?,
-    ): Cursor = folder.listing(listOf(folder.existing(documentId)), projection)
+    ): Cursor {
+        val isAskedForName = projection.contentEquals(arrayOf(Document.COLUMN_DISPLAY_NAME))
+        if (isAskedForName && unnamed.remove(documentId)) moods.waitOut(Mood.NAMES_LATE)
+        return folder.listing(listOf(folder.existing(documentId)), projection)
+    }
 
     override fun queryChildDocuments(
         parentDocumentId: String,
@@ -79,7 +86,11 @@ abstract class TestCloud(
         parentDocumentId: String,
         mimeType: String,
         displayName: String,
-    ): String = displayName.also { folder.file(it).createNewFile() }
+    ): String {
+        if (moods.now() == Mood.NAMES_LATE) unnamed.add(displayName)
+        folder.file(displayName).createNewFile()
+        return displayName
+    }
 
     override fun renameDocument(
         documentId: String,

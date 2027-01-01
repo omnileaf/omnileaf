@@ -23,6 +23,7 @@ use crate::{
     catalog::{AndroidTree, NewRoot, RootKind, RootLocator, TreeUri, add_root},
     hidden_file_types::hide_file_type,
     library_tabs::{StoredTab, TabPlace, set_library_tabs},
+    saved_panels::{SavedPanel, note_saved_panel},
     scratch::ScratchLibrary,
     store::{Clock, SeriesEdits, projector},
 };
@@ -1716,4 +1717,24 @@ async fn rebuilding_what_the_library_shows_passes_over_the_id_of_a_restore() {
     }
 
     assert_eq!(changed_by_rebuilding[1], changed_by_rebuilding[0]);
+}
+
+#[tokio::test]
+async fn a_backup_does_not_tell_which_panels_were_saved() {
+    let folder = ScratchLibrary::new("portable-saved-panels");
+    let store = store_on(&folder);
+    let before = exported(&store, true).await;
+    let panel = SavedPanel {
+        place: "/Pictures/a.png".into(),
+        name: "a.png".into(),
+        size_bytes: 5,
+    };
+
+    store
+        .database()
+        .write(move |transaction| note_saved_panel(transaction, &panel))
+        .await
+        .unwrap();
+
+    assert_eq!(exported(&store, true).await, before);
 }

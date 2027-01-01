@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { basename, dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
@@ -19,16 +20,30 @@ import {
 } from "./documents-fixture.ts";
 import {
   backOutOfThePicker,
+  listedInPicker,
   openFolderInPicker,
   saveInPicker,
+  saveInRoot,
   saveOverInPicker,
 } from "./documents-picker.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { openFromTheLauncher } from "./icon-action-intent.ts";
-import { pushNoisyPage } from "./noisy-page.ts";
+import { pushFlatPage, pushNoisyPage } from "./made-pages.ts";
 import { isPageCovered, waitForAppFocus } from "./recents.ts";
 import { FIRST_SERIES_COVER } from "./sample-book.ts";
-import { pollUntil, untilScriptAnswers, xpath } from "./webdriver.ts";
+import {
+  CLOUD,
+  copyFrom,
+  putInMood,
+  removeFrom,
+  showTheClouds,
+} from "./test-cloud.ts";
+import {
+  type Locator,
+  pollUntil,
+  untilScriptAnswers,
+  xpath,
+} from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
 const SHARE_LIFETIME_S = 300;
@@ -49,9 +64,20 @@ const OPEN_SHARE_SHEET =
 const LARGE_SERIES = "Sample Series 90";
 const LARGE_PANEL = `${LARGE_SERIES} Volume 1 p1.png`;
 const LARGE_PAGE = { width: 2600, height: 3400 };
-const LARGE_COVER = xpath(
-  `//ul[@aria-label='Series']//a[.//*[normalize-space()='${LARGE_SERIES}']]`,
-);
+const HUGE_SERIES = "Sample Series 91";
+/** More than the webview of a small phone draws at its own size. */
+const HUGE_PAGE = { width: 5000, height: 7500 };
+const CLOUD_SERIES = "Sample Series 92";
+const CLOUD_PANEL = `${CLOUD_SERIES} Volume 1 p1.png`;
+const CLOUD_PAGE = { width: 300, height: 450 };
+/** Longer than the app takes to write down a name it is given. */
+const NAME_NOTED_MS = 1_000;
+const PNG_WIDTH_AT = 16;
+/** How much of the page is chosen across when Save a panel opens. */
+const CHOSEN_FIRST = 3 / 4;
+const coverOf = (series: string): Locator =>
+  xpath(`//ul[@aria-label='Series']//a[.//*[normalize-space()='${series}']]`);
+const LARGE_COVER = coverOf(LARGE_SERIES);
 const LIBRARY_PAGE = xpath("//main");
 const FIRST_BOOK = xpath("(//main//a[starts-with(@href, '/read/')])[1]");
 const MORE = xpath("//button[starts-with(@aria-label, 'More for ')]");
@@ -157,9 +183,15 @@ const asksFor = (command: string, args: object): string =>
 describeOnEmulator("saving and sharing a panel", (appSession) => {
   const folders: DocumentsFixture[] = [];
 
-  useSampleLibraryFromFiles(appSession, (library) =>
-    pushNoisyPage(`${library}/${LARGE_SERIES}/${LARGE_SERIES} v01`, LARGE_PAGE),
-  );
+  let library = "";
+
+  useSampleLibraryFromFiles(appSession, (folder) => {
+    library = folder;
+    return pushNoisyPage(
+      `${library}/${LARGE_SERIES}/${LARGE_SERIES} v01`,
+      LARGE_PAGE,
+    );
+  });
 
   beforeAll(async () => {
     await appSession().run(SKIP_READER_GUIDES);
@@ -216,6 +248,13 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
 
   async function call(command: string, args: object): Promise<unknown> {
     return JSON.parse(String(await appSession().run(asksFor(command, args))));
+  }
+
+  async function addedByAScan(): Promise<number> {
+    const folders = (await call("rescan_library_folders", {})) as {
+      outcome: { added: number };
+    }[];
+    return folders.reduce((sum, { outcome }) => sum + outcome.added, 0);
   }
 
   async function openReview(cover = FIRST_SERIES_COVER): Promise<void> {
@@ -320,6 +359,130 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
       expect(await adbFile(`${folder.path}/${PANEL}`)).toEqual(shown);
       expect(newIn(await shares(), sharedBefore)).toEqual([]);
       expect(await appSession().run(IN_THE_READER)).toBe(true);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "saves a panel at the page's own size where the webview draws a page smaller",
+    async () => {
+      const folder = await newFolder();
+      const series = `${library}/${HUGE_SERIES}`;
+      try {
+        await pushFlatPage(`${series}/${HUGE_SERIES} v01`, HUGE_PAGE);
+        await call("rescan_library_folders", {});
+        await openLibraryPage(appSession());
+        await openReview(coverOf(HUGE_SERIES));
+
+        await press(SAVE);
+        await saveInPicker(appSession(), folder.name);
+        await appSession().waitUntil(IS_SAVED, "the crop saved");
+
+        const saved = await adbFile(
+          `${folder.path}/${HUGE_SERIES} Volume 1 p1.png`,
+        );
+        expect(saved.readUInt32BE(PNG_WIDTH_AT) / HUGE_PAGE.width).toBeCloseTo(
+          CHOSEN_FIRST,
+          2,
+        );
+      } finally {
+        await leaveTheReader();
+        await adbShell(`rm -rf '${series}'`);
+        await call("rescan_library_folders", {});
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "adds no book to the Library for panels saved into its folder",
+    async () => {
+      const saved = [PANEL, `Second ${PANEL}`].map(
+        (name) => `${library}/${name}`,
+      );
+      const [first = "", second = ""] = saved;
+      try {
+        await openReview();
+        await press(SAVE);
+        await saveInPicker(
+          appSession(),
+          basename(dirname(library)),
+          basename(library),
+        );
+        await appSession().waitUntil(IS_SAVED, "the crop saved");
+        expect(await adbShell(`ls '${first}'`)).toBe(first);
+        expect(await addedByAScan()).toBe(0);
+
+        await adbShell(`cp '${first}' '${second}'`);
+
+        expect(await addedByAScan()).toBe(1);
+      } finally {
+        await adbShell(`rm -f '${first}' '${second}'`);
+        await call("rescan_library_folders", {});
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "adds no book to the Library for a panel whose name comes after it is saved",
+    async () => {
+      const series = `${library}/${CLOUD_SERIES}`;
+      const copied = `${library}/${CLOUD_PANEL}`;
+      await showTheClouds(true);
+      try {
+        await pushNoisyPage(`${series}/${CLOUD_SERIES} v01`, CLOUD_PAGE);
+        expect(await addedByAScan()).toBe(1);
+        await openLibraryPage(appSession());
+        await openReview(coverOf(CLOUD_SERIES));
+        await putInMood(CLOUD, "NAMES_LATE");
+        await press(SAVE);
+        await saveInRoot(appSession(), CLOUD.name);
+        await appSession().waitUntil(IS_SAVED, "the crop saved");
+        await delay(NAME_NOTED_MS);
+        await copyFrom(CLOUD, CLOUD_PANEL, copied);
+
+        expect(await addedByAScan()).toBe(0);
+      } finally {
+        await putInMood(CLOUD, "ANSWERS");
+        await removeFrom(CLOUD, CLOUD_PANEL);
+        await showTheClouds(false);
+        await leaveTheReader();
+        await adbShell(`rm -rf '${series}' '${copied}'`);
+        await call("rescan_library_folders", {});
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "starts the picker in Pictures, wherever it was left",
+    async () => {
+      const elsewhere = await newFolder();
+      const place = `/sdcard/Pictures/Omnileaf E2E ${randomUUID().slice(0, 8)}`;
+      await adbShell("mkdir", "-p", `'${place}'`);
+      try {
+        await openReview();
+        await press(SAVE);
+        await saveInPicker(appSession(), elsewhere.name);
+        await appSession().waitUntil(IS_SAVED, "the crop saved");
+        await leaveTheReader();
+        await openLibraryPage(appSession());
+        await openReview();
+
+        await press(SAVE);
+
+        const shown = await appSession().inNativeContext(() =>
+          appSession().findWithin(
+            listedInPicker(basename(place)),
+            SYSTEM_TIMEOUT_MS,
+          ),
+        );
+        expect(shown, "the folder in Pictures listed").toBeDefined();
+      } finally {
+        await backOutOfThePicker(appSession());
+        await adbShell("rmdir", `'${place}'`);
+      }
     },
     TEST_TIMEOUT_MS,
   );

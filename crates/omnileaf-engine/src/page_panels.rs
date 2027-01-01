@@ -1,6 +1,9 @@
-use std::sync::{
-    Arc, Mutex, MutexGuard, PoisonError, Weak,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    error::Error,
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use omnileaf_db::catalog::BookFileId;
@@ -37,6 +40,8 @@ pub struct PagePanelCropRequest {
 pub enum PagePanelCropError {
     #[error("read the open page for cropping")]
     Read(#[from] PagePanelsError),
+    #[error("make the copy of the open page the reader is shown")]
+    Show(#[source] Box<dyn Error + Send + Sync>),
     #[error("crop the open page")]
     Crop(#[from] omnileaf_imaging::PanelCropError),
 }

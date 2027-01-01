@@ -51,6 +51,8 @@ import { devToolsFinger } from "./touch-finger.ts";
 type Preview = Awaited<ReturnType<FakeBackend["previewPanelExport"]>>;
 type Outcome = Awaited<ReturnType<FakeBackend["savePanelExport"]>>;
 
+/** The iPhone waits with the system's own spokes, every other look with a ring. */
+const WAITING = "[data-slot=spinner], [data-slot=activity-indicator]";
 const ALL_BOOKS = "omnileaf.readerSettings.all";
 const commandKey = (platform: Platform | undefined): string =>
   platform === "ios" ? "Meta" : "Control";
@@ -1249,7 +1251,8 @@ test.describe("saving a panel", { tag: "@native" }, () => {
   );
 
   for (const [kind, message] of [
-    ["tooLarge", "The crop is too large. Choose a smaller area."],
+    ["tooLarge", "This page is too large to save."],
+    ["areaTooLarge", "This area is too large to save. Try a smaller one."],
     ["unsupported", "This page can't be cropped."],
     ["expired", "The crop couldn't be prepared. Try again."],
   ] as const) {
@@ -1486,6 +1489,37 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     await expect(page.getByText("Save a panel", { exact: true })).toHaveCount(
       0,
     );
+  });
+
+  test("shows that a review and a save are being worked on, and starts neither twice", async ({
+    context,
+    platform,
+  }) => {
+    const prepared = Promise.withResolvers<Preview>();
+    const saved = Promise.withResolvers<Outcome>();
+    const { page, asked } = await reading({
+      previewPanelExport: () => prepared.promise,
+      savePanelExport: () => saved.promise,
+    })({ context, platform });
+    const reviewCrop = (await openCrop(page)).getByRole("button", {
+      name: "Review crop",
+    });
+    await reviewCrop.click();
+
+    await expect(reviewCrop).toHaveAttribute("aria-busy", "true");
+    await expect(reviewCrop.locator(WAITING)).toBeVisible();
+    await reviewCrop.click({ force: true });
+    prepared.resolve(READY);
+    const save = deliveryButton(reviewDialog(page), "Save");
+    await save.click();
+
+    await expect(save).toHaveAttribute("aria-busy", "true");
+    await expect(save.locator(WAITING)).toBeVisible();
+    await save.click({ force: true });
+    saved.resolve("saved");
+    await expect(savedNotice(page)).toBeVisible();
+    expect(askedOf(asked, "previewPanelExport")).toHaveLength(1);
+    expect(askedOf(asked, "savePanelExport")).toHaveLength(1);
   });
 
   test("a cancelled save is taken back in the app's core as well", async ({
