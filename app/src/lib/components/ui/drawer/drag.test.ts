@@ -11,11 +11,11 @@ import {
 const SHEET_HEIGHT = 400;
 
 test("waits for a finger to travel past the touch slop before deciding", () => {
-  expect(dragStartFrom({ x: 0, y: 10 }, "touch")).toBe("undecided");
+  expect(dragStartFrom({ x: 0, y: 8 }, "touch")).toBe("undecided");
 });
 
 test("starts dragging once a finger travels down past the touch slop", () => {
-  expect(dragStartFrom({ x: 3, y: 11 }, "touch")).toBe("dragging");
+  expect(dragStartFrom({ x: 3, y: 9 }, "touch")).toBe("dragging");
 });
 
 test("starts dragging a mouse after a much shorter travel", () => {
@@ -24,6 +24,7 @@ test("starts dragging a mouse after a much shorter travel", () => {
 
 test("leaves a mostly sideways travel to the content", () => {
   expect(dragStartFrom({ x: 20, y: 12 }, "touch")).toBe("abandoned");
+  expect(dragStartFrom({ x: 9, y: 6 }, "touch")).toBe("abandoned");
 });
 
 test("starts dragging on a travel upwards too, so the sheet can resist it", () => {

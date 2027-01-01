@@ -1,3 +1,5 @@
+import { TOUCH_SLOP_PX } from "../touch-slop.ts";
+
 export type DragStart = "undecided" | "dragging" | "abandoned";
 
 export interface PointerTravel {
@@ -11,7 +13,6 @@ export interface DragRelease {
   readonly elapsedMs: number;
 }
 
-const TOUCH_SLOP_PX = 10;
 const POINTER_SLOP_PX = 2;
 const RESISTANCE_PX = 8;
 const RESISTANCE_FREE_PULL = 2;
@@ -20,6 +21,7 @@ const A_QUARTER = 0.25;
 
 export const A_THIRD = 1 / 3;
 
+/** A touch is decided as soon as a slider inside the sheet decides it, so the two never both follow one finger. */
 export function dragStartFrom(
   travel: PointerTravel,
   pointerType: string,

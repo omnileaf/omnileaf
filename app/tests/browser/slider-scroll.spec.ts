@@ -1,7 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { bar, startAutoScroll } from "./auto-scroll.ts";
-import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  settle,
+  test,
+} from "./fixtures.ts";
 import {
   BOOK_ID,
   openLongStrip,
@@ -56,6 +63,8 @@ const PULLED_AT = 0.5;
 /** Far enough for the sheet to take the finger, too short for the browser to start a scroll of its own. */
 const TAKEN_PX = 11;
 const ASIDE_PX = 3;
+/** Just past the touch slop, and further across than down. */
+const DIAGONAL = { x: 9, y: 6 } as const;
 const NEXT_TOUCHES = [
   {
     does: "a tap",
@@ -261,6 +270,29 @@ for (const { name, platform, viewport, backend, ...sheet } of PULLED_SHEETS) {
 
         expect(turned).toBe(value);
         expect(await sliderValue(slider)).toBe(value);
+      });
+
+      test("never lets the slider and the sheet follow one finger", async ({
+        page,
+      }) => {
+        const opened = await sheet.open(page);
+        await settle(opened);
+        const slider = opened.getByRole("slider", { name: sheet.slider });
+        const { y: top } = await boxOf(opened);
+
+        const finger = await devToolsFinger(
+          page,
+          await spotOn(slider, PULLED_AT),
+          { steps: 1 },
+        );
+        await finger.to(DIAGONAL.x, DIAGONAL.y);
+        await finger.to(DIAGONAL.x, TAKEN_PX);
+        await finger.to(DIAGONAL.x, 2 * TAKEN_PX);
+        await framesPassed(page);
+        const { y: pulledTop } = await boxOf(opened);
+        await finger.release();
+
+        expect(pulledTop).toBe(top);
       });
 
       for (const { does, act } of NEXT_TOUCHES) {
