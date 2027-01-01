@@ -324,6 +324,11 @@
       onclick?.(event);
       void chooseFromClick(event);
     }}
+    onauxclick={(event) => {
+      if (isPicking) {
+        event.preventDefault();
+      }
+    }}
   >
     {@render children()}
   </a>

@@ -132,3 +132,22 @@ test.each([" ", "Enter"])(
     expect(selection.picked).toEqual([id]);
   },
 );
+
+test("opens nothing with the middle button while picking", async () => {
+  const { selection, cover } = await drawn();
+  const middleClick = () => {
+    const click = new MouseEvent("auxclick", {
+      button: 1,
+      bubbles: true,
+      cancelable: true,
+    });
+    cover.dispatchEvent(click);
+    return click.defaultPrevented;
+  };
+  const before = middleClick();
+
+  selection.begin();
+  await tick();
+
+  expect([before, middleClick(), selection.picked]).toEqual([false, true, []]);
+});
