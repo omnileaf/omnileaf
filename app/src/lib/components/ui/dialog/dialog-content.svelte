@@ -40,8 +40,8 @@
     {@attach holdsBackHistory ? closesOnBack : undefined}
     class={cn(
       "fixed z-dialog",
-      className,
       "ios:max-medium:inset-be-keyboard-room ios:max-medium:max-block-dialog-over-keyboard",
+      className,
     )}
     onInteractOutside={keepsOpenOnNotices(onInteractOutside)}
     {...restProps}
