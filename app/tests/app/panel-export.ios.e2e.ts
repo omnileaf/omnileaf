@@ -83,16 +83,19 @@ async function leaveTheReader(
   session: Session,
   test: FinishedTest,
 ): Promise<void> {
-  await closeAnySystemSheet(
-    session,
-    hasFailed(test) ? PICKER_TIMEOUT_MS : LEFT_OPEN_TIMEOUT_MS,
-  );
-  await session.waitUntil(
-    NOTHING_IS_HANDED_OVER,
-    "the end of the hand-over",
-    SYSTEM_TIMEOUT_MS,
-  );
-  await session.run(screenshotMode(false));
+  try {
+    await closeAnySystemSheet(
+      session,
+      hasFailed(test) ? PICKER_TIMEOUT_MS : LEFT_OPEN_TIMEOUT_MS,
+    );
+    await session.waitUntil(
+      NOTHING_IS_HANDED_OVER,
+      "the end of the hand-over",
+      SYSTEM_TIMEOUT_MS,
+    );
+  } finally {
+    await session.run(screenshotMode(false));
+  }
   await pollUntil(
     async () => {
       const hasLeft = await untilScriptAnswers(() =>
