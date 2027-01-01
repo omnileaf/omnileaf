@@ -12,6 +12,7 @@
   } from "#lib/components/ui/empty/index.ts";
   import { lookWidth } from "#lib/page/look-width.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { pageProblemLook } from "./page-problem-look.ts";
@@ -76,6 +77,8 @@
   });
   const width = lookWidth();
   const look = $derived(pageProblemLook(currentPlatform(), width.current));
+  const textScale = new TextScale();
+  const isLargeBetweenBars = $derived(areBarsShown && textScale.isLarge);
   let wordsRoom = $state(0);
   let wordsHeight = $state(0);
   const isScrolling = $derived(
@@ -121,7 +124,10 @@
             kitSize={look.iconSize}
           />
         </EmptyMedia>
-        <EmptyTitle id="{id}-problem" class={look.title}>
+        <EmptyTitle
+          id="{id}-problem"
+          class={[look.title, textScale.isLarge && look.titleInLargeText]}
+        >
           {m.reader_page_failed()}
         </EmptyTitle>
         <EmptyDescription class={look.body}>
@@ -143,7 +149,14 @@
   </div>
   {#if actionsPage !== undefined}
     {const failed = $derived(actionsPage)}
-    <div {@attach holdsActions} class={["pointer-events-auto", look.actions]}>
+    <div
+      {@attach holdsActions}
+      class={[
+        "pointer-events-auto",
+        look.actions,
+        isLargeBetweenBars && look.actionsInLargeText,
+      ]}
+    >
       <button
         {@attach keepsRound}
         type="button"
