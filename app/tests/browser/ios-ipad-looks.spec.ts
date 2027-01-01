@@ -5,6 +5,7 @@ import {
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
   expect,
+  IPAD_USER_AGENT,
   MEDIUM_MIN_WIDTH,
   onPlatform,
   test,
@@ -321,5 +322,17 @@ test.describe("what needs attention on an iPad", () => {
       expect(await title.evaluate(lines)).toBe(1);
       expect(await title.evaluate(size)).toBe(await section.evaluate(size));
     });
+  });
+});
+
+test.describe("swiping a book in an iPad's settings", () => {
+  test.use({ backend: IPAD, userAgent: IPAD_USER_AGENT });
+
+  test("speaks of a narrow window, and not of a phone", async ({ page }) => {
+    await page.goto("/settings/reading");
+    const swipes = page.getByRole("region", { name: "Swiping a book" });
+
+    await expect(swipes).toContainText("In a series’ list in a narrow window.");
+    await expect(swipes).not.toContainText("phone");
   });
 });
