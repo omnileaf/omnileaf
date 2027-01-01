@@ -94,7 +94,7 @@ for (const { name: book, backend, open, lists } of BOOKS) {
     { tag: "@native" },
     () => {
       test.skip(
-        ({ browserName, isMobile }) => browserName !== "chromium" || !isMobile,
+        ({ platform, isMobile }) => platform !== "android" || !isMobile,
         "touches from DevTools",
       );
       test.use({ backend });
