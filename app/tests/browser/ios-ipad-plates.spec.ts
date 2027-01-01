@@ -242,6 +242,16 @@ test.describe("the library's own pages in an iPad's Settings", () => {
       0,
     );
   });
+
+  test("offers where the library opens as a row that says its value", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library/tabs");
+    const row = page.getByRole("link", { name: /^The library opens on/ });
+    await expect(row).toBeVisible();
+
+    await expectPlate(page, row.locator("xpath=.."));
+  });
 });
 
 test.describe("a folder that looks empty in an iPad's Settings", () => {
