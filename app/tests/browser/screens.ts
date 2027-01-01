@@ -38,6 +38,7 @@ import {
   expect,
   fakeAppInfo,
   framesOrAMomentPassed,
+  EXPANDED_MIN_WIDTH,
   LARGE_MIN_WIDTH,
   MEDIUM_MIN_WIDTH,
   onPlatform,
@@ -743,6 +744,31 @@ function seriesSortAndFilterButton(
     : undefined;
 }
 
+/** Whether a screen checks picked books, which a narrow Windows window still gives two bars, one of them wider than the page. */
+function checksPickedBooks(page: Page, platform: Platform): boolean {
+  return (
+    platform !== "windows" ||
+    (page.viewportSize()?.width ?? 0) >= EXPANDED_MIN_WIDTH
+  );
+}
+
+/** Picks the sample series' first book, a row of a table on Windows and a cover elsewhere. */
+async function pickFirstBook(page: Page, platform: Platform): Promise<void> {
+  const main = page.getByRole("main");
+  if (platform === "windows") {
+    await main
+      .getByRole("checkbox", { name: english.series_select_all })
+      .scrollIntoViewIfNeeded();
+    await main.getByRole("row").nth(1).getByRole("checkbox").press("Space");
+    return;
+  }
+  const covers = main.getByRole("list", {
+    name: english.series_section_volumes,
+  });
+  await covers.scrollIntoViewIfNeeded();
+  await covers.getByRole("link").first().press("Space");
+}
+
 function firstLaunchStep(
   name: string,
   step: number,
@@ -938,6 +964,20 @@ export const SCREENS: readonly Screen[] = [
     undefined,
     "dialog",
   ),
+  {
+    ...sampleScreen("series with a book picked", `/series/${SAMPLE_SERIES}`, [
+      (page, platform) =>
+        checksPickedBooks(page, platform)
+          ? page.getByRole("group", { name: english.series_selection_toolbar })
+          : undefined,
+    ]),
+    open: async (page, platform) => {
+      await page.goto(`/series/${SAMPLE_SERIES}`);
+      if (checksPickedBooks(page, platform)) {
+        await pickFirstBook(page, platform);
+      }
+    },
+  },
   withMenuOpen(
     "history with an entry's menu open",
     "/history",
