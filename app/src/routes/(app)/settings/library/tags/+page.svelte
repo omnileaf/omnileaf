@@ -57,7 +57,9 @@
 
   const android = androidListLook();
   const noteLook = $derived(
-    android.isOn ? ANDROID_NOTE : "text-footnote text-muted ios:px-lg",
+    android.isOn
+      ? ANDROID_NOTE
+      : "text-footnote text-muted linux:mbs-md linux:text-small ios:px-lg",
   );
   const ios = new IosPhone();
   const fieldLook = $derived.by(() => {
@@ -261,7 +263,7 @@
           ? "-mx-page-start -me-page-end flex flex-col"
           : ios.isOn
             ? `flex flex-col divide-y divide-ios-separator overflow-hidden ${GROUP_PLATE}`
-            : `flex flex-col divide-y divide-border rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest ${IPAD_PLATE}`}
+            : `flex flex-col divide-y divide-border rounded-card border border-border bg-card linux:border-0 linux:px-sm linux:py-xs linux:shadow-card-rest ${IPAD_PLATE}`}
       >
         {#each shown as tag (tag.name)}
           {#if ios.isOn}
@@ -325,7 +327,7 @@
                 wrapsNames && "flex-wrap",
                 android.isOn
                   ? "gap-sm py-sm ps-lg pe-xl min-block-native-row-two"
-                  : "gap-sm py-sm ps-list-row pe-sm",
+                  : "gap-sm py-sm ps-list-row pe-sm linux:ps-sm linux:pe-xs linux:min-block-settings-row",
               ]}
             >
               <span
@@ -340,7 +342,7 @@
                     !wrapsNames && "truncate",
                     android.isOn
                       ? ROW_TITLE_TYPE
-                      : ["font-medium", IOS_ROW_TITLE_TYPE],
+                      : ["font-medium linux:text-small", IOS_ROW_TITLE_TYPE],
                   ]}
                 >
                   {tag.label}
@@ -350,7 +352,7 @@
                     "text-muted",
                     android.isOn
                       ? ROW_SUBTITLE_TYPE
-                      : ["text-detail", IOS_ROW_SUBTITLE_TYPE],
+                      : ["text-detail linux:text-small", IOS_ROW_SUBTITLE_TYPE],
                   ]}
                 >
                   {m.library_series_count({ count: tag.seriesCount })}

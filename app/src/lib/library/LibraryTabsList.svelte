@@ -129,7 +129,7 @@
     android.isOn && "text-body tracking-native-row-title",
     isApple &&
       "text-native-row-title/native-row-title tracking-native-row-title",
-    isDesktopLook && !isApple && "font-medium",
+    isDesktopLook && !isApple && "font-medium linux:text-small",
   ]);
   const IOS_ICON_SIZE = 20;
   let list = $state<HTMLElement | null>(null);
@@ -345,7 +345,7 @@
     ? FLUSH_LIST
     : ios.isOn
       ? IOS_PLATE
-      : `flex flex-col divide-y divide-border rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest ${IPAD_PLATE}`}
+      : `flex flex-col divide-y divide-border rounded-card border border-border bg-card linux:border-0 linux:px-sm linux:py-xs linux:shadow-card-rest ${IPAD_PLATE}`}
 >
   <ul
     bind:this={list}
@@ -440,7 +440,9 @@
             <span
               class={[
                 "text-muted",
-                android.isOn || ios.isOn ? ROW_SUBTITLE_TYPE : "text-detail",
+                android.isOn || ios.isOn
+                  ? ROW_SUBTITLE_TYPE
+                  : "text-detail linux:text-small",
               ]}
             >
               {detailOf(tab)}
@@ -588,14 +590,14 @@
         newCategoryLook,
         TINTED,
         ROW_FOCUS_RING,
-        isDesktopLook && "rounded-ee-card rounded-es-card",
+        isDesktopLook && "rounded-ee-card rounded-es-card linux:text-accent",
       ]}
       onclick={onNewCategory}
     >
       <span
         class={[
           "flex shrink-0 items-center justify-center",
-          isDesktopLook && "text-muted",
+          isDesktopLook && "text-muted linux:text-accent",
           !ios.isOn && leadingSlotLook,
         ]}
       >
