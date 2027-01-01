@@ -18,6 +18,7 @@ import {
   READER_MORE,
   servePages,
 } from "./reader-book.ts";
+import { textStart } from "./text-start.ts";
 
 const HELD = [
   { held: "upright", size: { width: 834, height: 1194 }, role: "dialog" },
@@ -75,6 +76,22 @@ for (const { held, size, role } of HELD) {
       await expect(
         settings.getByRole("button", { name: "Add bookmark" }),
       ).toBeVisible();
+    });
+
+    test("starts the line for no saved pages under its heading", async ({
+      page,
+    }) => {
+      const settings = await openSettings(page);
+      await settings.getByRole("tab", { name: "Notes" }).tap();
+
+      const heading = await textStart(
+        settings.getByRole("heading", { name: "Bookmarks in this volume" }),
+      );
+      const line = await textStart(
+        settings.getByText("Your saved pages will appear here."),
+      );
+
+      expect(line).toBeCloseTo(heading, 0);
     });
 
     test("hands the focus back to its button after Done", async ({ page }) => {
