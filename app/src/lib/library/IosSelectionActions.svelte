@@ -50,7 +50,7 @@
   ]);
 </script>
 
-<Portal>
+<Portal to="main">
   <div
     role="group"
     {@attach reveal}

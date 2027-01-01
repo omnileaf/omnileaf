@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import {
+  accessibilityViolations,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -47,6 +48,14 @@ test.describe("selecting series on an iPad", () => {
       .click();
     await expect(page.getByText("1 selected").first()).toBeVisible();
   }
+
+  test("keeps every part in the page's own regions for a screen reader", async ({
+    page,
+  }) => {
+    await startSelecting(page);
+
+    expect(await accessibilityViolations(page)).toEqual([]);
+  });
 
   test("centres Categories, Tags and Mark as read in capsules at the bottom, keeping the tab bar", async ({
     page,
