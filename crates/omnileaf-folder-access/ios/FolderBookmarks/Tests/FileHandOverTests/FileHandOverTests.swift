@@ -247,4 +247,15 @@ final class FileHandOverTests: XCTestCase {
 
     XCTAssertEqual(handOver.look(at: .open), .answer(saved))
   }
+
+  func testASheetDraggedDownHalfwayStaysOpenAfterComingBackFromAnApp() {
+    var handOver = opened()
+    handOver.choose()
+    handOver.sheetReported(isCompleted: false, hasFailed: false, cameFromAnApp: true)
+    assertWaits(&handOver, at: .open, for: 2 * second)
+
+    assertWaits(&handOver, at: .leaving, for: second)
+
+    assertWaits(&handOver, at: .open, for: 60 * second)
+  }
 }

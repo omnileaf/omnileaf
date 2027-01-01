@@ -111,7 +111,7 @@ public struct FileHandOver: Sendable {
       } else if looks >= Self.reportsWithin, screen == .open {
         return .dismiss
       }
-    } else if isBackFromAnApp, looks >= Self.reportsWithin, screen != .open {
+    } else if isBackFromAnApp, looks >= Self.reportsWithin, screen == .gone {
       report(.cancelled)
     }
     return .wait
