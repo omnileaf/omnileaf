@@ -389,6 +389,12 @@ function slideStarts(page: Page): Promise<unknown[]> {
   ]);
 }
 
+async function expectSlidesStartTogether(page: Page): Promise<void> {
+  await expect
+    .poll(() => slideStarts(page))
+    .toEqual([expect.any(Number) as number]);
+}
+
 /** WebKit counts a slide from its last frame, so on a slow machine a slide at the reader's own speed can end before the test sees it. */
 async function turnSlowly(
   page: Page,
@@ -418,7 +424,7 @@ async function finishSlides(page: Page): Promise<void> {
   });
 }
 
-/** Waits for a whole turn, as its slide starts only once the page coming in is decoded or couldn't be shown. */
+/** Waits for a whole turn, as its slide starts only once the page coming in is decoded or couldn't be shown, and a headless WebKit just started can go over 3 seconds before it draws its first frame. */
 async function expectTurnOver(page: Page): Promise<void> {
   await expect
     .poll(() =>
@@ -1304,6 +1310,7 @@ test.describe(
 
       await page.keyboard.press("ArrowLeft");
       await expectOnPage(page, FAILED_PAGE - 1);
+      await expectSlidesStartTogether(page);
       await holdSlidesAt(page, CAUGHT_AT);
 
       await expect(problemSaid(page)).toBeVisible();
