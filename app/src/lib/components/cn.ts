@@ -467,6 +467,7 @@ export const TOKEN_THEME = {
     "key-hints",
     "key-inline",
     "keyboard",
+    "keyboard-room",
     "keyboard-squeeze",
     "label",
     "large-sheet-top",

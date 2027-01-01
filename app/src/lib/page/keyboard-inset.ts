@@ -3,6 +3,7 @@ import { on } from "svelte/events";
 
 import { isZoomedIn } from "#lib/reader/reader-zoom.ts";
 
+import { isIphone } from "./breakpoints";
 import { TYPED_FIELDS } from "./typed-fields";
 
 interface Viewport extends EventTarget {
@@ -16,6 +17,8 @@ const LEAST_KEYBOARD_PX = 1;
 const KEYBOARD_HEIGHT = "--keyboard-height";
 
 const KEYBOARD_INSET = "--keyboard-inset";
+
+const RESTS_ON_KEYBOARD_MARK = "data-rests-on-keyboard";
 
 /** How much of the page's height the keyboard covers: nothing on a page zoomed in by two fingers, which shows less of itself without one and which the web view moves by itself. */
 function keyboardOver(viewport: Viewport, root: HTMLElement): number {
@@ -85,11 +88,21 @@ export function restsOnKeyboard(
     followKeyboard(viewport, root),
     showWhatIsTyped(viewport, root),
   ];
+  root.setAttribute(RESTS_ON_KEYBOARD_MARK, "");
   return () => {
+    root.removeAttribute(RESTS_ON_KEYBOARD_MARK);
     for (const stop of stops) {
       stop();
     }
   };
+}
+
+/** Follows the keyboard for the one page or sheet of an iPad that stands on it, where an iPhone follows it on every page. */
+export function followKeyboardOnIpad(): (() => void) | undefined {
+  const viewport = window.visualViewport;
+  return isIphone() || viewport === null
+    ? undefined
+    : followKeyboard(viewport, document.documentElement);
 }
 
 export const KEYBOARD_SHOWN_MARK = "data-keyboard-shown";
