@@ -774,3 +774,19 @@ test("keeps the global fallback on a series opened before its folder had a prese
 
   expect(reading.direction).toBe("rightToLeft");
 });
+
+test("rounds a saved brightness and warmth to what their sliders can show", () => {
+  const store = memoryStore();
+  store.setItem(
+    "omnileaf.readerSettings.all",
+    JSON.stringify({ light: { isOn: false, brightness: 80.5, warmth: 20.4 } }),
+  );
+
+  const settings = new ReaderSettings(store, SERIES);
+
+  expect(settings.look.light).toEqual({
+    isOn: false,
+    brightness: 81,
+    warmth: 20,
+  });
+});

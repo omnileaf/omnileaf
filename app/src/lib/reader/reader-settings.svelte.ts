@@ -149,7 +149,7 @@ function percent(value: unknown): number | undefined {
   return typeof value === "number" &&
     value >= PERCENT.lowest &&
     value <= PERCENT.highest
-    ? value
+    ? Math.round(value)
     : undefined;
 }
 
