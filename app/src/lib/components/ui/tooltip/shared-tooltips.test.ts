@@ -3,7 +3,10 @@ import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
+import { followCorePlatform } from "#lib/page/platform.ts";
+
 import SharedTooltipsHarness from "./SharedTooltipsHarness.svelte";
+import TooltipHarness from "./TooltipHarness.svelte";
 
 const LONG_PRESS_MS = 500;
 
@@ -19,6 +22,7 @@ function touch(element: Element, type: string): void {
 
 afterEach(() => {
   vi.useRealTimers();
+  delete document.documentElement.dataset.platform;
 });
 
 async function showSharedActions(onclick: () => void = () => undefined) {
@@ -69,4 +73,21 @@ test("runs a shared tooltip's action on a tap and makes no label for it", async 
 
   expect(onclick).toHaveBeenCalledOnce();
   expect(document.querySelector("[data-tooltip-content]")).toBeNull();
+});
+
+test("gives an Android action of its own a place for its label only once that is shown", async () => {
+  followCorePlatform("android");
+  const portals = () => document.body.childElementCount;
+  const screen = await render(TooltipHarness, {
+    label: "Rescan",
+    onclick: () => undefined,
+  });
+  const action = screen.getByRole("button", { name: "Rescan Sample Comics" });
+  await expect.element(action).toBeVisible();
+  const before = portals();
+
+  await userEvent.tab();
+
+  await expect.element(shownLabel()).toBeVisible();
+  expect(portals()).toBeGreaterThan(before);
 });
