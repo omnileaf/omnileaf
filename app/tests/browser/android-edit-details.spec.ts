@@ -797,14 +797,10 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     await open(page);
-    const intro = await boxOf(
-      page.getByText(
-        "Your changes show only in Omnileaf; the files stay as they are.",
-      ),
-    );
+    const cover = await boxOf(page.getByRole("group", { name: "Cover" }));
     const field = await boxOf(fieldBox(page, "Title"));
 
-    expect(field.y - (intro.y + intro.height)).toBeCloseTo(
+    expect(field.y - (cover.y + cover.height)).toBeCloseTo(
       PAGE_INSET + EDITED_ROOM,
       0,
     );
