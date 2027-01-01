@@ -9,6 +9,7 @@
     CardHeader,
     CardTitle,
   } from "#lib/components/ui/card/index.ts";
+  import { keepsToastsAbovePageCard } from "#lib/notices/toast-room.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
@@ -33,6 +34,7 @@
     "absolute inset-s-reader-side-start inset-e-reader-side-end flex flex-col py-lg shadow-reader-glass expanded:inset-x-none expanded:mx-auto expanded:inline-reader-guide-wide",
     look.card,
   ]}
+  {@attach keepsToastsAbovePageCard}
 >
   <CardHeader class={look.header}>
     <div class="flex items-center gap-sm">
