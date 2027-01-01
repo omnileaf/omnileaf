@@ -35,6 +35,7 @@ import {
   servePages,
   waitForTheBook,
 } from "./reader-book.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 import {
   dispatchTaps,
   fingerOn,
@@ -73,6 +74,10 @@ const GLIDE_TOLERANCE_SHARE = 0.15;
 const LEAST_GLIDE_PX = 100;
 const PART_OF_A_GLIDE_PX = 20;
 const STILL_FRAMES = 12;
+/** Slow enough for a busy machine to draw a zoom at several sizes on its way. */
+const SLOW_MOTION = 0.05;
+const INTO_A_GLIDE_MS = 100;
+const PAST_A_GLIDE_MS = 2_000;
 
 type Place = readonly [
   left: number,
@@ -80,6 +85,11 @@ type Place = readonly [
   width: number,
   height: number,
 ];
+
+interface WidthSeen {
+  readonly drawn: number;
+  readonly laidOut: number;
+}
 
 let systemMotions: FakeChannel<boolean> | undefined;
 
@@ -936,7 +946,7 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
   /** Notes, on every frame, how wide the page is drawn and how wide it is laid out. */
   async function watchWidths(page: Page): Promise<void> {
     await artwork(page, 1).evaluate((image) => {
-      const widths: { drawn: number; laidOut: number }[] = [];
+      const widths: WidthSeen[] = [];
       Object.assign(window, { widthsSeen: widths });
       const look = (): void => {
         const box = image.parentElement;
@@ -952,13 +962,9 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
     });
   }
 
-  async function widthsSeen(
-    page: Page,
-  ): Promise<{ drawn: number; laidOut: number }[]> {
+  async function widthsSeen(page: Page): Promise<WidthSeen[]> {
     return page.evaluate(() => {
-      const seen = window as unknown as {
-        widthsSeen: { drawn: number; laidOut: number }[];
-      };
+      const seen = window as unknown as { widthsSeen: WidthSeen[] };
       return seen.widthsSeen.splice(0);
     });
   }
@@ -983,16 +989,30 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
       }
       const at = await pointAt(page, 0.5, 0.5);
       const [, , fitted] = await placeOf(page);
+      const session = await page.context().newCDPSession(page);
+      await session.send("Animation.enable");
       await watchWidths(page);
       for (const zoom of [zoomIn, zoomOut]) {
+        await session.send("Animation.setPlaybackRate", {
+          playbackRate: SLOW_MOTION,
+        });
         await zoom(page, at);
+        const seen: WidthSeen[] = [];
+        await expect
+          .poll(async () => {
+            seen.push(...(await widthsSeen(page)));
+            const between = seen
+              .map(({ drawn }) => drawn)
+              .filter(
+                (drawn) => drawn > fitted + NEAR_PX && drawn < 2 * fitted - 2,
+              );
+            return new Set(between).size;
+          })
+          .toBeGreaterThan(1);
+        await session.send("Animation.setPlaybackRate", { playbackRate: 1 });
         await expect.poll(() => motionsLeft(page)).toBe(0);
         await framesPassed(page);
-        const seen = await widthsSeen(page);
-        const between = seen.filter(
-          ({ drawn }) => drawn > fitted + NEAR_PX && drawn < 2 * fitted - 2,
-        );
-        expect(between.length).toBeGreaterThan(1);
+        seen.push(...(await widthsSeen(page)));
         expect(
           [...new Set(seen.map(({ laidOut }) => laidOut))].length,
         ).toBeLessThanOrEqual(2);
@@ -1152,18 +1172,45 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
     return at;
   }
 
-  /** Lands a finger on a page still growing and flicks once it has grown, so that only the glide is left to move it. */
+  async function topAfter(page: Page, ms: number): Promise<number> {
+    await page.clock.runFor(ms);
+    const [, top] = await placeOf(page);
+    return top;
+  }
+
+  /** Lands a finger on a page still growing and flicks once it has grown, so that only the glide is left to move it, and holds the glide part of the way by the page's own clock, which moves on only between touches. */
   async function flickOnceGrown(page: Page): Promise<void> {
+    await page.clock.install();
+    await page.clock.resume();
     await openReader(page, { held: false });
-    await flick(page, await zoomInLow(page), DOWN_THE_SCREEN, {
-      onceDown: () => motionOver(page),
+    const session = await page.context().newCDPSession(page);
+    const touchAfter = (type: "touchStart" | "touchMove", ms: number) =>
+      session.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: [{ x: at.x, y: at.y + (DOWN_THE_SCREEN.y * ms) / 1_000 }],
+      });
+    await stopTheClock(page);
+    const at = await zoomInLow(page);
+    await touchAfter("touchStart", 0);
+    await expect(zoomed(page)).toBeVisible();
+    await expect.poll(() => motionsLeft(page)).toBe(0);
+    for (let move = 1; move <= TOUCHES_IN_A_FLICK; move += 1) {
+      await page.clock.runFor(TOUCH_EVERY_MS);
+      await touchAfter("touchMove", move * TOUCH_EVERY_MS);
+    }
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
     });
+    await session.detach();
+    const flickedTo = await topAfter(page, 0);
+    const glidedTo = await topAfter(page, INTO_A_GLIDE_MS);
+    expect(glidedTo).toBeGreaterThan(flickedTo + PART_OF_A_GLIDE_PX);
   }
 
   async function topAfterGliding(page: Page): Promise<number> {
     await flickOnceGrown(page);
-    const [, top] = await placeAtRest(page);
-    return top;
+    return topAfter(page, PAST_A_GLIDE_MS);
   }
 
   for (const isSlow of [false, true]) {
@@ -1229,15 +1276,14 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
   }) => {
     const unstopped = await topAfterGliding(page);
     await flickOnceGrown(page);
+    const [, glidedTo] = await placeOf(page);
 
     const side = await pointAt(page, 0.95, 0.5);
     await page.touchscreen.tap(side.x, side.y);
-    const [, stoppedAt] = await placeOf(page);
 
-    expect(stoppedAt).toBeLessThan(unstopped - PART_OF_A_GLIDE_PX);
-    const [, top] = await placeAtRest(page);
-    expect(top).toBeCloseTo(stoppedAt, 0);
-    await waitPastDoubleTap(page);
+    const top = await topAfter(page, PAST_A_GLIDE_MS);
+    expect(top).toBeCloseTo(glidedTo, 0);
+    expect(top).toBeLessThan(unstopped - PART_OF_A_GLIDE_PX);
     await expect(zoomed(page)).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Show the controls" }),
@@ -1270,13 +1316,13 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
   }) => {
     const unstopped = await topAfterGliding(page);
     await flickOnceGrown(page);
+    const [, glidedTo] = await placeOf(page);
 
     await page.keyboard.press("m");
-    const [, stoppedAt] = await placeOf(page);
 
-    expect(stoppedAt).toBeLessThan(unstopped - PART_OF_A_GLIDE_PX);
-    const [, top] = await placeAtRest(page);
-    expect(top).toBeCloseTo(stoppedAt, 0);
+    const top = await topAfter(page, PAST_A_GLIDE_MS);
+    expect(top).toBeCloseTo(glidedTo, 0);
+    expect(top).toBeLessThan(unstopped - PART_OF_A_GLIDE_PX);
   });
 
   test("starts a page turned to during a glide at its top", async ({
@@ -1309,9 +1355,10 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
     await page.touchscreen.tap(side.x, side.y);
 
     await nextPage.dispatchEvent("click", { detail: 1 });
-    await framesPassed(page);
+    await page.clock.runFor(PAST_DOUBLE_TAP_MS);
     await expect(zoomed(page)).toBeVisible();
 
+    await page.clock.resume();
     await waitPastDoubleTap(page);
     await page.touchscreen.tap(side.x, side.y);
     await expect(artwork(page, 2)).toBeVisible();
@@ -1331,6 +1378,7 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
       ),
     );
 
+    await page.clock.resume();
     await expect(artwork(page, 2)).toBeVisible();
   });
 
@@ -1341,6 +1389,7 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
     await flick(page, await pointAt(page, 0.5, 0.8), DOWN_THE_SCREEN, {
       heldStillMs: HELD_STILL_MS,
     });
+    await page.clock.resume();
     await placeAtRest(page);
 
     await page
