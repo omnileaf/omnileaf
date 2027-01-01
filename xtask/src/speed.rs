@@ -807,6 +807,19 @@ mod tests {
     }
 
     #[test]
+    fn the_speed_jobs_compare_with_the_commit_the_change_starts_from() {
+        const BASE: &str = "${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha || github.event.before }}";
+        let workflow = ci_workflow();
+
+        for name in ["rust-budgets", "browser"] {
+            let job = job(&workflow, name);
+
+            assert!(values(job, "base").contains(&BASE), "{name}");
+            assert_eq!(values(job, "fetch-depth"), ["2"], "{name}");
+        }
+    }
+
+    #[test]
     fn each_part_of_the_linux_budgets_keeps_its_own_build_cache() {
         let workflow = ci_workflow();
         let job = job(&workflow, "rust-budgets");
@@ -819,6 +832,69 @@ mod tests {
         assert_eq!(caches.len(), parts, "{caches:?}");
         assert_eq!(values(job, "cache-key"), ["${{ matrix.cache }}"]);
         assert!(caches.iter().all(|cache| cache.starts_with("budgets")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_linux_gate_passes_only_when_the_budgets_did_or_were_not_needed() {
+        let workflow = ci_workflow();
+        let job = job(&workflow, "rust-linux-gate");
+        let script = job.split_once("run: |\n").unwrap().1;
+
+        assert_eq!(values(job, "needs"), ["[rust, rust-budgets]"]);
+        assert_eq!(values(job, "PARTS"), ["${{ needs.rust.result }}"]);
+        assert_eq!(values(job, "BUDGETS"), ["${{ needs.rust-budgets.result }}"]);
+        for (parts, budgets, passes) in [
+            ("success", "success", true),
+            ("skipped", "skipped", true),
+            ("success", "failure", false),
+            ("success", "cancelled", false),
+            ("failure", "success", false),
+        ] {
+            let status = std::process::Command::new("bash")
+                .args(["-e", "-c", script])
+                .env("PARTS", parts)
+                .env("BUDGETS", budgets)
+                .status()
+                .unwrap();
+
+            assert_eq!(status.success(), passes, "{parts} {budgets}");
+        }
+    }
+
+    #[test]
+    fn only_the_testkit_holds_a_reading_to_its_budget() {
+        fn sources(folder: &std::path::Path, found: &mut Vec<PathBuf>) {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    sources(&path, found);
+                } else if path.extension().is_some_and(|it| it == "rs") {
+                    found.push(path);
+                }
+            }
+        }
+        let mut read = Vec::new();
+        for krate in fs::read_dir(workspace::root().join("crates")).unwrap() {
+            let krate = krate.unwrap().path();
+            if !krate.ends_with("omnileaf-testkit") && krate.join("tests").is_dir() {
+                sources(&krate.join("tests"), &mut read);
+            }
+        }
+
+        let quiet: Vec<PathBuf> = read
+            .iter()
+            .filter(|path| {
+                let text = fs::read_to_string(path).unwrap();
+                ["is_within_budget", ".allows(", ".enforced(", ".fastest()"]
+                    .iter()
+                    .any(|check| text.contains(check))
+            })
+            .cloned()
+            .collect();
+
+        assert!(!read.is_empty());
+        assert_eq!(quiet, Vec::<PathBuf>::new());
     }
 
     #[derive(clap::Parser)]
