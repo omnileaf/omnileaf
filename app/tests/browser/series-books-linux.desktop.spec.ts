@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   boxOf,
@@ -27,6 +28,29 @@ const ROWS_IN_SIGHT = 5;
 const REACHES = 4;
 const SLACK_PX = 1;
 const OVER_RELATED = 32;
+const LARGE_TEXT_SCALE = 2;
+const RELATED: Awaited<ReturnType<FakeBackend["seriesOverview"]>>["related"] = [
+  {
+    id: "0190a3e4-0000-8000-8000-0000000000b1",
+    localNumber: 2,
+    title: "Sample Series 07",
+    cover: null,
+    bookCount: 3,
+    readCount: 2,
+    reason: { kind: "sameWriter" },
+    isAdult: false,
+  },
+  {
+    id: "0190a3e4-0000-8000-8000-0000000000b2",
+    localNumber: 3,
+    title: "Sample Series 01",
+    cover: null,
+    bookCount: 4,
+    readCount: 0,
+    reason: { kind: "sameWriter" },
+    isAdult: false,
+  },
+];
 
 test.use({ platform: "linux" });
 
@@ -216,18 +240,7 @@ test.describe("a series beside others like it", () => {
       ...backend,
       seriesOverview: async (id) => ({
         ...(await backend.seriesOverview(id)),
-        related: [
-          {
-            id: "0190a3e4-0000-8000-8000-0000000000b1",
-            localNumber: 2,
-            title: "Sample Series 07",
-            cover: null,
-            bookCount: 3,
-            readCount: 0,
-            reason: { kind: "sameWriter" },
-            isAdult: false,
-          },
-        ],
+        related: RELATED,
       }),
     },
   });
@@ -242,6 +255,41 @@ test.describe("a series beside others like it", () => {
 
     const gap = heading.y - (books.y + books.height);
     expect(Math.abs(gap - OVER_RELATED)).toBeLessThanOrEqual(SLACK_PX);
+  });
+
+  test("keeps how far each was read whole, beside the reason or under it", async ({
+    page,
+  }) => {
+    await openBooks(page);
+
+    for (const words of ["66% read", "Not started"]) {
+      const line = await page
+        .getByText(words, { exact: true })
+        .evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return new Set([...range.getClientRects()].map(({ top }) => top))
+            .size;
+        });
+      expect(line, words).toBe(1);
+    }
+  });
+
+  test("keeps how far each was read under its own cover in large text", async ({
+    page,
+  }) => {
+    await setTextScale(page, LARGE_TEXT_SCALE);
+    await openBooks(page);
+
+    for (const words of ["66% read", "Not started"]) {
+      const far = await boxOf(page.getByText(words, { exact: true }));
+      const card = await boxOf(
+        page.getByRole("listitem").filter({ hasText: words }),
+      );
+      expect(far.x + far.width, words).toBeLessThanOrEqual(
+        card.x + card.width + SLACK_PX,
+      );
+    }
   });
 });
 
