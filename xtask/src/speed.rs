@@ -806,6 +806,21 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn each_part_of_the_linux_budgets_keeps_its_own_build_cache() {
+        let workflow = ci_workflow();
+        let job = job(&workflow, "rust-budgets");
+        let mut caches = values(job, "cache");
+        let parts = caches.len();
+        caches.sort_unstable();
+        caches.dedup();
+
+        assert_eq!(parts, values(job, "check").len());
+        assert_eq!(caches.len(), parts, "{caches:?}");
+        assert_eq!(values(job, "cache-key"), ["${{ matrix.cache }}"]);
+        assert!(caches.iter().all(|cache| cache.starts_with("budgets")));
+    }
+
     #[derive(clap::Parser)]
     struct Parsed {
         #[command(flatten)]
