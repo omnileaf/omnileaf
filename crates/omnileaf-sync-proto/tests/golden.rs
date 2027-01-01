@@ -322,7 +322,9 @@ enum ValueInput {
     Null,
     Bool(bool),
     Unsigned(u64),
+    Bytes(String),
     Text(String),
+    List(Vec<Self>),
 }
 
 impl From<ValueInput> for Value {
@@ -331,7 +333,9 @@ impl From<ValueInput> for Value {
             ValueInput::Null => Self::Null,
             ValueInput::Bool(flag) => Self::Bool(flag),
             ValueInput::Unsigned(number) => Self::Unsigned(number),
+            ValueInput::Bytes(digits) => Self::Bytes(unhex(&digits)),
             ValueInput::Text(text) => Self::Text(text),
+            ValueInput::List(items) => Self::List(items.into_iter().map(Self::from).collect()),
         }
     }
 }

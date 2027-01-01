@@ -887,7 +887,7 @@ fn page(value: &Value) -> Result<Option<u32>, OtherKind> {
     match value {
         Value::Null => Ok(None),
         Value::Unsigned(page) => u32::try_from(*page).map(Some).map_err(|_| OtherKind),
-        Value::Bool(_) | Value::Text(_) => Err(OtherKind),
+        Value::Bool(_) | Value::Bytes(_) | Value::Text(_) | Value::List(_) => Err(OtherKind),
     }
 }
 
@@ -895,7 +895,7 @@ fn text(value: &Value) -> Result<Option<String>, OtherKind> {
     match value {
         Value::Null => Ok(None),
         Value::Text(text) => Ok(Some(text.clone())),
-        Value::Bool(_) | Value::Unsigned(_) => Err(OtherKind),
+        Value::Bool(_) | Value::Unsigned(_) | Value::Bytes(_) | Value::List(_) => Err(OtherKind),
     }
 }
 
@@ -903,7 +903,7 @@ fn unsigned(value: &Value) -> Result<Option<u64>, OtherKind> {
     match value {
         Value::Null => Ok(None),
         Value::Unsigned(number) => Ok(Some(*number)),
-        Value::Bool(_) | Value::Text(_) => Err(OtherKind),
+        Value::Bool(_) | Value::Bytes(_) | Value::Text(_) | Value::List(_) => Err(OtherKind),
     }
 }
 
@@ -911,6 +911,6 @@ fn flag(value: &Value) -> Result<Option<bool>, OtherKind> {
     match value {
         Value::Null => Ok(None),
         Value::Bool(flag) => Ok(Some(*flag)),
-        Value::Unsigned(_) | Value::Text(_) => Err(OtherKind),
+        Value::Unsigned(_) | Value::Bytes(_) | Value::Text(_) | Value::List(_) => Err(OtherKind),
     }
 }
