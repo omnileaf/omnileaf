@@ -1,9 +1,24 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import {
   ANDROID_TEST_APP_ID,
   ANDROID_TEST_MAIN_COMPONENT,
   adbShell,
 } from "./android-settings.ts";
-import { plainShare, type Screen, screenNow } from "./screen-pixels.ts";
+import {
+  FAILED_SCREENS,
+  fileNameFor,
+  type FinishedTest,
+  hasFailed,
+} from "./failed-screen.ts";
+import {
+  plainShare,
+  pngOfScreen,
+  type Screen,
+  screenNow,
+} from "./screen-pixels.ts";
+import { waitUntilPanelGone } from "./system-panel.ts";
 import { pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const RECENTS_KEY = "APP_SWITCH";
@@ -60,15 +75,44 @@ export async function stillScreen(): Promise<Screen> {
   );
 }
 
-/** Opens recent apps over the app and answers with how much of the app's card one colour fills. */
-export async function openRecents(): Promise<number> {
+export async function showRecents(): Promise<void> {
   await adbShell("input", "keyevent", RECENTS_KEY);
   await waitForLauncherFocus();
+  await waitUntilPanelGone();
+}
+
+/** Opens recent apps over the app and answers with how much of the app's card one colour fills. */
+export async function openRecents(): Promise<number> {
+  await showRecents();
   return cardPlainness();
 }
 
+/** The picture the last answer was read from, kept because the screen has often moved on by the time its test has failed. */
+let judged: Screen | undefined;
+
 export async function cardPlainness(): Promise<number> {
-  return plainShare(await stillScreen(), MIDDLE_OF_THE_CARD);
+  judged = undefined;
+  judged = await stillScreen();
+  return plainShare(judged, MIDDLE_OF_THE_CARD);
+}
+
+/** Forgets the picture after each test, so a later failure never saves one that isn't its own, and never throws, so what comes after it still runs. */
+export async function saveJudgedScreen(test: FinishedTest): Promise<void> {
+  const screen = judged;
+  judged = undefined;
+  if (screen === undefined || !hasFailed(test)) {
+    return;
+  }
+  const name = fileNameFor(test);
+  try {
+    await mkdir(FAILED_SCREENS, { recursive: true });
+    await writeFile(
+      join(FAILED_SCREENS, `${name}.judged.png`),
+      pngOfScreen(screen),
+    );
+  } catch (error) {
+    console.error(`could not save the judged screen ${name}:`, error);
+  }
 }
 
 /** Looks in the views of the app's newest screen. */

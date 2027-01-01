@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+import { pngFile } from "./png.ts";
+
 const ADB_TIMEOUT_MS = 30_000;
 const RAW_SCREEN_LIMIT = 64 * 1024 * 1024;
 const HEADER_BYTES = 16;
@@ -55,4 +57,15 @@ export function plainShare(
     }
   }
   return Math.max(...counts.values()) / looked;
+}
+
+export function pngOfScreen({ width, height, pixels }: Screen): Buffer {
+  const rowBytes = width * PIXEL_BYTES;
+  const rows = Buffer.concat(
+    Array.from({ length: height }, (_, row) => [
+      Buffer.from([0]),
+      pixels.subarray(row * rowBytes, (row + 1) * rowBytes),
+    ]).flat(),
+  );
+  return pngFile({ width, height, colours: "rgba", rows });
 }

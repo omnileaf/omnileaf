@@ -1,6 +1,8 @@
+import { inflateSync } from "node:zlib";
+
 import { describe, expect, test } from "vitest";
 
-import { plainShare, readRawScreen } from "./screen-pixels.ts";
+import { plainShare, pngOfScreen, readRawScreen } from "./screen-pixels.ts";
 
 const WHITE = 0xffffffff;
 const GREEN = 0xff00ff00;
@@ -40,5 +42,23 @@ describe("a picture of the screen", () => {
     expect(() => readRawScreen(rawScreen(4, 2, [WHITE]))).toThrow(
       "no whole picture",
     );
+  });
+
+  test("is kept as a file with every pixel in its place", () => {
+    const png = pngOfScreen(halves);
+    const dataAt = png.indexOf("IDAT");
+    const data = png.subarray(
+      dataAt + 4,
+      dataAt + 4 + png.readUInt32BE(dataAt - 4),
+    );
+    const white = [255, 255, 255, 255];
+    const green = [0, 255, 0, 255];
+
+    expect(png.subarray(1, 4).toString("latin1")).toBe("PNG");
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([4, 2]);
+    expect([...inflateSync(data)]).toEqual([
+      ...[0, ...white, ...white, ...green, ...white],
+      ...[0, ...white, ...white, ...white, ...green],
+    ]);
   });
 });

@@ -10,6 +10,7 @@ import type { Session } from "./webdriver.ts";
 export const TEST_RESULTS = fileURLToPath(
   new URL("../../test-results/", import.meta.url),
 );
+export const FAILED_SCREENS = join(TEST_RESULTS, "failed-screens");
 export const APP_START_FILES = join(TEST_RESULTS, "app-start");
 const NOT_IN_FILE_NAMES = /[^a-z0-9]+/g;
 
@@ -119,7 +120,7 @@ export async function saveFailedScreen(
   session: Session,
   test: FinishedTest,
   deviceKind: DeviceKind | undefined,
-  folder = join(TEST_RESULTS, "failed-screens"),
+  folder = FAILED_SCREENS,
 ): Promise<void> {
   const name = fileNameFor(test);
   try {

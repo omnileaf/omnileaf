@@ -1,13 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  expect,
-  onTestFinished,
-  test,
-} from "vitest";
+import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
 
 import { withoutKeptActivities } from "./always-finish.ts";
 import {
@@ -31,6 +24,7 @@ import {
   openLibrarySettings,
   shownPage,
 } from "./app-session.ts";
+import type { FinishedTest } from "./failed-screen.ts";
 import {
   cancelFilesPicker,
   useSampleLibraryFromFiles,
@@ -40,6 +34,8 @@ import {
   isAppFocused,
   isPageCovered,
   openRecents,
+  saveJudgedScreen,
+  showRecents,
   stillScreen,
   tapTheCard,
   waitForAppFocus,
@@ -47,8 +43,9 @@ import {
 import { chooseOnTheIcon } from "./icon-action-intent.ts";
 import { showTheOnlyPage } from "./restarted-app.ts";
 import { closeSettings, useSettingsBesideTheApp } from "./split-screen.ts";
+import { openPanel } from "./system-panel.ts";
 import { turnByHand } from "./turned-phone.ts";
-import { pollUntil, xpath } from "./webdriver.ts";
+import { pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
 const SYSTEM_TIMEOUT_MS = 30_000;
@@ -84,7 +81,32 @@ async function animateTheSystem(): Promise<void> {
   }
 }
 
-describeOnEmulator("the recent apps card with app lock on", (appSession) => {
+/** Asks more than once, and never waits on one start, since another app still opening can hold it up or take the front straight after. */
+async function comeBack(): Promise<void> {
+  await adbShell("cmd", "statusbar", "collapse");
+  await pollUntil(
+    async () => {
+      if (await isAppFocused()) {
+        return true;
+      }
+      await adbShell("am", "start", "-n", ANDROID_TEST_MAIN_COMPONENT);
+      return undefined;
+    },
+    SYSTEM_TIMEOUT_MS,
+    "the app in use",
+  );
+}
+
+/** Leaves recent apps only once a failed test's screens are saved. */
+async function keepScreensAndComeBack(
+  _session: Session,
+  finished: FinishedTest,
+): Promise<void> {
+  await saveJudgedScreen(finished);
+  await comeBack();
+}
+
+function recentAppsCard(appSession: () => Session): void {
   let removeScreenLock: (() => Promise<void>) | undefined;
 
   useSampleLibraryFromFiles(appSession);
@@ -99,26 +121,8 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
     await turnAppLockOff(appSession()).finally(removeScreenLock);
   }, TEST_TIMEOUT_MS);
 
-  afterEach(comeBack);
-
   async function press(key: string): Promise<void> {
     await adbShell("input", "keyevent", key);
-  }
-
-  /** Asks more than once, and never waits on one start, since another app still opening can hold it up or take the front straight after. */
-  async function comeBack(): Promise<void> {
-    await adbShell("cmd", "statusbar", "collapse");
-    await pollUntil(
-      async () => {
-        if (await isAppFocused()) {
-          return true;
-        }
-        await adbShell("am", "start", "-n", ANDROID_TEST_MAIN_COMPONENT);
-        return undefined;
-      },
-      SYSTEM_TIMEOUT_MS,
-      "the app in use",
-    );
   }
 
   /** Pressing Recents twice switches to this app, which opens anew in several steps since Android has stopped it. */
@@ -131,7 +135,8 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
 
   /** Android's launcher can leave the card half off a small screen the first time recent apps opens after a start. */
   async function openRecentsForTheFirstTime(): Promise<void> {
-    await openRecents();
+    await showRecents();
+    await stillScreen();
     await comeBack();
   }
 
@@ -164,7 +169,7 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
     { timeout: TEST_TIMEOUT_MS },
     async (panel) => {
       await animateTheSystem();
-      await adbShell("cmd", "statusbar", `expand-${panel}`);
+      await openPanel(panel);
       await waitForAppFocus(false);
       await stillScreen();
 
@@ -331,4 +336,10 @@ describeOnEmulator("the recent apps card with app lock on", (appSession) => {
       expect(await isPageCovered()).toBe(false);
     },
   );
-});
+}
+
+describeOnEmulator(
+  "the recent apps card with app lock on",
+  recentAppsCard,
+  keepScreensAndComeBack,
+);
