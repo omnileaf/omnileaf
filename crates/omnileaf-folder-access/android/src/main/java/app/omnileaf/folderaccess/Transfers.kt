@@ -145,6 +145,9 @@ internal class Transfers<in D : Closeable>(
         private var process: Process? = null
         private var exchange: Exchange? = null
         private var isAsking = false
+
+        /** False from the start, as a helper opens the document before it is asked anything. */
+        private var hasAnswered = false
         private var isOver = false
 
         fun begin(serve: (process: Int) -> Exchange) {
@@ -200,6 +203,7 @@ internal class Transfers<in D : Closeable>(
                     wait.process.waits -= wait
                     changed.signalAll()
                     isAsking = false
+                    hasAnswered = hasAnswered || isAnswered
                     if (isOver) {
                         letGo()
                     } else if (!isAnswered) {
@@ -223,7 +227,7 @@ internal class Transfers<in D : Closeable>(
         /** Ends the process too unless it only waits to be asked, since nothing else frees it from a silent provider. */
         fun endNow() =
             lock.withLock {
-                val isIdle = !isOver && !isAsking && exchange != null
+                val isIdle = !isOver && !isAsking && hasAnswered
                 val isLeftStuck = exchange in process?.stuck.orEmpty()
                 if (!isIdle && (!isOver || isLeftStuck)) process?.let(::retire)
                 stop()

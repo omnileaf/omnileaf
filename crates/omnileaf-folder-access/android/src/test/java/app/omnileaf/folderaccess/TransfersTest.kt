@@ -586,6 +586,19 @@ class TransfersTest {
     }
 
     @Test
+    fun `a read ended before its first answer is asked for frees its process too`() {
+        val transfer = transfers.Transfer()
+        transfer.begin { process -> helper.serve(process, silent(), HelperWork.READ) }
+
+        transfer.endNow()
+
+        assertTrue(helper.exchanges.single().isClosed)
+        assertEquals(listOf(0), helper.ended)
+        assertReads()
+        assertEquals(listOf(0, 1), helper.served)
+    }
+
+    @Test
     fun `a read already given up on is ended too`() {
         val document = silent()
         val ending = TransferEnding()
