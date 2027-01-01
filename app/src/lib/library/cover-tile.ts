@@ -224,8 +224,10 @@ const ANDROID_COVER = `${NATIVE_TILE.cover} max-medium:border-0 max-medium:has-[
 
 export const ANDROID_PICKED_COVER = `${NO_PICKED_RING_ON_PHONES} max-medium:bg-chip/76 max-medium:has-[>img:not([data-failed])]:bg-transparent max-medium:[&>img]:bg-chip max-medium:[&>img[data-failed]]:invisible max-medium:*:not-data-[slot=badge]:opacity-76 max-medium:mx-2xs max-medium:mbs-2xs`;
 
-export const ANDROID_PICKED_TILE =
-  "max-medium:relative max-medium:isolate max-medium:aria-checked:grow max-medium:aria-checked:pbe-xs max-medium:aria-checked:before:absolute max-medium:aria-checked:before:inset-x-none max-medium:aria-checked:before:inset-bs-[var(--picked-room,0px)] max-medium:aria-checked:before:inset-be-[var(--picked-below,0px)] max-medium:aria-checked:before:z-behind max-medium:aria-checked:before:rounded-native-picked-tile max-medium:aria-checked:before:bg-native-cover-accent";
+const ANDROID_PICKED_PROGRESS =
+  "max-medium:aria-checked:[--native-color-progress-fill:var(--native-color-on-cover-accent)] max-medium:aria-checked:[--native-color-progress-rest:color-mix(in_oklab,var(--native-color-on-cover-accent)_30%,transparent)]";
+
+export const ANDROID_PICKED_TILE = `${ANDROID_PICKED_PROGRESS} max-medium:relative max-medium:isolate max-medium:aria-checked:grow max-medium:aria-checked:pbe-xs max-medium:aria-checked:before:absolute max-medium:aria-checked:before:inset-x-none max-medium:aria-checked:before:inset-bs-[var(--picked-room,0px)] max-medium:aria-checked:before:inset-be-[var(--picked-below,0px)] max-medium:aria-checked:before:z-behind max-medium:aria-checked:before:rounded-native-picked-tile max-medium:aria-checked:before:bg-native-cover-accent`;
 
 const NATIVE_DOWNLOADED =
   "max-medium:block-native-downloaded-mark max-medium:inline-native-downloaded-mark";

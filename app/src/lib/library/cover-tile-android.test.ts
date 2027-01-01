@@ -633,6 +633,33 @@ test("sets a chosen Android tile's title and book count on the accent's text col
   ]).toEqual([LIGHT_ON_ACCENT, LIGHT_ON_ACCENT]);
 });
 
+test.each(["light", "dark"])(
+  "shows how far a chosen Android series is read against its panel in the %s theme",
+  async (theme) => {
+    document.documentElement.dataset.theme = theme;
+    const tile = tileOf(
+      await choosing("grid", {
+        ...DEFAULT_LIBRARY_VIEW.onCovers,
+        showsReadingProgress: true,
+      }),
+      "true",
+    );
+    const parts = [
+      ...(tile.querySelector('[role="progressbar"]')?.children ?? []),
+    ];
+
+    expect(parts.map((part) => getComputedStyle(part).backgroundColor)).toEqual(
+      [
+        resolvedColour("--color-native-on-cover-accent", "backgroundColor"),
+        resolvedColour(
+          "color-mix(in oklab, var(--color-native-on-cover-accent) 30%, transparent)",
+          "backgroundColor",
+        ),
+      ],
+    );
+  },
+);
+
 test("leaves an unchosen Android tile without a frame and its cover at full strength", async () => {
   const tile = tileOf(await choosing("grid"), "false");
   const cover = coverOf(tile);
