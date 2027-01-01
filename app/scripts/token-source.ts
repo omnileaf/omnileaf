@@ -35,6 +35,7 @@ export const MODES = [
   "contrast-high",
   "contrast-more",
   "transparency-reduced",
+  "reader-bars-solid",
   "colours-wallpaper",
   "tap-targets-larger",
   "text-size-larger",
@@ -48,10 +49,11 @@ const MODE_PLATFORM: Record<Mode, readonly Platform[]> = {
   "contrast-high": ["android"],
   "contrast-more": ["ios", "macos"],
   "transparency-reduced": ["ios", "windows"],
+  "reader-bars-solid": ["ios"],
   "colours-wallpaper": ["android", "windows"],
-  "tap-targets-larger": ["android"],
-  "text-size-larger": ["android"],
-  "text-size-largest": ["android"],
+  "tap-targets-larger": ["android", "ios"],
+  "text-size-larger": ["android", "ios"],
+  "text-size-largest": ["android", "ios"],
 };
 
 export interface ModeValue {

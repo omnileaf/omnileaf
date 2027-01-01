@@ -81,8 +81,8 @@
   --native-text-button-small: calc(0.9375rem * var(--text-scale));
   --native-leading-button: calc(1.25 / 0.9375);
   --native-leading-button-small: calc(1.25 / 0.9375);
-  --native-weight-button: 400;
-  --native-weight-button-large: 400;
+  --native-weight-button: var(--font-weight-regular);
+  --native-weight-button-large: var(--font-weight-regular);
   --native-tracking-button: -0.23px;
   --native-spacing-icon: 1.375rem;
   --native-color-switch-thumb-pressed-off: var(--native-color-switch-thumb-off);
@@ -111,8 +111,8 @@
   --native-radius-segment-selected: 999px;
   --native-text-segment: calc(0.8125rem * var(--text-scale));
   --native-leading-segment: calc(1.125 / 0.8125);
-  --native-weight-segment: 510;
-  --native-weight-segment-selected: 590;
+  --native-weight-segment: var(--ios-weight-medium);
+  --native-weight-segment-selected: var(--ios-weight-semibold);
   --native-tracking-segment: -0.08px;
   --native-shadow-segment-lift: 0 3px 36px rgba(0, 0, 0, 0.05);
   --native-spacing-progress-gap: 0px;
@@ -161,7 +161,7 @@
   --native-text-row-title: calc(1.0625rem * var(--text-scale));
   --native-leading-row-title: calc(1.375 / 1.0625);
   --native-tracking-row-title: -0.43px;
-  --native-weight-row-title: 400;
+  --native-weight-row-title: var(--font-weight-regular);
   --native-text-row-subtitle: calc(0.9375rem * var(--text-scale));
   --native-leading-row-subtitle: calc(1.25 / 0.9375);
   --native-tracking-row-subtitle: -0.23px;
@@ -196,22 +196,22 @@
   --native-tracking-button-large: -0.43px;
   --native-text-page-title: calc(2.125rem * var(--text-scale));
   --native-leading-page-title: calc(41 / 34);
-  --native-weight-page-title: 700;
+  --native-weight-page-title: var(--font-weight-bold);
   --native-tracking-page-title: 0.4px;
   --native-text-large-title: calc(2.125rem * var(--text-scale));
   --native-leading-large-title: calc(41 / 34);
-  --native-weight-large-title: 700;
+  --native-weight-large-title: var(--font-weight-bold);
   --native-tracking-large-title: 0.4px;
   --native-text-bar-title: calc(1.0625rem * var(--text-scale));
   --native-leading-bar-title: calc(22 / 17);
-  --native-weight-bar-button: 510;
-  --native-weight-bar-badge: 590;
-  --native-weight-tile-title: 590;
-  --native-weight-bar-title: 600;
+  --native-weight-bar-button: var(--ios-weight-medium);
+  --native-weight-bar-badge: var(--ios-weight-semibold);
+  --native-weight-tile-title: var(--ios-weight-semibold);
+  --native-weight-bar-title: var(--font-weight-semibold);
   --native-tracking-bar-title: -0.43px;
   --native-text-title-bar-title: calc(1.0625rem * var(--text-scale));
   --native-leading-title-bar-title: calc(22 / 17);
-  --native-weight-title-bar-title: 600;
+  --native-weight-title-bar-title: var(--font-weight-semibold);
   --native-tracking-title-bar-title: -0.43px;
   --native-text-title-bar-status: var(--text-small);
   --native-leading-title-bar-status: var(--text-small--line-height);
@@ -270,13 +270,13 @@
   --native-spacing-tab-cell: 84px;
   --native-text-tab: 0.625rem;
   --native-leading-tab: calc(12 / 10);
-  --native-weight-tab: 590;
+  --native-weight-tab: var(--ios-weight-semibold);
   --native-tracking-tab: 0;
   --native-text-tab-bar-label: 0.625rem;
   --native-tracking-tab-bar-label: 0;
   --native-text-search-field: 1.0625rem;
   --native-leading-search-field: calc(22 / 17);
-  --native-weight-search-field: 400;
+  --native-weight-search-field: var(--font-weight-regular);
   --native-tracking-search-field: -0.43px;
   --native-radius-cover: 6px;
   --native-radius-picked-tile: 6px;
@@ -310,7 +310,7 @@
   --native-spacing-action-sheet: min(300px, calc(100% - 32px));
   --native-spacing-action-sheet-inset: 14px;
   --native-spacing-action-sheet-bottom: max(var(--spacing-safe-bottom), var(--spacing-lg));
-  --native-weight-action-sheet-action: 590;
+  --native-weight-action-sheet-action: var(--ios-weight-semibold);
   --native-spacing-action-group: min(100%, 330px);
   --native-radius-sheet: 38px;
   --native-spacing-sheet-medium: 50dvh;
@@ -347,13 +347,13 @@
   --native-spacing-notice-end: 6px;
   --native-spacing-notice-action: 36px;
   --native-spacing-notice-action-inline: 14px;
-  --native-weight-group-header: 590;
+  --native-weight-group-header: var(--ios-weight-semibold);
   --native-text-group-footer: calc(0.8125rem * var(--text-scale));
   --native-leading-group-footer: calc(18 / 13);
   --native-tracking-group-footer: -0.08px;
   --native-text-group-heading: calc(1.25rem * var(--text-scale));
   --native-leading-group-heading: calc(25 / 20);
-  --native-weight-group-heading: 590;
+  --native-weight-group-heading: var(--ios-weight-semibold);
   --native-tracking-group-heading: -0.45px;
   --native-spacing-search-scope-gap: var(--spacing-sm);
   --native-spacing-search-scope-bar-block: var(--spacing-sm);
@@ -361,15 +361,15 @@
   --native-spacing-search-scope-chip-inline: var(--spacing-lg);
   --native-text-notice-title: calc(0.9375rem * var(--text-scale));
   --native-leading-notice-title: calc(20 / 15);
-  --native-weight-notice-title: 590;
+  --native-weight-notice-title: var(--ios-weight-semibold);
   --native-tracking-notice-title: -0.23px;
   --native-text-notice-body: calc(0.8125rem * var(--text-scale));
   --native-leading-notice-body: calc(18 / 13);
-  --native-weight-notice-body: 400;
+  --native-weight-notice-body: var(--font-weight-regular);
   --native-tracking-notice-body: -0.08px;
   --native-text-notice-label: calc(0.9375rem * var(--text-scale));
   --native-leading-notice-label: calc(20 / 15);
-  --native-weight-notice-label: 590;
+  --native-weight-notice-label: var(--ios-weight-semibold);
   --native-tracking-notice-label: -0.23px;
   --native-text-label-small: var(--text-overline);
   --native-leading-label-small: var(--text-overline--line-height);
@@ -410,29 +410,29 @@
   --native-text-end-title: calc(1.375rem * var(--text-scale));
   --native-leading-end-title: calc(28 / 22);
   --native-tracking-end-title: -0.26px;
-  --native-weight-end-title: 700;
+  --native-weight-end-title: var(--font-weight-bold);
   --native-text-end-stat: calc(1.25rem * var(--text-scale));
   --native-leading-end-stat: calc(25 / 20);
   --native-tracking-end-stat: -0.45px;
-  --native-weight-end-stat: 590;
+  --native-weight-end-stat: var(--ios-weight-semibold);
   --native-text-end-book: calc(1.25rem * var(--text-scale));
   --native-leading-end-book: calc(25 / 20);
   --native-tracking-end-book: -0.45px;
-  --native-weight-end-book: 600;
+  --native-weight-end-book: var(--font-weight-semibold);
   --native-text-end-card-title: calc(1.375rem * var(--text-scale));
   --native-leading-end-card-title: calc(28 / 22);
   --native-tracking-end-card-title: -0.26px;
-  --native-weight-end-card-title: 700;
+  --native-weight-end-card-title: var(--font-weight-bold);
   --native-text-end-stat-label: calc(0.8125rem * var(--text-scale));
   --native-leading-end-stat-label: calc(18 / 13);
   --native-tracking-end-stat-label: -0.08px;
-  --native-weight-end-stat-label: 400;
+  --native-weight-end-stat-label: var(--font-weight-regular);
   --native-color-accent-hover: #00000000;
   --native-color-accent-pressed: #00000000;
   --native-spacing-book-progress: 56px;
   --native-text-tab-label: var(--text-small);
   --native-leading-tab-label: var(--text-small--line-height);
-  --native-weight-tab-label: 500;
+  --native-weight-tab-label: var(--font-weight-medium);
   --native-tracking-tab-label: 0;
   --native-spacing-tab-min: 0px;
   --native-spacing-tab-block-start: 0px;
@@ -455,14 +455,14 @@
   --native-text-empty: calc(1.375rem * var(--text-scale));
   --native-leading-empty: calc(28 / 22);
   --native-tracking-empty: 0;
-  --native-weight-empty-title: 590;
-  --native-weight-empty-body: 510;
+  --native-weight-empty-title: var(--ios-weight-semibold);
+  --native-weight-empty-body: var(--ios-weight-medium);
   --native-spacing-command-hover-block: 0px;
   --native-spacing-command-hover-inline: 0px;
   --native-spacing-command-icon: 0px;
   --native-text-command-label: calc(0.75rem * var(--text-scale));
   --native-leading-command-label: calc(16 / 12);
-  --native-weight-command-label: 400;
+  --native-weight-command-label: var(--font-weight-regular);
   --native-spacing-fast-scroll-thumb: 0.375rem;
   --native-spacing-fast-scroll-thumb-grabbed: 0.375rem;
   --native-spacing-fast-scroll-thumb-length: 2.75rem;
@@ -553,7 +553,7 @@
   --native-spacing-text-field-tall: var(--spacing-textarea);
   --native-text-first-launch-title: calc(1.75rem * var(--text-scale));
   --native-leading-first-launch-title: calc(34 / 28);
-  --native-weight-first-launch-title: 700;
+  --native-weight-first-launch-title: var(--font-weight-bold);
   --native-tracking-first-launch-title: 0.38px;
   --native-text-first-launch-lede: calc(1.0625rem * var(--text-scale));
   --native-leading-first-launch-lede: calc(22 / 17);
@@ -571,7 +571,7 @@
   --native-tracking-tile-title: 0;
   --native-text-tile-meta: var(--text-caption);
   --native-leading-tile-meta: var(--text-caption--line-height);
-  --native-weight-tile-meta: var(--font-weight-normal);
+  --native-weight-tile-meta: var(--font-weight-regular);
   --native-tracking-tile-meta: 0;
   --native-text-count-badge: var(--text-caption);
   --native-text-cover-count: var(--text-caption);
@@ -584,7 +584,7 @@
   --native-tracking-bar-subtitle: 0;
   --native-text-collection-count: var(--text-small);
   --native-leading-collection-count: var(--text-small--line-height);
-  --native-weight-collection-count: var(--font-weight-normal);
+  --native-weight-collection-count: var(--font-weight-regular);
   --native-tracking-collection-count: 0;
   --native-text-continue-title: var(--text-body);
   --native-leading-continue-title: var(--text-body--line-height);
@@ -903,4 +903,44 @@
   --native-color-popover: #141414;
   --native-blur-popover: 0px;
   --native-color-notice: #141414;
+}
+
+:root[data-platform="ios"][data-reader-bars="solid"],
+:root[data-platform="ios"][data-reader-bars="solid"] [data-theme="light"] {
+  --native-color-reader-bar-fill: #f2f2f3;
+}
+
+:root[data-platform="ios"][data-reader-bars="solid"][data-theme="dark"],
+:root[data-platform="ios"][data-reader-bars="solid"] [data-theme="dark"] {
+  --native-color-reader-bar-fill: #141414;
+}
+
+:root[data-platform="ios"][data-tap-targets="larger"],
+:root[data-platform="ios"][data-tap-targets="larger"] [data-theme="light"] {
+  --native-spacing-target: 52px;
+}
+
+:root[data-platform="ios"][data-tap-targets="larger"][data-theme="dark"],
+:root[data-platform="ios"][data-tap-targets="larger"] [data-theme="dark"] {
+  --native-spacing-target: 52px;
+}
+
+:root[data-platform="ios"][data-text-size="larger"],
+:root[data-platform="ios"][data-text-size="larger"] [data-theme="light"] {
+  --native-scale-text: 1.15;
+}
+
+:root[data-platform="ios"][data-text-size="larger"][data-theme="dark"],
+:root[data-platform="ios"][data-text-size="larger"] [data-theme="dark"] {
+  --native-scale-text: 1.15;
+}
+
+:root[data-platform="ios"][data-text-size="largest"],
+:root[data-platform="ios"][data-text-size="largest"] [data-theme="light"] {
+  --native-scale-text: 1.3;
+}
+
+:root[data-platform="ios"][data-text-size="largest"][data-theme="dark"],
+:root[data-platform="ios"][data-text-size="largest"] [data-theme="dark"] {
+  --native-scale-text: 1.3;
 }
