@@ -455,6 +455,7 @@
     <QuickOpen
       platform={data.appInfo.platform}
       {quickOpen}
+      isSidebarHidden={sidebar.isHidden}
       usesStandIns={screenshotMode.isOn}
       finder={folderFinder}
       missingFolders={needsAttention.problems.flatMap((problem) =>

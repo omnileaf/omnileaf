@@ -37,6 +37,7 @@
   import { browserPreferenceStore } from "#lib/preferences/stored-preference.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import type { BookId } from "#lib/reader/opened-book.ts";
 
   import { isComposing } from "./composition";
@@ -78,6 +79,7 @@
   let {
     platform,
     quickOpen,
+    isSidebarHidden,
     usesStandIns,
     finder,
     missingFolders,
@@ -85,12 +87,14 @@
   }: {
     platform: Platform;
     quickOpen: QuickOpenState;
+    isSidebarHidden: boolean;
     usesStandIns: boolean;
     finder: Pick<FolderFinder, "find" | "findFrom">;
     missingFolders: readonly MissingFolder[];
     onListingChosen: () => void;
   } = $props();
 
+  const textScale = new TextScale();
   const isLinux = $derived(platform === "linux");
   const marksAway = $derived(marksBooksNotConnected(platform));
   let searchFailure = $state<string | undefined>();
@@ -476,8 +480,9 @@
       "inset-none mx-auto flex flex-col overflow-hidden rounded-dialog border border-border bg-card text-foreground fade-motion shadow-dialog block-fit max-inline-full android:rounded-android-xl android:border-0 android:bg-android-container-high linux:rounded-panel linux:border-transparent linux:bg-dialog",
       isUpright
         ? "inset-bs-quick-open-top-upright inline-quick-open-upright max-block-quick-open-height-upright"
-        : "inset-bs-quick-open-top inline-quick-open max-block-dialog-limit",
+        : "inset-bs-quick-open-top inline-quick-open max-block-dialog-limit linux:max-block-quick-open-limit linux:desktop-shell:inset-s-sidebar-desktop linux:desktop-shell:inline-auto linux:desktop-shell:max-inline-quick-open linux:sidebar-hidden:inset-s-sidebar-hidden",
     ]}
+    data-sidebar-hidden={isSidebarHidden || undefined}
     {...ownForm}
   >
     <Command.Root
@@ -493,7 +498,7 @@
           "border-be px-lg",
           isUpright
             ? "shrink-0 gap-lg border-android-outline min-block-quick-open-field"
-            : "gap-label border-border block-quick-open-field linux:gap-md linux:block-auto linux:min-block-quick-open-field",
+            : "gap-label border-border block-quick-open-field linux:shrink-0 linux:gap-md linux:block-auto linux:min-block-quick-open-field",
         ]}
       >
         {#if isUpright}
@@ -575,6 +580,7 @@
                     {usesStandIns}
                     isNotConnected={isAway(choice)}
                     isOneLine={isUpright}
+                    isTextLarge={textScale.isLarge}
                     words={text}
                     namesBook={namesBook(choice)}
                     onChoose={() => {

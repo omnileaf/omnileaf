@@ -46,6 +46,7 @@
     usesStandIns,
     isNotConnected = false,
     isOneLine = false,
+    isTextLarge = false,
     namesBook = false,
     words = "",
     onChoose,
@@ -56,6 +57,7 @@
     usesStandIns: boolean;
     isNotConnected?: boolean;
     isOneLine?: boolean;
+    isTextLarge?: boolean;
     /** Whether the one line names the book as well as its series. */
     namesBook?: boolean;
     /** What was typed, marked where a found title holds it. */
@@ -70,6 +72,9 @@
     readonly detail: string;
   }
 
+  const lineFits = $derived(
+    isTextLarge ? "line-clamp-2 wrap-break-word" : "truncate",
+  );
   const lookOf = $derived(usesStandIns ? standInLook : realLook);
 
   function resumed(entry: HistoryEntry): string {
@@ -280,7 +285,7 @@
       {const Icon = $derived(shown.icon)}
       <Icon size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
     {/if}
-    <span data-option-name class="flex-1 truncate text-small">
+    <span data-option-name class={["flex-1 text-small", lineFits]}>
       {#each titleParts as part, index (index)}{#if part.isMatch}<mark
             class="rounded-badge bg-accent/16 text-foreground"
           >
@@ -294,7 +299,9 @@
       <span
         data-option-detail
         class={[
-          "truncate text-caption max-inline-1/2",
+          "text-end text-caption",
+          isTextLarge ? "max-inline-2/5" : "max-inline-1/2",
+          lineFits,
           isActive ? "text-foreground" : "text-muted",
         ]}
       >
