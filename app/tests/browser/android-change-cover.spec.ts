@@ -60,6 +60,10 @@ const SCREENS = [
   { screen: "the sheet", open: openCoverSheet },
   ...FULL_SCREENS,
 ] as const;
+const TURNS = [
+  { way: "on its side", held: PHONE, turned: PHONE_ON_ITS_SIDE },
+  { way: "upright", held: PHONE_ON_ITS_SIDE, turned: PHONE },
+] as const;
 const SCREENSHOT_MODE_ON = JSON.stringify({ activity: { kind: "on" } });
 
 function titleField(page: Page): Locator {
@@ -426,6 +430,29 @@ test.describe(
           page.getByRole("group", { name: "Cover" }).getByText("Edited"),
         ).toBeVisible();
       });
+
+      for (const { way, held, turned } of TURNS) {
+        test(`keeps the Cover field and what was typed as a phone is turned ${way}`, async ({
+          context,
+        }) => {
+          const { page } = await openCoverPhone(context);
+          await page.setViewportSize(held);
+          await page.goto(`/series/${COVER_SERIES}/edit`);
+          const field = page.getByRole("group", { name: "Cover" });
+          await expect(field).toBeVisible();
+          await titleField(page).fill("The Harbour Gate");
+
+          for (const viewport of [turned, held]) {
+            await page.setViewportSize(viewport);
+
+            await expect
+              .poll(() => page.evaluate(() => innerWidth))
+              .toBe(viewport.width);
+            await expect(field).toBeVisible();
+            await expect(titleField(page)).toHaveValue("The Harbour Gate");
+          }
+        });
+      }
 
       test("offers another picture once the one placed is gone, and keeps every other edit", async ({
         context,
