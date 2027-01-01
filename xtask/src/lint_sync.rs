@@ -9,12 +9,14 @@ const PROJECTOR: &str = "crates/omnileaf-db/src/store/projector.rs";
 const REGISTER_WRITER: &str = "crates/omnileaf-db/src/store/register.rs";
 const LOCAL_WRITER: &str = "crates/omnileaf-db/src/store/local.rs";
 const SESSION_WRITER: &str = "crates/omnileaf-db/src/store/session.rs";
+const COVER_PICTURE_WRITER: &str = "crates/omnileaf-db/src/store/series_cover.rs";
 const SYNC_LOCAL: &str = "sync_local";
 const SYNC_REGISTER: &str = "sync_register";
 const SYNC_TABLE_WRITERS: &[(&str, &str)] = &[
     (SYNC_REGISTER, REGISTER_WRITER),
     (SYNC_LOCAL, LOCAL_WRITER),
     ("reading_session", SESSION_WRITER),
+    ("series_cover_picture", COVER_PICTURE_WRITER),
 ];
 const MIGRATIONS: &str = "crates/omnileaf-db/migrations/";
 const SYNC_LOCAL_SEED: &str = "crates/omnileaf-db/migrations/0005_create_sync_registers.sql";

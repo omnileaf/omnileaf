@@ -5,6 +5,7 @@ pub const MAX_SUMMARY_BYTES: usize = 256 * 1024;
 pub const MAX_LISTED_NAMES: usize = 1024;
 pub const MAX_HIDDEN_FILE_TYPES: usize = 1024;
 pub const MAX_FILE_TYPE_BYTES: usize = 255;
+pub const MAX_COVER_PICTURE_BYTES: usize = 1024 * 1024;
 
 pub const FEWEST_PHONE_COVERS_PER_ROW: u8 = 2;
 pub const MOST_PHONE_COVERS_PER_ROW: u8 = 5;

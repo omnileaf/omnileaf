@@ -48,6 +48,8 @@ pub enum Error {
     NameEmpty,
     #[error("keep a summary, or a list of people or tags, within its length limit")]
     TextTooLong,
+    #[error("keep a cover picture of {bytes} bytes, outside the 1 to {max} one holds")]
+    CoverPictureSize { bytes: usize, max: usize },
     #[error("open database {}", path.display())]
     Open {
         path: PathBuf,

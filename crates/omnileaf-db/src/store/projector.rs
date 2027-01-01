@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use omnileaf_sync_proto::{
-    BookId, BookmarkId, CategoryId, ProfileId, SeriesId, TagId, Value, norm,
+    BookId, BookmarkId, CategoryId, ChosenCover, PictureName, ProfileId, SeriesId, TagId, Value,
+    norm,
 };
-use rusqlite::{Connection, Params};
+use rusqlite::{Connection, OptionalExtension, Params};
 
 use crate::catalog::stored_id::stored_id;
 use crate::{
@@ -15,7 +16,7 @@ use crate::{
             SeriesEditKey,
         },
         local::current_profile,
-        read_inheritance, register,
+        read_inheritance, register, series_cover,
         series_edit::{EditedPerson, SeriesEdits, decode_people, decode_tags},
     },
     title_key::TitleCollation,
@@ -83,6 +84,10 @@ const CLEAR_SERIES_EDITS: [&str; 3] = [
     "DELETE FROM series_edit_person",
     "DELETE FROM series_edit_tag",
 ];
+const PICTURE_OF_SERIES: &str = "SELECT picture FROM series_cover WHERE series_id = ?1";
+const PROJECT_SERIES_COVER: &str = "INSERT INTO series_cover (series_id, picture) VALUES (?1, ?2)";
+const REMOVE_SERIES_COVER: &str = "DELETE FROM series_cover WHERE series_id = ?1";
+const CLEAR_SERIES_COVERS: &str = "DELETE FROM series_cover";
 const NO_ROLE: &str = "";
 const LAST_POSITION: i64 = i64::MAX;
 
@@ -439,6 +444,7 @@ enum Projection {
     Bookmark { id: BookmarkId, part: BookmarkPart },
     Label(LabelProjection),
     SeriesEdit(SeriesId),
+    SeriesCover(SeriesId),
     Removal { book: BookId, is_removed: bool },
 }
 
@@ -468,14 +474,19 @@ impl Projection {
             },
             Key::Label(key) => Self::Label(LabelProjection::of(key, value)?),
             Key::SeriesEdit(key) => {
-                let is_readable = match key {
-                    SeriesEditKey::Adult(_) => flag(value).is_ok(),
+                let series = key.series();
+                let (is_readable, projection) = match key {
+                    SeriesEditKey::Adult(_) => (flag(value).is_ok(), Self::SeriesEdit(series)),
                     SeriesEditKey::Title(_)
                     | SeriesEditKey::Summary(_)
                     | SeriesEditKey::People(_)
-                    | SeriesEditKey::Tags(_) => text(value).is_ok(),
+                    | SeriesEditKey::Tags(_) => (text(value).is_ok(), Self::SeriesEdit(series)),
+                    SeriesEditKey::Cover(_) => (
+                        matches!(value, Value::Null | Value::List(_)),
+                        Self::SeriesCover(series),
+                    ),
                 };
-                is_readable.then_some(Self::SeriesEdit(key.series()))?
+                is_readable.then_some(projection)?
             }
             Key::Removal(RemovalKey::Removed(book)) => Self::Removal {
                 book,
@@ -489,9 +500,11 @@ impl Projection {
             Self::Position { book, .. } | Self::Furthest { book, .. } | Self::Read { book, .. } => {
                 Some(book)
             }
-            Self::Bookmark { .. } | Self::Label(_) | Self::SeriesEdit(_) | Self::Removal { .. } => {
-                None
-            }
+            Self::Bookmark { .. }
+            | Self::Label(_)
+            | Self::SeriesEdit(_)
+            | Self::SeriesCover(_)
+            | Self::Removal { .. } => None,
         }
     }
 
@@ -500,8 +513,11 @@ impl Projection {
             Self::Position { page, .. } => row.position_page = page,
             Self::Furthest { page, .. } => row.furthest_page = page,
             Self::Read { is_read, .. } => row.is_read = is_read,
-            Self::Bookmark { .. } | Self::Label(_) | Self::SeriesEdit(_) | Self::Removal { .. } => {
-            }
+            Self::Bookmark { .. }
+            | Self::Label(_)
+            | Self::SeriesEdit(_)
+            | Self::SeriesCover(_)
+            | Self::Removal { .. } => {}
         }
     }
 
@@ -523,6 +539,10 @@ impl Projection {
         }
         if let Self::SeriesEdit(series) = self {
             project_series_edit(connection, *series)?;
+            return Ok(0);
+        }
+        if let Self::SeriesCover(series) = self {
+            change_series_cover(connection, *series)?;
             return Ok(0);
         }
         match *self {
@@ -547,7 +567,9 @@ impl Projection {
                 book,
                 is_removed: false,
             } => execute_kept(connection, REMOVE_REMOVED, [book.as_bytes()]),
-            Self::Bookmark { .. } | Self::Label(_) | Self::SeriesEdit(_) => Ok(0),
+            Self::Bookmark { .. } | Self::Label(_) | Self::SeriesEdit(_) | Self::SeriesCover(_) => {
+                Ok(0)
+            }
         }
     }
 }
@@ -613,6 +635,7 @@ fn series_edits_of(connection: &Connection, series: SeriesId) -> Result<SeriesEd
             SeriesEditKey::Adult(_) => {
                 edits.is_adult = flag(&value).ok().flatten() == Some(true);
             }
+            SeriesEditKey::Cover(_) => {}
         }
     }
     Ok(edits.normalized())
@@ -680,6 +703,39 @@ fn insert_edited_people_and_tags(
     Ok(())
 }
 
+/// Shows the cover a series' register holds now, and lets go of the picture shown until then once no other series shows it.
+fn change_series_cover(connection: &Connection, series: SeriesId) -> Result<(), Error> {
+    let shown: Option<PictureName> = connection
+        .prepare_cached(PICTURE_OF_SERIES)?
+        .query_row([series.as_bytes()], |row| {
+            series_cover::stored_picture_name(row, "picture")
+        })
+        .optional()?
+        .flatten();
+    execute_kept(connection, REMOVE_SERIES_COVER, [series.as_bytes()])?;
+    project_series_cover(connection, series)?;
+    if let Some(shown) = shown {
+        series_cover::forget_unless_shown(connection, shown)?;
+    }
+    Ok(())
+}
+
+/// Shows nothing for a kind of cover a later version knows, whose register stays as it is.
+fn project_series_cover(connection: &Connection, series: SeriesId) -> Result<(), Error> {
+    let key = Key::from(SeriesEditKey::Cover(series));
+    let chosen = register::read(connection, &key.address(ProfileId::shared()))?
+        .and_then(|register| Value::from_cbor(&register.value).ok())
+        .and_then(|value| ChosenCover::read(&value));
+    if let Some(chosen) = chosen {
+        execute_kept(
+            connection,
+            PROJECT_SERIES_COVER,
+            (series.as_bytes(), chosen.picture().as_bytes()),
+        )?;
+    }
+    Ok(())
+}
+
 pub(crate) fn reproject_series_edits(connection: &Connection) -> Result<(), Error> {
     let edited = connection
         .prepare("SELECT series_id FROM series_edit")?
@@ -729,7 +785,11 @@ fn rebuild_noting(connection: &Connection, mut noted: impl FnMut(Key)) -> Result
     connection.execute("DELETE FROM book_state", [])?;
     connection.execute("DELETE FROM book_bookmark", [])?;
     connection.execute("DELETE FROM book_removed", [])?;
-    for clear in CLEAR_LABELS.into_iter().chain(CLEAR_SERIES_EDITS) {
+    for clear in CLEAR_LABELS
+        .into_iter()
+        .chain(CLEAR_SERIES_EDITS)
+        .chain([CLEAR_SERIES_COVERS])
+    {
         connection.execute(clear, [])?;
     }
     let mut registers = 0_usize;
@@ -737,6 +797,7 @@ fn rebuild_noting(connection: &Connection, mut noted: impl FnMut(Key)) -> Result
     let mut bookmarks: BTreeMap<BookmarkId, BookmarkRow> = BTreeMap::new();
     let mut labels = LabelRows::default();
     let mut edited = BTreeSet::new();
+    let mut covered = BTreeSet::new();
     let mut removed = BTreeSet::new();
     for_each_shown(connection, |key, projection| {
         match (projection.book(), key) {
@@ -748,6 +809,9 @@ fn rebuild_noting(connection: &Connection, mut noted: impl FnMut(Key)) -> Result
                 if let Projection::Label(label) = projection {
                     labels.take(label);
                 }
+            }
+            (None, Key::SeriesEdit(SeriesEditKey::Cover(series))) => {
+                covered.insert(series);
             }
             (None, Key::SeriesEdit(edit)) => {
                 edited.insert(edit.series());
@@ -769,6 +833,10 @@ fn rebuild_noting(connection: &Connection, mut noted: impl FnMut(Key)) -> Result
     for series in edited {
         project_series_edit(connection, series)?;
     }
+    for series in covered {
+        project_series_cover(connection, series)?;
+    }
+    series_cover::forget_all_not_shown(connection)?;
     let mut bookmark = connection.prepare(PROJECT_BOOKMARK)?;
     for (id, row) in bookmarks.iter().filter(|(_, row)| row.is_bookmarked()) {
         if let Some((book, page)) = row.place(*id) {

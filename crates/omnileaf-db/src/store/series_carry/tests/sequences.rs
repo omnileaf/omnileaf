@@ -176,12 +176,14 @@ impl<const DEVICES: usize> Sequences<'_, DEVICES> {
         let expected = Shown {
             title: Some(winning_title(DEVICES, order, syncing).to_owned()),
             is_marked: shown.is_marked || !is_unmarked,
+            cover: shown.cover,
             ..Shown::everything()
         };
         assert_eq!(shown, expected, "{order:?} {syncing:?}");
         for device in &self.devices {
             assert_eq!(device.shown(named_series()), shown, "{order:?} {syncing:?}");
             assert_eq!(device.stored(), first.stored(), "{order:?} {syncing:?}");
+            assert!(device.holds_only_chosen_pictures(), "{order:?} {syncing:?}");
         }
         let after = self.devices.each_ref().map(Device::next_seq);
         assert_eq!(after, settled, "{order:?} {syncing:?}");

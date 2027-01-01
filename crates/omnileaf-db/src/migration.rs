@@ -125,6 +125,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0089_remember_the_series_each_took_over_from"),
     migration!("0090_start_no_book_marked_unread_by_its_furthest_page"),
     migration!("0091_remember_the_panels_saved"),
+    migration!("0092_keep_the_cover_chosen_for_each_series"),
 ];
 
 pub(crate) fn pending(

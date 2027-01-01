@@ -24,6 +24,7 @@ const META_SUMMARY: &str = "meta.summary";
 const META_PEOPLE: &str = "meta.people";
 const META_TAGS: &str = "meta.tags";
 const META_ADULT: &str = "meta.adult";
+const COVER: &str = "cover";
 const REMOVED: &str = "removed";
 const LIBRARY: &str = "library";
 const RESTORED: &str = "restored";
@@ -79,6 +80,7 @@ pub enum SeriesEditKey {
     People(SeriesId),
     Tags(SeriesId),
     Adult(SeriesId),
+    Cover(SeriesId),
 }
 
 impl SeriesEditKey {
@@ -89,7 +91,8 @@ impl SeriesEditKey {
             | Self::Summary(id)
             | Self::People(id)
             | Self::Tags(id)
-            | Self::Adult(id) => id,
+            | Self::Adult(id)
+            | Self::Cover(id) => id,
         }
     }
 
@@ -100,6 +103,7 @@ impl SeriesEditKey {
             Self::People(_) => META_PEOPLE,
             Self::Tags(_) => META_TAGS,
             Self::Adult(_) => META_ADULT,
+            Self::Cover(_) => COVER,
         };
         Address {
             profile: ProfileId::shared(),
@@ -120,6 +124,7 @@ impl SeriesEditKey {
             META_PEOPLE => Some(Self::People(series()?)),
             META_TAGS => Some(Self::Tags(series()?)),
             META_ADULT => Some(Self::Adult(series()?)),
+            COVER => Some(Self::Cover(series()?)),
             _ => None,
         })
     }
@@ -286,6 +291,7 @@ impl Key {
                 SeriesEditKey::People(_) => SeriesEditKey::People(series),
                 SeriesEditKey::Tags(_) => SeriesEditKey::Tags(series),
                 SeriesEditKey::Adult(_) => SeriesEditKey::Adult(series),
+                SeriesEditKey::Cover(_) => SeriesEditKey::Cover(series),
             })),
             Self::Label(LabelKey::SeriesCategory { category, .. }) => {
                 Some(Self::Label(LabelKey::SeriesCategory { series, category }))
@@ -412,6 +418,7 @@ mod tests {
             SeriesEditKey::People(series).into(),
             SeriesEditKey::Tags(series).into(),
             SeriesEditKey::Adult(series).into(),
+            SeriesEditKey::Cover(series).into(),
             RemovalKey::Removed(book).into(),
         ]
     }

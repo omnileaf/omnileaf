@@ -1,0 +1,123 @@
+use omnileaf_sync_proto::{BookId, ChosenCover, CoverPlacement, PictureName, PictureNameError};
+use rusqlite::{Connection, OptionalExtension, Row, types::Type};
+
+use crate::{Error, limits::MAX_COVER_PICTURE_BYTES};
+
+const KEEP: &str = "INSERT OR IGNORE INTO series_cover_picture (name, jpeg) VALUES (?1, ?2)";
+const KEPT: &str = "SELECT jpeg FROM series_cover_picture WHERE name = ?1";
+const IS_KEPT: &str = "SELECT EXISTS (SELECT 1 FROM series_cover_picture WHERE name = ?1)";
+const FORGET_UNLESS_SHOWN: &str = "DELETE FROM series_cover_picture WHERE name = ?1
+    AND NOT EXISTS (SELECT 1 FROM series_cover WHERE series_cover.picture = name)";
+const FORGET_ALL_NOT_SHOWN: &str = "DELETE FROM series_cover_picture
+    WHERE NOT EXISTS (SELECT 1 FROM series_cover WHERE series_cover.picture = name)";
+
+/// Where the picture of a chosen cover comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoverOrigin {
+    Page {
+        book: BookId,
+        index: u32,
+        placement: CoverPlacement,
+    },
+    Picture,
+}
+
+/// The JPEG drawn for a chosen cover, which this library keeps so the cover shows without the file it came from.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CoverPicture {
+    name: PictureName,
+    jpeg: Vec<u8>,
+}
+
+impl CoverPicture {
+    /// Names a JPEG of a size a library keeps.
+    pub fn new(jpeg: Vec<u8>) -> Result<Self, Error> {
+        if jpeg.is_empty() || jpeg.len() > MAX_COVER_PICTURE_BYTES {
+            return Err(Error::CoverPictureSize {
+                bytes: jpeg.len(),
+                max: MAX_COVER_PICTURE_BYTES,
+            });
+        }
+        Ok(Self {
+            name: PictureName::of(&jpeg),
+            jpeg,
+        })
+    }
+
+    #[must_use]
+    pub const fn name(&self) -> PictureName {
+        self.name
+    }
+
+    #[must_use]
+    pub fn jpeg(&self) -> &[u8] {
+        &self.jpeg
+    }
+}
+
+impl CoverOrigin {
+    pub(crate) const fn showing(self, picture: PictureName) -> ChosenCover {
+        match self {
+            Self::Page {
+                book,
+                index,
+                placement,
+            } => ChosenCover::Page {
+                book,
+                index,
+                placement,
+                picture,
+            },
+            Self::Picture => ChosenCover::Picture(picture),
+        }
+    }
+}
+
+/// Reads the JPEG kept for a chosen cover.
+pub fn cover_picture(connection: &Connection, name: PictureName) -> Result<Option<Vec<u8>>, Error> {
+    Ok(connection
+        .prepare_cached(KEPT)?
+        .query_row([name.as_bytes()], |row| row.get(0))
+        .optional()?)
+}
+
+/// Whether the library keeps the JPEG of a chosen cover, told without reading it.
+pub fn keeps_cover_picture(connection: &Connection, name: PictureName) -> Result<bool, Error> {
+    Ok(connection
+        .prepare_cached(IS_KEPT)?
+        .query_row([name.as_bytes()], |row| row.get(0))?)
+}
+
+pub(crate) fn keep(connection: &Connection, picture: &CoverPicture) -> Result<(), Error> {
+    connection
+        .prepare_cached(KEEP)?
+        .execute((picture.name.as_bytes(), &picture.jpeg))?;
+    Ok(())
+}
+
+pub(crate) fn forget_unless_shown(connection: &Connection, name: PictureName) -> Result<(), Error> {
+    connection
+        .prepare_cached(FORGET_UNLESS_SHOWN)?
+        .execute([name.as_bytes()])?;
+    Ok(())
+}
+
+pub(crate) fn forget_all_not_shown(connection: &Connection) -> Result<(), Error> {
+    connection.execute(FORGET_ALL_NOT_SHOWN, [])?;
+    Ok(())
+}
+
+pub(crate) fn stored_picture_name(
+    row: &Row<'_>,
+    column: &str,
+) -> rusqlite::Result<Option<PictureName>> {
+    let index = row.as_ref().column_index(column)?;
+    row.get_ref(index)?
+        .as_blob_or_null()?
+        .map(|bytes| {
+            PictureName::try_from(bytes).map_err(|error: PictureNameError| {
+                rusqlite::Error::FromSqlConversionFailure(index, Type::Blob, Box::new(error))
+            })
+        })
+        .transpose()
+}
