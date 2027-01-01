@@ -74,6 +74,25 @@ test.describe("the tab bar on an iPad", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
+  for (const edge of ["top", "bottom"] as const) {
+    test(`takes a tap at the ${edge} edge of the capsule as a tap on the tab there`, async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const [bar, tab] = await Promise.all([
+        boxOf(mainBar(page)),
+        boxOf(mainBar(page).getByRole("link", { name: "History" })),
+      ]);
+
+      await page.mouse.click(
+        tab.x + tab.width / 2,
+        edge === "top" ? bar.y + 1 : bar.y + bar.height - 1,
+      );
+
+      await expect(page).toHaveURL(/\/history$/);
+    });
+  }
+
   test("rings a tab inside its capsule when the keyboard reaches it", async ({
     page,
   }) => {
