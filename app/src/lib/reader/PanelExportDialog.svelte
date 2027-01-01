@@ -18,7 +18,11 @@
   } from "#lib/ipc/bindings.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
-  import { getSnackbarRoom, marksActionRow } from "#lib/notices/toast-room.ts";
+  import {
+    getSnackbarRoom,
+    keepsToastsBelowTopBar,
+    marksActionRow,
+  } from "#lib/notices/toast-room.ts";
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import {
     isPhoneOnItsSide,
@@ -507,7 +511,10 @@
 
 {#snippet pageChoices()}
   {#if stage.kind === "editing" && pages.length > 1}
-    <div class={["flex flex-none flex-wrap gap-sm", look.choices]}>
+    <div
+      {@attach look.isPage && keepsToastsBelowTopBar}
+      class={["flex flex-none flex-wrap gap-sm", look.choices]}
+    >
       {#each pages as option (option.path)}
         <Button
           look="confirm-cancel"
