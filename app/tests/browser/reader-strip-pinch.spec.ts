@@ -16,6 +16,8 @@ import {
   markStripSeen,
   NOT_STARTED,
   PAGE_COUNT,
+  PAGE_HEIGHT,
+  PAGE_WIDTH,
   pinchTo,
   pressControl,
   readerBook,
@@ -233,6 +235,53 @@ test.describe("a long strip under two fingers", { tag: "@native" }, () => {
     await expect(
       page.getByRole("button", { name: "Hide the controls", exact: true }),
     ).toBeAttached();
+  });
+});
+
+test.describe("a guided panel under two fingers", { tag: "@native" }, () => {
+  test.skip(
+    ({ hasTouch, platform }) =>
+      !hasTouch || (platform !== "android" && platform !== "ios"),
+    FINGERS_ONLY,
+  );
+  test.use({
+    reducedMotion: "reduce",
+    backend: {
+      ...DEFAULT_BACKEND,
+      openBook: () => readerBook(NOT_STARTED),
+      pagePanels: () => ({
+        kind: "panels",
+        size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
+        panels: [
+          { x: 0, y: 0, width: 1800, height: 900 },
+          { x: 0, y: 1000, width: 1800, height: 1500 },
+        ],
+      }),
+    } satisfies FakeBackend,
+  });
+
+  test("keeps the panel framed, and fits it on a double tap", async ({
+    page,
+    browserName,
+  }) => {
+    await openPages(page);
+    await pressControl(page.getByRole("button", { name: READER_MORE }));
+    const more = page.locator("[role=dialog], [role=menu]");
+    await settle(more.first());
+    await page.getByText("Guided panels", { exact: true }).click();
+    await expect(more).toHaveCount(0);
+    await expect(page.getByText("Panel 1 of 2").first()).toBeVisible();
+    const framed = await laidOut(page);
+
+    await pinchTheStrip(page, browserName);
+    expect(await scaleOf(page)).toBeGreaterThan(LARGER);
+    await framesPassed(page);
+
+    expect(await laidOut(page)).toEqual(framed);
+
+    await doubleTap(page, browserName, await onTheGlass(page, 0.5));
+    await expect.poll(() => scaleOf(page)).toBe(1);
+    expect(await laidOut(page)).toEqual(framed);
   });
 });
 
