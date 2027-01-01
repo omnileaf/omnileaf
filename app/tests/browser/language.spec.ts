@@ -34,49 +34,54 @@ test("follows the system language by default", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
 });
 
-test("shows the current language in its own name on General", async ({
-  page,
-}) => {
-  await openGeneral(page);
+test.describe("on Windows", () => {
+  testOnlyInItsWebview("windows");
+  test.use(onPlatform("windows"));
 
-  const current = languageRow(page).locator("[lang]");
+  test("shows the current language in its own name on General", async ({
+    page,
+  }) => {
+    await openGeneral(page);
 
-  await expect(current).toHaveText("English");
-  await expect(current).toHaveAttribute("lang", "en");
-});
+    const current = languageRow(page).locator("[lang]");
 
-test("picks a language and comes back to General", async ({ page }) => {
-  await openGeneral(page);
-  const english = page.getByRole("radio", { name: "English", exact: true });
-
-  await languageRow(page).click();
-  await expect(page).toHaveURL("/settings/general/language");
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Language" }),
-  ).toBeFocused();
-  await english.click();
-  await expect(english).toBeChecked();
-  await page
-    .getByRole("link", { name: "Back to General", exact: true })
-    .filter({ visible: true })
-    .click();
-
-  await expect(page).toHaveURL("/settings/general");
-  await expect(languageRow(page)).toContainText("English");
-});
-
-test("points the Language row's chevron toward the end of the line in a right-to-left language", async ({
-  page,
-}) => {
-  await openGeneral(page);
-  await page.evaluate(() => {
-    document.documentElement.dir = "rtl";
+    await expect(current).toHaveText("English");
+    await expect(current).toHaveAttribute("lang", "en");
   });
 
-  await expect(languageRow(page).locator("svg, [data-icon]")).toHaveCSS(
-    "scale",
-    "-1 1",
-  );
+  test("picks a language and comes back to General", async ({ page }) => {
+    await openGeneral(page);
+    const english = page.getByRole("radio", { name: "English", exact: true });
+
+    await languageRow(page).click();
+    await expect(page).toHaveURL("/settings/general/language");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Language" }),
+    ).toBeFocused();
+    await english.click();
+    await expect(english).toBeChecked();
+    await page
+      .getByRole("link", { name: "Back to General", exact: true })
+      .filter({ visible: true })
+      .click();
+
+    await expect(page).toHaveURL("/settings/general");
+    await expect(languageRow(page)).toContainText("English");
+  });
+
+  test("points the Language row's chevron toward the end of the line in a right-to-left language", async ({
+    page,
+  }) => {
+    await openGeneral(page);
+    await page.evaluate(() => {
+      document.documentElement.dir = "rtl";
+    });
+
+    await expect(languageRow(page).locator("svg, [data-icon]")).toHaveCSS(
+      "scale",
+      "-1 1",
+    );
+  });
 });
 
 test.describe("on Android", () => {
@@ -161,7 +166,11 @@ test.describe("on a desktop", () => {
   test("shows the Language row 60px tall", async ({ page }) => {
     await page.goto("/settings/general");
 
-    const row = await boxOf(languageRow(page));
+    const row = await boxOf(
+      page
+        .locator("[data-setting-row]")
+        .filter({ has: page.getByRole("combobox", { name: "Language" }) }),
+    );
 
     expect(row.height).toBe(POINTER_ROW_HEIGHT);
   });

@@ -1401,6 +1401,7 @@
   "reading_skip_up_next_help": "Go straight to the next book.",
   "reading_tap_guide": "Tap guide",
   "reading_guide_again": "Replay the tap guide",
+  "reading_guide_show": "Show",
   "reading_guide_again_done": "The guide will show the next time you open a book.",
   "reading_resume_notice": "Show the resume notice",
   "reading_resume_notice_help": "Shown when a book opens on your saved page. Off, it opens quietly.",

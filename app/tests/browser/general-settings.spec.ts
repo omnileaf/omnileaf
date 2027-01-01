@@ -16,7 +16,7 @@ function opensOn(page: Page): Locator {
 }
 
 function timeFormat(page: Page): Locator {
-  return page.getByRole("radiogroup", { name: "Time format" });
+  return page.getByRole("combobox", { name: "Time format" });
 }
 
 test("opens on the library until another place is chosen, and keeps the place chosen", async ({
@@ -46,20 +46,13 @@ test("follows the system's clock until a time format is chosen, and keeps it", a
   page,
 }) => {
   await page.goto("/settings/general");
-  await expect(
-    timeFormat(page).getByRole("radio", {
-      name: /^Follow the system \((12|24)-hour\)$/,
-    }),
-  ).toBeChecked();
+  const chosen = timeFormat(page).locator("option:checked");
+  await expect(chosen).toHaveText(/^Follow the system \((12|24)-hour\)$/);
 
-  await timeFormat(page)
-    .getByRole("radio", { name: "12-hour", exact: true })
-    .click();
+  await timeFormat(page).selectOption({ label: "12-hour" });
   await page.reload();
 
-  await expect(
-    timeFormat(page).getByRole("radio", { name: "12-hour", exact: true }),
-  ).toBeChecked();
+  await expect(chosen).toHaveText("12-hour");
 });
 
 test("has no accessibility violations", async ({ page }) => {
@@ -82,7 +75,7 @@ for (const platform of ["android"] as const) {
 
       const choices = [
         ...(await opensOn(page).getByRole("radio").all()),
-        ...(await timeFormat(page).getByRole("radio").all()),
+        page.getByRole("button", { name: /^Time format/ }),
       ];
 
       for (const choice of choices) {

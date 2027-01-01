@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ChevronRight } from "@lucide/svelte";
+  import { tick } from "svelte";
 
   import { resolve } from "$app/paths";
   import {
@@ -33,6 +34,8 @@
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
   import { radiosLook } from "#lib/settings/radios-look.ts";
+  import SettingSelect from "#lib/settings/SettingSelect.svelte";
+  import { CARD_HEADING, ROWS_CARD } from "#lib/settings/setting-row-look.ts";
   import SettingRadios from "#lib/settings/SettingRadios.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -40,6 +43,7 @@
   import type { PageProps } from "./$types";
 
   const CHEVRON_SIZE = 18;
+  const LANGUAGE_FIELD = "general-language";
 
   let { data }: PageProps = $props();
 
@@ -52,6 +56,8 @@
   const language = getLanguageSetting();
   const dateHeading = radiosLook(true).heading;
   const isMacos = currentPlatform() === "macos";
+  const isLinux = currentPlatform() === "linux";
+  const datesId = $props.id();
   const opensOn = getOpensOnSetting();
   const timeFormat = getTimeFormatSetting();
 
@@ -67,6 +73,27 @@
       label: timeFormat.labels[format],
     })),
   );
+  const languageChoices = $derived(
+    LANGUAGE_CHOICES.map((choice) => ({
+      value: choice,
+      label:
+        choice === "system" ? m.language_use_system() : languageName(choice),
+    })),
+  );
+
+  /** A new language draws the whole window again, its list included. */
+  async function chooseLanguage(value: string): Promise<void> {
+    const choice = LANGUAGE_CHOICES.find((each) => each === value);
+    if (choice === undefined) {
+      return;
+    }
+    const field = document.getElementById(LANGUAGE_FIELD);
+    language.choose(choice);
+    await tick();
+    if (field !== null && !field.isConnected) {
+      document.getElementById(LANGUAGE_FIELD)?.focus();
+    }
+  }
 </script>
 
 <GroupedGround>
@@ -179,6 +206,46 @@
           timeFormat.choose(format);
         }}
       />
+    </div>
+  {:else if isLinux}
+    <div class="mbs-pane-gap flex flex-col gap-pane-gap">
+      <SettingRadios
+        title={m.general_opens_on()}
+        options={OPENING_PLACES}
+        labels={PLACE_LABELS}
+        hints={{ lastBook: m.general_opens_last_book_hint() }}
+        chosen={opensOn.choice}
+        onChoose={(place: OpeningPlace) => {
+          opensOn.choose(place);
+        }}
+      />
+      <div class={ROWS_CARD}>
+        <SettingSelect
+          id={LANGUAGE_FIELD}
+          label={m.language_label()}
+          options={languageChoices}
+          value={language.choice}
+          onChoose={(choice: string) => {
+            void chooseLanguage(choice);
+          }}
+        />
+      </div>
+      <section aria-labelledby={datesId} class={ROWS_CARD}>
+        <h2 id={datesId} class={CARD_HEADING}>
+          {m.general_dates_and_numbers()}
+        </h2>
+        <SettingSelect
+          label={m.general_time_format()}
+          options={timeFormatChoices}
+          value={timeFormat.choice}
+          onChoose={(choice: string) => {
+            const format = TIME_FORMATS.find((each) => each === choice);
+            if (format !== undefined) {
+              timeFormat.choose(format);
+            }
+          }}
+        />
+      </section>
     </div>
   {:else}
     <div class="mbs-pane-gap flex flex-col gap-pane-gap ios:max-medium:mbs-sm">
