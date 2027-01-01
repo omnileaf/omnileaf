@@ -21,6 +21,8 @@ const HELD = {
   "on its side, at its largest": { width: 1366, height: 1024 },
 };
 const FOUND = 3;
+const CLEAR_OF_THE_EDGE = 4;
+const SPACE_BETWEEN_GROUPS = 24;
 
 testOnlyInItsWebview("ios");
 test.beforeEach(({ page }) => {
@@ -135,4 +137,39 @@ test("keeps Search inside an iPad's window with text at twice its size", async (
 
   expect(name.y).toBeGreaterThanOrEqual(bar.y + bar.height);
   expect(await sidewaysOverflow(page)).toEqual([]);
+});
+
+test("keeps the search words clear of their field's edges with text at twice its size", async ({
+  page,
+}) => {
+  await setTextScale(page, LARGEST_TEXT_SCALE);
+  await page.goto("/search");
+  const input = field(page);
+  await expect(input).toBeVisible();
+  const [edge, words, lineHeight] = await Promise.all([
+    boxOf(page.locator('[data-slot="input-group"]').filter({ has: input })),
+    boxOf(input),
+    input.evaluate((el) => Number.parseFloat(getComputedStyle(el).lineHeight)),
+  ]);
+
+  expect(words.height).toBeGreaterThanOrEqual(lineHeight);
+  expect(words.y - edge.y).toBeGreaterThanOrEqual(CLEAR_OF_THE_EDGE);
+  expect(
+    edge.y + edge.height - (words.y + words.height),
+  ).toBeGreaterThanOrEqual(CLEAR_OF_THE_EDGE);
+});
+
+test("sets the filter words as far below the plate as other groups stand apart", async ({
+  page,
+}) => {
+  await page.goto("/search");
+  const plate = page.getByRole("region", { name: "You can search for" });
+  const filters = page.getByRole("region", { name: "Type a filter to narrow" });
+  await expect(filters).toBeVisible();
+  const [above, below] = await Promise.all([boxOf(plate), boxOf(filters)]);
+
+  expect(below.y - (above.y + above.height)).toBeCloseTo(
+    SPACE_BETWEEN_GROUPS,
+    0,
+  );
 });
