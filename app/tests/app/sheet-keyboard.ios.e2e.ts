@@ -7,6 +7,7 @@ import { openLibraryPage, useAppSession } from "./app-session.ts";
 import {
   copyNewBookInto,
   onMyIphoneOmnileaf,
+  relaunchIntoTheLibrary,
   relaunchOnSimulator,
 } from "./ios-app-data.ts";
 import { tapWithFinger } from "./ios-finger-tap.ts";
@@ -16,7 +17,7 @@ import {
   waitForTheKeyboard,
   watchThePageMove,
 } from "./ios-keyboard.ts";
-import { type Session, xpath } from "./webdriver.ts";
+import { xpath } from "./webdriver.ts";
 
 const SCAN_TIMEOUT_MS = 60_000;
 const SYSTEM_TIMEOUT_MS = 30_000;
@@ -55,21 +56,7 @@ if (field.top < bar[0][2]) { faults.push("the field is under the bar, from " + f
 if (field.bottom > visualViewport.height) { faults.push("the field is under the keyboard, down to " + field.bottom); }
 return faults;`;
 
-async function leaveTheSheet(session: Session): Promise<void> {
-  await session.relaunchApp(relaunchOnSimulator);
-  await session.pollOnPage(
-    async () =>
-      (await session.run(
-        `if (location.pathname !== "/") { history.back(); } return location.pathname === "/";`,
-      )) === true
-        ? true
-        : undefined,
-    SYSTEM_TIMEOUT_MS,
-    "the library",
-  );
-}
-
-const appSession = useAppSession(leaveTheSheet);
+const appSession = useAppSession(relaunchIntoTheLibrary);
 
 async function removeTheSeries(): Promise<void> {
   await rm(join(await onMyIphoneOmnileaf(), SERIES), {

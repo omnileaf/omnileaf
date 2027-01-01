@@ -1,0 +1,207 @@
+import { rename, rm } from "node:fs/promises";
+import { join } from "node:path";
+
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+
+import { openLibraryPage, useAppSession } from "./app-session.ts";
+import { capability } from "./app-under-test.ts";
+import { runExplained } from "./explained-command.ts";
+import {
+  copyNewBookInto,
+  onMyIphoneOmnileaf,
+  ownDataFolder,
+  relaunchIntoTheLibrary,
+  relaunchOnSimulator,
+  stopOnSimulator,
+} from "./ios-app-data.ts";
+import { tapWithFinger } from "./ios-finger-tap.ts";
+import { type Session, xpath } from "./webdriver.ts";
+
+const SCAN_TIMEOUT_MS = 60_000;
+const SIMCTL_TIMEOUT_MS = 30_000;
+const SETTLE_TIMEOUT_MS = 30_000;
+const TEST_TIMEOUT_MS = 180_000;
+const MOST_DRAGS = 12;
+const FINGER_POINTS_PER_SECOND = 600;
+
+interface Drag {
+  readonly fromX: number;
+  readonly fromY: number;
+  readonly toX: number;
+  readonly toY: number;
+}
+
+const UP: Drag = { fromX: 200, fromY: 700, toX: 200, toY: 250 };
+const UP_AND_LEFT: Drag = { fromX: 330, fromY: 650, toX: 90, toY: 250 };
+const DOWN_AND_RIGHT: Drag = { fromX: 90, fromY: 250, toX: 330, toY: 650 };
+
+/** Waits until the page lies still where a drag left it, as it glides on after the finger. */
+async function dragAndSettle(session: Session, drag: Drag): Promise<void> {
+  await session.runMobileCommand("dragFromToWithVelocity", {
+    pressDuration: 0,
+    holdDuration: 0,
+    velocity: FINGER_POINTS_PER_SECOND,
+    ...drag,
+  });
+  const place = "return [visualViewport.pageLeft, visualViewport.pageTop];";
+  let before: unknown;
+  await expect
+    .poll(
+      async () => {
+        const last = before;
+        before = await session.run(place);
+        return JSON.stringify(before) === JSON.stringify(last);
+      },
+      { timeout: SETTLE_TIMEOUT_MS, interval: 300 },
+    )
+    .toBe(true);
+}
+
+/** Drags as often as a person would try before giving up. */
+async function dragUntil(
+  session: Session,
+  drag: Drag,
+  isReached: string,
+): Promise<unknown> {
+  for (let drags = 0; drags < MOST_DRAGS; drags++) {
+    if ((await session.run(isReached)) === true) {
+      return true;
+    }
+    await dragAndSettle(session, drag);
+  }
+  return session.run(isReached);
+}
+
+describe("a page pinched in the reader", () => {
+  const SERIES = "Pinched Series";
+  const appSession = useAppSession(relaunchIntoTheLibrary);
+
+  async function removeTheSeries(): Promise<void> {
+    await rm(join(await onMyIphoneOmnileaf(), SERIES), {
+      recursive: true,
+      force: true,
+    });
+  }
+
+  beforeAll(async () => {
+    await removeTheSeries();
+    await copyNewBookInto(await onMyIphoneOmnileaf(), SERIES);
+    await appSession().relaunchApp(relaunchOnSimulator);
+  });
+
+  afterAll(removeTheSeries);
+
+  test(
+    "can be moved to its far corner and back to the near one",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await openLibraryPage(appSession());
+      await (
+        await appSession().waitFor(
+          xpath(`//main//*[normalize-space()='${SERIES}']`),
+          SCAN_TIMEOUT_MS,
+        )
+      ).click();
+      await (
+        await appSession().waitFor(xpath("//ul[@aria-label='Books']//a"))
+      ).click();
+      await appSession().waitFor(xpath("//button[@aria-label='Next page']"));
+
+      await appSession().runMobileCommand("pinch", { scale: 3, velocity: 2 });
+      await appSession().waitUntil(
+        "return visualViewport.scale > 1.5;",
+        "the page pinched to more than its size",
+        SETTLE_TIMEOUT_MS,
+      );
+
+      const atTheFarCorner = await dragUntil(
+        appSession(),
+        UP_AND_LEFT,
+        `const { pageLeft, pageTop, width, height } = visualViewport;
+const { clientWidth, clientHeight } = document.documentElement;
+return pageLeft + width > clientWidth - 1 && pageTop + height > clientHeight - 1;`,
+      );
+      const atTheNearCorner = await dragUntil(
+        appSession(),
+        DOWN_AND_RIGHT,
+        "return visualViewport.pageLeft < 1 && visualViewport.pageTop < 1;",
+      );
+
+      expect({ atTheFarCorner, atTheNearCorner }).toEqual({
+        atTheFarCorner: true,
+        atTheNearCorner: true,
+      });
+    },
+  );
+});
+
+describe("first launch at the largest text", () => {
+  const LARGEST_TEXT = "accessibility-extra-extra-extra-large";
+  const KEPT = ".kept";
+  const GET_STARTED = `[...document.querySelectorAll("button")].find((one) => one.textContent.trim() === "Get started")`;
+  let textSizeBefore = "";
+  let isKept = false;
+
+  async function textSize(...chosen: readonly string[]): Promise<string> {
+    const shown = await runExplained(
+      "xcrun",
+      ["simctl", "ui", capability("appium:udid"), "content_size", ...chosen],
+      { timeout: SIMCTL_TIMEOUT_MS },
+    );
+    return shown.trim();
+  }
+
+  async function startAsNew(): Promise<void> {
+    await stopOnSimulator();
+    const folder = await ownDataFolder();
+    await rename(folder, `${folder}${KEPT}`);
+    isKept = true;
+    await relaunchOnSimulator();
+  }
+
+  async function startAsBefore(): Promise<void> {
+    await stopOnSimulator();
+    const folder = await ownDataFolder();
+    await rm(folder, { recursive: true, force: true });
+    await rename(`${folder}${KEPT}`, folder);
+    isKept = false;
+    await relaunchOnSimulator();
+  }
+
+  const appSession = useAppSession(async (session) => {
+    await textSize(textSizeBefore);
+    if (isKept) {
+      await session.relaunchApp(startAsBefore);
+    }
+  });
+
+  beforeAll(async () => {
+    textSizeBefore = await textSize();
+  });
+
+  test(
+    "scrolls to Get started, which then goes on",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await textSize(LARGEST_TEXT);
+      await appSession().relaunchApp(startAsNew);
+      await appSession().waitUntil(
+        `return ${GET_STARTED}?.getBoundingClientRect().top > innerHeight;`,
+        "Get started under the foot of the screen",
+      );
+
+      const isInSight = await dragUntil(
+        appSession(),
+        UP,
+        `return ${GET_STARTED}.getBoundingClientRect().bottom <= innerHeight;`,
+      );
+      expect(isInSight).toBe(true);
+
+      await tapWithFinger(appSession(), GET_STARTED, "Get started");
+      await appSession().waitUntil(
+        `return ${GET_STARTED} === undefined;`,
+        "the step after the first",
+      );
+    },
+  );
+});
