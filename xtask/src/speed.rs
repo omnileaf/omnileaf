@@ -367,6 +367,31 @@ mod tests {
     }
 
     #[test]
+    fn counts_what_main_took_when_main_is_over_the_budget_too() {
+        for (branch, main, is_red) in [(5.0, 5.0, false), (5.75, 5.0, true), (3.9, 5.0, false)] {
+            let bench = FakeBench::new(
+                vec![Answer::Took(branch), Answer::Took(branch)],
+                vec![Answer::Took(main), Answer::Took(main)],
+            );
+
+            let verdict = bench.verdict();
+
+            assert_eq!(
+                !verdict.red.is_empty(),
+                is_red,
+                "{branch} {main} {verdict:?}"
+            );
+            assert!(
+                verdict
+                    .red
+                    .iter()
+                    .all(|line| line.contains("1.15 times main")),
+                "{verdict:?}"
+            );
+        }
+    }
+
+    #[test]
     fn measures_a_doubtful_test_once_more_on_both_sides_and_counts_all_four() {
         let bench = FakeBench::new(
             vec![Answer::Took(6.0), Answer::Took(6.2)],
