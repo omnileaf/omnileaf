@@ -1,16 +1,30 @@
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 
+import { isZoomedIn } from "#lib/reader/reader-zoom.ts";
+
 import { TYPED_FIELDS } from "./typed-fields";
 
 interface Viewport extends EventTarget {
   readonly height: number;
   readonly offsetTop: number;
+  readonly scale: number;
 }
+
+const LEAST_KEYBOARD_PX = 1;
 
 const KEYBOARD_HEIGHT = "--keyboard-height";
 
 const KEYBOARD_INSET = "--keyboard-inset";
+
+/** How much of the page's height the keyboard covers: nothing on a page zoomed in by two fingers, which shows less of itself without one and which the web view moves by itself. */
+function keyboardOver(viewport: Viewport, root: HTMLElement): number {
+  if (isZoomedIn(viewport.scale)) {
+    return 0;
+  }
+  const covered = root.clientHeight - viewport.height * viewport.scale;
+  return covered < LEAST_KEYBOARD_PX ? 0 : covered;
+}
 
 /** Measures the on-screen keyboard from the visual viewport, since WebKit on iOS keeps the layout viewport, and everything fixed to its bottom, at full height under it until it scrolls that bottom into view, which takes the inset to nothing and leaves the keyboard its height. */
 export function followKeyboard(
@@ -25,7 +39,7 @@ export function followKeyboard(
     }
   };
   const measure = (): void => {
-    const height = Math.max(0, root.clientHeight - viewport.height);
+    const height = keyboardOver(viewport, root);
     write(KEYBOARD_HEIGHT, height);
     write(KEYBOARD_INSET, Math.max(0, height - viewport.offsetTop));
   };
@@ -48,7 +62,7 @@ export function showWhatIsTyped(
   const show = (): void => {
     const field = document.activeElement;
     if (
-      viewport.height < root.clientHeight &&
+      keyboardOver(viewport, root) > 0 &&
       field?.matches(TYPED_FIELDS) === true
     ) {
       field.scrollIntoView({ block: "nearest" });
