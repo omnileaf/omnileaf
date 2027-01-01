@@ -7,6 +7,7 @@ import type {
   ChosenBackup,
   RecentBackup,
 } from "../../src/lib/ipc/bindings.ts";
+import { callCommand } from "./app-command.ts";
 import {
   clickRowOfPage,
   describeOnEmulator,
@@ -32,32 +33,8 @@ const ANSWER_TIMEOUT_MS = 60_000;
 const FOLDER_ROW = xpath("//main//button[.//*[normalize-space()='Folder']]");
 const BACKUP = /^omnileaf-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.omnileaf-backup$/u;
 
-/** Starts a command and waits for its answer apart, since a script may not wait as long as a silent cloud app takes. */
-async function call<T>(
-  session: Session,
-  command: string,
-  args: object = {},
-): Promise<T> {
-  await session.run(
-    `window.testAnswer = undefined;
-     window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)}).then(
-       (answer) => { window.testAnswer = JSON.stringify({ answer }); },
-       (error) => { window.testAnswer = JSON.stringify({ error }); },
-     );
-     return true;`,
-  );
-  await session.waitUntil(
-    "return window.testAnswer !== undefined;",
-    `${command} to answer`,
-    GIVEN_UP_TIMEOUT_MS,
-  );
-  const told = JSON.parse(
-    String(await session.run("return window.testAnswer;")),
-  ) as { readonly answer: T; readonly error?: unknown };
-  if (told.error !== undefined) {
-    throw new Error(`${command} failed: ${JSON.stringify(told.error)}`);
-  }
-  return told.answer;
+function call<T>(session: Session, command: string, args?: object): Promise<T> {
+  return callCommand(session, command, args, GIVEN_UP_TIMEOUT_MS);
 }
 
 interface Listing {
