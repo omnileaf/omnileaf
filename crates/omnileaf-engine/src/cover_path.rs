@@ -26,15 +26,14 @@ impl From<Cover> for CoverPath {
     }
 }
 
-/// The path of an omni request as a log may tell it, which names no picture a person chose.
+/// The path of an omni request as a log may tell it, which names no picture a person chose or picked.
 #[must_use]
 pub fn path_for_logs(path: &str) -> &str {
-    const BEFORE_A_CHOSEN_PICTURE: &str = "/thumb/v1/chosen";
-    if path.starts_with(BEFORE_A_CHOSEN_PICTURE) {
-        BEFORE_A_CHOSEN_PICTURE
-    } else {
-        path
-    }
+    const BEFORE_A_PRIVATE_NAME: [&str; 2] = ["/thumb/v1/chosen", "/picked"];
+    BEFORE_A_PRIVATE_NAME
+        .into_iter()
+        .find(|start| path.starts_with(start))
+        .unwrap_or(path)
 }
 
 impl fmt::Display for CoverPath {
@@ -122,7 +121,7 @@ mod tests {
     }
 
     #[test]
-    fn tells_a_log_no_more_of_a_chosen_cover_than_that_it_is_one() {
+    fn tells_a_log_no_more_of_a_chosen_or_picked_picture_than_that_it_is_one() {
         let path = format!("/{}", chosen(b"a cover"));
         let longer = format!("{path}/more");
 
@@ -135,6 +134,7 @@ mod tests {
         .map(path_for_logs);
 
         assert_eq!(told, ["/thumb/v1/chosen"; 4]);
+        assert_eq!(path_for_logs("/picked/v1/0a1b"), "/picked");
         assert_eq!(
             path_for_logs("/thumb/v1/a-book/7/2"),
             "/thumb/v1/a-book/7/2"

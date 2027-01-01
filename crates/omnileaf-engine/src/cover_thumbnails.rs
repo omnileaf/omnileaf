@@ -124,6 +124,20 @@ impl CoverThumbnails {
         })
     }
 
+    /// Runs blocking work on a picture beside the thumbnails made, on the lane of the app its file comes from.
+    pub(crate) fn run<T, F>(
+        &self,
+        app: Option<&CloudApp>,
+        work: F,
+    ) -> impl Future<Output = Result<T, LaneStopped>> + use<T, F>
+    where
+        T: Send + 'static,
+        F: FnOnce(&DecodePermits) -> T + Send + 'static,
+    {
+        let decodes = Arc::clone(&self.decodes);
+        self.lanes.of(app).run(move || work(&decodes))
+    }
+
     pub(crate) async fn thumbnail(
         &self,
         library: &Library,

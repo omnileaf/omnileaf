@@ -8,6 +8,7 @@ use crate::{
     decode_permits::{DECODES_AT_ONCE, DecodePermits},
     describe_error,
     pages::{OpenBookError, PAGE_CACHE_VERSION, Pages},
+    picked_picture::PickedPictures,
 };
 
 const THUMBNAIL_FOLDER: &str = "thumbs";
@@ -17,6 +18,7 @@ const JPEG: &str = "image/jpeg";
 pub struct ResourceRouter {
     thumbnails: CoverThumbnails,
     pages: Pages,
+    picked: PickedPictures,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -40,14 +42,30 @@ impl ResourceRouter {
             decodes,
         )
         .map_err(ResourceRouterError::PageWorkers)?;
-        Ok(Self { thumbnails, pages })
+        Ok(Self {
+            thumbnails,
+            pages,
+            picked: PickedPictures::default(),
+        })
+    }
+
+    pub(crate) const fn thumbnails(&self) -> &CoverThumbnails {
+        &self.thumbnails
+    }
+
+    pub(crate) const fn picked_pictures(&self) -> &PickedPictures {
+        &self.picked
     }
 
     #[cfg(test)]
     pub(crate) fn with_pages(cache_folder: &Path, pages: Pages) -> Self {
         let folder = cache_folder.join(THUMBNAIL_FOLDER).join(THUMBNAIL_VERSION);
         let thumbnails = CoverThumbnails::open(folder, Arc::new(DecodePermits::new(1))).unwrap();
-        Self { thumbnails, pages }
+        Self {
+            thumbnails,
+            pages,
+            picked: PickedPictures::default(),
+        }
     }
 
     pub async fn cache_sizes(&self) -> CacheSizes {
@@ -145,6 +163,15 @@ impl ResourceRouter {
         }
         if let Ok(PageThumbnailPath(page)) = route.parse() {
             return thumbnail_resource(self.thumbnails.page_thumbnail(library, page).await);
+        }
+        if let Ok(picked) = route.parse() {
+            return self
+                .picked
+                .upright(picked)
+                .map_or(Resource::NotFound, |body| Resource::Volatile {
+                    content_type: JPEG,
+                    body,
+                });
         }
         let Ok(cover) = route.parse::<CoverPath>() else {
             return Resource::NotFound;

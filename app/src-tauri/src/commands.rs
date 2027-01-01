@@ -1017,12 +1017,14 @@ async fn begin_detail_edit(
 #[tauri::command]
 #[specta::specta]
 async fn edit_series_details_undoable(
+    app: AppHandle,
     library: State<'_, Library>,
     series: SeriesId,
     submission: DetailSubmission,
 ) -> Result<Option<LibraryUndoId>, IpcError> {
+    let covers = app.try_state::<ResourceRouter>();
     Ok(library
-        .edit_series_details_undoable(series, submission)
+        .edit_series_details_undoable(covers.as_deref(), series, submission)
         .await?)
 }
 

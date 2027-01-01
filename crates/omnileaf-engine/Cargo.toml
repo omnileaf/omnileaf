@@ -11,6 +11,7 @@ publish.workspace = true
 rar = ["omnileaf-formats/rar"]
 
 [dependencies]
+getrandom.workspace = true
 omnileaf-cache.workspace = true
 omnileaf-db.workspace = true
 omnileaf-formats.workspace = true

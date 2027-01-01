@@ -1,12 +1,14 @@
 use omnileaf_db::{
-    catalog::{self, PersonRole, SeriesFileDetails, SeriesPerson as StoredPerson, Sourced},
+    catalog::{
+        self, PersonRole, SeriesCover, SeriesFileDetails, SeriesPerson as StoredPerson, Sourced,
+    },
     store::{EditedPerson, SeriesEditKey, SeriesEdits},
 };
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 
 use crate::{
-    CreditRole, Library, LibraryError, LibraryUndoId, SeriesId, ValueSource,
+    CoverChoice, CreditRole, Library, LibraryError, SeriesId, ValueSource,
     ipc_brand::branded_number, series_overview::credit_roles,
 };
 
@@ -24,6 +26,9 @@ pub struct SeriesDetails {
     pub is_marked_adult: bool,
     /// The files rate the series 18+, so the mark has nothing to add.
     pub is_rated_adult: bool,
+    /// Shown by a cover a person chose rather than by its files' own.
+    #[specta(optional)]
+    pub has_chosen_cover: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -115,6 +120,9 @@ pub struct DetailSubmission {
     pub revision: u32,
     pub edits: DetailEdits,
     pub fields: Vec<DetailField>,
+    /// Absent to leave the cover as it is.
+    #[specta(optional)]
+    pub cover: Option<CoverChoice>,
 }
 
 impl DetailField {
@@ -133,17 +141,6 @@ impl Library {
     #[tracing::instrument(skip_all, fields(%id))]
     pub async fn begin_detail_edit(&self, id: SeriesId) -> Result<DetailEditId, LibraryError> {
         self.recent_undo.begin_detail_edit(&self.store, id).await
-    }
-
-    #[tracing::instrument(skip_all, fields(%id))]
-    pub async fn edit_series_details_undoable(
-        &self,
-        id: SeriesId,
-        submission: DetailSubmission,
-    ) -> Result<Option<LibraryUndoId>, LibraryError> {
-        self.recent_undo
-            .save_details(&self.store, id, submission)
-            .await
     }
 }
 
@@ -177,6 +174,7 @@ impl SeriesDetails {
             language: overview.language.map(SourcedLanguage::from),
             is_marked_adult: edits.is_adult,
             is_rated_adult: overview.is_rated_adult,
+            has_chosen_cover: matches!(overview.cover, Some(SeriesCover::Chosen(_))),
         }
     }
 }

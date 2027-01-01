@@ -728,6 +728,18 @@ export type CopyFailure =
 /**  The library holds more than a backup may. */
 "tooLarge" | "passwordEmpty" | "passwordTooLong";
 
+/**  What a series is to be shown by, as a person picks it. */
+export type CoverChoice = 
+/**  The cover of the series' own files. */
+{ kind: "original" } | { kind: "page"; page: string & { readonly __brand: "PagePath" }; placement: CoverPlacement } | { kind: "picture"; picture: string & { readonly __brand: "PickedPicturePath" }; placement: CoverPlacement };
+
+/**  The part of an upright page or picture a cover shows, in millionths of its width and height; a cover is half as high again as wide, which gives the height. */
+export type CoverPlacement = {
+	left: number,
+	top: number,
+	width: number,
+};
+
 export type CoversPerRow = {
 	phone: number,
 	tablet: number,
@@ -771,6 +783,8 @@ export type DetailSubmission = {
 	revision: number,
 	edits: DetailEdits,
 	fields: DetailField[],
+	/**  Absent to leave the cover as it is. */
+	cover?: CoverChoice | null,
 };
 
 export type DropMode = 
@@ -1063,7 +1077,7 @@ export type IpcError = {
 	message: string,
 };
 
-export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "homeFolderDriveUnfit" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "nameTooLong" | "nameEmpty" | "textTooLong" | "bookNotFound" | "bookUnreadable" | "bookTookTooLong" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | 
+export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "homeFolderDriveUnfit" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "coverPageGone" | "pickedPictureGone" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "nameTooLong" | "nameEmpty" | "textTooLong" | "bookNotFound" | "bookUnreadable" | "bookTookTooLong" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | 
 /**  The Backups screens' commands are not offered on this platform yet, or Android's side of them could not be reached. */
 "backupsUnavailable" | "internal" | "bookmarkNoteContainsNul" | "bookmarkNotesUnavailable" | "bookmarkNotePageOutOfRange" | "bookmarkChangeUnavailable";
 
@@ -1727,6 +1741,8 @@ export type SeriesDetails = {
 	isMarkedAdult: boolean,
 	/**  The files rate the series 18+, so the mark has nothing to add. */
 	isRatedAdult: boolean,
+	/**  Shown by a cover a person chose rather than by its files' own. */
+	hasChosenCover?: boolean,
 };
 
 export type SeriesFormat = "comic" | "manga" | "book";
@@ -1779,6 +1795,8 @@ export type SeriesOverview = {
 	bookmarkCount: number,
 	connection: SeriesConnection,
 	cover: string & { readonly __brand: "CoverPath" } | null,
+	/**  Whether the cover is one a person chose, so the series' own can be shown again. */
+	hasChosenCover?: boolean,
 	folder: string | null,
 	folderPath: string[],
 	/**  The book reading goes on from, absent once every book is read. */

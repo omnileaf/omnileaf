@@ -134,11 +134,13 @@ async fn saving_people_keeps_a_line_whose_role_this_version_does_not_know() {
 
     library
         .edit_series_details_undoable(
+            None,
             series,
             DetailSubmission {
                 editor: library.begin_detail_edit(series).await.unwrap(),
                 revision: 1,
                 fields: vec![DetailField::People],
+                cover: None,
                 edits: people_only(vec![
                     person("Sample Writer", &[CreditRole::Writer]),
                     person("Sample Penciller", &[CreditRole::Inker]),
@@ -174,11 +176,13 @@ async fn undoing_a_people_save_restores_the_lines_this_version_cannot_read() {
     );
     let undo = library
         .edit_series_details_undoable(
+            None,
             series,
             DetailSubmission {
                 editor: library.begin_detail_edit(series).await.unwrap(),
                 revision: 1,
                 fields: vec![DetailField::People],
+                cover: None,
                 edits: people_only(vec![person("Sample Penciller", &[CreditRole::Penciller])]),
             },
         )
