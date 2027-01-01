@@ -50,7 +50,7 @@ const LOOKS = {
     rowMin: 56,
     icon: 18,
     play: 16,
-    gap: 20,
+    gap: 24,
   },
 } satisfies Record<Look, unknown>;
 

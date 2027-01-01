@@ -19,6 +19,8 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import RescanSchedule from "#lib/scheduled-rescans/RescanSchedule.svelte";
+  import RescanScheduleSelect from "#lib/scheduled-rescans/RescanScheduleSelect.svelte";
+  import { ROWS_CARD } from "#lib/settings/setting-row-look.ts";
   import { getScheduledRescansSetting } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -44,6 +46,7 @@
   const notices = getNotices();
   const scheduledRescans = getScheduledRescansSetting();
   const android = androidListLook();
+  const isLinux = $derived(data.appInfo.platform === "linux");
 
   let folderCountVisibility = $state(0);
   let countPolicy = $state<AdultContent>();
@@ -178,6 +181,14 @@
         platform={data.appInfo.platform}
       />
       <p class={ANDROID_LIST_FOOTER}>{m.advanced_scheduled_rescans_help()}</p>
+    </div>
+  {/if}
+  {#if isLinux}
+    <div class={["mbs-xl", ROWS_CARD]}>
+      <RescanScheduleSelect
+        schedule={scheduledRescans}
+        platform={data.appInfo.platform}
+      />
     </div>
   {/if}
   <div data-settings-group class={android.isOn ? FLUSH_BLEED : "mbs-xl"}>

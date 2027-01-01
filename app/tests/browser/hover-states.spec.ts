@@ -108,6 +108,20 @@ test.describe("with a pointer", () => {
   test.describe("on Windows", () => {
     test.use(onPlatform("windows"));
 
+    test("keeps an outlined control's card under its tint", async ({
+      page,
+    }) => {
+      await page.goto("/settings/advanced");
+      const control = page.getByRole("switch", {
+        name: "Check folders for new books",
+      });
+      const card = await backgroundColorOf(control);
+
+      await control.hover();
+
+      expect(await backgroundColorOf(control)).toBe(card);
+    });
+
     test(`tints ${SETTINGS_SECTION.name} while the pointer is over it`, async ({
       page,
     }) => {
@@ -133,18 +147,6 @@ test.describe("with a pointer", () => {
       expect(await paintOf(control)).not.toBe(hovered);
     });
   }
-
-  test("keeps an outlined control's card under its tint", async ({ page }) => {
-    await page.goto("/settings/advanced");
-    const control = page.getByRole("switch", {
-      name: "Check folders for new books",
-    });
-    const card = await backgroundColorOf(control);
-
-    await control.hover();
-
-    expect(await backgroundColorOf(control)).toBe(card);
-  });
 
   test("keeps the selected destination's look under the pointer", async ({
     page,

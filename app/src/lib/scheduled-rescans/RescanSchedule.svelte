@@ -1,16 +1,3 @@
-<script lang="ts" module>
-  import { m } from "#lib/paraglide/messages.js";
-
-  const SCHEDULES = ["everyDay", "off"] as const;
-
-  type Schedule = (typeof SCHEDULES)[number];
-
-  const SCHEDULE_NAMES = {
-    everyDay: m.library_rescan_schedule_every_day,
-    off: m.library_rescan_schedule_off,
-  } satisfies Record<Schedule, () => string>;
-</script>
-
 <script lang="ts">
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
@@ -19,9 +6,15 @@
     ItemDescription,
     ItemTitle,
   } from "#lib/components/ui/item/index.ts";
+  import { m } from "#lib/paraglide/messages.js";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import ChoiceDialog from "#lib/settings/ChoiceDialog.svelte";
 
+  import {
+    RESCAN_SCHEDULE_NAMES,
+    RESCAN_SCHEDULES,
+    type RescanScheduleName,
+  } from "./rescan-schedules";
   import type { ScheduledRescansSetting } from "./scheduled-rescans.svelte.ts";
 
   let {
@@ -31,7 +24,7 @@
 
   let isOpen = $state(false);
 
-  const chosen: Schedule = $derived(
+  const chosen: RescanScheduleName = $derived(
     schedule.isOnFor(platform) ? "everyDay" : "off",
   );
 </script>
@@ -49,7 +42,7 @@
       <Icon name="refresh-cw" class="shrink-0 text-muted" />
       <ItemContent>
         <ItemTitle>{m.library_rescan_schedule_title()}</ItemTitle>
-        <ItemDescription>{SCHEDULE_NAMES[chosen]()}</ItemDescription>
+        <ItemDescription>{RESCAN_SCHEDULE_NAMES[chosen]()}</ItemDescription>
       </ItemContent>
     </button>
   {/snippet}
@@ -57,12 +50,12 @@
 <ChoiceDialog
   {isOpen}
   title={m.library_rescan_schedule_title()}
-  choices={SCHEDULES.map((value) => ({
+  choices={RESCAN_SCHEDULES.map((value) => ({
     value,
-    label: SCHEDULE_NAMES[value](),
+    label: RESCAN_SCHEDULE_NAMES[value](),
   }))}
   {chosen}
-  onChoose={(value: Schedule) => {
+  onChoose={(value: RescanScheduleName) => {
     schedule.turn(value === "everyDay");
   }}
   onClose={() => {
