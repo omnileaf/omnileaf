@@ -137,7 +137,9 @@ test("lays the books on the page rather than in a card on macOS", async () => {
 test("keeps the card and the tall rows on Linux", async () => {
   await tableOn("linux");
 
-  expect(getComputedStyle(cardElement()).borderTopWidth).toBe("1px");
+  expect(getComputedStyle(cardElement()).boxShadow).toContain(
+    "0px 0px 0px 1px",
+  );
   expect(cellsOf(1)[1]?.getBoundingClientRect().height).toBeGreaterThan(40);
 });
 

@@ -404,9 +404,19 @@ test.describe("the page's groups", () => {
   });
 });
 
-for (const [name, platform, viewport] of [
-  ["Windows", "windows", { width: 1600, height: 900 }],
-  ["Linux", "linux", { width: 1600, height: 900 }],
+for (const [name, platform, viewport, edge] of [
+  [
+    "Windows",
+    "windows",
+    { width: 1600, height: 900 },
+    { property: "border-top-width", value: "1px" },
+  ],
+  [
+    "Linux",
+    "linux",
+    { width: 1600, height: 900 },
+    { property: "box-shadow", value: / 0px 0px 0px 1px/ },
+  ],
 ] as const) {
   test.describe(`on ${name}`, () => {
     test.use({ platform, viewport });
@@ -416,8 +426,8 @@ for (const [name, platform, viewport] of [
       const plate = group(page, "Omnileaf opens on");
 
       await expect(section(page, "Omnileaf opens on")).toHaveCSS(
-        "border-top-width",
-        "1px",
+        edge.property,
+        edge.value,
       );
       await expect(
         markOf(page.getByRole("radio", { name: "History" })),

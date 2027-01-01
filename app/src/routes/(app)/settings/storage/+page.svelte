@@ -22,7 +22,10 @@
     tablet: m.storage_on_this_tablet,
     computer: m.storage_on_this_computer,
   } satisfies Record<DeviceWord, () => string>;
-  const CARD = ["rounded-card border border-border bg-card", CARD_PLATE];
+  const CARD = [
+    "rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest",
+    CARD_PLATE,
+  ];
   const FLAT_CARD = "rounded-card";
 
   const storage = getStorageCheck();

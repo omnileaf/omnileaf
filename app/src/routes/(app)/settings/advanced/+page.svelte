@@ -174,7 +174,7 @@
         data-settings-group
         aria-labelledby={undoHeadingId}
         class={[
-          "flex flex-col rounded-card border border-border bg-card android:border-0",
+          "flex flex-col rounded-card border border-border bg-card android:border-0 linux:border-0 linux:shadow-card-rest",
           !android.isOn && "divide-y divide-border overflow-hidden",
           GROUP_PLATE,
         ]}
@@ -190,14 +190,16 @@
         {@render undoRows()}
       </section>
       {#if !android.isOn}
-        {@render folderCheck("rounded-card border border-border bg-card")}
+        {@render folderCheck(
+          "rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest",
+        )}
       {/if}
     {/if}
     {#if data.appInfo.isDevelopmentBuild}
       <div class="flex flex-col gap-pane-gap android:mbs-pane-gap">
         <div
           role="note"
-          class="flex items-start gap-md rounded-card border border-border bg-card py-md ps-md pe-list-row touch:max-medium:ps-list-row ios-grouped:rounded-native-group ios-grouped:border-0 ios-grouped:bg-native-group ios-grouped:ps-lg"
+          class="flex items-start gap-md rounded-card border border-border bg-card py-md ps-md pe-list-row linux:border-0 linux:shadow-card-rest touch:max-medium:ps-list-row ios-grouped:rounded-native-group ios-grouped:border-0 ios-grouped:bg-native-group ios-grouped:ps-lg"
         >
           <span
             aria-hidden="true"

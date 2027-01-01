@@ -149,6 +149,15 @@ for (const look of LOOKS) {
   });
 }
 
+test("lays linux's switch flat and lifts its knob", async () => {
+  await renderPair("linux");
+
+  expect(getComputedStyle(trackOf("Off")).boxShadow).toBe("none");
+  expect(getComputedStyle(knobOf("Off")).boxShadow).toContain(
+    "0px 1px 3px 0px",
+  );
+});
+
 test("draws the windows switch's on edge in the track colour", async () => {
   await renderPair("windows");
 

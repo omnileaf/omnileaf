@@ -363,6 +363,11 @@ const WIDE_LOOK = {
   weight: "600",
   tracking: "normal",
 };
+const LINUX_LOOK = {
+  ...WIDE_LOOK,
+  cardBorder: "0px",
+  padding: "10px 16px",
+};
 const IPAD_LOOK = {
   cardBorder: "0px",
   padding: "11px 16px",
@@ -372,7 +377,7 @@ const IPAD_LOOK = {
 
 for (const [name, platform, viewport, look] of [
   ["Windows", "windows", { width: 1600, height: 900 }, WIDE_LOOK],
-  ["Linux", "linux", { width: 1600, height: 900 }, WIDE_LOOK],
+  ["Linux", "linux", { width: 1600, height: 900 }, LINUX_LOOK],
   ["an iPad", "ios", { width: 1180, height: 820 }, IPAD_LOOK],
 ] as const) {
   test.describe(`on ${name}`, () => {

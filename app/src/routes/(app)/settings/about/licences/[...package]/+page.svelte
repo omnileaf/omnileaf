@@ -40,7 +40,7 @@
         <p
           lang="en"
           dir="ltr"
-          class="rounded-list border border-border bg-card p-lg text-footnote whitespace-pre-wrap select-text ios-grouped:rounded-native-group ios-grouped:border-0 ios-grouped:bg-native-group"
+          class="rounded-list border border-border bg-card p-lg text-footnote whitespace-pre-wrap select-text linux:border-0 linux:shadow-card-rest ios-grouped:rounded-native-group ios-grouped:border-0 ios-grouped:bg-native-group"
         >
           {licence.text}
         </p>

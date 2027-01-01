@@ -18,7 +18,7 @@
   bind:this={ref}
   data-slot="kbd"
   class={cn(
-    "inline-block shrink-0 rounded-badge bg-chip px-xs py-2xs text-center font-ui text-caption font-medium text-on-key min-inline-key",
+    "inline-block shrink-0 rounded-badge bg-key px-key-inline py-2xs text-center font-ui text-caption font-medium text-on-key shadow-key min-inline-key linux:rounded-tile",
     windowsKeyHint(className),
     className,
   )}

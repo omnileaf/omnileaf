@@ -893,6 +893,7 @@
   --switch-off-track: var(--input-border);
   --segment-ring: oklch(0.635 0.014 214.4);
   --card-ring: color-mix(in oklch, var(--foreground) 5%, transparent);
+  --card-rest-shadow: 0 0 0 1px var(--card-ring), var(--shadow-md);
   --tab-on: var(--background);
   --destructive-soft: color-mix(in oklch, var(--destructive) 10%, transparent);
   --destructive-soft-hover: color-mix(
@@ -903,13 +904,14 @@
   --destructive-ink: oklch(0.505 0.213 27.518);
 
   --control-edge: var(--input-border);
-  --radio-edge-on: var(--input-border);
+  --radio-edge-on: var(--primary);
   --select-edge: var(--input-border);
   --switch-edge: var(--input-border);
   --button-outline-edge: var(--input-border);
   --input-group-edge: var(--input-border);
   --raised: var(--tab-on);
   --tab-chosen-edge: var(--segment-ring);
+  --tab-idle-ink: color-mix(in oklch, var(--foreground) 62%, transparent);
   --destructive-fill: var(--destructive-soft);
   --destructive-fill-hover: var(--destructive-soft-hover);
   --destructive-fill-pressed: var(--destructive-soft-hover);
@@ -922,7 +924,19 @@
   --dialog-radius: var(--radius-4xl);
   --select-radius: var(--radius-3xl);
   --input-group-radius: var(--radius-3xl);
+  --shadcn-control-radius: var(--radius-3xl);
   --menu-radius: var(--radius-2xl);
+  --menu-shadow: 0 0 0 1px var(--card-ring), var(--shadow-lg);
+  --tooltip-radius: var(--radius-2xl);
+  --dialog-edge: transparent;
+  --dialog-shadow: 0 0 0 1px var(--card-ring), var(--shadow-lg);
+  --sidebar-row-height: 2.25rem;
+  --sidebar-row-radius: var(--radius-xl);
+  --label-badge-radius: 9999px;
+  --empty-art-radius: var(--radius-xl);
+  --slider-thumb: oklch(1 0 0);
+  --key-fill: var(--background);
+  --key-shadow: 0 0 0 1px var(--border);
   --toast-radius: var(--radius-2xl);
 
   --font-desktop:

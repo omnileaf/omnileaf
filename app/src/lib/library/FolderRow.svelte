@@ -217,7 +217,7 @@
       : platform === "ios"
         ? "text-accent block-icon-tile inline-icon-tile"
         : [
-            "rounded-control block-icon-tile inline-icon-tile",
+            "rounded-control block-icon-tile inline-icon-tile linux:rounded-tile",
             folder.kind === "home" ? "bg-accent-soft" : "bg-chip",
             isOwnCard && "windows:bg-transparent",
           ]}

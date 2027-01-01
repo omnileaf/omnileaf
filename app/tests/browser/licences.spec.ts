@@ -216,7 +216,7 @@ const PANE_ROWS: readonly {
     rowHeight: PHONE_ROW_HEIGHTS.android,
     text: PHONE_PACKAGE_TEXT,
   },
-  { platform: "linux", rowHeight: 44, text: PANE_PACKAGE_TEXT },
+  { platform: "linux", rowHeight: 60, text: PANE_PACKAGE_TEXT },
 ];
 
 for (const { platform, rowHeight, text } of PANE_ROWS) {

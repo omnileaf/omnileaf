@@ -38,7 +38,7 @@
     collisionPadding={SCREEN_EDGE_GAP_PX}
     onInteractOutside={keepsOpenOnNotices(onInteractOutside)}
     class={cn(
-      "z-menu rounded-popover border border-menu-edge bg-popover-surface text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout android:max-medium:fade-when-reduced",
+      "z-menu rounded-popover border border-menu-edge bg-popover-surface text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout android:max-medium:fade-when-reduced linux:border-0",
       className,
     )}
     {...restProps}

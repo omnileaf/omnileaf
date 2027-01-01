@@ -58,7 +58,7 @@
 
 {#each offers as offer (offer.folder)}
   <div
-    class="flex flex-col items-start gap-sm rounded-card border border-border bg-card p-md"
+    class="flex flex-col items-start gap-sm rounded-card border border-border bg-card p-md linux:border-0 linux:shadow-card-rest"
   >
     <p class="text-body">{m.folder_order_offer({ name: shownName(offer) })}</p>
     <div class="flex flex-wrap gap-xs">

@@ -33,7 +33,7 @@
       <Card
         data-drop-target="readNow"
         data-over={state.over === "readNow"}
-        class="flex flex-col items-center gap-sm border-2 border-dashed p-xl text-center macos:border-solid macos:shadow-raised windows:border windows:border-windows-stroke-strong drop-over:border-solid drop-over:border-accent drop-over:bg-accent-soft windows:drop-over:border-2"
+        class="flex flex-col items-center gap-sm border-2 border-dashed p-xl text-center macos:border-solid macos:shadow-raised windows:border windows:border-windows-stroke-strong linux:border-2 linux:shadow-none drop-over:border-solid drop-over:border-accent drop-over:bg-accent-soft windows:drop-over:border-2"
       >
         <BookOpen aria-hidden="true" />
         <p class="font-semibold">{m.drop_read_now()}</p>
@@ -47,7 +47,7 @@
         data-drop-target="add"
         data-over={state.over === "add"}
         data-copies={state.copies}
-        class="flex flex-col items-center gap-sm border-2 border-dashed p-xl text-center macos:border-solid macos:shadow-raised windows:border windows:border-windows-stroke-strong drop-over:border-solid drop-over:border-accent drop-over:bg-accent-soft windows:drop-over:border-2"
+        class="flex flex-col items-center gap-sm border-2 border-dashed p-xl text-center macos:border-solid macos:shadow-raised windows:border windows:border-windows-stroke-strong linux:border-2 linux:shadow-none drop-over:border-solid drop-over:border-accent drop-over:bg-accent-soft windows:drop-over:border-2"
       >
         <FolderPlus aria-hidden="true" />
         <p class="font-semibold">{m.drop_add()}</p>
@@ -59,7 +59,7 @@
     <Card
       data-drop-target="copy"
       data-over={state.over === "copy"}
-      class="flex items-center gap-sm border-2 border-dashed px-lg py-md text-center text-detail windows:border windows:border-windows-stroke-strong drop-over:border-solid drop-over:border-accent drop-over:bg-accent-soft windows:drop-over:border-2"
+      class="flex items-center gap-sm border-2 border-dashed px-lg py-md text-center text-detail windows:border windows:border-windows-stroke-strong linux:border-2 linux:shadow-none drop-over:border-solid drop-over:border-accent drop-over:bg-accent-soft windows:drop-over:border-2"
     >
       <Copy aria-hidden="true" />
       <p class="font-semibold">{m.drop_copy_into_home()}</p>

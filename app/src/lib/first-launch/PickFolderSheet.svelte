@@ -29,7 +29,7 @@
 
   const isAndroid = currentPlatform() === "android";
   const WIDE_PANEL =
-    "inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-card p-sheet-inline text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
+    "inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-card p-sheet-inline text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit linux:bg-dialog";
   const ANDROID_WIDE_PANEL = cn(
     ANDROID_SHEET_DIALOG,
     "gap-lg overflow-y-auto px-xl pbe-xl",

@@ -43,9 +43,9 @@ const SWITCH_ROW_HEIGHT = {
 } as const satisfies Record<ScreenSize, number>;
 
 const BADGE_INSET = {
-  phone: 5,
-  tablet: 7,
-  desktop: 8,
+  phone: 6,
+  tablet: 6,
+  desktop: 6,
 } as const satisfies Record<ScreenSize, number>;
 
 const ANDROID_BADGE = {
@@ -56,10 +56,10 @@ const ANDROID_BADGE = {
 } as const;
 
 const LINUX_BADGE = {
-  height: 22,
-  minWidth: 0,
+  height: 24,
+  minWidth: 24,
   fontSize: "12px",
-  padding: ["2px", "8px", "2px", "8px"],
+  padding: ["0px", "6px", "0px", "6px"],
 } as const;
 
 const UNREAD_BADGES = { android: ANDROID_BADGE, linux: LINUX_BADGE } as const;

@@ -22,12 +22,12 @@ const UNREADABLE =
 
 const CORNER_INSET = 24;
 const PHONE_INSET = 12;
-const TOAST_WIDTH = 404;
+const TOAST_WIDTH = 356;
 const TITLE_SIZE = "14px";
 const BODY_SIZE = "14px";
 const ICON_SIZE = 20;
 const POINTER_ACTION_HEIGHT = 24;
-const POINTER_ACTION_RADIUS = 4;
+const POINTER_ACTION_RADIUS = 9999;
 const POINTER_ACTION_SIZE = "12px";
 const POINTER_ACTION_WEIGHT = "500";
 const ANDROID_ACTION_HEIGHT = 40;
@@ -300,7 +300,7 @@ test("sets a 20px icon beside a 14px title over a 14px body on a desktop", async
   await expect(body).toHaveCSS("font-size", BODY_SIZE);
 });
 
-test("draws the warning's action 24px tall with 4px corners on a desktop", async ({
+test("draws the warning's action as a 24px pill on a desktop", async ({
   page,
 }) => {
   const { card } = await failToAddAFolder(page);

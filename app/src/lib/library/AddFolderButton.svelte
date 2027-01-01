@@ -41,14 +41,14 @@
 
   const PLACEMENTS = {
     "page-heading":
-      "-my-sm gap-sm min-block-touch-target max-medium:rounded-full max-medium:text-accent max-medium:inline-touch-target medium:rounded-control medium:border medium:border-field medium:bg-card medium:ps-md medium:pe-lg medium:text-foreground desktop:text-label desktop:medium:-my-xs desktop:medium:min-block-pointer-button touch:max-medium:-me-sm",
+      "-my-sm gap-sm min-block-touch-target max-medium:rounded-full max-medium:text-accent max-medium:inline-touch-target medium:rounded-control medium:border medium:border-field medium:bg-card medium:ps-md medium:pe-lg medium:text-foreground desktop:text-label desktop:medium:-my-xs desktop:medium:min-block-pointer-button linux:medium:rounded-full touch:max-medium:-me-sm",
     "empty-state": EMPTY_MAIN_ACTION,
     "card-foot":
       "gap-sm rounded-full border-foreground px-lg transition-control inline-full block-folders-button enabled:hover:tint-hover enabled:active:tint-pressed desktop:text-label",
     "below-list":
-      "gap-sm rounded-full border border-accent px-lg text-accent inline-full min-block-touch-button touch:font-bold android:text-native-button-large android:touch:font-medium android:tracking-native-button-large android:border-native-button-outline-edge android:text-muted android:min-block-first-launch-button ios:rounded-ios-button desktop:rounded-control desktop:text-label desktop:min-block-pointer-button",
+      "gap-sm rounded-full border border-accent px-lg text-accent inline-full min-block-touch-button touch:font-bold android:text-native-button-large android:touch:font-medium android:tracking-native-button-large android:border-native-button-outline-edge android:text-muted android:min-block-first-launch-button ios:rounded-ios-button desktop:rounded-control desktop:text-label desktop:min-block-pointer-button linux:desktop:rounded-full",
     "drop-area":
-      "gap-sm rounded-control border-accent px-lg text-label transition-control min-block-pointer-target not-aria-disabled:hover:tint-hover not-aria-disabled:active:tint-pressed windows:rounded-shadcn-button windows:border-button-outline-edge windows:bg-button-outline windows:font-medium windows:border-be-windows-stroke-strong windows:min-block-shadcn-button",
+      "gap-sm rounded-control border-accent px-lg text-label transition-control min-block-pointer-target not-aria-disabled:hover:tint-hover not-aria-disabled:active:tint-pressed windows:rounded-shadcn-button windows:border-button-outline-edge windows:bg-button-outline windows:font-medium windows:border-be-windows-stroke-strong windows:min-block-shadcn-button linux:rounded-full",
     "list-row": LIST_ROW,
     "setup-row": LIST_ROW,
   } satisfies Record<Placement, string>;

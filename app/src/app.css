@@ -592,6 +592,10 @@
   --spacing-ios-small-icon: 1.0625rem;
   --spacing-menu-item: 2rem;
   --spacing-menu-item-inline: 0.5rem;
+  --spacing-menu-gap: 0.625rem;
+  --spacing-menu-rule: 0.3125rem;
+  --spacing-key-inline: 0.25rem;
+  --spacing-toast-action: 0.5rem;
   --spacing-sheet-inline: 1.25rem;
   --spacing-sheet-gap: 1.125rem;
   --spacing-sheet-buttons: 0.625rem;
@@ -602,6 +606,9 @@
   --spacing-segment: 2.5rem;
   --spacing-segment-compact: 2rem;
   --spacing-segment-track: 0.1875rem;
+  --spacing-segment-inline: 0.875rem;
+  --spacing-segment-pill: 1.75rem;
+  --spacing-segment-reach: 0.375rem;
   --spacing-segment-icon-desktop: 0.875rem;
   --spacing-icon-gap: 0.375rem;
   --spacing-stepper: 2rem;
@@ -648,6 +655,8 @@
   --spacing-sidebar-icon: 1rem;
   --spacing-sidebar-desktop: 16rem;
   --spacing-sidebar-hidden: 3.5rem;
+  --spacing-sidebar-row-inline: 0.5rem;
+  --spacing-sidebar-row-gap: 0.5rem;
   --spacing-windows-indicator: 0.1875rem;
   --spacing-windows-indicator-length: 1rem;
   --spacing-setup-column: 37.5rem;
@@ -1617,11 +1626,29 @@
 :root {
   @variant linux {
     --radius-shadcn-button: 9999px;
+    --radius-control: var(--radius-xl);
+    --radius-button: 9999px;
+    --radius-small-control: 9999px;
+    --radius-toast-action: 9999px;
+    --spacing-toast-action: 0.625rem;
+    --container-toast: 22.25rem;
     --radius-field: var(--radius-3xl);
     --radius-search-field: var(--radius-3xl);
     --radius-card: var(--radius-4xl);
+    --radius-list: var(--radius-4xl);
+    --radius-alert: var(--radius-2xl);
+    --radius-row: var(--radius-xl);
+    --radius-tile: var(--radius-md);
     --radius-menu-item: var(--radius-xl);
+    --spacing-menu-pad: 0.375rem;
+    --spacing-menu-item: 2.125rem;
+    --spacing-menu-item-inline: 0.625rem;
+    --spacing-key-inline: 0.375rem;
+    --spacing-sheet-inline: 1.5rem;
+    --spacing-dialog-inset: 1.5rem;
+    --text-dialog-title: calc(1.125rem * var(--text-scale));
     --radius-checkbox: 0.3125rem;
+    --spacing-radio-dot: 0.375rem;
     --radius-cover: var(--radius-xl);
     --radius-list-cover: var(--radius-md);
     --radius-result-cover: var(--radius-md);
@@ -1630,6 +1657,16 @@
     --radius-history-cover: var(--radius-md);
     --radius-reader-thumbnail: var(--radius-md);
     --spacing-setting-grid-row: 3.75rem;
+    --spacing-settings-row: 3.75rem;
+    --spacing-list-row: 1rem;
+    --radius-segment-outer: 9999px;
+    --spacing-progress: 0.25rem;
+    --spacing-progress-compact: 0.25rem;
+    --spacing-toolbar: 3.75rem;
+    --spacing-sidebar-desktop: 15rem;
+    --spacing-sidebar-row-inline: 0.75rem;
+    --spacing-sidebar-row-gap: 0.625rem;
+    --spacing-settings-list: 14.5rem;
   }
 }
 
@@ -1854,10 +1891,12 @@
   --radius-panel: var(--dialog-radius);
   --shadow-dialog: var(--dialog-shadow);
   --shadow-card-rest: var(--card-rest-shadow);
+  --shadow-key: var(--key-shadow, none);
+  --shadow-segment: 0 0 0 1px var(--tab-chosen-edge), var(--shadow-sm);
   --shadow-reader-glass: var(--reader-glass-shadow);
   --radius-sidebar-row: var(--sidebar-row-radius);
   --spacing-sidebar-row: var(--sidebar-row-height);
-  --radius-shadcn-control: var(--radius-md);
+  --radius-shadcn-control: var(--shadcn-control-radius, var(--radius-md));
   --radius-empty-media: var(--empty-art-radius);
   --radius-label-badge: var(--label-badge-radius);
   --radius-link: var(--radius-sm);
@@ -1898,7 +1937,8 @@
   --color-card: var(--card);
   --color-chip: var(--muted);
   --color-tab-idle: var(--tab-idle-ink);
-  --color-tab-chosen-edge: var(--tab-chosen-edge);
+  --color-key: var(--key-fill, var(--muted));
+  --color-slider-thumb: var(--slider-thumb, var(--background));
   --color-on-chip: var(--secondary-foreground);
   --color-well: color-mix(in oklab, var(--muted) 50%, transparent);
   --color-raised: var(--raised);

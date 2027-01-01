@@ -96,7 +96,7 @@
     {m.crash_tests_title()}
   </h2>
   <ul
-    class="divide-y divide-border overflow-hidden rounded-list border border-border bg-card ios-grouped:rounded-native-group ios-grouped:border-0 ios-grouped:bg-native-group"
+    class="divide-y divide-border overflow-hidden rounded-list border border-border bg-card linux:border-0 linux:shadow-card-rest ios-grouped:rounded-native-group ios-grouped:border-0 ios-grouped:bg-native-group"
   >
     {#each ROWS as row (row.test)}
       <li>

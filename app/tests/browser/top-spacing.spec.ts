@@ -29,7 +29,7 @@ const LAYOUTS = [
   },
   {
     platform: "linux",
-    titleGap: { phone: 28, tablet: 28, desktop: 15.5 },
+    titleGap: { phone: 28, tablet: 28, desktop: 17.5 },
     titleStart: { phone: 24, tablet: 28, desktop: 73 },
   },
 ] as const;

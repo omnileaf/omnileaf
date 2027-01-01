@@ -30,7 +30,8 @@
   const LINES_WITH_ROOM_FOR_ACTION = 4;
 
   const TONES = {
-    plain: "rounded-toast border-border bg-card text-foreground",
+    plain:
+      "rounded-toast border-border bg-card text-foreground linux:border-transparent",
     warning:
       "rounded-warning-toast border-warning-edge bg-warning-soft text-on-warning",
   } satisfies Record<NoticeTone, string>;
@@ -152,7 +153,7 @@
     {@attach scrollsWhenTall}
     data-folder-notice-id={folderNoticeId}
     class={cn(
-      "group/card flex border font-ui wrap-anywhere shadow-toast group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent",
+      "group/card flex border font-ui wrap-anywhere shadow-toast group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent linux:shadow-dialog",
       !isSnackbar && [
         "py-md ps-lg pe-sm",
         titleLines === undefined ? "gap-md" : "gap-sm",
@@ -244,7 +245,7 @@
           aria-label={action.spokenLabel}
           aria-keyshortcuts={shortcut?.keys}
           class={[
-            "px-lg text-label max-inline-3/5 min-block-touch-target group-data-action-under-words/card:max-inline-full desktop:rounded-toast-action desktop:px-sm desktop:text-caption desktop:min-block-xl",
+            "px-lg text-label max-inline-3/5 min-block-touch-target group-data-action-under-words/card:max-inline-full desktop:rounded-toast-action desktop:px-toast-action desktop:text-caption desktop:min-block-xl",
             look.action,
             takesLastTap && ABOVE_LEAVING_COVER,
             titleLines !== undefined &&

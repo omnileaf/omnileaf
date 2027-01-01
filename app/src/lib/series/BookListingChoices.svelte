@@ -14,6 +14,7 @@
   } from "#lib/components/ui/dropdown-menu/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
+  import { LINUX_FIELD } from "#lib/components/ui/input/linux-field.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import {
     ToggleGroup,
@@ -295,7 +296,7 @@
                 {...props}
                 look="outline"
                 aria-label={m.series_sort({ order })}
-                class="flex shrink-0 items-center justify-center gap-sm rounded-shadcn-button font-medium block-touch-target max-expanded:shadow-raised max-expanded:inline-touch-target expanded:ms-auto expanded:rounded-shadcn-button expanded:border-transparent expanded:bg-transparent expanded:px-md expanded:text-small expanded:font-medium expanded:block-pointer-button expanded:hover:bg-hover"
+                class="flex shrink-0 items-center justify-center gap-sm rounded-shadcn-button font-medium block-touch-target max-expanded:shadow-raised max-expanded:inline-touch-target expanded:ms-auto expanded:rounded-shadcn-button expanded:border-transparent expanded:bg-transparent expanded:px-md expanded:text-small expanded:font-medium expanded:block-pointer-button expanded:hover:bg-hover linux:max-expanded:shadow-none"
               >
                 <ArrowDownUp size={ICON_SIZE} aria-hidden="true" />
                 <span class="grid max-expanded:hidden">
@@ -352,6 +353,7 @@
       <InputGroup
         class={[
           "gap-sm rounded-shadcn-control border border-border bg-background px-md text-muted shadow-raised block-pointer-button inline-series-search focus-within:border-accent max-expanded:order-last max-expanded:block-touch-target max-expanded:inline-full windows:rounded-input-group windows:border-input-group-edge windows:border-be-windows-stroke-strong windows:bg-input-group windows:shadow-none windows:focus-within:border-be-2 windows:focus-within:border-be-accent",
+          LINUX_FIELD,
           !isSearching && "max-expanded:hidden",
         ]}
       >
@@ -446,7 +448,7 @@
             <Button
               {...props}
               look="outline"
-              class="flex shrink-0 items-center justify-center rounded-shadcn-button font-medium shadow-raised block-touch-target inline-touch-target"
+              class="flex shrink-0 items-center justify-center rounded-shadcn-button font-medium shadow-raised block-touch-target inline-touch-target linux:shadow-none"
             >
               <Search size={ICON_SIZE} aria-hidden="true" />
             </Button>

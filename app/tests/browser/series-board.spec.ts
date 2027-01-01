@@ -50,7 +50,7 @@ const FOUR_CREATORS: readonly SeriesDetails["creators"][number][] = [
 const TITLE_SIZE = "24px";
 const PHONE_BAND = { height: 240 };
 const DESKTOP_BAND = { width: 380, height: 220 };
-const TOOLBAR_HEIGHT = 56;
+const TOOLBAR_HEIGHT = 60;
 const ASIDE_WIDTH = 280;
 const CHIP_SIZE = 48;
 const OUTER_REACH = 6;
@@ -712,7 +712,7 @@ test.describe("a series with one creator, a summary and tags", () => {
     expect(cover.y).toBeLessThan(drawn.y + drawn.height);
   });
 
-  test("puts the way back and the page's name in a 56px toolbar on desktops", async ({
+  test("puts the way back and the page's name in a 60px toolbar on desktops", async ({
     page,
   }) => {
     test.skip(!hasToolbar(page), "the desktop's toolbar");

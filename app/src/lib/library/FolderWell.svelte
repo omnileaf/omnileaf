@@ -13,7 +13,7 @@
 
 <div class="flex items-center gap-md rounded-card bg-well px-list-row py-md">
   <span
-    class="flex shrink-0 items-center justify-center rounded-control bg-card block-icon-tile inline-icon-tile"
+    class="flex shrink-0 items-center justify-center rounded-control bg-card block-icon-tile inline-icon-tile linux:rounded-tile"
   >
     <Folder size={FOLDER_ICON_SIZE} aria-hidden="true" />
   </span>

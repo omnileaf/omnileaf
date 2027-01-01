@@ -9,11 +9,13 @@
     icon: Icon,
     iconClass,
     isShown,
+    reservesIdleWeight = false,
   }: {
     label: string;
     icon: Component<LucideProps> | undefined;
     iconClass: string;
     isShown: boolean;
+    reservesIdleWeight?: boolean;
   } = $props();
 </script>
 
@@ -27,6 +29,14 @@
   >
     {label}
   </span>
+  {#if reservesIdleWeight}
+    <span
+      aria-hidden="true"
+      class="invisible col-start-1 row-start-1 font-medium"
+    >
+      {label}
+    </span>
+  {/if}
   {#if isShown}
     <span class="col-start-1 row-start-1">{label}</span>
   {/if}

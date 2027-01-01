@@ -107,7 +107,7 @@
             isIos
               ? PLATED_LIST
               : [
-                  "divide-y divide-border border border-border bg-card",
+                  "divide-y divide-border border border-border bg-card linux:border-0 linux:shadow-card-rest",
                   GROUP_PLATE,
                 ],
           ]}

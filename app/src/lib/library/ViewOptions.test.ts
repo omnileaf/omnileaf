@@ -351,6 +351,13 @@ const OWN_RADIUS = {
   macos: "10px",
   windows: "8px",
 } as const;
+/** Linux's popover stands on a ring in its shadow. */
+const OWN_EDGE = {
+  android: "1px",
+  linux: "0px",
+  macos: "1px",
+  windows: "1px",
+} as const;
 
 for (const platform of ["android", "linux", "macos", "windows"] as const) {
   test(`keeps ${platform}'s View options popover on its own surface at a tablet's width`, async () => {
@@ -364,7 +371,7 @@ for (const platform of ["android", "linux", "macos", "windows"] as const) {
     };
 
     expect(style.borderRadius).toBe(OWN_RADIUS[platform]);
-    expect(style.borderTopWidth).toBe("1px");
+    expect(style.borderTopWidth).toBe(OWN_EDGE[platform]);
     expect(style.backdropFilter).not.toContain("saturate");
     expect(style.boxShadow).not.toContain("48px");
     expect([

@@ -17,7 +17,7 @@
   bind:this={ref}
   data-slot="card"
   class={cn(
-    "rounded-shadcn-card border border-border bg-card text-foreground",
+    "rounded-shadcn-card border border-border bg-card text-foreground linux:border-0 linux:shadow-card-rest",
     CARD_PLATE,
     className,
   )}

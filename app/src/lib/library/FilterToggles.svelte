@@ -42,11 +42,11 @@
   const isAndroid = currentPlatform() === "android";
 
   const DEFAULT_CHIP =
-    "flex shrink-0 items-center gap-xs rounded-control border px-md text-small font-medium whitespace-nowrap block-search-chip ios:rounded-full ios:border-0 ios:block-native-segment touch:touch-target-around";
+    "flex shrink-0 items-center gap-xs rounded-control border px-md text-small font-medium whitespace-nowrap block-search-chip ios:rounded-full ios:border-0 ios:block-native-segment linux:rounded-full touch:touch-target-around";
   const DEFAULT_CHIP_CHOSEN =
     "border-transparent bg-chip ios:bg-native-accent-soft ios:font-semibold ios:text-foreground";
   const DEFAULT_CHIP_OTHER =
-    "border-border bg-card hover:bg-hover ios:bg-native-button-outline ios:hover:bg-native-button-outline";
+    "border-border bg-card hover:bg-hover ios:bg-native-button-outline ios:hover:bg-native-button-outline linux:border-field linux:bg-input-fill linux:hover:bg-hover";
 
   function labelClassOf(): string {
     if (isInspector) {

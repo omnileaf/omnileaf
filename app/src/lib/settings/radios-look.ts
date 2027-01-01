@@ -25,16 +25,16 @@ export interface RadiosLook {
 }
 
 const ACCENT_DOT =
-  "rounded-full bg-accent block-radio-dot inline-radio-dot android:bg-native-button-primary";
+  "rounded-full bg-accent block-radio-dot inline-radio-dot android:bg-native-button-primary linux:bg-on-accent";
 
 const TODAYS_LOOK: RadiosLook = {
   section: SWITCH_CARD,
   heading: "font-semibold",
   group: "flex flex-col divide-y divide-border",
-  row: "flex items-start gap-md rounded-control py-sm text-start transition-control inline-full hover:tint-hover focus-visible:outline-offset-2 active:tint-pressed touch:min-block-touch-target",
+  row: "flex items-start gap-md rounded-control py-sm text-start transition-control inline-full hover:tint-hover focus-visible:outline-offset-2 active:tint-pressed linux:rounded-none touch:min-block-touch-target",
   mark: "mbs-2xs flex shrink-0 items-center justify-center rounded-full border block-radio inline-radio android:border-2",
-  markOn: "border-radio-edge-on",
-  markOff: "border-control-edge",
+  markOn: "border-radio-edge-on linux:bg-accent",
+  markOff: "border-control-edge linux:bg-checkbox-off",
   dot: ACCENT_DOT,
   words: "flex flex-col gap-2xs",
   label: `font-medium ${IOS_ROW_TITLE_TYPE}`,

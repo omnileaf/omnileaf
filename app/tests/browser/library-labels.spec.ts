@@ -438,7 +438,7 @@ function fieldLookOf(field: Locator): Promise<FieldLook> {
 
 const SHARED_FIELD_LOOK = {
   height: 36,
-  corner: "10px",
+  corner: "22px",
   inset: "12px",
   iconSize: "16",
   textSize: "14px",

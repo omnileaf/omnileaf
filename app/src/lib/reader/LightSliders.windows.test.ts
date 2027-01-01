@@ -64,9 +64,12 @@ test("draws the light sliders' thumb 18 with a 12 accent centre that grows to 14
   expect(dimensions(handle, "::before")).toEqual([14, 14]);
 });
 
-test("keeps today's 16 thumb on the other desktops", async () => {
-  await openSliders("linux");
+test.each([
+  ["macos", [16, 16]],
+  ["linux", [24, 16]],
+] as const)("draws %s's own thumb", async (platform, size) => {
+  await openSliders(platform);
   const handle = root().querySelector("[data-slider-thumb]") as HTMLElement;
 
-  expect(dimensions(handle)).toEqual([16, 16]);
+  expect(dimensions(handle)).toEqual(size);
 });

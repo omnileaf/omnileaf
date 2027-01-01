@@ -11,7 +11,7 @@
 
   import { areTooltipsShared } from "./shared-tooltips.ts";
 
-  const TOOLTIP_KEY = `bg-tooltip-key text-on-tooltip-key ${WINDOWS_PLAIN_KEY}`;
+  const TOOLTIP_KEY = `bg-tooltip-key text-on-tooltip-key shadow-none ${WINDOWS_PLAIN_KEY}`;
   const TRIGGER_GAP_PX = 4;
   const ANDROID_PHONE_LOOK =
     "android:max-medium:rounded-native-notice android:max-medium:bg-native-notice android:max-medium:px-sm android:max-medium:py-xs android:max-medium:text-native-on-notice android:max-medium:shadow-none";
@@ -153,7 +153,7 @@
           {align}
           {alignOffset}
           collisionPadding={screenEdgeGap}
-          class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip max-inline-tooltip-limit android:max-medium:ease-effects macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu {ANDROID_PHONE_LOOK}"
+          class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip max-inline-tooltip-limit android:max-medium:ease-effects macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu linux:font-medium {ANDROID_PHONE_LOOK}"
         >
           <span class="wrap-anywhere">{label}</span>
           {#each keys ?? [] as key (key)}

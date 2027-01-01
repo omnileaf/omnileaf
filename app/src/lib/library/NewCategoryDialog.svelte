@@ -37,7 +37,7 @@
   );
   const WIDE = isAndroid
     ? ANDROID_PANEL
-    : "inset-none m-auto flex flex-col gap-md overflow-hidden rounded-panel border border-dialog-edge bg-dialog p-lg text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
+    : "inset-none m-auto flex flex-col gap-md overflow-hidden rounded-panel border border-dialog-edge bg-dialog p-lg text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit linux:p-xl";
 
   let typed = $state("");
   const fieldId = $props.id();
@@ -89,7 +89,7 @@
             view === "wide" ? "" : "px-sheet-inline pbs-md pbe-sheet-bottom",
           ]}
         >
-          <DialogTitle class="text-title font-bold">
+          <DialogTitle class="text-title font-bold linux:text-dialog-title">
             {m.library_tabs_new_category()}
           </DialogTitle>
           <label for={fieldId} class="text-detail font-medium">
@@ -107,7 +107,7 @@
                 add();
               }
             }}
-            class="flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target"
+            class="flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button linux:shadow-none touch:text-body touch:block-touch-target"
           />
           <div class="flex gap-sm" {@attach marksActionRow}>
             <DialogActionPair>

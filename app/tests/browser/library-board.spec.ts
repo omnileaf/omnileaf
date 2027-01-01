@@ -17,7 +17,7 @@ const LONG_TITLE =
 const CAPTION_SIZE = "14px";
 const CAPTION_WEIGHT = "500";
 const CAPTION_LINES = 2;
-const BADGE_HEIGHT = 22;
+const BADGE_HEIGHT = 24;
 const GRID_UNDER_TOOLBAR = 24;
 const GAPS = {
   phone: { column: 12, row: 20 },
@@ -120,7 +120,7 @@ test("shows how far a started series is read under its cover", async ({
   await expect(finished).toHaveCount(0);
 });
 
-test("counts a series' unread books on a 22px primary badge", async ({
+test("counts a series' unread books on a 24px primary badge", async ({
   page,
 }) => {
   await page.goto("/");

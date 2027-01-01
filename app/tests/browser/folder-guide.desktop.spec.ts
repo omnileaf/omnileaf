@@ -97,14 +97,14 @@ test("pads each card as drawn: 24px at the sides, 18px above its heading, 8px un
   );
   const table = await boxOf(card.getByRole("table"));
 
-  expect(heading.x - cardBox.x).toBeCloseTo(CARD_SIDE + 1, 0);
-  expect(headingTop - cardBox.y).toBeCloseTo(CARD_TO_HEADING + 1, 0);
+  expect(heading.x - cardBox.x).toBeCloseTo(CARD_SIDE, 0);
+  expect(headingTop - cardBox.y).toBeCloseTo(CARD_TO_HEADING, 0);
   expect(table.y - (heading.y + heading.height)).toBeCloseTo(
     HEADING_TO_CONTENT,
     0,
   );
   expect(cardBox.y + cardBox.height - (table.y + table.height)).toBeCloseTo(
-    CARD_BOTTOM + 1,
+    CARD_BOTTOM,
     0,
   );
 });

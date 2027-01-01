@@ -90,6 +90,32 @@ test("keeps a key in the foreground colour on Linux in the light theme, where th
   );
 });
 
+test.each(["light", "dark"])(
+  "rings a Linux key on the page's ground in the %s theme",
+  async (theme) => {
+    document.documentElement.dataset.platform = "linux";
+    document.documentElement.dataset.theme = theme;
+    await render(Kbd, { children: key("Esc") });
+
+    const chip = page.getByText("Esc").element().closest("kbd");
+    if (chip === null) {
+      throw new Error("the key drew no kbd");
+    }
+    const style = getComputedStyle(chip);
+
+    expect(style.backgroundColor).toBe(
+      resolvedColour("--background", "backgroundColor"),
+    );
+    expect(style.boxShadow).toContain(
+      `${resolvedColour("--border", "color")} 0px 0px 0px 1px`,
+    );
+    expect([style.borderTopLeftRadius, style.paddingInlineStart]).toEqual([
+      "8px",
+      "6px",
+    ]);
+  },
+);
+
 test("draws a single key as a 20px square at least", async () => {
   await render(Kbd, { children: key("K") });
 

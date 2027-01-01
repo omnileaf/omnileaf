@@ -24,4 +24,4 @@ export const ANDROID_LIST_FOOTER =
 export const FLUSH_FOOTER = `${FLUSH_BLEED} ${ANDROID_LIST_FOOTER}`;
 
 export const ANDROID_CHOICE_CARD =
-  "flex flex-col overflow-hidden rounded-card border border-border bg-card";
+  "flex flex-col overflow-hidden rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest";

@@ -12,14 +12,14 @@ afterEach(() => {
   delete document.documentElement.dataset.theme;
 });
 
-test("sets an empty state's art on a muted 10px square", async () => {
+test("sets an empty state's art on a muted 14px square", async () => {
   document.documentElement.dataset.platform = "linux";
   document.documentElement.dataset.theme = "light";
   await render(EmptyHarness);
 
   const art = getComputedStyle(page.getByTestId("art").element());
 
-  expect(art.borderTopLeftRadius).toBe("10px");
+  expect(art.borderTopLeftRadius).toBe("14px");
   expect(art.backgroundColor).toBe(
     resolvedColour("--muted", "backgroundColor"),
   );

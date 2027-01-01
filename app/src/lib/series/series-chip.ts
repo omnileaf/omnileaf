@@ -5,7 +5,7 @@ import { hasTopTabBar, isPhone } from "#lib/page/platform.ts";
 import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
 
 export const SERIES_CHIP =
-  "shrink-0 border border-border bg-card text-foreground shadow-raised block-touch-target inline-touch-target";
+  "shrink-0 border border-border bg-card text-foreground shadow-raised block-touch-target inline-touch-target linux:border-button-outline-edge linux:shadow-none";
 
 const WINDOWS_BAR_BUTTON = variantClasses("plain", "regular", true, "windows");
 
