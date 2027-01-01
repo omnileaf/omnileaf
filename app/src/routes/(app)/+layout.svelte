@@ -30,6 +30,7 @@
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { afterNextPaint } from "#lib/page/after-next-paint.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { getAndroidBackPreview } from "#lib/navigation/android-back-preview.svelte.ts";
   import AppNavigation from "#lib/navigation/AppNavigation.svelte";
   import { openTabTap } from "#lib/navigation/open-tab-tap.ts";
@@ -285,10 +286,17 @@
     }
   }
 
+  /** WebKit starts no animation while a stylesheet loads, so everywhere but on Android the reader's is asked for at once. */
+  function fetchReaderAhead(): void {
+    preloadCode(READER_ROUTE_ID).catch(reportFailure);
+  }
+
   onMount(() => {
-    afterNextPaint(() => {
-      preloadCode(READER_ROUTE_ID).catch(reportFailure);
-    });
+    if (currentPlatform() === "android") {
+      afterNextPaint(fetchReaderAhead);
+    } else {
+      fetchReaderAhead();
+    }
     const arrival = takeHomeArrival(data.homeArrival);
     if (arrival !== null) {
       void showHomeArrival(arrival);
