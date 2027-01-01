@@ -242,7 +242,7 @@ export class BookLift {
         layer.animate(moved(from, to), {
           id: COVER_LIFTS,
           fill: "backwards",
-          ...settleTiming(layer),
+          ...settleTiming(),
         }),
       );
       this.#waiting = setTimeout(() => {
@@ -276,7 +276,7 @@ export class BookLift {
       {
         id: COVER_LETS_GO,
         fill: "forwards",
-        ...feedbackTiming(layer, "moves"),
+        ...feedbackTiming("moves"),
       },
     );
     letsGo.onfinish = () => {
@@ -331,8 +331,8 @@ export class BookLift {
     layer.classList.add("fixed", "z-dialog");
     document.body.append(layer);
     this.#returning = layer;
-    const settle = settleTiming(layer);
-    const fade = feedbackTiming(layer, "moves");
+    const settle = settleTiming();
+    const fade = feedbackTiming("moves");
     layer.animate(moved(landing, box).toReversed(), {
       id: PAGE_RETURNS,
       fill: "forwards",

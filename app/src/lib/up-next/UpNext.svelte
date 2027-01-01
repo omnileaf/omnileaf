@@ -298,9 +298,8 @@
 
   $effect(() => {
     if (isShown && !isMoving && screen !== undefined) {
-      const at = screen;
       untrack(() => {
-        finish.mark(at);
+        finish.mark();
       });
     }
   });

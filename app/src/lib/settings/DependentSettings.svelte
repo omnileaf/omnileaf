@@ -85,7 +85,7 @@
     if (panel === null) {
       return undefined;
     }
-    const { duration, easing } = rearrangeTiming(panel);
+    const { duration, easing } = rearrangeTiming();
     moving =
       duration === 0
         ? undefined

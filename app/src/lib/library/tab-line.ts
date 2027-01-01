@@ -49,7 +49,7 @@ export class TabLine {
       lineUnder(left, inset);
     this.stop();
     const to = lineUnder(chosen, inset);
-    const timing = rearrangeTiming(chosen);
+    const timing = rearrangeTiming();
     if (timing.duration === 0 || to.width <= 0) {
       return;
     }

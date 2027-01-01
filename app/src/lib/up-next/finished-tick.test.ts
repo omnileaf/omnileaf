@@ -80,7 +80,7 @@ test("keeps to that tick's outline while it draws itself", async () => {
   const finish = new BookFinish(() => "moves");
   const { container } = await render(FinishedTick, { finish });
   const tick = tickIn(container);
-  finish.mark(tick);
+  finish.mark();
   finish.stop();
   const strokes = tick.getAnimations({ subtree: true });
   const shipped = await inkOf(checkCircle);

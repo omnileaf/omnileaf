@@ -107,7 +107,7 @@ export class PicksSettle<Key> {
         playing.push(
           cover.animate([{ scale: String(from) }, { scale: "1" }], {
             id: "cover-settles",
-            ...rearrangeTiming(cover),
+            ...rearrangeTiming(),
           }),
         );
       }

@@ -57,7 +57,7 @@ export function reframeTiming(
   platform: Platform,
 ): MotionTiming {
   if (platform !== "ios") {
-    return rearrangeTiming(element);
+    return rearrangeTiming();
   }
   const style = getComputedStyle(element);
   return {

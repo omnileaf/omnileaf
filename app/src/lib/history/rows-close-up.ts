@@ -89,7 +89,7 @@ export class RowsCloseUp {
         this.#playing.push(
           row.animate(
             [{ translate: `0px ${String(own)}px` }, { translate: "0px 0px" }],
-            { id: "history-row-moves", ...rearrangeTiming(row) },
+            { id: "history-row-moves", ...rearrangeTiming() },
           ),
         );
       }
@@ -149,7 +149,7 @@ export class RowsCloseUp {
       const fade = ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
         id: "history-row-leaves",
         fill: "forwards",
-        ...leaveTiming(ghost),
+        ...leaveTiming(),
       });
       fade.onfinish = () => {
         ghost.remove();
