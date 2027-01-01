@@ -3,7 +3,7 @@
   import type { Attachment } from "svelte/attachments";
 
   import { resolve } from "$app/paths";
-  import { Card } from "#lib/components/ui/card/index.ts";
+  import { TallCard } from "#lib/components/ui/card/index.ts";
   import { WINDOWS_CARD_PLATE } from "#lib/page/plates.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { ContextMenuTrigger } from "#lib/components/ui/context-menu/index.ts";
@@ -169,7 +169,8 @@
     noteItem={noteMenuBook}
     onkeydown={openMenuFromRowKeys}
   >
-    <Card
+    <TallCard
+      rows={books.length}
       {@attach isAndroid ? followsWidth : undefined}
       class={[
         "relative overflow-hidden px-sm shadow-card-rest macos:rounded-none macos:border-0 macos:bg-transparent macos:px-none macos:shadow-none linux:@container linux:text-small",
@@ -423,7 +424,7 @@
           </TableRow>
         {/snippet}
       </VirtualTable>
-    </Card>
+    </TallCard>
   </ContextMenuTrigger>
   {#if hasContextMenu && menuBook !== undefined}
     {const target = $derived(menuBook)}

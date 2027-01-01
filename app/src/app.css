@@ -1915,6 +1915,7 @@
   --radius-panel: var(--dialog-radius);
   --shadow-dialog: var(--dialog-shadow);
   --shadow-card-rest: var(--card-rest-shadow);
+  --shadow-card-ring: 0 0 0 1px var(--card-ring);
   --shadow-key: var(--key-shadow, none);
   --shadow-segment: 0 0 0 1px var(--tab-chosen-edge), var(--shadow-sm);
   --shadow-reader-glass: var(--reader-glass-shadow);
@@ -2607,6 +2608,62 @@
 
 @utility scroll-anchor-none {
   overflow-anchor: none;
+}
+
+/** Draws the resting shadow of a card as tall as a whole list: blurred at its two ends and as plain gradients down its sides, since WebKit blurs the full height again in every frame it scrolls. */
+@utility tall-card-shadow {
+  --end: 6rem;
+  --reach: 0.5rem;
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline: calc(-1 * var(--reach));
+  pointer-events: none;
+  background:
+    linear-gradient(
+        to left,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.414)) 0.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.242)) 1.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.134)) 2.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.07)) 3.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.034)) 4.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.015)) 5.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.006)) 6.5px,
+        transparent 8px
+      )
+      left / var(--reach) calc(100% - var(--end)) no-repeat,
+    linear-gradient(
+        to right,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.414)) 0.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.242)) 1.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.134)) 2.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.07)) 3.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.034)) 4.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.015)) 5.5px,
+        rgb(0 0 0 / calc(var(--card-shade) * 0.006)) 6.5px,
+        transparent 8px
+      )
+      right / var(--reach) calc(100% - var(--end)) no-repeat;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: var(--reach);
+    block-size: var(--end);
+    border-radius: var(--radius-shadcn-card);
+    box-shadow: var(--shadow-md);
+  }
+
+  &::before {
+    inset-block-start: 0;
+    clip-path: inset(-1rem -1rem 50% -1rem);
+  }
+
+  &::after {
+    inset-block-end: 0;
+    clip-path: inset(50% -1rem -1rem -1rem);
+  }
 }
 
 @utility bg-stand-in-pattern {
