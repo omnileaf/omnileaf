@@ -5,7 +5,7 @@ import { boxOf, expect, framesPassed, settle, test } from "./fixtures.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { choose, openViewOptions, viewOptions } from "./view-options.ts";
 
-const PHONE = { width: 426, height: 952 };
+const PHONE = { width: 426, height: 910 };
 const TURNED = { width: 426, height: 500 };
 
 const sample = sampleLibraryOn("android");

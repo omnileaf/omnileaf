@@ -33,12 +33,22 @@ const SWITCHES = {
   showsContinueButton: "Continue reading button",
 } as const satisfies Record<keyof OnCovers, string>;
 
-/** The choices a platform offers, without the counts only Android draws and the downloads iPhone and iPad don't mark. */
-function switchNamesOn(platform: Platform | undefined): (keyof OnCovers)[] {
+function marksDownloads(page: Page, platform: Platform | undefined): boolean {
+  return !(
+    platform === "ios" ||
+    (platform === "android" && screenSizeOf(page) === "phone")
+  );
+}
+
+/** The choices a device offers, without the counts only Android draws and the downloads iPhone, iPad and Android phones don't mark. */
+function switchNamesOn(
+  page: Page,
+  platform: Platform | undefined,
+): (keyof OnCovers)[] {
   return (Object.keys(SWITCHES) as (keyof OnCovers)[]).filter(
     (name) =>
       name !== "showsVolumeAndChapterCounts" &&
-      (name !== "showsDownloaded" || platform !== "ios"),
+      (name !== "showsDownloaded" || marksDownloads(page, platform)),
   );
 }
 
@@ -140,7 +150,7 @@ test.describe("show on covers", () => {
     await expect(
       options.getByRole("group", { name: "Show on covers" }),
     ).toBeVisible();
-    for (const name of switchNamesOn(platform)) {
+    for (const name of switchNamesOn(page, platform)) {
       const toggle = options.getByRole("switch", { name: SWITCHES[name] });
       await expect(toggle).toBeChecked({
         checked: DEFAULT_LIBRARY_VIEW.onCovers[name],
@@ -165,11 +175,11 @@ test.describe("show on covers", () => {
     ).toHaveCount(0);
   });
 
-  test("offers no choice of a downloaded mark on iPhone and iPad", async ({
+  test("offers no choice of a downloaded mark on iPhone, iPad and Android phones", async ({
     page,
     platform,
   }) => {
-    test.skip(platform !== "ios", "iPhone and iPad draw no such mark");
+    test.skip(marksDownloads(page, platform), "these covers draw the mark");
     await openWith(page, {});
 
     const options = await openViewOptions(page);
@@ -190,7 +200,7 @@ test.describe("show on covers", () => {
     await openWith(page, {});
     const options = await openViewOptions(page);
 
-    for (const name of switchNamesOn(platform)) {
+    for (const name of switchNamesOn(page, platform)) {
       const row = options.getByRole("switch", { name: SWITCHES[name] });
 
       expect((await boxOf(row)).height).toBe(height);
@@ -204,7 +214,7 @@ test.describe("show on covers", () => {
     await openWith(page, {});
     const options = await openViewOptions(page);
 
-    for (const name of switchNamesOn(platform)) {
+    for (const name of switchNamesOn(page, platform)) {
       await choose(options, SWITCHES[name]);
 
       await expect

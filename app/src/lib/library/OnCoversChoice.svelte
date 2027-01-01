@@ -3,6 +3,7 @@
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { AndroidPhone } from "./android-phone.svelte";
   import { marksDownloadsOn } from "./downloaded-marks";
   import { ANDROID_FILTER_HEADING } from "./filter-sheet-look";
   import { type GroupLook, PLAIN_GROUP_LOOK } from "./group-look";
@@ -12,7 +13,10 @@
   interface Choice {
     readonly name: keyof OnCovers;
     readonly label: () => string;
-    readonly isOfferedOn?: (platform: Platform) => boolean;
+    readonly isOfferedOn?: (
+      platform: Platform,
+      isAndroidPhone: boolean,
+    ) => boolean;
   }
 
   const CHOICES: readonly Choice[] = [
@@ -30,7 +34,8 @@
     {
       name: "showsDownloaded",
       label: m.library_on_covers_downloaded,
-      isOfferedOn: marksDownloadsOn,
+      isOfferedOn: (platform, isAndroidPhone) =>
+        !isAndroidPhone && marksDownloadsOn(platform),
     },
     {
       name: "showsContinueButton",
@@ -51,8 +56,12 @@
   } = $props();
 
   const platform = currentPlatform();
-  const choices = CHOICES.filter(
-    ({ isOfferedOn }) => isOfferedOn?.(platform) ?? true,
+  const android = new AndroidPhone();
+  const isAndroidPhone = $derived(android.isOn && !android.isTablet);
+  const choices = $derived(
+    CHOICES.filter(
+      ({ isOfferedOn }) => isOfferedOn?.(platform, isAndroidPhone) ?? true,
+    ),
   );
   const headingId = $props.id();
   const usesItemRow = $derived(isMaterial || look.itemRows);
