@@ -136,7 +136,7 @@ fn is_on(program: &str, path: &OsStr) -> bool {
     find_on_path(program, path, &program_suffixes()).is_some()
 }
 
-fn command_in_workspace(root: &Path, program: &Program) -> Command {
+pub(crate) fn command_in_workspace(root: &Path, program: &Program) -> Command {
     match program {
         Program::OnPath(name) => command_for(name),
         Program::InWorkspace(script) => {

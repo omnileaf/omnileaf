@@ -40,6 +40,7 @@ mod rar_fixtures;
 mod release_apk;
 mod sample;
 mod screenshot;
+mod speed;
 mod test_device;
 mod vendor;
 mod vendor_manifest;
@@ -329,6 +330,8 @@ enum Command {
         #[arg(long)]
         device: Option<String>,
     },
+    /// Time the speed checks here and on main, one after the other on this machine, and fail on what is over its budget because of the change and not of the machine.
+    Speed(speed::Request),
     /// Compare the interface with its screenshot baselines in the pinned Playwright container, the only place they are taken.
     Visual(Visual),
     /// Print the image the visual checks run in and its digest as GitHub step outputs, refusing one not pinned by a sha256 digest.
@@ -375,6 +378,7 @@ fn main() -> anyhow::Result<()> {
         }
         Command::Bindings => regenerate_bindings()?,
         Command::Coverage(request) => report_coverage(&request)?,
+        Command::Speed(request) => time_against_main(&request)?,
         Command::Dev {
             platforms,
             ios_device,
@@ -449,6 +453,14 @@ fn report_coverage(request: &Coverage) -> anyhow::Result<()> {
     if let Some(floor) = request.fail_under_lines {
         hits.total().hold_to_floor(floor)?;
     }
+    Ok(())
+}
+
+fn time_against_main(request: &speed::Request) -> anyhow::Result<()> {
+    let report = speed::run(request)?;
+    print_lines(&report.lines());
+    report.add_to_job_summary()?;
+    anyhow::ensure!(!report.has_failed(), "a speed check failed");
     Ok(())
 }
 
