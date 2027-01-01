@@ -25,7 +25,7 @@ const WINDOWS = [
 ] as const;
 const USUAL_TEXT = "usual text";
 const TEXTS = [USUAL_TEXT, "the app's largest text", "Android's largest font"];
-/** What an edit adds to a field, the quote of the file under it and Summary's undo inside it, can take more lines in large text and move what is below. */
+/** The quote of the file that an edit adds under a field can take more lines in large text and move what is below. */
 const FIELDS = [
   {
     name: english.edit_details_title,
@@ -63,9 +63,14 @@ function fieldOf(page: Page, name: string): Locator {
   return page.getByRole("textbox", { name, exact: true });
 }
 
-async function topsOf(parts: readonly Locator[]): Promise<number[]> {
-  const boxes = await Promise.all(parts.map(boxOf));
-  return boxes.map(({ y }) => Math.round(y));
+/** Where the field starts and how far under its end each part `below` does, since Summary's undo narrows its words, which can then take another line. */
+async function placesOf(
+  field: Locator,
+  below: readonly Locator[],
+): Promise<number[]> {
+  const { y, height } = await boxOf(field);
+  const boxes = await Promise.all(below.map(boxOf));
+  return [y, ...boxes.map((box) => box.y - y - height)].map(Math.round);
 }
 
 test.describe("the room for Edited on Android", { tag: "@native" }, () => {
@@ -98,26 +103,26 @@ test.describe("the room for Edited on Android", { tag: "@native" }, () => {
             const editor = page
               .locator("main, [role=dialog]")
               .filter({ has: field });
-            const below = [
+            const parts = [
               editor.locator(fileLine),
               ...headings.map((heading) =>
                 editor.getByText(heading, { exact: true }),
               ),
             ];
-            const parts = [field, ...(text === USUAL_TEXT ? below : [])];
+            const below = text === USUAL_TEXT ? parts : [];
             const edited = page.getByText(english.edit_details_edited, {
               exact: true,
             });
             await expect(edited).toHaveCount(0);
-            const tops = await topsOf(parts);
+            const places = await placesOf(field, below);
 
             await page.keyboard.type("A");
             await expect(edited).toHaveCount(1);
-            expect(await topsOf(parts)).toEqual(tops);
+            expect(await placesOf(field, below)).toEqual(places);
 
             await page.keyboard.press("Backspace");
             await expect(edited).toHaveCount(0);
-            expect(await topsOf(parts)).toEqual(tops);
+            expect(await placesOf(field, below)).toEqual(places);
           });
         }
       }
