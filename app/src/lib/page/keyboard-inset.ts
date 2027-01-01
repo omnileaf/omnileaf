@@ -5,21 +5,26 @@ interface Viewport extends EventTarget {
   readonly offsetTop: number;
 }
 
+const KEYBOARD_HEIGHT = "--keyboard-height";
+
 const KEYBOARD_INSET = "--keyboard-inset";
 
-/** Measures what the on-screen keyboard covers from the visual viewport, since WebKit on iOS keeps the layout viewport, and everything fixed to its bottom, at full height under the keyboard. */
+/** Measures the on-screen keyboard from the visual viewport, since WebKit on iOS keeps the layout viewport, and everything fixed to its bottom, at full height under it until it scrolls that bottom into view, which takes the inset to nothing and leaves the keyboard its height. */
 export function followKeyboard(
   viewport: Viewport,
   root: HTMLElement,
 ): () => void {
-  let shown: string | undefined;
-  const measure = (): void => {
-    const covered = root.clientHeight - viewport.height - viewport.offsetTop;
-    const inset = `${String(Math.max(0, covered))}px`;
-    if (inset !== shown) {
-      shown = inset;
-      root.style.setProperty(KEYBOARD_INSET, inset);
+  const shown = new Map<string, number>();
+  const write = (property: string, length: number): void => {
+    if (length !== shown.get(property)) {
+      shown.set(property, length);
+      root.style.setProperty(property, `${String(length)}px`);
     }
+  };
+  const measure = (): void => {
+    const height = Math.max(0, root.clientHeight - viewport.height);
+    write(KEYBOARD_HEIGHT, height);
+    write(KEYBOARD_INSET, Math.max(0, height - viewport.offsetTop));
   };
   measure();
   viewport.addEventListener("resize", measure);
@@ -27,6 +32,7 @@ export function followKeyboard(
   return () => {
     viewport.removeEventListener("resize", measure);
     viewport.removeEventListener("scroll", measure);
+    root.style.removeProperty(KEYBOARD_HEIGHT);
     root.style.removeProperty(KEYBOARD_INSET);
   };
 }

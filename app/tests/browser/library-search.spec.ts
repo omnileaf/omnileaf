@@ -1190,27 +1190,42 @@ test.describe("on an iPhone", () => {
     ).not.toHaveAttribute("aria-current");
   });
 
-  test("lifts the field and the Library circle 12 above the on-screen keyboard", async ({
-    page,
-  }) => {
-    const KEYBOARD = 336;
-    const viewport = viewportOf(page);
-    test.skip(
-      viewport.width >= MEDIUM_MIN_WIDTH,
-      "the bottom field is the iPhone's",
-    );
-    await page.goto("/search");
-    await expect(searchField(page)).toBeVisible();
+  for (const [how, scrolled] of [
+    ["over the foot of the page", 0],
+    ["under a page WebKit has scrolled up for it", 335],
+  ] as const) {
+    test(`rests the field and the Library circle 12 above the keyboard, ${how}`, async ({
+      page,
+    }) => {
+      const KEYBOARD = 335;
+      const HOME_INDICATOR = 34;
+      const viewport = viewportOf(page);
+      test.skip(
+        viewport.width >= MEDIUM_MIN_WIDTH,
+        "the bottom field is the iPhone's",
+      );
+      await page.goto("/search");
+      await page.evaluate((home) => {
+        document.documentElement.style.setProperty(
+          "--system-inset-bottom",
+          `${String(home)}px`,
+        );
+      }, HOME_INDICATOR);
+      const field = searchField(page).locator("..");
+      const circle = page.getByRole("navigation", { name: "Main" });
+      const roomBelow = async (): Promise<number[]> => {
+        const boxes = [await boxOf(field), await boxOf(circle)];
+        return boxes.map(({ y, height }) => viewport.height - (y + height));
+      };
+      await expect(searchField(page)).toBeVisible();
+      expect(await roomBelow()).toEqual([HOME_INDICATOR, HOME_INDICATOR]);
 
-    await showKeyboard(page, KEYBOARD);
+      await showKeyboard(page, KEYBOARD, scrolled);
 
-    const field = await boxOf(searchField(page).locator(".."));
-    const circle = await boxOf(page.getByRole("navigation", { name: "Main" }));
-    expect([
-      viewport.height - (field.y + field.height),
-      viewport.height - (circle.y + circle.height),
-    ]).toEqual([KEYBOARD + 12, KEYBOARD + 12]);
-  });
+      const keyboardTop = KEYBOARD - scrolled;
+      expect(await roomBelow()).toEqual([keyboardTop + 12, keyboardTop + 12]);
+    });
+  }
 
   for (const keyboard of [0, 600]) {
     test(`scrolls the last start row clear of the field with ${String(keyboard)} of keyboard up`, async ({

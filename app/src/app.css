@@ -341,7 +341,7 @@
   --text-sheet-title--line-height: 1.3;
   --text-sheet-title-over-keyboard: min(
     var(--text-sheet-title),
-    max(1.0625rem, (100dvh - var(--spacing-keyboard)) * 0.145)
+    max(1.0625rem, (100dvh - var(--keyboard-height, 0px)) * 0.145)
   );
   --text-sheet-title-over-keyboard--line-height: 1.3;
   --text-timer: calc(1.5rem * var(--text-scale));
@@ -1180,11 +1180,11 @@
   --spacing-floating-gap: max(var(--spacing-md), var(--spacing-safe-bottom));
   --spacing-keyboard: var(--keyboard-inset, 0px);
   --spacing-over-keyboard: calc(
-    100dvh - var(--spacing-keyboard) - var(--spacing-sm)
+    100dvh - var(--keyboard-height, 0px) - var(--spacing-sm)
   );
   --spacing-keyboard-squeeze: clamp(
     0px,
-    (11rem - 100dvh + var(--spacing-keyboard)) * 3 / 14,
+    (11rem - 100dvh + var(--keyboard-height, 0px)) * 3 / 14,
     0.75rem
   );
   --spacing-squeezed-button: calc(
@@ -1198,10 +1198,10 @@
   );
   --spacing-sheet-foot-over-keyboard: max(
     calc(var(--spacing-md) - var(--spacing-keyboard-squeeze) * 2 / 3),
-    calc(var(--spacing-safe-bottom) - var(--spacing-keyboard))
+    calc(var(--spacing-safe-bottom) - var(--keyboard-height, 0px))
   );
   --spacing-floating-lift: max(
-    var(--spacing-floating-gap),
+    calc(var(--spacing-safe-bottom) - var(--keyboard-height, 0px)),
     calc(var(--spacing-keyboard) + var(--spacing-md))
   );
   --spacing-floating-clearance: calc(
