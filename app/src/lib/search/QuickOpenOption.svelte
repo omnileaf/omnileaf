@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     FolderSearch,
+    List,
     ListFilter,
     type LucideProps,
     RotateCcwClock,
@@ -22,8 +23,11 @@
   } from "#lib/library/series-look.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { standInChapterHit } from "#lib/series/series-stand-ins.ts";
   import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 
+  import { chapterBookLine } from "./chapter-book-line.ts";
+  import { matchedWords } from "./matched-words.ts";
   import { LIBRARY_STATES } from "./places";
   import { shownHistoryEntry } from "#lib/series/shown-names.ts";
 
@@ -43,6 +47,7 @@
     isNotConnected = false,
     isOneLine = false,
     namesBook = false,
+    words = "",
     onChoose,
   }: {
     id: string;
@@ -53,6 +58,8 @@
     isOneLine?: boolean;
     /** Whether the one line names the book as well as its series. */
     namesBook?: boolean;
+    /** What was typed, marked where a found title holds it. */
+    words?: string;
     onChoose: () => void;
   } = $props();
 
@@ -80,6 +87,14 @@
           cover: look.cover,
           label: look.title,
           detail: m.library_series_books({ count: choice.series.bookCount }),
+        };
+      }
+      case "chapter": {
+        const hit = usesStandIns ? standInChapterHit(choice.hit) : choice.hit;
+        return {
+          icon: List,
+          label: hit.title,
+          detail: chapterBookLine(hit.seriesTitle, hit.volume),
         };
       }
       case "place":
@@ -150,6 +165,8 @@
           icon: choice.series.bookCount === 1 ? "book" : "library",
           name: shown.label,
         };
+      case "chapter":
+        return { icon: "list", name: shown.label, end: shown.detail };
       case "place":
         return {
           icon: choice.place.iconName,
@@ -186,6 +203,18 @@
   });
   const isMac = currentPlatform() === "macos";
   const isApple = currentPlatform() === "ios";
+  const isLinux = currentPlatform() === "linux";
+  const isFound = $derived(
+    choice.kind === "series" || choice.kind === "chapter",
+  );
+  const titleParts = $derived(
+    isFound && !usesStandIns
+      ? matchedWords(shown.label, words)
+      : [{ text: shown.label, isMatch: false }],
+  );
+  const saysEnter = $derived(
+    isActive && (isNotConnected || continuesReading(choice)),
+  );
 
   function enterHint(): string {
     if (isNotConnected) {
@@ -224,8 +253,56 @@
     {#if line.end}
       <span class="truncate text-muted">{line.end}</span>
     {/if}
-    {#if isActive && (isNotConnected || continuesReading(choice))}
+    {#if saysEnter}
       <span aria-hidden="true" class="ms-auto shrink-0">{enterHint()}</span>
+    {/if}
+  </Command.Item>
+{:else if isLinux}
+  <Command.Item
+    {id}
+    value={choiceKey(choice)}
+    class={[
+      "flex cursor-default items-center gap-md rounded-row px-option-inline py-2xs",
+      shown.cover === undefined
+        ? "min-block-option"
+        : "min-block-quick-open-option",
+      isActive && "bg-accent-soft",
+    ]}
+    onSelect={onChoose}
+  >
+    {#if shown.cover !== undefined}
+      <span
+        class="relative aspect-cover shrink-0 overflow-hidden rounded-quick-open-cover bg-chip inline-quick-open-cover"
+      >
+        <CoverImage cover={shown.cover} {coverUrl} />
+      </span>
+    {:else if shown.icon !== undefined}
+      {const Icon = $derived(shown.icon)}
+      <Icon size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+    {/if}
+    <span data-option-name class="flex-1 truncate text-small">
+      {#each titleParts as part, index (index)}{#if part.isMatch}<mark
+            class="rounded-badge bg-accent/16 text-foreground"
+          >
+            {part.text}
+          </mark>{:else}{part.text}{/if}{/each}
+    </span>
+    {#if isNotConnected}
+      <NotConnectedTag look="filled" />
+    {/if}
+    {#if shown.detail !== "" || saysEnter}
+      <span
+        data-option-detail
+        class={[
+          "truncate text-caption max-inline-1/2",
+          isActive ? "text-foreground" : "text-muted",
+        ]}
+      >
+        {shown.detail}
+        {#if saysEnter}
+          <span aria-hidden="true">· {enterHint()}</span>
+        {/if}
+      </span>
     {/if}
   </Command.Item>
 {:else}
