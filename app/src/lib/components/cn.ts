@@ -973,6 +973,7 @@ export const TOKEN_THEME = {
     "series-row-wide",
     "series-search",
     "series-upright-gap",
+    "setting-card",
     "setting-control",
     "setting-grid-pad",
     "setting-grid-row",

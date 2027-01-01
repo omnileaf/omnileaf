@@ -50,7 +50,7 @@
 
   const BAR =
     "hidden items-center gap-sm desktop:two-pane:-mx-pane desktop:two-pane:-mbs-page-top desktop:two-pane:flex";
-  const TODAYS_BAR = `${BAR} border-be border-border desktop:two-pane:mbe-xl desktop:two-pane:px-pane desktop:two-pane:min-block-toolbar`;
+  const TODAYS_BAR = `${BAR} border-be border-border desktop:two-pane:mbe-xl desktop:two-pane:px-pane desktop:two-pane:min-block-toolbar linux:desktop:two-pane:px-lg`;
   const TITLE_BAR = `${BAR} bg-native-top-bar-scrolled shadow-native-titlebar-rule desktop:two-pane:pe-pane desktop:two-pane:ps-native-titlebar-start desktop:two-pane:min-block-native-titlebar`;
 
   const TODAYS_TITLE =

@@ -8,7 +8,12 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 
 import { FLUSH_HEADING, FLUSH_LIST } from "./android-flush-look.ts";
 import { LIST_HEADING } from "./grouped-rows-look.ts";
-import { SWITCH_CARD } from "./setting-row-look.ts";
+import {
+  LINUX_GROUP_HEADING,
+  LINUX_SETTING_LINE,
+  LINUX_SETTING_NAME,
+  SWITCH_CARD,
+} from "./setting-row-look.ts";
 
 export interface RadiosLook {
   readonly section: string;
@@ -29,16 +34,16 @@ const ACCENT_DOT =
 
 const TODAYS_LOOK: RadiosLook = {
   section: SWITCH_CARD,
-  heading: "font-semibold",
+  heading: `font-semibold ${LINUX_GROUP_HEADING}`,
   group: "flex flex-col divide-y divide-border",
-  row: "flex items-start gap-md rounded-control py-sm text-start transition-control inline-full hover:tint-hover focus-visible:outline-offset-2 active:tint-pressed linux:rounded-none touch:min-block-touch-target",
+  row: "flex items-start gap-md rounded-control py-sm text-start transition-control inline-full hover:tint-hover focus-visible:outline-offset-2 active:tint-pressed linux:rounded-none linux:py-setting-grid-pad touch:min-block-touch-target",
   mark: "mbs-2xs flex shrink-0 items-center justify-center rounded-full border block-radio inline-radio android:border-2",
   markOn: "border-radio-edge-on linux:bg-accent",
   markOff: "border-control-edge linux:bg-checkbox-off",
   dot: ACCENT_DOT,
-  words: "flex flex-col gap-2xs",
-  label: `font-medium ${IOS_ROW_TITLE_TYPE}`,
-  hint: `text-footnote text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
+  words: "flex flex-col gap-2xs linux:gap-xs",
+  label: `font-medium ${LINUX_SETTING_NAME} ${IOS_ROW_TITLE_TYPE}`,
+  hint: `text-footnote text-muted ${LINUX_SETTING_LINE} ${IOS_ROW_SUBTITLE_TYPE}`,
 };
 
 const ANDROID_PHONE_LOOK: RadiosLook = {
