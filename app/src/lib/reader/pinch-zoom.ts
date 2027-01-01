@@ -1,3 +1,5 @@
+import { isZoomedIn } from "./reader-zoom.ts";
+
 const SCALE_LOCKS = new Set(["maximum-scale", "user-scalable"]);
 
 function withoutScaleLocks(content: string): string {
@@ -16,8 +18,7 @@ function limitScale(viewport: HTMLMetaElement, content: string): void {
   added.remove();
 }
 
-/** Lets the page be pinched to zoom while the reader is open, and returns what locks the interface's scale again. */
-export function allowPinchZoom(): () => void {
+function unlockScale(): () => void {
   const root = document.documentElement;
   const viewport = document.querySelector<HTMLMetaElement>(
     'meta[name="viewport"]',
@@ -32,6 +33,31 @@ export function allowPinchZoom(): () => void {
     if (viewport !== null && locked !== undefined) {
       limitScale(viewport, locked);
     }
+  };
+}
+
+let lockLeftToTheNextReader: (() => void) | undefined;
+
+function takeLockLeft(): (() => void) | undefined {
+  const lock = lockLeftToTheNextReader;
+  lockLeftToTheNextReader = undefined;
+  return lock;
+}
+
+/** Lets the page be pinched to zoom while the reader is open, and returns what locks the interface's scale again, unless a reader that opens in the same task takes the page over at its own size, as each change lays the whole page out. */
+export function allowPinchZoom(): () => void {
+  const lock = takeLockLeft() ?? unlockScale();
+  return () => {
+    if (isZoomedIn(window.visualViewport?.scale ?? 1)) {
+      lock();
+      return;
+    }
+    lockLeftToTheNextReader = lock;
+    queueMicrotask(() => {
+      if (lockLeftToTheNextReader === lock) {
+        takeLockLeft()?.();
+      }
+    });
   };
 }
 

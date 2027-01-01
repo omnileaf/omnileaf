@@ -4,6 +4,7 @@ import { allowPinchZoom, fitPinch } from "#lib/reader/pinch-zoom.ts";
 
 const LOCKED =
   "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no";
+const PINCHED = 2;
 
 let viewport: HTMLMetaElement;
 let drawFrame: FrameRequestCallback | undefined;
@@ -38,12 +39,68 @@ test("lets the page be pinched again a frame after it fits it", () => {
   lock();
 });
 
-test("keeps the scale locked when it is locked again before that frame", () => {
+test("keeps the scale locked when it is locked again before that frame", async () => {
   const lock = allowPinchZoom();
 
   fitPinch();
   lock();
+  await Promise.resolve();
   drawFrame?.(0);
+
+  expect(viewport.content).toBe(LOCKED);
+});
+
+function isPinchAllowed(): boolean {
+  return document.documentElement.dataset.pinchZoom !== undefined;
+}
+
+test("gives the page its own zoom setting back once no reader follows", async () => {
+  const lock = allowPinchZoom();
+
+  lock();
+  await Promise.resolve();
+
+  expect(viewport.content).toBe(LOCKED);
+  expect(isPinchAllowed()).toBe(false);
+});
+
+test("leaves the zoom setting alone when the next reader takes over at once", async () => {
+  const lock = allowPinchZoom();
+  const allowed = viewport.content;
+  const changes = new MutationObserver(() => undefined);
+  changes.observe(viewport, { attributes: true });
+
+  lock();
+  const lockNext = allowPinchZoom();
+
+  expect(changes.takeRecords()).toEqual([]);
+  await Promise.resolve();
+  expect(viewport.content).toBe(allowed);
+  expect(isPinchAllowed()).toBe(true);
+
+  lockNext();
+  await Promise.resolve();
+  expect(viewport.content).toBe(LOCKED);
+  expect(isPinchAllowed()).toBe(false);
+});
+
+test("stays allowed through two readers that leave in one go", async () => {
+  allowPinchZoom()();
+  allowPinchZoom()();
+  const lock = allowPinchZoom();
+  await Promise.resolve();
+
+  expect(isPinchAllowed()).toBe(true);
+  lock();
+  await Promise.resolve();
+  expect(viewport.content).toBe(LOCKED);
+});
+
+test("fits a pinched page at once as its reader goes, so the next book opens at its own size", () => {
+  const lock = allowPinchZoom();
+  vi.stubGlobal("visualViewport", { scale: PINCHED });
+
+  lock();
 
   expect(viewport.content).toBe(LOCKED);
 });
