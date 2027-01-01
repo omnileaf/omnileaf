@@ -212,7 +212,9 @@
       {@render action?.()}
     </span>
   {:else if stacksActions && action !== undefined}
-    <span class="ms-auto flex items-center">{@render action()}</span>
+    <span class="ms-auto flex items-center linux:gap-md">
+      {@render action()}
+    </span>
   {:else}
     {@render action?.()}
   {/if}

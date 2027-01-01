@@ -4,13 +4,16 @@ import {
   accessibilityViolations,
   boxOf,
   expect,
+  openFakeApp,
   setTextScale,
   sidewaysOverflow,
   test,
   testOnlyInItsWebview,
   tokenColour,
 } from "./fixtures.ts";
-import { sampleLibraryOn } from "./screens.ts";
+import { LONG_FOLDER_NAME } from "./long-folders.ts";
+import { sampleLibraryOn, SCREENS, visit } from "./screens.ts";
+import { overlaps } from "./text-fit.ts";
 
 const SIDE = 32;
 const UNDER_TITLE = 24;
@@ -21,6 +24,19 @@ const CARD_PAD = 6;
 const NAME = { size: "14px", weight: "500" };
 const LARGE = 2;
 const ALIGNED = 1;
+const BUTTON_GAP = 8;
+const FOLDER_SCREENS = [
+  { name: "library settings", folder: "Sample Comics" },
+  {
+    name: "library settings with a folder that looks empty",
+    folder: "Old comics",
+  },
+  { name: "library settings with two folders counting", folder: undefined },
+  {
+    name: "library settings with long folder names",
+    folder: LONG_FOLDER_NAME,
+  },
+] as const;
 const TAP_ZONES = [
   "Edges",
   "L shape",
@@ -363,8 +379,60 @@ for (const at of [
       expect(await sidewaysOverflow(page)).toEqual([]);
 
       await setTextScale(page, LARGE);
+      await page.reload();
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
       expect(await sidewaysOverflow(page)).toEqual([]);
+    });
+  }
+}
+
+/** The room between the buttons that reorder, rescan and remove one folder. */
+async function roomBetweenButtons(
+  folders: Locator,
+  folder: string,
+): Promise<number[]> {
+  const [order, rescan, remove] = await Promise.all(
+    [`Reading order for ${folder}`, `Rescan ${folder}`, `Remove ${folder}`].map(
+      (name) => boxOf(folders.getByRole("button", { name, exact: true })),
+    ),
+  );
+  if (order === undefined || rescan === undefined || remove === undefined) {
+    throw new Error("a folder's buttons have no boxes");
+  }
+  return [
+    rescan.x - (order.x + order.width),
+    remove.x - (rescan.x + rescan.width),
+  ];
+}
+
+for (const width of [360, 390, 480, 680, 900, 1280]) {
+  for (const scale of [1, LARGE]) {
+    test(`keeps a folder's buttons 8px apart in a window ${String(width)} wide at ${String(scale * 100)}% text`, async ({
+      browser,
+    }) => {
+      for (const { name, folder } of FOLDER_SCREENS) {
+        const screen = SCREENS.find((one) => one.name === name);
+        if (screen === undefined) {
+          throw new Error(`no screen named ${name}`);
+        }
+        const context = await browser.newContext({
+          viewport: { width, height: 800 },
+        });
+        const page = await openFakeApp(context, screen.backend("linux"));
+        await setTextScale(page, scale);
+        await visit(page, screen, "linux");
+
+        if (folder !== undefined) {
+          const folders = page.getByRole("region", { name: "Folders" });
+          expect
+            .soft(await roomBetweenButtons(folders, folder), name)
+            .toEqual([BUTTON_GAP, BUTTON_GAP]);
+        }
+        expect.soft(await overlaps(page), name).toEqual([]);
+        expect.soft(await sidewaysOverflow(page, "body"), name).toEqual([]);
+        await context.close();
+      }
     });
   }
 }
