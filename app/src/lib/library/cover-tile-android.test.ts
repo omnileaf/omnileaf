@@ -17,6 +17,7 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 import { Selection } from "#lib/page/selection.svelte.ts";
 import type { SeriesId } from "#lib/series/series-id.ts";
 
+import { compositedContrast } from "../../../tests/components/contrast-ratio";
 import {
   boxesUnder,
   COVER_INSIDE_TILE,
@@ -36,6 +37,7 @@ const DARK_ACCENT = "rgb(120, 217, 159)";
 const CLEAR = "rgba(0, 0, 0, 0)";
 const FRAME_CORNER = "8px";
 const SUBPIXEL = 0.5;
+const ICON_CONTRAST = 3;
 /** The width of words only a screen reader reads. */
 const HEARD_ONLY = 1;
 
@@ -539,7 +541,9 @@ test("dims a chosen Android cover's picture to 76% over the accent", async () =>
   expect(getComputedStyle(cover).backgroundColor).toBe(CLEAR);
 });
 
-test("dims a chosen Android cover with no picture to 76% of its ground over the accent", async () => {
+async function chosenWithNoPicture(
+  usesStandIns: boolean,
+): Promise<HTMLElement> {
   mockIPC(() => ({
     series: [
       {
@@ -568,10 +572,14 @@ test("dims a chosen Android cover with no picture to 76% of its ground over the 
     isComplete: true,
     coverUrl: (path: CoverPath) => `omni://localhost/${path}`,
     view: DEFAULT_LIBRARY_VIEW,
-    usesStandIns: false,
+    usesStandIns,
   });
   await chosenCount(screen.container, 1);
-  const cover = coverOfBox(tileOf(screen.container, "true"));
+  return tileOf(screen.container, "true");
+}
+
+test("dims a chosen Android cover with no picture to 76% of its ground over the accent", async () => {
+  const cover = coverOfBox(await chosenWithNoPicture(false));
 
   expect(getComputedStyle(cover).backgroundColor).toBe(
     resolvedColour(
@@ -580,6 +588,27 @@ test("dims a chosen Android cover with no picture to 76% of its ground over the 
     ),
   );
 });
+
+test.each(["light", "dark"])(
+  "keeps the book icon of a chosen Android stand-in cover readable in the %s theme",
+  async (theme) => {
+    document.documentElement.dataset.theme = theme;
+    const tile = await chosenWithNoPicture(true);
+    const cover = coverOfBox(tile);
+    const icon = cover.querySelector("[data-icon]");
+    if (icon === null) {
+      throw new Error("the stand-in cover drew no book icon");
+    }
+
+    expect(drawnOpacity(icon, tile)).toBe(1);
+    expect(
+      compositedContrast(icon, [
+        getComputedStyle(tile, "::before").backgroundColor,
+        getComputedStyle(cover).backgroundColor,
+      ]),
+    ).toBeGreaterThanOrEqual(ICON_CONTRAST);
+  },
+);
 
 function badgeOf(tile: HTMLElement): HTMLElement {
   const badge = tile.querySelector<HTMLElement>('[data-slot="badge"]');
@@ -590,10 +619,10 @@ function badgeOf(tile: HTMLElement): HTMLElement {
 }
 
 /** The opacity a part is drawn at, multiplying its own and every ancestor's up to the tile. */
-function drawnOpacity(part: HTMLElement, tile: HTMLElement): number {
+function drawnOpacity(part: Element, tile: HTMLElement): number {
   let opacity = 1;
   for (
-    let at: HTMLElement | null = part;
+    let at: Element | null = part;
     at !== null && at !== tile.parentElement;
     at = at.parentElement
   ) {

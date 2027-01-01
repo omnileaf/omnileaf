@@ -34,6 +34,7 @@
   {/key}
 {:else if cover.kind === "standIn"}
   <div
+    data-slot="stand-in"
     aria-hidden="true"
     class={[
       "absolute inset-none flex items-center justify-center text-muted bg-stand-in-pattern android:max-medium:bg-transparent android:max-medium:bg-none",
