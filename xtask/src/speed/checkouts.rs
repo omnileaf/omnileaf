@@ -92,6 +92,14 @@ impl Bench for Checkouts {
         Ok(has_test(&serde_json::from_slice(&output.stdout)?, step))
     }
 
+    fn can_time_one_test(&self, step: &Step) -> bool {
+        is_nextest(step)
+    }
+
+    fn tell(&self, line: &str) -> io::Result<()> {
+        echo_line(line)
+    }
+
     fn time(&self, side: Side, step: &Step, tests: &BTreeSet<String>) -> anyhow::Result<Timed> {
         echo_line(&format!("==> {} on {side}", step.name))?;
         let mut child = self
