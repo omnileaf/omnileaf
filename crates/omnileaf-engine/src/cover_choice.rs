@@ -359,11 +359,6 @@ fn page_count(
 
 #[cfg(test)]
 mod tests {
-    #![expect(
-        clippy::unwrap_used,
-        reason = "the test builds its own scratch library, so a failed set-up should stop it"
-    )]
-
     use omnileaf_testkit::{PageShape, ScratchFolder, page_png};
 
     use super::*;
