@@ -15,7 +15,12 @@
     makesToastRoom,
   } from "#lib/notices/toast-room.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
-  import { FINE_POINTER_QUERY } from "#lib/page/breakpoints.ts";
+  import {
+    FINE_POINTER_QUERY,
+    isAndroidTablet,
+    keepsPhoneForm,
+    takePhoneForm,
+  } from "#lib/page/breakpoints.ts";
   import { marksPickingBar } from "#lib/page/page-marks.ts";
   import SelectionToolbar from "#lib/page/SelectionToolbar.svelte";
   import { m } from "#lib/paraglide/messages.js";
@@ -56,6 +61,7 @@
     onCancel: () => void;
   } = $props();
 
+  const phoneForm = takePhoneForm();
   const android = new AndroidPhone();
   const motion = new AndroidMotion("navigation");
   const hasFinePointer = new MediaQuery(FINE_POINTER_QUERY);
@@ -91,6 +97,8 @@
     ...keptActions.filter(({ name }) => name === "read"),
     deleteAction,
   ]);
+  /** A page that keeps its own form leaves more room at its end than one in the phone's. */
+  const isOnWidePage = $derived(isAndroidTablet() && !keepsPhoneForm());
   const rowSpacing = $derived(
     androidActions.length >= FEWEST_ACTIONS_SPREAD
       ? "justify-evenly gap-xs"
@@ -102,11 +110,18 @@
   <NoticeRoom isAboveDockedBar />
   <div
     role="group"
+    {...phoneForm}
     aria-label={m.library_selection_toolbar()}
     {@attach marksPickingBar}
     {@attach makesToastRoom(DOCKED_BAR_TOAST_ROOM)}
     {@attach tradesWithTabBar(() => motion.allowed)}
-    class="sticky -inset-be-xl z-tab-bar -mx-page-start -me-page-end -mbe-xl shrink-0 rounded-ss-native-sheet rounded-se-native-sheet bg-bar pbe-safe-bottom {DOCKED_BAR}"
+    class={[
+      "sticky z-tab-bar -mx-page-start -me-page-end shrink-0 rounded-ss-native-sheet rounded-se-native-sheet bg-bar pbe-safe-bottom",
+      isOnWidePage
+        ? "-inset-be-page-bottom -mbe-page-bottom"
+        : "-inset-be-xl -mbe-xl",
+      DOCKED_BAR,
+    ]}
   >
     <ul class="flex items-center px-lg {rowSpacing} {DOCKED_ROW}">
       {#each androidActions as { name, iconName, label, act } (name)}

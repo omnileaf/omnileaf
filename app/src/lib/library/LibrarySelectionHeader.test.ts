@@ -279,6 +279,7 @@ const DESKTOP = { width: 1280, height: 800 };
 
 for (const { platform, screen, where } of [
   { platform: "android", screen: PHONE, where: "an Android phone" },
+  { platform: "android", screen: TABLET, where: "an Android tablet" },
 ] as const) {
   test(`offers Invert the selection on ${where}`, async () => {
     await page.viewport(screen.width, screen.height);
@@ -300,7 +301,6 @@ for (const { platform, screen, where } of [
 
 for (const { platform, screen, where } of [
   { platform: "ios", screen: PHONE, where: "an iPhone" },
-  { platform: "android", screen: TABLET, where: "an Android tablet" },
   { platform: "linux", screen: DESKTOP, where: "a Linux desktop" },
 ] as const) {
   test(`offers no Invert the selection on ${where}`, async () => {
