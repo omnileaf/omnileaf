@@ -17,7 +17,14 @@ interface Touch {
   asked: number | undefined;
 }
 
-/** Holds back what a touch asks of a slider until the finger lifts where it landed or moves sideways, so a scroll that starts on the slider leaves its value alone, as does a finger that lands while the rows around it glide. */
+/** A sheet that springs back or takes another height carries its sliders along without a scroll. */
+function isSheetMoving(target: EventTarget | null): boolean {
+  const sheet =
+    target instanceof Element ? target.closest('[role="dialog"]') : null;
+  return sheet !== null && sheet.getAnimations().length > 0;
+}
+
+/** Holds back what a touch asks of a slider until the finger lifts where it landed or moves sideways, so a scroll that starts on the slider leaves its value alone, as does a finger that lands while the rows around it glide or its sheet moves. */
 export class TouchSlide {
   readonly #change: (value: number) => void;
   #touch: Touch | undefined;
@@ -87,7 +94,10 @@ export class TouchSlide {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      going: this.#scrollsInARow >= GLIDES_FROM ? "elsewhere" : "undecided",
+      going:
+        this.#scrollsInARow >= GLIDES_FROM || isSheetMoving(event.target)
+          ? "elsewhere"
+          : "undecided",
       asked: undefined,
     };
     this.#stopsHearing = this.#hearEndings();

@@ -68,7 +68,21 @@ const PULLED_SHEETS = [
     open: openLightSheet,
   },
 ] as const;
+const PHONES = [
+  {
+    name: "an Android phone",
+    platform: "android",
+    viewport: { width: 412, height: 915 },
+  },
+  {
+    name: "an iPhone",
+    platform: "ios",
+    viewport: { width: 390, height: 844 },
+  },
+] as const;
 const PULL_PX = 50;
+/** Leaves time to land on a sheet before it is back, however busy the machine is. */
+const SLOWED = 0.05;
 const PULLED_AT = 0.5;
 /** Far enough for the sheet to take the finger, too short for the browser to start a scroll of its own. */
 const TAKEN_PX = 11;
@@ -357,6 +371,70 @@ test.describe(
     }
   },
 );
+
+for (const { name: phone, platform, viewport } of PHONES) {
+  test.describe(
+    `the reading settings springing back after a pull on ${phone}`,
+    { tag: "@native" },
+    () => {
+      test.skip(
+        ({ browserName, isMobile }) => browserName !== "chromium" || !isMobile,
+        "touches from DevTools",
+      );
+      test.use({
+        platform,
+        viewport,
+        backend: tallStripBackend(DEFAULT_BACKEND),
+      });
+
+      for (const { name, value, at } of LIGHTS) {
+        test(`leave ${name} alone when a finger lands on it`, async ({
+          page,
+        }) => {
+          await openLight(page);
+          const slider = settings(page).getByRole("slider", { name });
+          await placeOn(slider, at);
+          const { x, y, width, height } = await boxOf(
+            settings(page).getByRole("heading", { name: "Reading settings" }),
+          );
+          const pull = await devToolsFinger(
+            page,
+            { x: x + width / 2, y: y + height / 2 },
+            MOVES,
+          );
+          await pull.to(0, PULL_PX);
+          const moves = await page.context().newCDPSession(page);
+          await moves.send("Animation.enable");
+          await moves.send("Animation.setPlaybackRate", {
+            playbackRate: SLOWED,
+          });
+          await pull.release();
+          const pulled = await boxOf(settings(page));
+          await expect
+            .poll(async () => (await boxOf(settings(page))).y)
+            .toBeLessThan(pulled.y);
+
+          const landing = await devToolsFinger(
+            page,
+            await spotOn(slider, at),
+            MOVES,
+          );
+          await landing.release();
+          await framesPassed(page);
+
+          await expect(lightSwitch(page)).not.toBeChecked();
+          expect(await sliderValue(slider)).toBe(value);
+
+          await moves.send("Animation.setPlaybackRate", { playbackRate: 1 });
+          await settle(settings(page));
+          const atRest = await spotOn(slider, at);
+          await page.touchscreen.tap(atRest.x, atRest.y);
+          await expect(lightSwitch(page)).toBeChecked();
+        });
+      }
+    },
+  );
+}
 
 for (const { name, platform, viewport, backend, ...sheet } of PULLED_SHEETS) {
   test.describe(

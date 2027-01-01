@@ -74,3 +74,23 @@ test("refuses a later touch without a pointer after a mouse was used", () => {
 
   expect(value).toBe(0);
 });
+
+test("refuses a finger that lands while the sheet around it moves, and takes the next one", () => {
+  const sheet = document.createElement("div");
+  sheet.setAttribute("role", "dialog");
+  document.body.append(sheet);
+  sheet.append(slider);
+  const move = sheet.animate([{ translate: "0 9px" }, { translate: "0" }], 1e6);
+  pointer("pointerdown", "touch");
+  slide.ask(40);
+  move.finish();
+  pointer("pointerup", "touch");
+  expect(value).toBe(0);
+
+  pointer("pointerdown", "touch");
+  slide.ask(50);
+  pointer("pointerup", "touch");
+
+  expect(value).toBe(50);
+  sheet.remove();
+});
