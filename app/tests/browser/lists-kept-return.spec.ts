@@ -22,6 +22,7 @@ import {
   framesNow,
   type OpenedRow,
   recordFrames,
+  screenDrawn,
   scrollUntilShown,
   severalFramesDrawn,
 } from "./list-frames.ts";
@@ -277,6 +278,7 @@ function rowOf(page: Page, { href }: Pick<OpenedBook, "href">): Locator {
 
 async function openBookFrom(page: Page, screen: Screen): Promise<OpenedBook> {
   await screen.open(page);
+  await screenDrawn(page);
   await expect.poll(async () => (await commandsAsked(page)).unanswered).toBe(0);
   const href = `/read/${shelf.idOf(OPENED)}`;
   const link = rowOf(page, { href }).locator(`a[href='${href}']`).first();
@@ -296,6 +298,7 @@ async function openBookFrom(page: Page, screen: Screen): Promise<OpenedBook> {
   });
   await expect(page).toHaveURL(href);
   await waitForTheBook(page);
+  await screenDrawn(page);
   return { href, id: shelf.idOf(OPENED), top };
 }
 

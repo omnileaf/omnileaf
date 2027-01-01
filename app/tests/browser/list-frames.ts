@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { expect, framesPassed } from "./fixtures.ts";
 import { untilSettled } from "./library-frames.ts";
+import { screenArrived } from "./sideways-overflow.ts";
 
 const SLACK_PX = 2;
 const FRAMES_WATCHED = 10;
@@ -26,21 +27,29 @@ declare global {
   }
 }
 
-/** Waits for the browser to draw the rows a list starts with, told by an observer that only a drawn frame reaches, as a cold browser can take seconds over the first one. */
+/** Resolves in a frame the browser draws, told by an observer that only such a frame reaches, while a held clock runs animation frames that draw nothing. */
+function frameDrawn(shown: Locator): Promise<void> {
+  return shown.evaluate(
+    (element) =>
+      new Promise<void>((resolve) => {
+        new IntersectionObserver((_, observer) => {
+          observer.disconnect();
+          resolve();
+        }).observe(element);
+      }),
+  );
+}
+
+/** Waits for the browser to draw the rows a list starts with, as a cold browser can take seconds over the first frame. */
 async function firstRowsDrawn(page: Page): Promise<void> {
-  await page
-    .getByRole("main")
-    .locator("li, tr")
-    .first()
-    .evaluate(
-      (row) =>
-        new Promise<void>((resolve) => {
-          new IntersectionObserver((_, observer) => {
-            observer.disconnect();
-            resolve();
-          }).observe(row);
-        }),
-    );
+  await frameDrawn(page.getByRole("main").locator("li, tr").first());
+}
+
+/** Waits until what the page shows now is on the screen, which the browser has finished drawing only once it starts on another frame. */
+export async function screenDrawn(page: Page): Promise<void> {
+  const shown = page.locator("body");
+  await frameDrawn(shown);
+  await frameDrawn(shown);
 }
 
 /** Takes a row for off the screen when the list takes it away before it is measured. */
@@ -236,7 +245,10 @@ export function framesNow(page: Page): Promise<ListFrame[]> {
   return page.evaluate(() => window.__omnileafListFrames ?? []);
 }
 
+/** Counts frames once the screen's arrival is over and drawn, as a cold browser can take seconds over its first animated one; the frames until then are noted all the same. */
 export async function severalFramesDrawn(page: Page): Promise<void> {
+  await screenArrived(page);
+  await screenDrawn(page);
   const before = (await framesNow(page)).length;
   await expect
     .poll(async () => (await framesNow(page)).length)

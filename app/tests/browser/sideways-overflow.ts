@@ -12,8 +12,8 @@ interface ExpectedClip {
   readonly pixels: number;
 }
 
-/** A screen sliding in sits part-way past the edge on purpose, so overflow is judged once the screen has arrived. */
-function screenArrived(page: Page): Promise<unknown> {
+/** A screen sliding in sits part-way past the edge on purpose, so it is judged once it has arrived. */
+export function screenArrived(page: Page): Promise<unknown> {
   return page.evaluate(() =>
     Promise.all(
       (document.querySelector("main")?.getAnimations() ?? [])

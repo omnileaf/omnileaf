@@ -198,10 +198,12 @@ test.describe("a missing folder on a phone", { tag: "@native" }, () => {
     await page.goto("/");
     await expect(coverOf(page, STILL_THERE[0]?.title ?? "")).toBeVisible();
     await expect(card(page)).toBeVisible();
+    await framesPassed(page);
     releaseEvery(hiddenCounts);
     await expect(page.locator("[data-slot=series-count]")).toContainText(
       `${String(HIDDEN)} hidden`,
     );
+    await framesPassed(page);
 
     const tops = await page.evaluate(() => window.__coverTops ?? []);
     expect(new Set(tops).size).toBe(1);

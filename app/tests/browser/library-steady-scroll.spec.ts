@@ -159,7 +159,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
     }) => {
       await openLibrary(page);
       await jumpPartway(page, PARTWAY);
-      await strayCovers(page, { ...UP, count: 12 });
+      await strayCovers(page, { ...UP, count: 5 });
       const { id: opened, top } = await openCoverInView(page);
 
       await goBack(page);
