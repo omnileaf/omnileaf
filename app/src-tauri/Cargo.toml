@@ -32,6 +32,7 @@ omnileaf-formats.workspace = true
 omnileaf-icon-actions.workspace = true
 omnileaf-panel-export.workspace = true
 omnileaf-relay-proto.workspace = true
+omnileaf-screen-orientation.workspace = true
 os_info.workspace = true
 reqwest.workspace = true
 rustls.workspace = true

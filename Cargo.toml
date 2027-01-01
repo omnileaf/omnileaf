@@ -59,6 +59,7 @@ omnileaf-libarchive = { path = "crates/omnileaf-libarchive" }
 omnileaf-panel-export = { path = "crates/omnileaf-panel-export" }
 omnileaf-relay = { path = "crates/omnileaf-relay" }
 omnileaf-relay-proto = { path = "crates/omnileaf-relay-proto" }
+omnileaf-screen-orientation = { path = "crates/omnileaf-screen-orientation" }
 omnileaf-sync-proto = { path = "crates/omnileaf-sync-proto" }
 omnileaf-system-bars = { path = "crates/omnileaf-system-bars" }
 omnileaf-testkit = { path = "crates/omnileaf-testkit" }
