@@ -15,6 +15,7 @@
     ABOUT_HEAD_AND_CONTINUE,
     ABOUT_LINES,
     ABOUT_META,
+    ABOUT_STACK,
     ABOUT_TITLE,
   } from "./series-about-layout.ts";
   import SeriesFolderLine from "./SeriesFolderLine.svelte";
@@ -93,7 +94,11 @@
   </div>
 {/snippet}
 
-<section aria-label={m.series_volume_about()} class={ABOUT_COLUMN}>
+<section
+  aria-label={m.series_volume_about()}
+  data-one-column
+  class={platform === "ios" ? ABOUT_STACK : ABOUT_COLUMN}
+>
   {#if underHead === undefined}
     {@render head()}
   {:else}

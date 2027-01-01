@@ -17,9 +17,11 @@ const ANDROID_LOOK: SeriesBandLook = {
   fade: "max-medium:hidden",
 };
 
+const IOS_LOOK: SeriesBandLook = { ...NO_LOOK, band: "ipad-upright:hidden" };
+
 const SERIES_BAND_LOOKS = {
   android: ANDROID_LOOK,
-  ios: NO_LOOK,
+  ios: IOS_LOOK,
   linux: NO_LOOK,
   macos: NO_LOOK,
   windows: NO_LOOK,

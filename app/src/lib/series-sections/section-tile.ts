@@ -74,6 +74,7 @@ const IOS_TILE: SectionTileLook = {
   markOff: IOS_SELECT_CIRCLE.markOff,
   away: AWAY_COVER,
   awayTag: `${AWAY_TAG} whitespace-normal *:data-icon:hidden`,
+  meta: "line-clamp-2 text-caption text-muted",
 };
 
 const ANDROID_TILE: SectionTileLook = {
