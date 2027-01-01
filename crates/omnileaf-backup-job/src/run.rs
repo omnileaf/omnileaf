@@ -1130,7 +1130,7 @@ fn backup_bytes(
     let exported = snapshot
         .write(&header, Vec::new())
         .map_err(|_| FailureKind::Unwritable)?;
-    LibraryBackup::parse(&exported.out).map_err(|_| FailureKind::Unwritable)?;
+    LibraryBackup::check(&exported.out[..]).map_err(|_| FailureKind::Unwritable)?;
     let left_out = LeftOut {
         history: exported.history_left_out.map(|left_out| HistoryLeftOut {
             sessions: left_out.sessions,
@@ -1193,7 +1193,7 @@ fn is_cut_backup(
         return Ok(true);
     }
     let bytes = folder.read(&partial.file, held.size.saturating_add(1))?;
-    let refusal = LibraryBackup::parse(&bytes)
+    let refusal = LibraryBackup::check(&bytes[..])
         .err()
         .and_then(|error| error.backup_refusal());
     Ok(digest_of(&bytes) == held.digest && refusal == Some(BackupRefusal::Damaged))

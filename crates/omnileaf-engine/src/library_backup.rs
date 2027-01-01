@@ -154,25 +154,14 @@ impl LibraryBackup {
         Ok(read_backup_header(source)?)
     }
 
+    /// Checks a whole backup this app wrote without a password and tells its preview, its pictures known by their names and not decoded, so it hands back nothing to restore.
+    pub fn check(source: impl Read) -> Result<LibraryBackupPreview, LibraryError> {
+        Ok(preview_of(PortableBackup::check(source, None)?))
+    }
+
     #[must_use]
     pub fn preview(&self) -> LibraryBackupPreview {
-        let BackupSummary {
-            header,
-            counts,
-            newest_history_at_ms,
-        } = self.0.summary();
-        LibraryBackupPreview {
-            made_at_ms: header
-                .as_ref()
-                .and_then(|header| i64::try_from(header.made_at_ms).ok()),
-            utc_offset_minutes: header.as_ref().map(|header| header.utc_offset_minutes),
-            device: header.map(|header| header.device),
-            books: counts.books,
-            bookmarks: counts.bookmarks,
-            categories: counts.categories,
-            tags: counts.tags,
-            newest_history_at_ms,
-        }
+        preview_of(self.0.summary())
     }
 
     #[must_use]
@@ -206,16 +195,34 @@ impl LibraryBackup {
     }
 }
 
+fn preview_of(summary: BackupSummary) -> LibraryBackupPreview {
+    let BackupSummary {
+        header,
+        counts,
+        newest_history_at_ms,
+    } = summary;
+    LibraryBackupPreview {
+        made_at_ms: header
+            .as_ref()
+            .and_then(|header| i64::try_from(header.made_at_ms).ok()),
+        utc_offset_minutes: header.as_ref().map(|header| header.utc_offset_minutes),
+        device: header.map(|header| header.device),
+        books: counts.books,
+        bookmarks: counts.bookmarks,
+        categories: counts.categories,
+        tags: counts.tags,
+        newest_history_at_ms,
+    }
+}
+
 /// Reads a backup just written back whole, refusing it as unwritable when it would not restore, so no copy that fails its own reader is kept or handed on.
 pub(crate) fn checked_backup(
     bytes: &[u8],
     password: Option<&BackupPassword>,
 ) -> Result<(), LibraryError> {
-    let read = match password {
-        Some(password) => PortableBackup::read_with_password(bytes, password),
-        None => PortableBackup::read(bytes),
-    };
-    read.map(drop).map_err(|error| unread(&error).into())
+    PortableBackup::check(bytes, password)
+        .map(drop)
+        .map_err(|error| unread(&error).into())
 }
 
 /// Why a backup just written did not read back: a key derivation the device has no memory for is told as such, anything else as unwritable.

@@ -158,7 +158,9 @@ The header counts both kinds after the series edits and before the removed books
 
 Pictures never make an export fail. Reading history is fitted first, then the pictures take what is left of the budget: those a person picked before those drawn from a page, and each group by name, so two exports of one library leave out the same ones. A picture that is too many, has no room, has not the form above, or is no longer the one its name tells is left out, and the writer tells its caller how many series lose their chosen cover by it. A cover whose picture was not in the library is not among them.
 
-A reader holds the pictures at their own size, 128 MiB at most, which is less than the records they take the place of cost it. Decoding them is most of the time a reader takes: a library with 300 chosen covers of about 55 KiB each, a 15 MiB file, was written in 0.2 s and read in 2.3 s, in release on an Android emulator with two processors.
+A reader holds the pictures at their own size, 128 MiB at most, which is less than the records they take the place of cost it. Decoding them is most of the time a restore takes to read a file: a library with 300 chosen covers of about 55 KiB each, a 15 MiB file, was written in 0.2 s and read in 2.3 s, in release on an Android emulator with two processors.
+
+The app reads back every backup it has just written, and there it checks each picture's form and its name, which is the hash of its bytes, without decoding it. That takes 0.1 s for the same file, and proves as much as long as every picture was decoded once before the library named it. So choosing a cover decodes what was drawn, a restore decodes what it brings, and anything else that ever puts a picture into a library, such as sync, must decode it first. A picture damaged in the library since no longer matches its name, so it is left out instead of failing the backup, and choosing or restoring the same picture again repairs it. Such a check hands back only what the preview shows, never something to restore.
 
 Unsealed backups contain the pictures, so anyone who opens the file can see them. Password-sealed copies hold them inside the sealed stream.
 

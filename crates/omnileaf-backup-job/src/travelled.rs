@@ -40,7 +40,7 @@ fn whole_backup(private: &PathFolder, file: String) -> Option<KeptBackup> {
         return None;
     }
     let bytes = private.read(&file, u64::MAX).ok()?;
-    let made = LibraryBackup::parse(&bytes).ok()?.preview();
+    let made = LibraryBackup::check(&bytes[..]).ok()?;
     Some(KeptBackup {
         place: BackupPlace::InsideApp,
         folder: None,
