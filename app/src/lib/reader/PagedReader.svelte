@@ -57,6 +57,8 @@
   } from "#lib/page/breakpoints.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { drawForWidth } from "#lib/page/look-width.ts";
+  import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
@@ -395,6 +397,7 @@
   const chrome = untrack(() => new ReaderChrome(platform));
   const hasCompactSide = new MediaQuery(COMPACT_SIDE_QUERY);
   setReaderChrome(chrome);
+  holdPhoneForm("turnedAndroidPhone");
   drawForWidth(chrome.lookWidth);
   const seriesKey = untrack(() => settingsKeyOf(book));
   const reading = untrack(() =>
@@ -722,7 +725,10 @@
   );
   /** Grows the page back by itself once the drawer closes, as the drawer leaves faster and faster and would hand it the last tenth of its size in one frame. */
   const growsBack = $derived(chrome.usesSettingsDrawer && !isSettingsOpen);
-  const showsBars = $derived(controls.isShown && !previewingSettings);
+  const areBarsAway = $derived(isSettingsOpen && chrome.hasFullHeightSidePanel);
+  const showsBars = $derived(
+    controls.isShown && !previewingSettings && !areBarsAway,
+  );
   const bookLift = bookLiftFor(document);
   const motion = new AndroidMotion("reader");
   const entrance = new ReaderEntrance({
@@ -866,27 +872,43 @@
   const isOverlayOpen = $derived(
     isPanelOpen || areShortcutsOpen || isPageJumpOpen,
   );
+  const isBesidePanel = $derived(
+    chrome.hasSidePanel &&
+      (isSettingsOpen || (chrome.isOnAndroidTablet && isJumpOpen)),
+  );
   const panelRoom = $derived.by(() => {
-    if (chrome.isOnAndroidTablet) {
-      return "inset-e-reader-side-panel";
+    if (chrome.hasSidePanel) {
+      return isBesidePanel && "inset-e-reader-side-panel";
     }
-    return chrome.isCommandBar
-      ? "medium:inset-e-reader-settings-room"
-      : "expanded:inset-e-reader-settings-room";
+    return (
+      isPanelOpen &&
+      (chrome.isCommandBar
+        ? "medium:inset-e-reader-settings-room"
+        : "expanded:inset-e-reader-settings-room")
+    );
   });
-  const isBesidePanel = $derived(chrome.isOnAndroidTablet && isPanelOpen);
-  const isPageBetweenBars = $derived(isBesidePanel && !isStripShown);
+  /** The height a phone on its side needs, for each time its text is the usual size, before the quick settings leave the page room between the bars. */
+  const QUICK_SETTINGS_LEAST_HEIGHT = 340;
+  const textScale = new TextScale();
+  const hasRoomForQuickSettings = $derived(
+    platform !== "android" ||
+      !chrome.isOnPhoneOnItsSide ||
+      readerHeight === 0 ||
+      readerHeight >= QUICK_SETTINGS_LEAST_HEIGHT * textScale.shown,
+  );
+  const isPageBetweenBars = $derived(
+    isBesidePanel && !chrome.hasFullHeightSidePanel && !isStripShown,
+  );
   const bottomPlace = $derived.by(() => {
     if (chrome.isOnAndroidTablet) {
       return [
         "inset-s-reader-side-start inset-be-reader-toolbar-bottom",
-        isPanelOpen ? "inset-e-reader-beside-panel" : "inset-e-reader-side-end",
+        isBesidePanel
+          ? "inset-e-reader-beside-panel"
+          : "inset-e-reader-side-end",
       ];
     }
-    const room = isPanelOpen && [
-      panelRoom,
-      "expanded:inset-s-reader-side-start",
-    ];
+    const room = panelRoom && [panelRoom, "expanded:inset-s-reader-side-start"];
     if (chrome.isCommandBar) {
       return ["inset-x-none inset-be-none", room];
     }
@@ -1493,8 +1515,19 @@
   const isNoteOverCount = $derived(
     countLook.hidesUnderNote && (isStripFoundDue || showsReaderGuide),
   );
+  /** Whether the low page over a turned Android phone's settings is one that couldn't be shown, whose words and buttons its number would cover. */
+  const isProblemOverSheet = $derived.by(() => {
+    const path = book.pages[turner.shown]?.path;
+    return (
+      sheetHeight > 0 &&
+      platform === "android" &&
+      chrome.isOnPhoneOnItsSide &&
+      path !== undefined &&
+      paged?.imageState(path) === "failed"
+    );
+  });
   const restingCount = $derived.by(() => {
-    if (showsGuidance || isNoteOverCount) {
+    if (showsGuidance || isNoteOverCount || isProblemOverSheet) {
       return undefined;
     }
     switch (leaving) {
@@ -1619,7 +1652,7 @@
       !isOpen &&
       isSettingsOpen &&
       chrome.isOnPhone &&
-      chrome.usesSettingsDrawer;
+      (chrome.usesSettingsDrawer || chrome.hasFullHeightSidePanel);
     if (isOpen && !isSettingsOpen) {
       areSettingsOverGuidance = showsGuidance;
     }
@@ -3747,7 +3780,7 @@
       inert={coversPage || isTryingPreset}
       class={[
         "absolute inset-none",
-        isPanelOpen && panelRoom,
+        panelRoom,
         isPageBetweenBars && "inset-bs-reader-page-under-bar",
         growsBack &&
           "motion-reader:transition-transform motion-reader:duration-sheet-in motion-reader:ease-emphasized",
@@ -3911,7 +3944,7 @@
       {/if}
       <header
         bind:offsetHeight={commandBarHeight}
-        inert={isTryingPreset}
+        inert={isTryingPreset || areBarsAway}
         class={[
           "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:motion-reader:ease-effects",
           barTiming,
@@ -4037,7 +4070,7 @@
       {/if}
       {#if hasEdgeSlider}
         <div
-          inert={isTryingPreset}
+          inert={isTryingPreset || areBarsAway}
           class={[
             "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:motion-reader:ease-effects",
             barTiming,
@@ -4082,7 +4115,7 @@
           !showsBars &&
             "pointer-events-none opacity-0 android:translate-y-full",
         ]}
-        inert={coversPage || isTryingPreset}
+        inert={coversPage || isTryingPreset || areBarsAway}
         {...controlEvents}
         {@attach entrance.bar}
         {@attach makesToastRoom}
@@ -4100,6 +4133,7 @@
           direction={reading.direction}
           quickSettings={isStrip ||
           chrome.isOnAndroidTablet ||
+          !hasRoomForQuickSettings ||
           (isSettingsOpen && chrome.settingsReplaceQuickOnes)
             ? undefined
             : quickSettings}
@@ -4130,6 +4164,7 @@
         class={[
           "pointer-events-none absolute inset-x-none flex justify-center",
           countLook.place,
+          chrome.hasFullHeightSidePanel && panelRoom,
         ]}
         style:translate={sheetHeight > 0
           ? `0 -${String(sheetHeight)}px`

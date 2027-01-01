@@ -19,7 +19,7 @@
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import { getSnackbarRoom, marksActionRow } from "#lib/notices/toast-room.ts";
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
-  import { TABLET_QUERY } from "#lib/page/breakpoints.ts";
+  import { keepOwnForm, TABLET_QUERY } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import DialogPageBar from "#lib/page/DialogPageBar.svelte";
@@ -102,6 +102,7 @@
   } as const;
 
   const phone = new AndroidPhoneEitherWay();
+  keepOwnForm();
   const isTablet = new MediaQuery(TABLET_QUERY);
   const isAndroid = currentPlatform() === "android";
   const look = $derived(

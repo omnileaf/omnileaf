@@ -419,7 +419,10 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
         await expect(
           page.getByRole("complementary", { name: "Reading settings" }),
         ).toBeVisible();
-        await expect(tabs(page)).toHaveCount(0);
+        await expect(tab(page, "Controls")).toHaveAttribute(
+          "aria-selected",
+          "true",
+        );
       }
       await page.setViewportSize(PHONE);
       await expectChosen(page, "Controls");

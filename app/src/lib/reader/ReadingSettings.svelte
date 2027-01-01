@@ -34,6 +34,7 @@
 
   import {
     IPAD_SIDE_PANEL,
+    READER_FULL_HEIGHT_SIDE_PANEL,
     READER_GLASS,
     READER_ICON_SIZE,
     READER_SIDE_PANEL,
@@ -148,6 +149,13 @@
   const isAside = $derived(!chrome.usesSettingsDrawer);
   const sheet = $derived(
     readingSettingsSheetLook(chrome.platform, chrome.settingsWidth),
+  );
+  const sidePanel = $derived(
+    chrome.isOnIpad
+      ? IPAD_SIDE_PANEL
+      : chrome.hasFullHeightSidePanel
+        ? READER_FULL_HEIGHT_SIDE_PANEL
+        : READER_SIDE_PANEL,
   );
   const layout = $derived(
     sheet.tabs !== undefined ? "tabs" : isAside ? "aside" : "list",
@@ -375,7 +383,12 @@
       {...isAside ? {} : sheetDragZone}
       class={["shrink-0", !isAside && SHEET_DRAG_ZONE_CLASS, sheet.top]}
     >
-      <div class={sheet.header}>
+      <div
+        class={[
+          sheet.header,
+          chrome.hasFullHeightSidePanel && "keyboard-shown:hidden",
+        ]}
+      >
         {@render heading()}
       </div>
       <ReadingSettingsTabList
@@ -397,11 +410,12 @@
       aria-labelledby={titleId}
       {@attach returnsFocusFrom("settings", () => ({
         takesFocus,
+        isTriggerAway: chrome.hasFullHeightSidePanel,
         focusWithoutTrigger,
       }))}
       {@attach closesPaneOnEscape("settings", onClose)}
       data-ground={sheet.ground === "grouped" ? "grouped" : undefined}
-      class={chrome.isOnIpad ? IPAD_SIDE_PANEL : READER_SIDE_PANEL}
+      class={sidePanel}
     >
       {@render tabbed(sheet.tabs)}
     </aside>

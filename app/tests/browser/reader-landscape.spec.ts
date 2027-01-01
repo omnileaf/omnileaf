@@ -18,6 +18,7 @@ import {
 import { INSTANT_TURNS } from "./instant-turns.ts";
 import {
   BOOK_ID,
+  holdControls,
   markStripSeen,
   openLongStrip,
   pressControl,
@@ -160,11 +161,11 @@ async function openReader(page: Page, look: object = {}): Promise<void> {
   await showBars(page);
 }
 
+/** Focus keeps the bars up until something else takes it, however slow the machine. */
 async function showBars(page: Page): Promise<void> {
   const more = page.getByRole("button", { name: READER_MORE });
-  if (!(await more.isVisible())) {
-    await page.keyboard.press("m");
-  }
+  await expect(more).toBeAttached();
+  await holdControls(more);
   await expect(more).toBeVisible();
   await settle(more);
 }
@@ -191,7 +192,7 @@ async function openMore(page: Page): Promise<Locator> {
 /** Opens each of the reader's bottom sheets in turn and checks it on both sides, its ground reaching the screen's edges or standing in the middle at its widest. */
 async function expectSheetsClear(
   page: Page,
-  openers: readonly RegExp[] = [SETTINGS_BUTTON, READER_MORE, JUMP_BUTTON],
+  openers: readonly RegExp[],
   widest = Number.POSITIVE_INFINITY,
 ): Promise<void> {
   const { width } = viewportOf(page);
@@ -286,12 +287,16 @@ async function growTextLikeAndroid(
   });
 }
 
-/** Reading settings holds each choice of the bottom bar, so the bar gives its short room to the page. */
-async function expectOnlyThePageRowBesideSettings(page: Page): Promise<void> {
-  await expect(quickSettings(page)).toBeVisible();
+/** Reading settings holds each choice of the bottom bar, so both bars leave the page to itself. */
+async function expectNoBarsBesideSettings(page: Page): Promise<void> {
+  const bars = [
+    page.locator("main > header"),
+    page.locator("[data-reader-bottom-bar]"),
+  ];
   await openSettings(page);
-  await expect(quickSettings(page)).toHaveCount(0);
-  await expect(page.getByRole("slider", { name: "Page" })).toBeVisible();
+  for (const bar of bars) {
+    await expect(bar).toHaveCSS("opacity", "0");
+  }
   await expectClearOnBothSides(page);
 
   const settings = page.getByRole("complementary", {
@@ -299,7 +304,7 @@ async function expectOnlyThePageRowBesideSettings(page: Page): Promise<void> {
   });
   for (const choice of [
     settings.getByRole("combobox", { name: "Reading mode" }),
-    settings.getByRole("group", { name: "Page layout" }),
+    settings.getByRole("combobox", { name: "Page layout" }),
     settings.getByRole("combobox", { name: "Fit page to" }),
     settings.getByRole("slider", { name: "Brightness" }),
     settings.getByRole("slider", { name: "Warmth" }),
@@ -308,7 +313,10 @@ async function expectOnlyThePageRowBesideSettings(page: Page): Promise<void> {
   }
 
   await page.getByRole("button", { name: "Close reading settings" }).click();
-  await expect(quickSettings(page)).toBeVisible();
+  await showBars(page);
+  for (const bar of bars) {
+    await expect(bar).toHaveCSS("opacity", "1");
+  }
 }
 
 async function expectQuickSettingsBesideSettings(page: Page): Promise<void> {
@@ -387,11 +395,11 @@ test.describe("a reader turned on its side on Android", () => {
     { tag: "@native" },
     async ({ page }) => {
       await openReader(page);
-      await expectClearOnBothSides(page);
-      await page.setViewportSize(SHORT_LANDSCAPE);
-      await expectClearOnBothSides(page);
-      await page.setViewportSize(SPLIT_SCREEN);
-      await expectClearOnBothSides(page);
+      for (const window of [LANDSCAPE, SHORT_LANDSCAPE, SPLIT_SCREEN]) {
+        await page.setViewportSize(window);
+        await showBars(page);
+        await expectClearOnBothSides(page);
+      }
     },
   );
 
@@ -399,67 +407,47 @@ test.describe("a reader turned on its side on Android", () => {
     "runs the bars' background to the screen's edge beside the camera",
     { tag: "@native" },
     async ({ page }) => {
-      await page.setViewportSize(SPLIT_SCREEN);
-      await openReader(page);
+      for (const window of [SPLIT_SCREEN, LANDSCAPE]) {
+        await page.setViewportSize(window);
+        await openReader(page);
 
-      for (const sides of CAMERA_SIDES) {
-        await keepClearOf(page, sides);
-        await framesPassed(page);
-        const bar = await boxOf(page.locator("main > header > div"));
-        const panel = await boxOf(
-          page
-            .getByRole("group", { name: "Quick settings" })
-            .locator("xpath=.."),
-        );
-        for (const { x, width } of [bar, panel]) {
-          expect(x).toBe(0);
-          expect(width).toBe(SPLIT_SCREEN.width);
+        for (const sides of CAMERA_SIDES) {
+          await keepClearOf(page, sides);
+          await framesPassed(page);
+          const bar = await boxOf(page.locator("main > header > div"));
+          const panel = await boxOf(
+            page
+              .getByRole("group", { name: "Quick settings" })
+              .locator("xpath=.."),
+          );
+          for (const { x, width } of [bar, panel]) {
+            expect(x).toBe(0);
+            expect(width).toBe(window.width);
+          }
         }
       }
     },
   );
 
   test(
-    "keeps the bottom bar in the middle of the screen beside the camera",
-    { tag: "@native" },
-    async ({ page }) => {
-      await openReader(page);
-      const panel = page
-        .getByRole("group", { name: "Quick settings" })
-        .locator("xpath=..");
-
-      for (const sides of CAMERA_SIDES) {
-        await keepClearOf(page, sides);
-        await framesPassed(page);
-        const { x, width } = await boxOf(panel);
-        expect(x + width / 2).toBeCloseTo(LANDSCAPE.width / 2, 0);
-      }
-    },
-  );
-
-  test(
-    "opens Reading settings clear of the top bar and the camera",
+    "opens Reading settings clear of the status bar and the camera",
     { tag: "@native" },
     async ({ page }) => {
       await keepClearOf(page, { left: CAMERA, right: 0 });
       await openReader(page);
       await openSettings(page);
 
-      const more = page.getByRole("button", { name: READER_MORE });
       const close = page.getByRole("button", {
         name: "Close reading settings",
       });
-      for (const control of [more, close]) {
-        const { width, height } = await targetOf(control);
-        expect(Math.min(width, height)).toBeGreaterThanOrEqual(ANDROID_TARGET);
-      }
-      const moreBox = await boxOf(more);
-      const closeBox = await boxOf(close);
-      const moreEnds =
-        moreBox.y + (moreBox.height + (await targetOf(more)).height) / 2;
-      const closeStarts =
-        closeBox.y + (closeBox.height - (await targetOf(close)).height) / 2;
-      expect(closeStarts - moreEnds).toBeGreaterThanOrEqual(PLATFORM_GAP);
+      const target = await targetOf(close);
+      expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(
+        ANDROID_TARGET,
+      );
+      const { y, height } = await boxOf(close);
+      expect(y + (height - target.height) / 2).toBeGreaterThanOrEqual(
+        SYSTEM_BAR,
+      );
       await expectClearOnBothSides(page);
     },
   );
@@ -469,12 +457,12 @@ test.describe("a reader turned on its side on Android", () => {
 
     for (const window of [LANDSCAPE, SMALL_LANDSCAPE]) {
       test(
-        `keeps only the page's row beside Reading settings ${String(window.width)} px wide with ${text}`,
+        `hides both bars beside Reading settings ${String(window.width)} px wide with ${text}`,
         { tag: "@native" },
         async ({ page }) => {
           await page.setViewportSize(window);
           await growTextLikeAndroid(page, size);
-          await expectOnlyThePageRowBesideSettings(page);
+          await expectNoBarsBesideSettings(page);
         },
       );
     }
@@ -512,24 +500,33 @@ test.describe("a reader turned on its side on Android", () => {
         await keepClearOf(page, sides);
         await openReader(page);
         await expect.poll(() => sidesKept(page)).toEqual(sides);
-        const menu = await openMore(page);
+        await pressControl(page.getByRole("button", { name: READER_MORE }));
+        const sheet = page.getByRole("dialog");
+        await expect(sheet).toBeVisible();
+        await settle(sheet);
 
-        const box = await boxOf(menu);
-        expect(box.y).toBeGreaterThanOrEqual(SYSTEM_BAR);
-        expect(box.y + box.height).toBeLessThanOrEqual(
-          LANDSCAPE.height - SYSTEM_BAR,
-        );
-        expect(box.x).toBeGreaterThanOrEqual(sides.left);
-        expect(box.x + box.width).toBeLessThanOrEqual(
-          LANDSCAPE.width - sides.right,
-        );
-        for (const item of await menu.getByRole("menuitem").all()) {
-          await item.scrollIntoViewIfNeeded();
-          await expect(item).toBeInViewport({ ratio: 1 });
-          await item.tap({ trial: true });
-          const { y, height } = await boxOf(item);
-          expect(y).toBeGreaterThanOrEqual(box.y);
-          expect(y + height).toBeLessThanOrEqual(box.y + box.height);
+        const box = await boxOf(sheet);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect([box.x, box.width]).toEqual([
+          (LANDSCAPE.width - WIDEST_ANDROID_SHEET) / 2,
+          WIDEST_ANDROID_SHEET,
+        ]);
+        expect(box.y + box.height).toBe(LANDSCAPE.height);
+        const choices = await sheet
+          .locator("button:not([data-sheet-handle])")
+          .all();
+        expect(choices).not.toEqual([]);
+        for (const choice of choices) {
+          await choice.evaluate((row) => {
+            row.scrollIntoView({ block: "center" });
+          });
+          await expect(choice).toBeInViewport({ ratio: 1 });
+          await choice.tap({ trial: true });
+          const { x, y, width, height } = await boxOf(choice);
+          expect(x).toBeGreaterThanOrEqual(sides.left);
+          expect(x + width).toBeLessThanOrEqual(LANDSCAPE.width - sides.right);
+          expect(y).toBeGreaterThanOrEqual(SYSTEM_BAR);
+          expect(y + height).toBeLessThanOrEqual(LANDSCAPE.height - SYSTEM_BAR);
         }
         expect(overlappingControls(await controlsShown(page))).toEqual([]);
       }
@@ -542,7 +539,12 @@ test.describe("a reader turned on its side on Android", () => {
     async ({ page }) => {
       await page.setViewportSize(SHORT_LANDSCAPE);
       await openReader(page);
-      await expectSheetsClear(page, undefined, WIDEST_ANDROID_SHEET);
+      await expectSheetsClear(page, [SETTINGS_BUTTON]);
+      await expectSheetsClear(
+        page,
+        [READER_MORE, JUMP_BUTTON],
+        WIDEST_ANDROID_SHEET,
+      );
     },
   );
 
@@ -601,7 +603,7 @@ test.describe("a reader turned on its side on Android", () => {
       backend: withBookmarks(),
     });
 
-    for (const { name, open } of FIELDS) {
+    for (const { name, tab, open } of FIELDS) {
       test(
         `shows the whole field while ${name} is typed over the keyboard`,
         { tag: "@native" },
@@ -616,7 +618,10 @@ test.describe("a reader turned on its side on Android", () => {
           const pane = page.getByRole("complementary", {
             name: "Reading settings",
           });
-          await expect.poll(async () => (await boxOf(pane)).y).toBe(SYSTEM_BAR);
+          await expect.poll(async () => (await boxOf(pane)).y).toBe(0);
+          const shownTab = readingSettingsTab(page, tab);
+          await expect(shownTab).toBeInViewport({ ratio: 1 });
+          expect((await boxOf(shownTab)).y).toBeGreaterThanOrEqual(SYSTEM_BAR);
           await expectWhollyIn(field, pane.locator("[data-reader-settings]"));
         },
       );

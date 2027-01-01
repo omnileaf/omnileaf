@@ -63,25 +63,29 @@ async function openTheBookOn(page: Page, screen: ViewportSize): Promise<void> {
   await waitForTheBook(page);
 }
 
-function panelRole(page: Page): "complementary" | "dialog" {
-  return viewportOf(page).width >= EXPANDED_MIN_WIDTH
+/** A phone on its side keeps the upright phone's sheet for the list of books. */
+function panelRole(page: Page, panel: Panel): "complementary" | "dialog" {
+  const { width, height } = viewportOf(page);
+  const hasRoomBeside = width >= EXPANDED_MIN_WIDTH;
+  const isTablet = height >= TABLET_SIDEWAYS.height;
+  return hasRoomBeside && (panel === SETTINGS || isTablet)
     ? "complementary"
     : "dialog";
 }
 
 function shownPanel(
   page: Page,
-  { name }: Panel,
-  role = panelRole(page),
+  panel: Panel,
+  role = panelRole(page, panel),
 ): Locator {
-  return page.getByRole(role, { name, exact: true });
+  return page.getByRole(role, { name: panel.name, exact: true });
 }
 
 /** Focuses the button first: the controls go a few seconds after the book opens, and focus brings and keeps them. */
 async function openPanel(
   page: Page,
   panel: Panel,
-  role = panelRole(page),
+  role = panelRole(page, panel),
 ): Promise<Locator> {
   const opener = page
     .locator("main > header")
@@ -219,7 +223,7 @@ test.describe(
     test("closes the panel opened over another one, then leaves the book", async ({
       page,
     }) => {
-      await openTheBookOn(page, PHONE_SIDEWAYS);
+      await openTheBookOn(page, TABLET_SIDEWAYS);
       const settings = await openPanel(page, SETTINGS);
       const list = await openPanel(page, JUMP_LIST);
       await expect(settings).toHaveCount(0);
@@ -255,7 +259,7 @@ test.describe(
       test(`leaves for the series on one tap of the way back with ${panel.name} open`, async ({
         page,
       }) => {
-        await openTheBookOn(page, PHONE_SIDEWAYS);
+        await openTheBookOn(page, TABLET_SIDEWAYS);
         await openPanel(page, panel);
 
         await page
@@ -271,7 +275,7 @@ test.describe(
       test(`goes from the next book to the series once ${panel.name}, open on the way there, is gone`, async ({
         page,
       }) => {
-        await openTheBookOn(page, PHONE_SIDEWAYS);
+        await openTheBookOn(page, TABLET_SIDEWAYS);
         const shown = await openPanel(page, panel);
 
         await page.getByRole("link", { name: /^Next chapter/u }).click();

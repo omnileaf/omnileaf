@@ -3,6 +3,7 @@
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { bookLiftFor } from "#lib/navigation/book-lift.ts";
+  import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { getBookPresence } from "./book-presence.svelte.ts";
@@ -29,6 +30,7 @@
     onBack: () => Promise<void>;
   } = $props();
 
+  holdPhoneForm("turnedAndroidPhone");
   const bookPresence = getBookPresence();
   const bookLift = bookLiftFor(document);
   const phone = new AndroidPhone();

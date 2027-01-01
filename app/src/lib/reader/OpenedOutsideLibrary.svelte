@@ -8,7 +8,7 @@
   } from "#lib/components/ui/alert/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { keepOwnForm, WindowWidth } from "#lib/page/breakpoints.ts";
   import { phoneOf } from "#lib/page/platform.ts";
   import { openedFromLabel } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -48,6 +48,7 @@
     onAddFolder?: (() => void) | undefined;
   } = $props();
 
+  const ownForm = keepOwnForm();
   const width = new WindowWidth();
   const look = $derived(
     platform === "android"
@@ -64,6 +65,7 @@
   iconName={look.iconName}
   role={isAnnounced ? undefined : "status"}
   data-opened-outside
+  {...ownForm}
   class={[
     "reader-between-bars",
     onAddFolder !== undefined && "medium:grid-cols-alert-action",

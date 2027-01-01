@@ -36,7 +36,6 @@ import { devToolsFinger, fingerOn } from "./touch-finger.ts";
 const LOW = 0.3;
 const MEDIUM = 0.54;
 const HIGH = 0.74;
-const GENERIC = 0.6;
 const ON_ITS_SIDE = 0.86;
 const FIRST_ROW = 60;
 const LEAST_PAGE = 60;
@@ -474,7 +473,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       await drag(handle, -60);
       await expectHeight(sheet, MEDIUM + 60 / viewport.height);
       await page.setViewportSize({ width: 700, height: 390 });
-      await expectHeight(sheet, platform === "ios" ? ON_ITS_SIDE : GENERIC);
+      await expectHeight(sheet, platform === "ios" ? ON_ITS_SIDE : MEDIUM);
       await expect
         .poll(async () => {
           const frame = await boxOf(preview);
