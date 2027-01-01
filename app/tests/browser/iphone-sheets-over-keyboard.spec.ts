@@ -8,7 +8,9 @@ import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
+  setTextScale,
   settle,
   test,
   testOnlyInItsWebview,
@@ -251,6 +253,25 @@ test.describe("a summary longer than the keyboard leaves room for on an iPhone",
   }
 });
 
+/** Scrolls whatever holds this to its end, as a finger can. */
+function scrollToItsEnd(what: Locator): Promise<void> {
+  return what.evaluate((element) => {
+    for (
+      let holder = element.parentElement;
+      holder !== null;
+      holder = holder.parentElement
+    ) {
+      if (["auto", "scroll"].includes(getComputedStyle(holder).overflowY)) {
+        holder.scrollTop = holder.scrollHeight;
+      }
+    }
+  });
+}
+
+const LOW_IPHONE = { width: 320, height: 568 };
+const LOW_KEYBOARD = 253;
+const LOW_IN_SIGHT = LOW_IPHONE.height - LOW_KEYBOARD;
+
 const SMALL_IPHONE = { width: 375, height: 667 };
 
 const QUESTIONS = [
@@ -279,6 +300,12 @@ test.describe("a question with a field on an iPhone", () => {
       ...BACKEND,
       libraryCategories: () => [{ id: "reading", name: "Reading" }],
       categorySeriesCount: () => 2,
+      seriesLabels: () => ({
+        keepsLabels: true,
+        categories: [],
+        tags: [],
+        suggestedTags: [],
+      }),
     },
   });
 
@@ -317,6 +344,37 @@ test.describe("a question with a field on an iPhone", () => {
           expect(button.y).toBeGreaterThan(top);
           expect(button.y + button.height).toBeLessThan(inSight);
         }
+      });
+    }
+
+    for (const { screen, keyboard } of [
+      { screen: IPHONE, keyboard: KEYBOARD },
+      { screen: LOW_IPHONE, keyboard: LOW_KEYBOARD },
+    ]) {
+      test(`leaves none of ${name} out of reach at the largest text on a screen of ${String(screen.height)} points @native`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(screen);
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await open(page);
+        const question = page.getByRole("dialog", { name });
+        const field = question.getByRole("textbox").first();
+        await field.click();
+
+        await showKeyboard(page, keyboard);
+        await settle(question);
+
+        const { y, height } = await boxOf(question);
+        expect(y).toBeGreaterThan(0);
+        expect(y + height).toBeLessThan(screen.height - keyboard);
+        const isInside = async (part: Locator): Promise<boolean> => {
+          const box = await boxOf(part);
+          return box.y >= y && box.y + box.height <= y + height;
+        };
+        expect(await isInside(field)).toBe(true);
+        const last = question.getByRole("button").last();
+        await scrollToItsEnd(last);
+        expect(await isInside(last)).toBe(true);
       });
     }
   }
