@@ -2,7 +2,7 @@ import type { ForgettingPreferenceStore } from "./stored-preference.ts";
 import { StoredSwitch } from "./stored-switch.ts";
 
 export class ChoiceOverSystem {
-  #isSystemOn = $state(false);
+  #isSystemOn: boolean | undefined = $state();
   #chosen: boolean | undefined = $state();
 
   readonly #stored: StoredSwitch<ForgettingPreferenceStore>;
@@ -17,7 +17,7 @@ export class ChoiceOverSystem {
   }
 
   get isOn(): boolean {
-    return this.#chosen ?? this.#isSystemOn;
+    return this.#chosen ?? this.#isSystemOn ?? false;
   }
 
   followSystem(isSystemOn: boolean): void {
