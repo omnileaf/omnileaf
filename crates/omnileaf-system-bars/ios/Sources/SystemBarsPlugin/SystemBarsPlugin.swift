@@ -47,6 +47,7 @@ final class SystemBarsPlugin: Plugin {
     let root = manager.viewController
     let style = InterfaceStyle.remembered
     MainActor.assumeIsolated {
+      fillScreen(webview)
       do {
         try show(style, in: root)
       } catch {
@@ -79,6 +80,15 @@ final class SystemBarsPlugin: Plugin {
 private func reject(_ invoke: Invoke, _ error: Error) {
   logger.error("show the window's style: \(error.localizedDescription, privacy: .public)")
   invoke.reject(error.localizedDescription)
+}
+
+/// WebKit takes the safe areas off the height of a page that covers them until its view is resized.
+@MainActor
+private func fillScreen(_ webview: WKWebView) {
+  webview.scrollView.contentInsetAdjustmentBehavior = .never
+  let frame = webview.frame
+  webview.frame.size.height += 1
+  webview.frame = frame
 }
 
 /// The status bar takes the root view controller's style, so it is restyled after the window.
