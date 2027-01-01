@@ -513,9 +513,11 @@ async fn shows_a_cover_from_another_device_once_its_picture_is_here() {
 
 /// A cover with what a later version adds at its end.
 fn with_later_items(cover: ChosenCover) -> Value {
-    let Value::List(mut items) = Value::from(cover) else {
-        panic!("a cover is a list");
-    };
+    let mut items = match Value::from(cover) {
+        Value::List(items) => Some(items),
+        _ => None,
+    }
+    .unwrap();
     items.extend([Value::Bytes(vec![7; 32]), Value::Bytes(vec![9; 32])]);
     Value::List(items)
 }
