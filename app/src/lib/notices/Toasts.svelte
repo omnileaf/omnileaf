@@ -189,6 +189,7 @@
       toastOptions={{
         class: cn(
           "max-medium:px-native-notice-inline iphone-side:inline-full",
+          "toast-ends-with-the-front-one",
           TAKES_TAPS_ABOVE_MODALS,
           isBannerFromTop && "toast-lets-taps-past-while-sliding",
         ),
