@@ -41,6 +41,7 @@
   confirmLabel={m.library_remove_folder_confirm()}
   cancelLabel={m.library_remove_folder_cancel()}
   iosPhoneLook="actionSheet"
+  androidPhoneLook="choiceDialog"
   onConfirm={() => {
     if (folder !== undefined) {
       onConfirm(folder);

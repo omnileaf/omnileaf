@@ -49,6 +49,7 @@
   isOpen={found !== undefined}
   icon={Library}
   tone="accent"
+  androidPhoneLook="choiceDialog"
   {isBusy}
   title={m.home_use_found_title()}
   confirmLabel={m.home_use_found_confirm()}
