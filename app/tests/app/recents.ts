@@ -18,6 +18,7 @@ import {
   type Screen,
   screenNow,
 } from "./screen-pixels.ts";
+import { waitUntilPanelGone } from "./system-panel.ts";
 import { pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const RECENTS_KEY = "APP_SWITCH";
@@ -78,6 +79,7 @@ export async function stillScreen(): Promise<Screen> {
 export async function openRecents(): Promise<number> {
   await adbShell("input", "keyevent", RECENTS_KEY);
   await waitForLauncherFocus();
+  await waitUntilPanelGone();
   return cardPlainness();
 }
 

@@ -42,6 +42,7 @@ import {
 import { chooseOnTheIcon } from "./icon-action-intent.ts";
 import { showTheOnlyPage } from "./restarted-app.ts";
 import { closeSettings, useSettingsBesideTheApp } from "./split-screen.ts";
+import { openPanel } from "./system-panel.ts";
 import { turnByHand } from "./turned-phone.ts";
 import { pollUntil, type Session, xpath } from "./webdriver.ts";
 
@@ -166,7 +167,7 @@ function recentAppsCard(appSession: () => Session): void {
     { timeout: TEST_TIMEOUT_MS },
     async (panel) => {
       await animateTheSystem();
-      await adbShell("cmd", "statusbar", `expand-${panel}`);
+      await openPanel(panel);
       await waitForAppFocus(false);
       await stillScreen();
 
