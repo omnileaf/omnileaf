@@ -47,7 +47,7 @@
   const ANDROID_LABEL = "font-regular tracking-native-row-title";
   const ANDROID_LINE = "text-native-row-subtitle text-muted";
   const TILE =
-    "flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile android:border-0 android:bg-transparent android:text-muted";
+    "flex shrink-0 items-center justify-center rounded-tile border border-border bg-card linux:bg-chip block-entry-tile inline-entry-tile android:border-0 android:bg-transparent android:text-muted";
 
   let { data }: PageProps = $props();
 

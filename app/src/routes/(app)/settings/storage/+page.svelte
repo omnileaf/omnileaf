@@ -86,7 +86,7 @@
         aria-labelledby={meterHeadingId}
         class={[
           "flex flex-col",
-          android.isOn ? "gap-md px-lg py-sm" : "gap-sm p-lg",
+          android.isOn ? "gap-md px-lg py-sm" : "gap-sm p-lg linux:px-xl",
           card,
           bleed,
         ]}
@@ -95,7 +95,7 @@
           id={meterHeadingId}
           class={android.isOn
             ? FILTER_SETTING_LABEL_TYPE
-            : "text-label font-semibold"}
+            : "text-label font-semibold linux:text-small"}
         >
           {deviceName}
         </h2>
@@ -116,7 +116,7 @@
             "px-lg text-muted max-inline-prose",
             android.isOn
               ? "pbs-sm pbe-lg text-native-row-subtitle"
-              : "pbe-md text-detail",
+              : "pbe-md text-detail linux:px-xl linux:text-small",
           ]}
         >
           {m.storage_runs_low()}

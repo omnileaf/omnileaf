@@ -6,6 +6,10 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { IOS_ROW, IOS_TWO_LINE_ROW } from "#lib/settings/ios-group-look.ts";
+  import {
+    LINUX_SETTING_LINE,
+    LINUX_SETTING_NAME,
+  } from "#lib/settings/setting-row-look.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -31,7 +35,7 @@
     "flex items-center",
     android.isOn
       ? "flex-wrap gap-x-lg gap-y-sm py-sm ps-lg pe-xl min-block-native-row-two"
-      : ["gap-md px-lg py-md", IOS_ROW, IOS_TWO_LINE_ROW],
+      : ["gap-md px-lg py-md linux:px-xl", IOS_ROW, IOS_TWO_LINE_ROW],
   ]}
 >
   <div
@@ -39,7 +43,7 @@
       "flex flex-1 flex-col",
       android.isOn
         ? "max-inline-full"
-        : "gap-2xs min-inline-none ios-grouped:gap-none",
+        : "gap-2xs min-inline-none linux:gap-xs ios-grouped:gap-none",
     ]}
   >
     <span
@@ -49,6 +53,7 @@
           ? "font-regular tracking-native-row-title"
           : [
               "font-medium expanded:font-semibold desktop:text-callout",
+              LINUX_SETTING_NAME,
               IOS_ROW_TITLE_TYPE,
             ],
       ]}
@@ -60,7 +65,7 @@
         "text-muted",
         android.isOn
           ? "text-native-row-subtitle"
-          : ["text-detail", IOS_ROW_SUBTITLE_TYPE],
+          : ["text-detail", LINUX_SETTING_LINE, IOS_ROW_SUBTITLE_TYPE],
       ]}
     >
       {detail}

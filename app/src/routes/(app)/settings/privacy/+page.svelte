@@ -83,7 +83,7 @@
           ? ANDROID_NOTE
           : isIos
             ? IOS_ICON_NOTE
-            : "gap-xs px-2xs text-footnote",
+            : "gap-xs px-2xs text-footnote linux:text-small",
       ]}
     >
       {#if android.isOn}
