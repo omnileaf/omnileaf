@@ -49,11 +49,15 @@ async function openStrip(page: Page): Promise<void> {
   ).toBeInViewport();
 }
 
-async function openPages(page: Page): Promise<void> {
+async function openPages(
+  page: Page,
+  stored: Record<string, string> = {},
+): Promise<void> {
   await markStripSeen(page, {
     [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "leftToRight",
     "omnileaf.readerGuide.leftToRight": "seen",
     "omnileaf.readerSettings.all": JSON.stringify({ layout: "one" }),
+    ...stored,
   });
   await servePages(page);
   await page.goto(`/read/${BOOK_ID}`);
@@ -287,6 +291,36 @@ test.describe("a guided panel under two fingers", { tag: "@native" }, () => {
     await doubleTap(page, browserName, await onTheGlass(page, 0.5));
     await expect.poll(() => scaleOf(page)).toBe(1);
     expect(await laidOut(page)).toEqual(framed);
+  });
+
+  test("leaves the tap guide at its own size over a panel, and follows a pinch after it", async ({
+    page,
+    browserName,
+    isMobile,
+    platform,
+  }) => {
+    test.skip(
+      browserName !== "chromium" || !isMobile || platform !== "android",
+      ANDROID_ONLY,
+    );
+    await openPages(page, { "omnileaf.readerHints.replayGuide": "armed" });
+    await guideThePanels(page);
+    const done = page.getByRole("button", { name: "Got it", exact: true });
+    await expect(done).toBeVisible();
+
+    await pinchMiddle(page);
+
+    expect(await viewportSettings(page)).toMatchObject(LOCKED);
+    expect(await scaleOf(page)).toBe(1);
+
+    await page.getByRole("button", { name: "Full page", exact: true }).tap();
+    await done.tap();
+    await expect(done).toBeHidden();
+    await guideThePanels(page);
+    await framesPassed(page);
+    await pinchMiddle(page);
+
+    expect(await scaleOf(page)).toBeGreaterThan(LARGER);
   });
 });
 
