@@ -2355,6 +2355,7 @@
           track: () => pagerPlace.track,
           stride: PAGE_STRIDE,
         })}
+      data-beside-panel={isGridBesidePanel ? "" : undefined}
       class={[
         "flex flex-1 flex-col",
         offersTabs && "touch-pan-y",

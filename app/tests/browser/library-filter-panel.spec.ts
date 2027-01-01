@@ -225,4 +225,24 @@ test.describe("on Windows", () => {
 
     await expect(inUse).toBeVisible();
   });
+
+  test("keeps the fast-scroll handle beside the covers, off the panel", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    const panel = await openPanel(page);
+    const handle = page.locator("[data-fast-scroll-handle]");
+
+    await page.getByRole("main").evaluate((main) => {
+      main.scrollBy(0, 400);
+    });
+
+    await expect(handle).toBeVisible();
+    await expect
+      .poll(async () => {
+        const { x, width } = await boxOf(handle);
+        return x + width;
+      })
+      .toBeLessThanOrEqual((await boxOf(panel)).x);
+  });
 });
