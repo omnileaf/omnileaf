@@ -6,11 +6,7 @@
   import { cn } from "#lib/components/cn.ts";
   import { Toaster } from "#lib/components/ui/sonner/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
-  import {
-    keepOwnForm,
-    keepsPhoneForm,
-    WindowWidth,
-  } from "#lib/page/breakpoints.ts";
+  import { keepOwnForm, WindowWidth } from "#lib/page/breakpoints.ts";
   import { isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { shortcut } from "#lib/shortcut.ts";
@@ -93,7 +89,7 @@
     right: "var(--spacing-notice-end)",
     bottom:
       clearOfSheet ??
-      (keepsPhoneForm() ? CORNER_BOTTOM_OVER_DOCKED_BAR : CORNER_BOTTOM),
+      (platform === "android" ? CORNER_BOTTOM_OVER_DOCKED_BAR : CORNER_BOTTOM),
   });
 
   const width = new WindowWidth();
