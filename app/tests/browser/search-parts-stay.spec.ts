@@ -1,13 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { refused } from "./failed-actions.ts";
-import {
-  DEFAULT_BACKEND,
-  expect,
-  framesPassed,
-  MEDIUM_MIN_WIDTH,
-  test,
-} from "./fixtures.ts";
+import { DEFAULT_BACKEND, expect, framesPassed, test } from "./fixtures.ts";
 import { foundByTitle } from "./found-series.ts";
 import {
   answerOnceReleased,
@@ -94,12 +88,8 @@ test.use({
   },
 });
 
-test.beforeEach(({ isMobile, platform, viewport }) => {
-  test.skip(platform === "ios", "an iPhone lists no chapter titles");
-  test.skip(
-    isMobile && (viewport?.width ?? 0) >= MEDIUM_MIN_WIDTH,
-    "a tablet lists no chapter titles",
-  );
+test.beforeEach(({ platform }) => {
+  test.skip(platform === "ios", "iOS lists no chapter titles");
   seriesReads = { isHolding: false, waiting: [] };
   chapterReads = { isHolding: false, waiting: [] };
   asked = [];
@@ -271,22 +261,19 @@ test.describe("a search's two parts", { tag: "@native" }, () => {
     );
   });
 
-  test("draws and says the same once the window stops listing chapter titles", async ({
+  test("keeps the chapter titles listed as a phone's window becomes a tablet's", async ({
     page,
     isMobile,
   }) => {
-    test.skip(!isMobile, "a Mac lists them at any width");
+    test.skip(!isMobile, "a Mac's window changes no list");
     await openOn(page, "chapters alone");
     await expect(chapters(page, "chapters alone")).toHaveCount(2);
 
     await page.setViewportSize(TABLET_WIDE);
 
-    await expect(page.getByRole("status").first()).toContainText(
-      "Nothing matches",
-    );
-    await expect(chapters(page, "chapters alone")).toHaveCount(0);
+    await expect(chapters(page, "chapters alone")).toHaveCount(2);
     await expect(
       page.getByRole("heading", { name: /^Nothing matches/ }),
-    ).toBeVisible();
+    ).toHaveCount(0);
   });
 });

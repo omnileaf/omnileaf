@@ -17,6 +17,8 @@ import { ANDROID_SUBHEADING } from "#lib/library/filter-sheet-look.ts";
 import { ANDROID_LIST_COVER } from "#lib/library/list-row-look.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { FLOATING_GLASS } from "#lib/navigation/tab-bar.ts";
+import type { WidthClass } from "#lib/page/breakpoints.ts";
+import { phoneOf } from "#lib/page/platform.ts";
 import { GROUP_PLATE } from "#lib/page/plates.ts";
 
 export interface NotConnectedResultLook {
@@ -99,10 +101,10 @@ const IOS_PHONE_SEARCH_LOOK: SearchLook = {
   words: "",
 };
 
-const ANDROID_TABLET_OPENS = `flex flex-1 items-center gap-md self-stretch rounded-card text-start min-inline-none active:bg-accent-soft large:flex-col large:items-stretch large:gap-sm large:rounded-cover ${ROW_FOCUS_RING}`;
+const ANDROID_COVER_OPENS = `flex flex-1 flex-col items-stretch gap-sm self-stretch rounded-cover text-start min-inline-none active:bg-accent-soft ${ROW_FOCUS_RING}`;
 
 const ANDROID_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
-  opens: ANDROID_TABLET_OPENS,
+  opens: ANDROID_COVER_OPENS,
   cover: "opacity-45",
   title: "text-muted",
   mark: "text-foreground",
@@ -146,21 +148,31 @@ export const ANDROID_SEARCH_LOOK: SearchLook = {
   notConnected: ANDROID_PHONE_NOT_CONNECTED_RESULT,
 };
 
-/** A result's words: a row's type beside its cover, every other grid's under it. */
-const ANDROID_TABLET_WORDS = {
-  title: `${ANDROID_SEARCH_LOOK.title} large:text-native-tile-title/native-tile-title large:font-native-tile-title large:tracking-native-tile-title`,
-  line: `${ANDROID_SEARCH_LOOK.line} large:text-native-tile-meta/native-tile-meta large:font-native-tile-meta large:tracking-native-tile-meta`,
+/** The phone's rows inside a wide window's margins, their covers in line with the headings. */
+const ANDROID_WIDE_ROWS_LOOK: SearchLook = {
+  ...ANDROID_SEARCH_LOOK,
+  grid: "-mx-lg grid-cols-1",
 };
 
-export const ANDROID_TABLET_SEARCH_LOOK: SearchLook = {
-  ...TODAYS_SEARCH_LOOK,
-  ...ANDROID_TABLET_WORDS,
-  heading: ANDROID_SUBHEADING,
-  mark: ANDROID_MARK,
-  isListbox: false,
-  opens: ANDROID_TABLET_OPENS,
+const ANDROID_COVERS_LOOK: SearchLook = {
+  ...ANDROID_SEARCH_LOOK,
+  title:
+    "line-clamp-2 text-native-tile-title/native-tile-title font-native-tile-title tracking-native-tile-title",
+  line: "text-native-tile-meta/native-tile-meta font-native-tile-meta tracking-native-tile-meta text-muted",
+  grid: "covers-gap-xl covers-row-gap-cover-row-wide",
+  cover: "box-border! rounded-list-cover border-0! inline-full",
+  result: "flex cursor-default flex-col items-stretch gap-sm min-inline-none",
+  opens: ANDROID_COVER_OPENS,
+  words: "gap-xs",
   notConnected: ANDROID_NOT_CONNECTED_RESULT,
 };
+
+function androidSearchLook(width: WidthClass, isLarge: boolean): SearchLook {
+  if (width === "compact") {
+    return ANDROID_SEARCH_LOOK;
+  }
+  return isLarge ? ANDROID_COVERS_LOOK : ANDROID_WIDE_ROWS_LOOK;
+}
 
 export const MACOS_SEARCH_LOOK: SearchLook = {
   ...TODAYS_SEARCH_LOOK,
@@ -184,18 +196,18 @@ export const MACOS_SEARCH_LOOK: SearchLook = {
 
 export function searchLook(
   platform: Platform,
-  phone: "ios" | "android" | undefined,
+  width: WidthClass,
+  isLarge: boolean,
 ): SearchLook {
   if (platform === "macos") {
     return MACOS_SEARCH_LOOK;
   }
-  if (phone === "android") {
-    return ANDROID_SEARCH_LOOK;
-  }
   if (platform === "android") {
-    return ANDROID_TABLET_SEARCH_LOOK;
+    return androidSearchLook(width, isLarge);
   }
-  return phone === "ios" ? IOS_PHONE_SEARCH_LOOK : TODAYS_SEARCH_LOOK;
+  return phoneOf(platform, width) === "ios"
+    ? IOS_PHONE_SEARCH_LOOK
+    : TODAYS_SEARCH_LOOK;
 }
 
 export interface StartLook {
@@ -297,8 +309,6 @@ const ANDROID_WIDE_START_LOOK: StartLook = {
   head: "flex items-center justify-between gap-sm",
   rows: "-mx-lg flex flex-col",
   filters: "flex flex-wrap gap-sm",
-  example: `${ROW_SUBTITLE_MUTED_TYPE} pbs-sm`,
-  soonWord: undefined,
 };
 
 export function startLook(

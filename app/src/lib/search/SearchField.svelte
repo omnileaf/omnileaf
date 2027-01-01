@@ -33,8 +33,11 @@
   } from "./search-look";
 
   const SEARCH_ICON_SIZE = 20;
+  const ANDROID_SEARCH_ICON_SIZE = 24;
   const CLEAR_ICON_SIZE = 14;
   const ANDROID_CLEAR_ICON_SIZE = 24;
+  const ANDROID_WIDE_FIELD =
+    "flex-1 gap-lg rounded-full border-0 bg-android-container-high ps-lg pe-md block-auto min-block-android-search-bar min-inline-none";
 
   let {
     text,
@@ -70,12 +73,13 @@
   } = $props();
 
   const android = new AndroidPhone();
-  const fieldClass = $derived(
-    android.isOn
-      ? ANDROID_SEARCH_VIEW.field
-      : `flex-1 gap-sm rounded-search-field border-2 border-border bg-card px-md block-search-field min-inline-none focus-within:border-accent large:rounded-card large:ps-search-field-inline large:pe-md large:block-search-field-wide android:gap-md android:rounded-full android:border-0 android:bg-android-container-high android:block-touch-target macos:in-toolbar:ms-auto macos:in-toolbar:flex-none macos:in-toolbar:rounded-input-group macos:in-toolbar:border macos:in-toolbar:border-input-group-edge macos:in-toolbar:bg-input-group macos:in-toolbar:shadow-raised macos:in-toolbar:block-shadcn-control macos:in-toolbar:inline-library-search-toolbar ${IOS_SEARCH.field}`,
-  );
   const platform = currentPlatform();
+  const fieldClass = $derived.by(() => {
+    if (platform === "android") {
+      return android.isOn ? ANDROID_SEARCH_VIEW.field : ANDROID_WIDE_FIELD;
+    }
+    return `flex-1 gap-sm rounded-search-field border-2 border-border bg-card px-md block-search-field min-inline-none focus-within:border-accent large:rounded-card large:ps-search-field-inline large:pe-md large:block-search-field-wide macos:in-toolbar:ms-auto macos:in-toolbar:flex-none macos:in-toolbar:rounded-input-group macos:in-toolbar:border macos:in-toolbar:border-input-group-edge macos:in-toolbar:bg-input-group macos:in-toolbar:shadow-raised macos:in-toolbar:block-shadcn-control macos:in-toolbar:inline-library-search-toolbar ${IOS_SEARCH.field}`;
+  });
   const isMac = platform === "macos";
   const hasTokens = $derived(filterPlace === "token" && conditions.length > 0);
   const canClear = $derived(text !== "" || hasTokens);
@@ -180,12 +184,12 @@
 
 <InputGroup bind:ref={group} class={fieldClass}>
   {#if platform === "android" && !android.isOn}
-    <Icon name="search" size={SEARCH_ICON_SIZE} class="shrink-0 text-muted" />
+    <Icon name="search" size={ANDROID_SEARCH_ICON_SIZE} class="shrink-0" />
   {:else if platform !== "android"}
     <Search
       size={SEARCH_ICON_SIZE}
       aria-hidden="true"
-      class={["shrink-0 android:text-muted", IOS_SEARCH.icon]}
+      class={["shrink-0", IOS_SEARCH.icon]}
     />
   {/if}
   {#if hasTokens}
@@ -224,7 +228,9 @@
         ? "-me-sm max-inline-2/3 min-inline-none"
         : isMac
           ? "scrollbar-none flex-nowrap overflow-x-auto max-inline-1/2 min-inline-none"
-          : "shrink-0 flex-nowrap"}
+          : platform === "android"
+            ? "max-inline-2/3 min-inline-none"
+            : "shrink-0 flex-nowrap"}
     />
   {/if}
   <Input

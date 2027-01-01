@@ -8,7 +8,6 @@
   import { FILTER_CONDITIONS } from "#lib/library/library-listing.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { ROW_SUBTITLE_MUTED_TYPE } from "#lib/components/ui/item/looks.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
@@ -60,18 +59,15 @@
   const platform = currentPlatform();
   const width = new WindowWidth();
   const isAndroid = platform === "android";
-  const isAndroidPhone = $derived(
-    phoneOf(platform, width.current) === "android",
-  );
   const look = $derived(
     isAndroid
-      ? startLook(false, isAndroidPhone ? "phone" : "wide")
+      ? startLook(
+          false,
+          phoneOf(platform, width.current) === "android" ? "phone" : "wide",
+        )
       : startLook(isGrouped),
   );
-  const listsEveryWay = $derived(isGrouped || isAndroidPhone);
-  const asideType = isAndroid
-    ? ROW_SUBTITLE_MUTED_TYPE
-    : "text-detail text-muted";
+  const listsEveryWay = $derived(isGrouped || isAndroid);
   const datesIn = dateLocale();
 </script>
 
@@ -106,7 +102,7 @@
               <span data-slot="item-title" class="flex-1 truncate">
                 {entry.text}
               </span>
-              <span class={[asideType, "max-medium:hidden"]}>
+              <span class={[look.note, "max-medium:hidden"]}>
                 {searchedWhen(entry.atMs, nowMs, datesIn)}
               </span>
             </button>
@@ -149,16 +145,12 @@
       {:else}
         <li class={look.staticRow}>
           <span data-slot="item-media" class={look.lead}>
-            {#if isAndroid}
-              <Icon name="book-open" size={look.iconSize} />
-            {:else}
-              <BookOpen size={look.iconSize} aria-hidden="true" />
-            {/if}
+            <BookOpen size={look.iconSize} aria-hidden="true" />
           </span>
           <span data-slot="item-title" class="flex-1">
             {m.search_by_title()}
           </span>
-          <span class={[asideType, "max-medium:hidden"]}>
+          <span class={[look.note, "max-medium:hidden"]}>
             {m.search_by_title_example()}
           </span>
         </li>

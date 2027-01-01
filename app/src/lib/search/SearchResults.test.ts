@@ -532,6 +532,19 @@ test.each([
   },
 );
 
+test("lists an upright Android tablet's results in the phone's rows of 88px without a gap", async () => {
+  const screen = await renderAway("android", {}, 800);
+  const [first, second] = [
+    ...screen
+      .getByRole("list", { name: "Series found" })
+      .element()
+      .querySelectorAll("[role='listitem'], li"),
+  ].map((row) => row.getBoundingClientRect());
+
+  expect(first?.height).toBe(88);
+  expect(second?.top).toBe(first?.bottom);
+});
+
 const LONG_TITLE =
   "The Lighthouse Keeper and the Long Winter of the Northern Harbour";
 

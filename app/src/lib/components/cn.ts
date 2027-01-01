@@ -281,6 +281,7 @@ export const TOKEN_THEME = {
     "android-problem-foot",
     "android-problem-gap",
     "android-row-downloaded-mark",
+    "android-search-bar",
     "android-settings-list",
     "android-sheet",
     "android-sheet-end",
@@ -1298,4 +1299,9 @@ export const TOKEN_THEME = {
   ],
 } as const;
 
-export const cn = createCn({ extend: { theme: TOKEN_THEME } });
+export const cn = createCn({
+  extend: {
+    theme: TOKEN_THEME,
+    classGroups: { shadow: ["side-panel-shadow"] },
+  },
+});

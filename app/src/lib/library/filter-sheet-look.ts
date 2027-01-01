@@ -15,9 +15,9 @@ export const ANDROID_FILTER_SHEET = {
 /** Where a tablet or a phone on its side shows the filter sheet: over the page from the end, its contents as far in as its title. */
 export const ANDROID_SIDE_SHEET = {
   panel:
-    "inline-android-side-sheet rounded-s-android-lg border-none bg-native-sheet",
+    "inline-android-side-sheet rounded-s-android-lg border-none bg-native-sheet shadow-android-level-1",
   header:
-    "flex flex-wrap items-center justify-end gap-x-xs ps-xl pe-md pbs-md pbe-lg",
+    "flex flex-wrap items-center justify-end gap-x-xs ps-xl pe-md pbs-xl pbe-lg",
   title:
     "flex-auto text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
   body: "flex flex-1 flex-col overflow-y-auto ps-sm pbe-sm min-block-none",
@@ -40,6 +40,9 @@ export const FILTER_SETTING_LABEL_TYPE =
 export const ANDROID_SUBHEADING = `text-native-on-button-plain ${FILTER_SETTING_LABEL_TYPE}`;
 
 export const ANDROID_FILTER_HEADING = `pbs-md pbe-sm ps-lg ${ANDROID_SUBHEADING}`;
+
+/** A section's name in the side sheet, which stands 44px tall where the phone's sheet has 40. */
+export const ANDROID_SIDE_SHEET_HEADING = `pbs-lg pbe-sm ps-lg ${ANDROID_SUBHEADING}`;
 
 export const ANDROID_FILTER_CHIP = {
   chip: "flex shrink-0 items-center gap-sm rounded-native-segment border-0 px-lg text-native-button/native-button font-native-button tracking-native-button whitespace-nowrap block-auto min-block-native-button-small touch:touch-target-around",

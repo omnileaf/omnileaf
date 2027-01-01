@@ -304,7 +304,13 @@
             </Button>
           </div>
           <div {@attach followsScroll} class={ANDROID_SIDE_SHEET.body}>
-            <FilterChoices {listing} {choices} {tagName} {onChoose} />
+            <FilterChoices
+              isInSideSheet
+              {listing}
+              {choices}
+              {tagName}
+              {onChoose}
+            />
           </div>
           <div
             class={[

@@ -109,6 +109,18 @@ test("draws an Android phone's scope outline inside the chip, 16px either side o
   );
 });
 
+test.each([
+  ["8px apart on an Android tablet", "android", 8],
+  ["6px apart on an iPad", "ios", 6],
+] as const)("sets the scopes %s", async (_, platform, gap) => {
+  await scopeChipsOn(platform, TABLET);
+
+  expect(
+    chip("Manga").getBoundingClientRect().left -
+      chip("Everything").getBoundingClientRect().right,
+  ).toBeCloseTo(gap, 1);
+});
+
 test("scrolls the chosen scope into view at the largest text on a 360 point iPhone, and again as it changes", async () => {
   await page.viewport(LARGEST_TEXT_PHONE.width, LARGEST_TEXT_PHONE.height);
   document.documentElement.dataset.theme = "light";

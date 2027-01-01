@@ -15,6 +15,7 @@ export const ANDROID_TABLET_QUERY =
   "(min-width: 600px) and (min-device-width: 600px) and (min-device-height: 600px)";
 const UPRIGHT_ANDROID_TABLET_QUERY = `${ANDROID_TABLET_QUERY} and (max-width: 839.98px)`;
 export const EXPANDED_QUERY = "(min-width: 840px)";
+export const LARGE_QUERY = "(min-width: 1200px)";
 export const MAC_INSPECTOR_QUERY = "(min-width: 1000px)";
 export const COMPACT_SIDE_QUERY =
   "(max-width: 599.98px), (max-height: 599.98px)";

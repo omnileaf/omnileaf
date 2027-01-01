@@ -44,8 +44,9 @@ async function renderHits(
     onFind?: (hit: ChapterHit) => void;
     hits?: readonly ChapterHit[];
   } = {},
+  width = 390,
 ) {
-  await page.viewport(390, 800);
+  await page.viewport(width, 800);
   followCorePlatform(platform);
   return render(ChapterTitleResults, {
     hits: handlers.hits ?? [THERE, AWAY],
@@ -204,3 +205,34 @@ test("keeps the matched word of a chapter that isn't connected in ink while the 
     getComputedStyle(rest).color,
   ]).toEqual(["rgb(44, 53, 46)", "rgb(88, 97, 90)"]);
 });
+
+test.each([
+  ["on its side", 1280],
+  ["held upright", 800],
+] as const)(
+  "lists chapter titles as the phone does on an Android tablet %s",
+  async (_, width) => {
+    const found: string[] = [];
+    const screen = await renderHits(
+      "android",
+      { onFind: ({ title }) => found.push(title) },
+      width,
+    );
+
+    const there = screen.getByRole("link", { name: /Harbour Gate at Night/ });
+    const row = there.element().getBoundingClientRect();
+    const cover = there
+      .element()
+      .querySelector('[data-slot="list-cover"]')
+      ?.getBoundingClientRect();
+    await screen
+      .getByRole("button", { name: "Find the folder for Sample Series 02" })
+      .click();
+
+    expect(row.height).toBeCloseTo(72, 1);
+    expect(cover?.height).toBeCloseTo(56, 1);
+    expect((cover?.left ?? Number.NaN) - row.left).toBe(16);
+    await expect.element(screen.getByText("Not connected")).toBeVisible();
+    expect(found).toEqual(["Salt and Harbour Lights"]);
+  },
+);

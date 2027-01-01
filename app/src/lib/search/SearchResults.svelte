@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
+
   import { resolve } from "$app/paths";
   import { cn } from "#lib/components/cn.ts";
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
@@ -16,8 +18,8 @@
   import { SCREEN_SIZES } from "#lib/library/library-view.ts";
   import { seriesCountLine } from "#lib/library/series-count-line.ts";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { LARGE_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -70,8 +72,8 @@
 
   const platform = currentPlatform();
   const width = new WindowWidth();
-  const phone = $derived(phoneOf(platform, width.current));
-  const look = $derived(searchLook(platform, phone));
+  const isLarge = new MediaQuery(LARGE_QUERY);
+  const look = $derived(searchLook(platform, width.current, isLarge.current));
   const listbox = $derived(
     !look.isListbox
       ? undefined
@@ -288,6 +290,7 @@
     class={[look.grid, coversTrack]}
     {...coversPerRow === undefined ? {} : { style: coversPerRow }}
     itemClass={look.result}
+    trailingGap={platform === "android" ? "dropped" : "kept"}
     cell={result}
     {listbox}
   />

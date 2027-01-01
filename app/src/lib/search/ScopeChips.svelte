@@ -18,6 +18,8 @@
     "-ms-gutter -me-page-end flex-wrap items-center gap-native-search-scope-gap border-be border-border px-native-search-scope-bar-inline py-native-search-scope-bar-block";
   const MAC_CHIP =
     "border-0 bg-transparent px-native-search-scope-chip-inline text-muted hover:bg-native-control-fill-hover aria-pressed:bg-native-control-fill-pressed aria-pressed:text-foreground aria-pressed:font-native-segment-selected";
+  const ANDROID_WIDE_GROUP =
+    "flex-wrap -mbs-xs gap-x-sm gap-y-lg pbs-search-gap pbe-sm";
   const NATIVE_GROUP =
     "flex-nowrap snap-x gap-sm overflow-x-auto py-sm scrollbar-none";
 
@@ -74,7 +76,9 @@
       ? MAC_BAR
       : phone !== undefined
         ? NATIVE_GROUP
-        : "flex-wrap gap-x-icon-gap gap-y-lg",
+        : isMaterial
+          ? ANDROID_WIDE_GROUP
+          : "flex-wrap gap-x-icon-gap gap-y-lg",
     className,
   ]}
 >

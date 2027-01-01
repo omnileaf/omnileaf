@@ -49,7 +49,11 @@
   import { readingReportsFor } from "#lib/reader/reading-report.ts";
   import type { ChapterCursor, KeptSearch } from "#lib/search/kept-search.ts";
   import { SECTION_ROUTE_IDS } from "#lib/navigation/sections.ts";
-  import { NARROW_POINTER_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import {
+    LARGE_QUERY,
+    NARROW_POINTER_QUERY,
+    WindowWidth,
+  } from "#lib/page/breakpoints.ts";
   import { followKeyboard } from "#lib/page/keyboard-inset.ts";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
@@ -191,6 +195,7 @@
   const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
   const width = new WindowWidth();
   const isWide = $derived(width.current === "expanded");
+  const isLarge = new MediaQuery(LARGE_QUERY);
   const isNarrowPointer = new MediaQuery(NARROW_POINTER_QUERY);
   const hasToolbar = $derived(
     DESKTOPS.includes(data.appInfo.platform) &&
@@ -273,15 +278,11 @@
   const isAndroidPhone = $derived(
     phoneOf(data.appInfo.platform, width.current) === "android",
   );
-  const isAndroidTablet = $derived(
-    data.appInfo.platform === "android" && !isAndroidPhone,
-  );
+  const isAndroid = $derived(data.appInfo.platform === "android");
+  const isAndroidTablet = $derived(isAndroid && !isAndroidPhone);
   const narrowed = $derived(narrowedLine(query.conditions, query.search.text));
   const shownLook = $derived(
-    searchLook(
-      data.appInfo.platform,
-      phoneOf(data.appInfo.platform, width.current),
-    ),
+    searchLook(data.appInfo.platform, width.current, isLarge.current),
   );
   const marksNotConnected = $derived(shownLook.notConnected !== undefined);
   const notices = getNotices();
@@ -291,7 +292,7 @@
     () => screenshotMode.isOn,
   );
   const listsChapterTitles = $derived(
-    data.appInfo.platform === "macos" || isAndroidPhone,
+    data.appInfo.platform === "macos" || isAndroid,
   );
   const filterPlace: FilterPlace = $derived.by(() => {
     if (isIPhone) {
@@ -654,7 +655,7 @@
       await lookAgain(searchKey);
       return;
     }
-    await Promise.all([readSeries(), countSeries()]);
+    await Promise.all([readSeries(), countSeries(), readChapters(searchKey)]);
   }
 
   function returnFocusFromFolderSheet(event: Event): void {
@@ -839,12 +840,12 @@
     }
   }
 
-  function keepSeriesResultFocus(): void {
+  function keepResultFocus(): void {
     const focused = document.activeElement;
     if (
       !isAndroidTablet ||
       !(focused instanceof HTMLElement) ||
-      document.getElementById(listId)?.contains(focused) !== true
+      answerPane?.contains(focused) !== true
     ) {
       return;
     }
@@ -856,8 +857,10 @@
   }
 
   $effect.pre(() => {
-    if (shownSeries.kind !== "loading" || answerPane != null) {
-      untrack(keepSeriesResultFocus);
+    const areSeriesAnswered = shownSeries.kind !== "loading";
+    const hasChapters = shownChapters.hits.length > 0;
+    if (areSeriesAnswered || hasChapters || answerPane != null) {
+      untrack(keepResultFocus);
     }
   });
 
@@ -1014,17 +1017,6 @@
     });
   });
 
-  /** Asks for the chapter titles a search left unasked while its window listed none, once the window comes to list them. */
-  $effect(() => {
-    if (listsChapterTitles) {
-      untrack(() => {
-        if (isLookingFor && chaptersAskedKey !== searchKey) {
-          void readChapters(searchKey);
-        }
-      });
-    }
-  });
-
   onDestroy(() => {
     latestChapterFirstPage += 1;
   });
@@ -1157,7 +1149,7 @@
   class={[
     "flex flex-col android:shrink-0",
     !isIPhone && "min-block-full",
-    isAndroidPhone ? "gap-xs" : "gap-search-gap",
+    isAndroid ? "gap-xs" : "gap-search-gap",
     isAndroidPhone && ANDROID_SEARCH_VIEW.ground,
     isAndroidPhone && isLookingFor && ANDROID_SEARCH_VIEW.results,
     hasToolbar && !(isMacToolbar && isLookingFor) && "pbs-xl",
@@ -1185,7 +1177,7 @@
         "flex items-center",
         isAndroidPhone
           ? ANDROID_SEARCH_VIEW.bar
-          : ["gap-sm large:gap-md", IOS_SEARCH.bar],
+          : ["gap-sm large:gap-md android:gap-md", IOS_SEARCH.bar],
       ]}
     >
       {#if !hasToolbar}
@@ -1259,7 +1251,7 @@
         aria-busy={isBusy || undefined}
         class={[
           "flex flex-col",
-          isAndroidPhone ? "gap-xs" : "gap-search-gap",
+          isAndroid ? "gap-xs" : "gap-search-gap",
           findsNothing && "flex-1",
         ]}
       >

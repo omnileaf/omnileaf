@@ -327,6 +327,40 @@ describe("in an iPhone's bottom bar", () => {
 });
 
 test.each([
+  ["on an Android tablet on its side", "android", 1280, 56, 24],
+  ["on an Android tablet held upright", "android", 800, 56, 24],
+  ["on an iPad", "ios", 1024, 46, 20],
+] as const)(
+  "draws the field and its icon %s",
+  async (_, platform, width, height, icon) => {
+    followCorePlatform(platform);
+    await page.viewport(width, 800);
+    const screen = await render(SearchField, {
+      text: "",
+      conditions: [],
+      filterPlace: "field",
+      onType: () => undefined,
+      onCompose: () => undefined,
+      onRemove: () => undefined,
+      onClear: () => undefined,
+      onEscape: () => undefined,
+      listId: undefined,
+      activeId: undefined,
+      hasChoices: false,
+      onKey: () => false,
+    });
+    const field = screen.getByRole("searchbox").element().parentElement;
+
+    expect({
+      height: field?.getBoundingClientRect().height,
+      icon: field?.querySelector("svg, [data-icon]")?.getBoundingClientRect()
+        .width,
+    }).toEqual({ height, icon });
+    delete document.documentElement.dataset.platform;
+  },
+);
+
+test.each([
   ["a list of results", "results", "combobox"],
   ["no list of results", undefined, "searchbox"],
 ] as const)(

@@ -9,6 +9,7 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
 
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
   import ListCover from "#lib/library/ListCover.svelte";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
@@ -18,11 +19,12 @@
   import type { ChapterCount } from "./chapter-count";
   import { matchedWords } from "./matched-words";
   import { chapterBookLine } from "./chapter-book-line";
-  import { ANDROID_SEARCH_LOOK, searchLook } from "./search-look";
+  import { ANDROID_SEARCH_LOOK, MACOS_SEARCH_LOOK } from "./search-look";
 
   const PREVIEW = 5;
   const MATCH_WEIGHT = "font-medium";
-  const BLEED = "-ms-page-start -me-page-end";
+  const PHONE_BLEED = "-ms-page-start -me-page-end";
+  const WIDE_BLEED = "-mx-lg";
 
   let {
     hits,
@@ -54,14 +56,13 @@
     adultTreatment: AdultTreatment;
   } = $props();
 
-  const android = new AndroidPhone();
-  const look = $derived(
-    android.isOn ? ANDROID_SEARCH_LOOK : searchLook("macos", undefined),
-  );
-  const rowLook = $derived([
+  const isAndroid = currentPlatform() === "android";
+  const androidPhone = new AndroidPhone();
+  const look = isAndroid ? ANDROID_SEARCH_LOOK : MACOS_SEARCH_LOOK;
+  const rowLook = [
     "flex flex-1 items-center rounded-control min-inline-none hover:bg-hover focus-visible:focus-ring",
-    android.isOn ? "gap-lg ps-lg pe-xl py-sm" : "px-sm py-xs",
-  ]);
+    isAndroid ? "gap-lg ps-lg pe-xl py-sm" : "px-sm py-xs",
+  ];
   const lookOf = $derived(usesStandIns ? standInLook : realLook);
   const headingId = $props.id();
   const numbers = new Intl.NumberFormat(getLocale());
@@ -73,7 +74,7 @@
 </script>
 
 {#snippet chapter(hit: ChapterHit, away: typeof look.notConnected)}
-  {#if android.isOn}
+  {#if isAndroid}
     <ListCover
       cover={lookOf(
         {
@@ -92,9 +93,7 @@
   <span class="flex flex-1 flex-col min-inline-none">
     <span class={[look.title, away?.title]}>
       {#each matchedWords(hit.title, words) as part, index (index)}
-        <span
-          class={[part.isMatch && android.isOn && [MATCH_WEIGHT, away?.mark]]}
-        >
+        <span class={[part.isMatch && isAndroid && [MATCH_WEIGHT, away?.mark]]}>
           {part.text}
         </span>
       {/each}
@@ -136,7 +135,12 @@
   {#if hasFailed}
     <p class="text-body text-muted">{m.search_failed()}</p>
   {/if}
-  <ul class={["flex flex-col", android.isOn && BLEED]}>
+  <ul
+    class={[
+      "flex flex-col",
+      isAndroid && (androidPhone.isOn ? PHONE_BLEED : WIDE_BLEED),
+    ]}
+  >
     {#each shown as hit (hit.book)}
       {const away = $derived(
         hit.file.kind === "notConnected" ? look.notConnected : undefined,
