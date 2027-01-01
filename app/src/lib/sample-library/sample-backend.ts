@@ -45,6 +45,7 @@ import { defaultLibraryView } from "#lib/library/library-view.ts";
 import { categoryNameProblem } from "#lib/library/category-name.ts";
 import { labelKey } from "#lib/library/label-key.ts";
 import { NEW_LIBRARY_TABS } from "#lib/library/library-tabs.ts";
+import { displayModesFrom } from "#lib/page/display-modes.ts";
 import { phrasesOf } from "./chapter-phrases.ts";
 import { closestTitle, isTooShortToSuggest } from "./closest-words.ts";
 import { matchedFields } from "./sample-search-match.ts";
@@ -183,6 +184,7 @@ export interface SampleScenario {
   readonly build: BuildKind;
   readonly capture: CaptureKind;
   readonly systemContrast: SystemContrastKind;
+  readonly reducesTransparency: boolean;
   readonly backups: BackupState;
   readonly restore: RestoreScenario;
   readonly undo: UndoScenario;
@@ -465,6 +467,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     reader: oneOf(READER_KINDS, search.get("reader"), "fine"),
     build: oneOf(BUILD_KINDS, search.get("build"), "development"),
     capture: oneOf(CAPTURE_KINDS, search.get("capture"), "unavailable"),
+    reducesTransparency: displayModesFrom(search).transparency === "reduced",
     systemContrast: oneOf(
       SYSTEM_CONTRAST_KINDS,
       search.get("systemcontrast"),
@@ -2501,6 +2504,12 @@ export function sampleBackend(
     openingPageShown: () => null,
     watchSystemBoldText: () => null,
     watchSystemReducedMotion: () => null,
+    watchSystemReducedTransparency: (onChange) => {
+      if (scenario.platform === "ios" && scenario.reducesTransparency) {
+        void onChange.send(true);
+      }
+      return null;
+    },
     watchSystemFontScale: () => null,
     systemClock: () => SYSTEM_CLOCKS[scenario.clock],
     appLock: () => {

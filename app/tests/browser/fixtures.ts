@@ -333,6 +333,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   openingPageShown: () => null,
   watchSystemBoldText: () => null,
   watchSystemReducedMotion: () => null,
+  watchSystemReducedTransparency: () => null,
   watchSystemFontScale: () => null,
   systemClock: () => "followsLanguage",
   appLock: () => {

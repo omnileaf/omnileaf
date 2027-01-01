@@ -33,6 +33,8 @@ mod full_screen;
 mod grant_gate;
 mod home_folder;
 mod icon_actions;
+#[cfg(target_os = "ios")]
+mod ios_accessibility;
 mod ipc_error;
 mod library_backup;
 mod library_events;
@@ -73,6 +75,7 @@ mod system_font_scale;
 #[cfg(any(target_os = "android", test))]
 mod system_pickers;
 mod system_reduced_motion;
+mod system_reduced_transparency;
 mod system_settings;
 mod system_sign_in;
 mod tls_provider;
