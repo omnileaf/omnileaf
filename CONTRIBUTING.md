@@ -122,7 +122,7 @@ CI's Linux runners differ too much in speed for a budget alone to tell a slower 
 - the log gives each verdict as soon as it is known. Once three tests of a check have failed, or three within their budgets have been timed again, the rest is only named and not timed again, so the job ends within its time limit;
 - a main that is missing, doesn't build, fails or prints no readings fails the job. A check or a case main doesn't have is held to its budget alone.
 
-The log and the job's summary give each reading over its budget one line, with the budget, both readings, how many times main it took and the processor. The summary also names what main times and the change no longer does. The nightly run compares main with itself, which shows how often the comparison is wrong, and with main of a week ago, which shows a slow climb in small steps. To compare a change on your own machine, run `git worktree add --detach ../main origin/main`, then `cargo xtask speed --main ../main --step "page speed"`.
+The log and the job's summary give each reading over its budget one line, with the budget, both readings, how many times main it took and the processor. The summary also names what main times and the change no longer does. The nightly run compares main with itself, which shows how often the comparison is wrong, and with main of a week ago, which shows a slow climb in small steps. To compare a change on your own machine, run `git worktree add --detach ../main origin/main`, then `cargo xtask speed --main ../main --step "page speed"`. Do it on a quiet machine: other heavy work slows one side more than the other and makes the answer wrong.
 
 The `portable` group holds the Rust checks whose answer is the same everywhere, so CI runs it once, on Linux:
 
