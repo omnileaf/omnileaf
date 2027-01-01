@@ -18,6 +18,7 @@ import { overlaps } from "./text-fit.ts";
 const SIDE = 32;
 const UNDER_TITLE = 24;
 const CARD_INSET = 24;
+const TRAIL_INSET = 16;
 const ENTRY_INSET = 16;
 const ROW = 60;
 const CARD_PAD = 6;
@@ -112,6 +113,44 @@ test("stands a page's cards 32px in from its sides and 24px under its title", as
   expect(card.y - (title.y + title.height)).toBe(UNDER_TITLE);
   expect(title.x).toBe(card.x);
   expect(pane.x + pane.width - (card.x + card.width)).toBe(SIDE);
+});
+
+for (const width of [840, 900, 1280]) {
+  for (const { path, first } of [
+    { path: "general", first: "Settings" },
+    { path: "library/tabs", first: "Back to Library" },
+  ]) {
+    test(`starts the trail of ${path} 16px in from its pane, whole in the largest text, in a window ${String(width)} wide`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await setTextScale(page, LARGE);
+      await page.goto(`/settings/${path}`);
+      const trail = page.getByRole("navigation", { name: "Breadcrumb" });
+      const bar = await boxOf(trail.locator(".."));
+
+      const start = await boxOf(
+        trail.locator("..").getByRole("link", { name: first, exact: true }),
+      );
+
+      expect(start.x - bar.x).toBe(TRAIL_INSET);
+      expect(await sidewaysOverflow(page, "nav")).toEqual([]);
+    });
+  }
+}
+
+test("lets a long trail reach 16px short of its pane's far side", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 840, height: 800 });
+  await setTextScale(page, LARGE);
+  await page.goto("/settings/privacy/screenshot-mode");
+  const trail = page.getByRole("navigation", { name: "Breadcrumb" });
+
+  const bar = await boxOf(trail.locator(".."));
+  const end = await boxOf(trail);
+
+  expect(bar.x + bar.width - (end.x + end.width)).toBe(TRAIL_INSET);
 });
 
 test("chooses the language and the time format from a list in their rows", async ({
