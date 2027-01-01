@@ -10,7 +10,7 @@ export interface Steps {
   readonly count: number;
 }
 
-/** Scrolls the page a step at a time, and tells which covers on the screen moved by anything else than was scrolled, then or while the page rested afterwards. */
+/** Scrolls the page a step at a time, and tells which covers on the screen moved by anything else than was scrolled, in the frame that answers each step, before the next or while the page rested afterwards, as every frame waited for costs a busy browser a whole repaint. */
 export function strayCovers(
   page: Page,
   { px, count }: Steps,
@@ -20,9 +20,7 @@ export function strayCovers(
       const drawn = (): Promise<void> =>
         new Promise((resolve) => {
           requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-              setTimeout(resolve);
-            });
+            setTimeout(resolve);
           });
         });
       const covers = (): ReadonlyMap<string, number> => {
