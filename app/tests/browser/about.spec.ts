@@ -24,14 +24,14 @@ import {
 const ABOUT_PAGE = "/settings/about";
 const ANDROID_ROW_HEIGHT = 72;
 const IOS_ROW_HEIGHT = 72;
-const PANE_ROW_HEIGHT = 56;
+const PANE_ROW_HEIGHT = 68;
 const TOUCH_BUTTON_HEIGHT = 48;
 const ANDROID_BUTTON_HEIGHT = 40;
 const POINTER_BUTTON_HEIGHT = 36;
 const IPHONE_ICON_SIZE = 100;
 const PHONE_ICON_SIZE = 72;
 const SMALL_PHONE = { width: 360, height: 800 };
-const PANE_ICON_SIZE = 56;
+const PANE_ICON_SIZE = 64;
 
 function copyButton(page: Page) {
   return page.getByRole("button", { name: "Copy version details" });
