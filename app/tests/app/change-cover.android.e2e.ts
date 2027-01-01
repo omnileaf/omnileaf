@@ -1,6 +1,12 @@
 import { beforeAll, expect, test } from "vitest";
 
 import { adbShell } from "./android-settings.ts";
+import {
+  isAppLocked,
+  setScreenLock,
+  turnAppLockOff,
+  turnAppLockOn,
+} from "./app-lock.ts";
 import { describeOnEmulator } from "./app-session.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { isRecord } from "./json.ts";
@@ -156,6 +162,19 @@ describeOnEmulator(
       return { x, width, middle: { across, down } };
     }
 
+    async function pushAPicture(): Promise<void> {
+      await pushNoisyPage(PICTURES, PICTURE_SIZE);
+      await adbShell(
+        "content call --uri content://media --method scan_volume --arg external_primary",
+      );
+    }
+
+    async function chooseThePicture(): Promise<void> {
+      await press(CHOOSE_A_PICTURE);
+      await appSession().inNativeContext(() => press(NEWEST_PICTURE));
+      await isShown("Place the cover");
+    }
+
     async function goBackToTheOriginal(
       changed: ShownCover,
     ): Promise<ShownCover> {
@@ -223,15 +242,10 @@ describeOnEmulator(
       "sets a picture chosen with Android's photo picker",
       async () => {
         try {
-          await pushNoisyPage(PICTURES, PICTURE_SIZE);
-          await adbShell(
-            "content call --uri content://media --method scan_volume --arg external_primary",
-          );
+          await pushAPicture();
           const original = await openTheSeries();
           await openTheSheet();
-          await press(CHOOSE_A_PICTURE);
-          await appSession().inNativeContext(() => press(NEWEST_PICTURE));
-          await isShown("Place the cover");
+          await chooseThePicture();
           const first = await placed();
           await press(SET_COVER);
           const changed = await coverAfter(original);
@@ -243,6 +257,28 @@ describeOnEmulator(
           expect(changed.shape).toBeCloseTo(2 / 3, 1);
           expect(await goBackToTheOriginal(changed)).toEqual(original);
         } finally {
+          await adbShell(`rm -rf '${PICTURES}'`);
+        }
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    test(
+      "goes on from Android's photo picker with the app lock set to straight away",
+      async () => {
+        const removeScreenLock = await setScreenLock();
+        try {
+          await pushAPicture();
+          await turnAppLockOn(appSession(), "immediately");
+          await openTheSeries();
+          await openTheSheet();
+
+          await chooseThePicture();
+
+          expect(await isAppLocked(appSession())).toBe(false);
+          expect((await placed()).width).toBeGreaterThan(1);
+        } finally {
+          await turnAppLockOff(appSession()).finally(removeScreenLock);
           await adbShell(`rm -rf '${PICTURES}'`);
         }
       },
