@@ -215,7 +215,7 @@
         }}
       />
     {/if}
-    <div class="relative flex-1 min-block-none">
+    <div class="relative -ms-safe-start flex-1 min-block-none">
       {#each drawn as { step, at } (at)}
         {const isShown = $derived(step === top)}
         <div
@@ -237,7 +237,7 @@
   {#if step.kind === "books"}
     {const { books } = $derived(change)}
     {#if books !== undefined}
-      <div class="pbe-safe-bottom">
+      <div class="ps-safe-start pbe-safe-bottom">
         <CoverBookList
           list={books.list}
           away={change.away}
@@ -255,7 +255,7 @@
       </div>
     {/if}
   {:else if step.kind === "pages"}
-    <div class="pbe-safe-bottom">
+    <div class="ps-safe-start pbe-safe-bottom">
       <CoverPageGrid
         pages={step.listed?.pages}
         count={step.book.pageCount}

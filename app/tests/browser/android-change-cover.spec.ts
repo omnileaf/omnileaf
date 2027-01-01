@@ -1,6 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
 
 import {
+  CAMERA,
+  CAMERA_SIDES,
+  keepClearOf,
+  type Sides,
+  sidesKept,
+} from "./camera-room.ts";
+import {
   COVER_SERIES,
   coverFrame,
   coverPage,
@@ -44,6 +51,15 @@ const PHONE_ON_ITS_SIDE = { width: 800, height: 360 };
 const TOUCH_TARGET = 48;
 const COVER_HEIGHT_PER_WIDTH = 1.5;
 const MOVES = ["Move up", "Move down", "Move left", "Move right"] as const;
+const FULL_SCREENS = [
+  { screen: "the books", open: openCoverBooks },
+  { screen: "the pages", open: openCoverPages },
+  { screen: "the placing", open: (page: Page) => placePage(page, 1) },
+] as const;
+const SCREENS = [
+  { screen: "the sheet", open: openCoverSheet },
+  ...FULL_SCREENS,
+] as const;
 const SCREENSHOT_MODE_ON = JSON.stringify({ activity: { kind: "on" } });
 
 function titleField(page: Page): Locator {
@@ -53,6 +69,24 @@ function titleField(page: Page): Locator {
 async function middleOf(target: Locator): Promise<{ x: number; y: number }> {
   const { x, y, width, height } = await boxOf(target);
   return { x: x + width / 2, y: y + height / 2 };
+}
+
+async function expectClearOfTheCamera(page: Page, sides: Sides): Promise<void> {
+  await keepClearOf(page, sides);
+  await expect.poll(() => sidesKept(page)).toEqual(sides);
+  const { width } = PHONE_ON_ITS_SIDE;
+  const dialog = page.getByRole("dialog");
+  const parts = await dialog
+    .getByRole("button")
+    .or(dialog.getByRole("heading"))
+    .filter({ visible: true })
+    .all();
+  expect(parts.length).toBeGreaterThan(1);
+  for (const part of parts) {
+    const box = await boxOf(part);
+    expect(box.x).toBeGreaterThanOrEqual(sides.left);
+    expect(box.x + box.width).toBeLessThanOrEqual(width - sides.right);
+  }
 }
 
 async function expectCoverShape(page: Page): Promise<void> {
@@ -243,23 +277,26 @@ test.describe(
       await expect.poll(() => covers.length).toBe(1);
     });
 
-    test("names every screen's buttons and gives each room for a finger", async ({
+    for (const { screen, open } of SCREENS) {
+      test(`names the buttons of ${screen} and gives each room for a finger`, async ({
+        context,
+      }) => {
+        const { page } = await openCoverPhone(context);
+
+        await expectLargeTargets(await open(page));
+
+        expect(await accessibilityViolations(page)).toEqual([]);
+      });
+    }
+
+    test("says what the frame is that the picture is placed behind", async ({
       context,
     }) => {
       const { page } = await openCoverPhone(context);
-      const violations: unknown[] = [];
-      for (const open of [openCoverSheet, openCoverBooks, openCoverPages]) {
-        await expectLargeTargets(await open(page));
-        violations.push(...(await accessibilityViolations(page)));
-      }
-      const placer = await placePage(page, 3);
-      await expectLargeTargets(placer);
-      violations.push(...(await accessibilityViolations(page)));
 
-      expect(violations).toEqual([]);
-      await expect(placer.getByRole("group")).toHaveAccessibleName(
-        "The cover as it will look",
-      );
+      await expect(
+        (await placePage(page, 1)).getByRole("group"),
+      ).toHaveAccessibleName("The cover as it will look");
     });
 
     test("dims a book whose file is gone and leaves it unchosen", async ({
@@ -551,19 +588,27 @@ test.describe(
     test.describe("on a narrow phone at the largest text", () => {
       test.use({ viewport: NARROW_PHONE });
 
-      test("keeps every screen's words and buttons within the phone", async ({
+      for (const { screen, open } of SCREENS) {
+        test(`keeps the words and buttons of ${screen} within the phone`, async ({
+          context,
+        }) => {
+          const { page } = await openCoverPhone(context);
+          await setTextScale(page, LARGEST_TEXT_SCALE);
+
+          await open(page);
+
+          expect(await sidewaysOverflow(page, "[role=dialog]")).toEqual([]);
+        });
+      }
+
+      test("keeps the frame a cover's shape and Set cover in reach", async ({
         context,
       }) => {
         const { page } = await openCoverPhone(context);
         await setTextScale(page, LARGEST_TEXT_SCALE);
 
-        for (const open of [openCoverSheet, openCoverBooks, openCoverPages]) {
-          await open(page);
-          expect(await sidewaysOverflow(page, "[role=dialog]")).toEqual([]);
-        }
         const placer = await placePage(page, 1);
 
-        expect(await sidewaysOverflow(page, "[role=dialog]")).toEqual([]);
         await expectCoverShape(page);
         const set = placer.getByRole("button", { name: "Set cover" });
         await set.scrollIntoViewIfNeeded();
@@ -588,6 +633,41 @@ test.describe(
         expect((await boxOf(set)).x).toBeGreaterThanOrEqual(
           stage.x + stage.width,
         );
+      });
+
+      for (const { screen, open } of FULL_SCREENS) {
+        test(`keeps the buttons and title of ${screen} clear of the camera on either side`, async ({
+          context,
+        }) => {
+          const { page } = await openCoverPhone(context);
+          await open(page);
+
+          for (const sides of CAMERA_SIDES) {
+            await expectClearOfTheCamera(page, sides);
+          }
+        });
+      }
+
+      test("draws the dimmed picture out to the edge behind the camera", async ({
+        context,
+      }) => {
+        const { page } = await openCoverPhone(context);
+        await placePage(page, 1);
+        const wide = await boxOf(coverStage(page));
+
+        await keepClearOf(page, { left: CAMERA, right: 0 });
+        await expect
+          .poll(() => sidesKept(page))
+          .toEqual({
+            left: CAMERA,
+            right: 0,
+          });
+
+        expect(await boxOf(coverStage(page))).toMatchObject({
+          x: 0,
+          width: wide.width,
+        });
+        expect((await boxOf(coverFrame(page))).x).toBeGreaterThan(CAMERA);
       });
     });
   },
