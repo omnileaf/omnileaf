@@ -161,7 +161,10 @@ test.describe("the words of backup notifications", () => {
 });
 
 test.describe("on a desktop", () => {
-  test.use(onPlatform("linux"));
+  test.use({
+    ...onPlatform("linux"),
+    viewport: { width: 1280, height: 800 },
+  });
 
   test("shows the Language row 60px tall", async ({ page }) => {
     await page.goto("/settings/general");

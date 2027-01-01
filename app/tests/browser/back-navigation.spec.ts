@@ -1,6 +1,13 @@
 import type { Page } from "@playwright/test";
 
-import { EXPANDED_MIN_WIDTH, expect, test, viewportOf } from "./fixtures.ts";
+import {
+  EXPANDED_MIN_WIDTH,
+  expect,
+  onPlatform,
+  test,
+  testOnlyInItsWebview,
+  viewportOf,
+} from "./fixtures.ts";
 
 const OUTSIDE_THE_APP = "about:blank";
 const LIBRARY_URL = "/";
@@ -111,15 +118,20 @@ test("goes back to Library from a Settings section shown beside the list", async
   await expectLibrary(page);
 });
 
-test("goes back up to General from Language", async ({ page }) => {
-  await openSettings(page);
-  await openSettingsPage(page, "General");
-  await openSettingsPage(page, "Language");
+test.describe("on Windows", () => {
+  testOnlyInItsWebview("windows");
+  test.use(onPlatform("windows"));
 
-  await page.goBack();
+  test("goes back up to General from Language", async ({ page }) => {
+    await openSettings(page);
+    await openSettingsPage(page, "General");
+    await openSettingsPage(page, "Language");
 
-  await expect(page).toHaveURL(GENERAL_URL);
-  await expectPage(page, "General");
+    await page.goBack();
+
+    await expect(page).toHaveURL(GENERAL_URL);
+    await expectPage(page, "General");
+  });
 });
 
 test("goes back to Library from a section opened after Settings took another section's place", async ({
