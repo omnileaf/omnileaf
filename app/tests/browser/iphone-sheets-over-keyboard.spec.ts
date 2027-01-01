@@ -577,3 +577,91 @@ test.describe("each place to type in an iPhone's reader", () => {
     keepsFieldInSight(typing);
   }
 });
+
+const STATUS_BAR = 59;
+const HOME_INDICATOR = 34;
+const SHEET_FOOT = 12;
+
+/** Gives the page the room an iPhone's status bar and home indicator take. */
+function setSafeArea(page: Page): Promise<void> {
+  return page.evaluate(
+    ([top, bottom]) => {
+      const { style } = document.documentElement;
+      style.setProperty("--system-inset-top", `${String(top)}px`);
+      style.setProperty("--system-inset-bottom", `${String(bottom)}px`);
+    },
+    [STATUS_BAR, HOME_INDICATOR],
+  );
+}
+
+test.describe("the edges of a sheet over an iPhone's keyboard", () => {
+  test.describe("in the reader", () => {
+    test.use({ backend: IN_THE_READER });
+
+    test("keeps reading settings pulled all the way up under the status bar @native", async ({
+      page,
+    }) => {
+      const sheet = await openReadingSettings(page);
+      await setSafeArea(page);
+      await sheet.getByRole("button", { name: "Expand", exact: true }).click();
+      await sheet.getByRole("button", { name: "Save preset" }).click();
+      await settle(sheet);
+
+      await showKeyboard(page, KEYBOARD);
+
+      await expect.poll(async () => (await boxOf(sheet)).y).toBe(STATUS_BAR);
+      await expectFieldInSight(
+        sheet.getByRole("textbox", { name: "Preset name" }),
+        sheet
+          .getByRole("button", { name: "Expand", exact: true })
+          .or(sheet.getByRole("button", { name: "Collapse", exact: true })),
+      );
+    });
+
+    test("gives up the home indicator's room under the question for a page @native", async ({
+      page,
+    }) => {
+      await openReader(page);
+      const question = await openJump(page);
+      await settle(question);
+      const jump = question.getByRole("button", { name: "Jump", exact: true });
+      const room = IPHONE.height - (await footOf(jump));
+      await setSafeArea(page);
+      await expect
+        .poll(async () => IPHONE.height - (await footOf(jump)))
+        .toBe(room + HOME_INDICATOR);
+
+      await showKeyboard(page, KEYBOARD);
+
+      await expect.poll(async () => IN_SIGHT - (await footOf(jump))).toBe(room);
+    });
+  });
+
+  test("gives up most of the room under the last field of Edit details @native", async ({
+    page,
+  }) => {
+    const sheet = await openDetails(page);
+    await setSafeArea(page);
+    const title = sheet.getByRole("textbox", { name: "Title" });
+    await title.click();
+    const roomUnderTheLast = async (): Promise<number> => {
+      await scrollToItsEnd(title);
+      return title.evaluate((field) => {
+        let holder = field.parentElement;
+        while (holder !== null && holder.scrollHeight <= holder.clientHeight) {
+          holder = holder.parentElement;
+        }
+        const last = holder?.lastElementChild ?? field;
+        return (
+          (holder ?? field).getBoundingClientRect().bottom -
+          last.getBoundingClientRect().bottom
+        );
+      });
+    };
+    await expect.poll(roomUnderTheLast).toBeCloseTo(HOME_INDICATOR, 0);
+
+    await showKeyboard(page, KEYBOARD);
+
+    await expect.poll(roomUnderTheLast).toBeCloseTo(SHEET_FOOT, 0);
+  });
+});
