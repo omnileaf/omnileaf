@@ -4759,6 +4759,25 @@ test("turns the selected sample pixels with the page", async () => {
   }
 });
 
+test.for([
+  { platform: "android", share: true },
+  { platform: "ios", share: true },
+  { platform: "linux", share: false },
+])(
+  "saves a panel on $platform, and shares one only on a phone or tablet",
+  async ({ platform, share }) => {
+    const { backend } = backendFor(`platform=${platform}`);
+
+    expect(await backend.panelExportCapabilities()).toEqual({
+      save: true,
+      share,
+    });
+    expect(await backend.sharePanelExport("no such preview")).toBe(
+      share ? "expired" : "unavailable",
+    );
+  },
+);
+
 test("previews the selected sample pixels and expires the token in Screenshot mode", async () => {
   const { backend } = backendFor();
   const opened = await backend.openBook(sampleBookId(4, 1), []);

@@ -6,5 +6,7 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Omnileaf adds the image you chose to your photos.</string>
 </dict>
 </plist>

@@ -2,12 +2,16 @@
 mod android;
 #[cfg(desktop)]
 mod desktop;
+#[cfg(any(target_os = "ios", test))]
+mod handed_picture;
 #[cfg(target_os = "ios")]
 mod ios;
 #[cfg(desktop)]
 #[cfg(test)]
 mod ipc_tests;
 
+#[cfg(any(desktop, target_os = "ios"))]
+use std::{fs, path::Path};
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -117,10 +121,6 @@ pub(crate) enum PanelPreview {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(
-    target_os = "ios",
-    expect(dead_code, reason = "iOS neither saves nor shares a crop")
-)]
 pub(crate) enum PanelExportOutcome {
     Cancelled,
     Expired,
@@ -148,7 +148,10 @@ pub(crate) enum PanelExportOutcome {
     /// Too many shared crops can still be read by the apps they went to.
     #[cfg_attr(
         not(any(target_os = "android", all(desktop, test))),
-        expect(dead_code, reason = "only Android shares a crop")
+        expect(
+            dead_code,
+            reason = "only Android leaves a shared crop open once its sheet is gone"
+        )
     )]
     TooManyShares,
     Saved,
@@ -163,8 +166,8 @@ pub(crate) struct PanelExportCapabilities {
 }
 
 const CAPABILITIES: PanelExportCapabilities = PanelExportCapabilities {
-    save: cfg!(any(desktop, target_os = "android")),
-    share: cfg!(any(target_os = "android", all(desktop, test))),
+    save: true,
+    share: cfg!(any(mobile, all(desktop, test))),
 };
 
 /// Keeps one crop and one delivery under way at a time.
@@ -204,9 +207,6 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     app: AppHandle<R>,
     request: PanelPreviewRequest,
 ) -> Result<PanelPreview, IpcError> {
-    if !CAPABILITIES.save && !CAPABILITIES.share {
-        return Ok(PanelPreview::Expired);
-    }
     let exports = app.state::<PanelExports>();
     let _render = exports.rendering.lock().await;
     let (Some(library), Some(router)) = (
@@ -242,9 +242,7 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
             return refusal(&error, source.crop).ok_or_else(|| IpcError::internal(&error));
         }
     };
-    let mut random = [0; 16];
-    getrandom::fill(&mut random).map_err(|error| IpcError::internal(&error))?;
-    let token = format!("{:032x}", u128::from_ne_bytes(random));
+    let token = random_name().map_err(|error| IpcError::internal(&error))?;
     let png_base64 = STANDARD.encode(smaller.as_ref().unwrap_or(&png));
     drop(smaller);
     let approved = rendering.approve(Preview {
@@ -271,9 +269,26 @@ fn refusal(error: &PagePanelCropError, crop: PanelCrop) -> Option<PanelPreview> 
     }
 }
 
-#[cfg(any(desktop, target_os = "android"))]
+fn random_name() -> Result<String, getrandom::Error> {
+    let mut random = [0; 16];
+    getrandom::fill(&mut random)?;
+    Ok(format!("{:032x}", u128::from_ne_bytes(random)))
+}
+
 fn size_of(preview: &Preview) -> u64 {
     u64::try_from(preview.png.len()).unwrap_or(u64::MAX)
+}
+
+/// The file by the name its folder lists it with, whose letter case and accents can differ from the ones asked for.
+#[cfg(any(desktop, target_os = "ios"))]
+fn saved_as(target: &Path, preview: &Preview) -> Option<SavedPanel> {
+    let place = fs::canonicalize(target).unwrap_or_else(|_| target.to_owned());
+    let name = place.file_name()?.to_string_lossy().into_owned();
+    Some(SavedPanel {
+        place: place.to_string_lossy().into_owned(),
+        name,
+        size_bytes: size_of(preview),
+    })
 }
 
 /// Takes back the preview and every share once a write veils one of their books further than it was.
@@ -337,9 +352,6 @@ pub(crate) async fn save_panel_export<R: Runtime>(
     token: String,
     on_writing: Channel<()>,
 ) -> Result<PanelExportOutcome, IpcError> {
-    if !CAPABILITIES.save {
-        return Ok(PanelExportOutcome::Unavailable);
-    }
     let app = window.app_handle();
     let exports = app.state::<PanelExports>();
     let Ok(_delivery) = exports.delivery.try_lock() else {

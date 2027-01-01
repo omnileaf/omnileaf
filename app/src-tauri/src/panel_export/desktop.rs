@@ -13,7 +13,7 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 
 #[cfg(not(test))]
 use super::LeftOverShare;
-use super::{PanelExportOutcome, size_of};
+use super::{PanelExportOutcome, random_name, saved_as};
 
 pub(super) async fn pick(
     window: &Window<impl Runtime>,
@@ -67,17 +67,6 @@ pub(super) async fn save(
     .unwrap_or(Err(PanelExportOutcome::Failed))
 }
 
-/// The file by the name its folder lists it with, whose letter case and accents can differ from the ones asked for.
-fn saved_as(target: &Path, preview: &Preview) -> Option<SavedPanel> {
-    let place = fs::canonicalize(target).unwrap_or_else(|_| target.to_owned());
-    let name = place.file_name()?.to_string_lossy().into_owned();
-    Some(SavedPanel {
-        place: place.to_string_lossy().into_owned(),
-        name,
-        size_bytes: size_of(preview),
-    })
-}
-
 /// Puts the picture where the reader chose, replacing a file that stands there.
 pub(super) fn write(
     target: &Path,
@@ -117,10 +106,8 @@ fn beside(target: &Path) -> io::Result<PathBuf> {
         .parent()
         .filter(|_| target.is_absolute())
         .ok_or(ErrorKind::InvalidInput)?;
-    let mut random = [0; 16];
-    getrandom::fill(&mut random).map_err(io::Error::other)?;
-    let name = format!(".omnileaf-panel-{:032x}", u128::from_ne_bytes(random));
-    Ok(folder.join(name))
+    let random = random_name().map_err(io::Error::other)?;
+    Ok(folder.join(format!(".omnileaf-panel-{random}")))
 }
 
 fn create(path: &Path, fill: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
