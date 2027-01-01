@@ -1580,6 +1580,9 @@
     --radius-checkbox: 9999px;
     --spacing-shadcn-button: var(--spacing-touch-target);
     --spacing-series-search: calc(13.75rem * var(--shown-text-scale));
+    --spacing-section-search: calc(12.5rem * var(--shown-text-scale));
+    --spacing-section-search-narrowest: calc(9rem * var(--shown-text-scale));
+    --container-segmented-touch: calc(30rem * var(--shown-text-scale));
   }
 
   @variant macos {

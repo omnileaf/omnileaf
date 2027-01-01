@@ -100,6 +100,7 @@
   const isDesktopLook = $derived(!android.isOn && !ios.isOn);
   const isAndroid = currentPlatform() === "android";
   const isMac = currentPlatform() === "macos";
+  const isApple = currentPlatform() === "ios";
   const asksFirst = isPointer(currentPlatform());
   const rowGap = $derived(android.isOn ? "gap-xs" : "gap-sm");
   const rowLook = $derived([
@@ -122,13 +123,13 @@
       ? "native-target block-native-button inline-native-button"
       : "block-pointer-button inline-pointer-button touch:block-touch-target touch:inline-touch-target",
   );
-  const wrapsNames = $derived(!isDesktopLook && textScale.isLarge);
+  const wrapsNames = $derived((isApple || !isDesktopLook) && textScale.isLarge);
   const nameLook = $derived([
     !wrapsNames && "truncate",
     android.isOn && "text-body tracking-native-row-title",
-    ios.isOn &&
+    isApple &&
       "text-native-row-title/native-row-title tracking-native-row-title",
-    isDesktopLook && "font-medium",
+    isDesktopLook && !isApple && "font-medium",
   ]);
   const IOS_ICON_SIZE = 20;
   let list = $state<HTMLElement | null>(null);
