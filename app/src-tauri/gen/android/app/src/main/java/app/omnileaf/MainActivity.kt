@@ -123,6 +123,7 @@ class MainActivity : OneWindowActivity() {
         super.onWebViewCreate(webView)
         SystemInsets(webView).attach()
         webView.followFontScale(resources.configuration)
+        webView.followPinches()
         touchFeedback = TouchFeedback(webView) { hasWindowFocus() && !appLock.isCovering }
         backNavigation =
             BackNavigation(
