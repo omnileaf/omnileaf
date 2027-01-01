@@ -24,11 +24,11 @@ const LOOKS: readonly PlatformLook[] = [
   {
     platform: "linux",
     menu: "--popover",
-    menuCorner: "8px",
+    menuCorner: "18px",
     tooltip: "--foreground",
     switchOn: "--primary",
     secondaryText: "--muted-foreground",
-    font: /^ui-sans-serif/,
+    font: /^Geist/,
   },
   {
     platform: "android",

@@ -6,7 +6,7 @@ import { accessibilityViolations, boxOf, expect, test } from "./fixtures.ts";
 const TRACKS: Readonly<Partial<Record<Platform, readonly [number, number]>>> = {
   ios: [63, 28],
   android: [52, 32],
-  linux: [32, 18.4],
+  linux: [44, 20],
 };
 
 async function openAnimations(page: Page): Promise<void> {

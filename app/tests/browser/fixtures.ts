@@ -26,6 +26,7 @@ import {
   SampleStandIns,
 } from "../../src/lib/sample-library/sample-stand-ins.ts";
 import type { ScreenSize } from "../../src/lib/library/library-view.ts";
+import { type Interface, interfaceOf } from "../../src/lib/page/platform.ts";
 import {
   DEFAULT_AUTOMATIC_BACKUPS,
   automaticBackupsWith,
@@ -931,6 +932,9 @@ export async function settle(locator: Locator): Promise<void> {
       })
       .toEqual([]);
   }
+  await locator.page().evaluate(async () => {
+    await document.fonts.ready;
+  });
 }
 
 type RoleOrTag = string;
@@ -1206,21 +1210,18 @@ export const test = base.extend<{
   },
 });
 
-type PlatformInterface = "android" | "ios" | "desktop";
-
 interface Webview {
   readonly browserName: BrowserName;
   readonly hasTouch: boolean;
-  readonly interface: PlatformInterface;
 }
 
 /** Android's WebView and Windows' WebView2 are Chromium, while iOS's and macOS's WKWebView and Linux's WebKitGTK are WebKit, so the one desktop interface ships in both engines. */
 const WEBVIEWS = {
-  android: { browserName: "chromium", hasTouch: true, interface: "android" },
-  ios: { browserName: "webkit", hasTouch: true, interface: "ios" },
-  windows: { browserName: "chromium", hasTouch: false, interface: "desktop" },
-  macos: { browserName: "webkit", hasTouch: false, interface: "desktop" },
-  linux: { browserName: "webkit", hasTouch: false, interface: "desktop" },
+  android: { browserName: "chromium", hasTouch: true },
+  ios: { browserName: "webkit", hasTouch: true },
+  windows: { browserName: "chromium", hasTouch: false },
+  macos: { browserName: "webkit", hasTouch: false },
+  linux: { browserName: "webkit", hasTouch: false },
 } as const satisfies Record<Platform, Webview>;
 
 const PLATFORMS = Object.keys(WEBVIEWS).filter(
@@ -1238,18 +1239,18 @@ export function platformsShownBy({
   );
 }
 
-function enginesShipping(shown: PlatformInterface): BrowserName[] {
+function enginesShipping(shown: Interface): BrowserName[] {
   return [
     ...new Set(
-      PLATFORMS.filter(
-        (platform) => WEBVIEWS[platform].interface === shown,
-      ).map((platform) => WEBVIEWS[platform].browserName),
+      PLATFORMS.filter((platform) => interfaceOf(platform) === shown).map(
+        (platform) => WEBVIEWS[platform].browserName,
+      ),
     ),
   ];
 }
 
 export function testOnlyInItsWebview(platform: Platform): void {
-  const engines = enginesShipping(WEBVIEWS[platform].interface);
+  const engines = enginesShipping(interfaceOf(platform));
   test.skip(
     ({ browserName }) => !engines.includes(browserName),
     `${platform} shows the interface in ${engines.join(" and ")}`,

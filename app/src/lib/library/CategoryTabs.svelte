@@ -209,7 +209,7 @@
     aria-label={m.library_categories()}
     onkeydown={moveWithArrows}
     class={[
-      "isolate flex flex-1 scrollbar-none overflow-x-auto min-inline-none medium:overflow-x-hidden",
+      "isolate flex flex-1 scrollbar-none overflow-x-auto min-inline-none medium:overflow-x-hidden linux:pe-px",
       look.strip,
     ]}
   >

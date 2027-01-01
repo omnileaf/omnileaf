@@ -13,7 +13,12 @@ import NewCategoryDialog from "./NewCategoryDialog.svelte";
 
 const DESKTOP_WINDOW = { width: 1280, height: 800 } as const;
 const PHONE_WINDOW = { width: 390, height: 844 } as const;
-const PLATFORMS: readonly Platform[] = ["linux", "ios", "windows"];
+
+const FIELD_COLOURS = [
+  { platform: "linux", edge: "--input-border", fill: "--input-fill" },
+  { platform: "ios", edge: "--input", fill: "transparent" },
+  { platform: "windows", edge: "--input", fill: "transparent" },
+] as const;
 
 interface FieldSize {
   readonly platform: Platform;
@@ -32,7 +37,7 @@ afterEach(() => {
   delete document.documentElement.dataset.theme;
 });
 
-for (const platform of PLATFORMS) {
+for (const { platform, edge, fill } of FIELD_COLOURS) {
   test(`draws the name field as the shadcn input on ${platform}`, async () => {
     await page.viewport(DESKTOP_WINDOW.width, DESKTOP_WINDOW.height);
     document.documentElement.dataset.platform = platform;
@@ -49,10 +54,8 @@ for (const platform of PLATFORMS) {
     const style = getComputedStyle(field);
 
     expect(style.borderTopLeftRadius).toBe("8px");
-    expect(style.borderTopColor).toBe(resolvedColour("--input", "color"));
-    expect(style.backgroundColor).toBe(
-      resolvedColour("transparent", "backgroundColor"),
-    );
+    expect(style.borderTopColor).toBe(resolvedColour(edge, "color"));
+    expect(style.backgroundColor).toBe(resolvedColour(fill, "backgroundColor"));
     expect(style.boxShadow).toContain("0px 1px 2px 0px");
   });
 }

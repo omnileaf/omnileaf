@@ -18,7 +18,7 @@ const MISSING_ADDRESS = "/sample/missing-page";
 const DESKTOP_PROBLEM_TOP = 170;
 const TITLE_SIZE = "24px";
 const TITLE_LINE_HEIGHT = 30;
-const DETAIL_CORNER = "12px";
+const DETAIL_CORNER = "26px";
 const BODY_LINE_HEIGHT_RATIO = 1.5;
 
 const SHAPES = {

@@ -71,6 +71,20 @@ export function hasNativeLook(platform: Platform): boolean {
   return HAS_NATIVE_LOOK[platform];
 }
 
+export type Interface = "desktop" | "ios" | "android";
+
+const INTERFACES = {
+  android: "android",
+  ios: "ios",
+  linux: "desktop",
+  macos: "desktop",
+  windows: "desktop",
+} satisfies Record<Platform, Interface>;
+
+export function interfaceOf(platform: Platform): Interface {
+  return INTERFACES[platform];
+}
+
 const OPENS_HANDED_FILES = {
   android: true,
   ios: false,

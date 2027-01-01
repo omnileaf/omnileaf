@@ -83,6 +83,8 @@ Add a token when the first component that reads it lands, with a `default` that 
 
 Linux keeps the shared look on its own shadcn palette, Mist greys with Omnileaf green, set in `app/src/theme.css` as raw `--linux-*` values beside the macOS and Windows desktop values and mapped onto the shadcn variables under `[data-platform="linux"]`.
 
+A second Linux block at the end of that file holds the desktop design's own outlines, shapes and shadows. Linux writes in Geist, which the app ships in `app/src/lib/fonts/geist` with its licence, so nothing is downloaded. The files come unchanged from the pinned `@fontsource-variable/geist` release named in `app/src/lib/licences/shipped-packages.ts`.
+
 ## A component's platform look
 
 ### Same structure, different look

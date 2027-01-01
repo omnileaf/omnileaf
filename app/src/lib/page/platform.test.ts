@@ -8,6 +8,7 @@ import {
   followCorePlatform,
   hasNativeLook,
   hasTopTabBar,
+  interfaceOf,
   isPhone,
   opensHandedFiles,
   phoneOf,
@@ -51,6 +52,22 @@ test("names no phone for a tablet or a desktop window", () => {
   );
 
   expect(named.every((phone) => phone === undefined)).toBe(true);
+});
+
+test("names the interface each platform draws", () => {
+  const platforms: readonly Platform[] = [...DESKTOPS, ...TOUCH];
+
+  expect(
+    Object.fromEntries(
+      platforms.map((platform) => [platform, interfaceOf(platform)]),
+    ),
+  ).toEqual({
+    linux: "desktop",
+    macos: "desktop",
+    windows: "desktop",
+    android: "android",
+    ios: "ios",
+  });
 });
 
 test.each(APPLE)("uses the Command key on %s", (platform) => {

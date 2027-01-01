@@ -85,7 +85,7 @@
   --linux-accent: oklch(0.963 0.002 197.1);
   --linux-accent-foreground: oklch(0.218 0.008 223.9);
   --linux-border: oklch(0.925 0.005 214.3);
-  --linux-input: oklch(0.64 0.014 214.4);
+  --linux-input: oklch(0.925 0.005 214.3);
   --linux-ring: oklch(0.49 0.084 159.2);
   --linux-sidebar: oklch(0.987 0.002 197.1);
   --linux-sidebar-foreground: oklch(0.148 0.004 228.8);
@@ -116,7 +116,11 @@
   --android-palette-on-error: #fff7f6;
   --android-palette-state-hover: rgba(44, 53, 46, 0.08);
   --android-palette-state-pressed: rgba(44, 53, 46, 0.1);
-  --linux-control-fill: transparent;
+  --linux-control-fill: color-mix(
+    in oklch,
+    var(--linux-input) 50%,
+    transparent
+  );
   --linux-button-outline-fill: var(--background);
 
   --raised: var(--background);
@@ -229,7 +233,7 @@
   --linux-accent: oklch(0.275 0.011 216.9);
   --linux-accent-foreground: oklch(0.987 0.002 197.1);
   --linux-border: oklch(1 0 0 / 10%);
-  --linux-input: oklch(0.52 0.014 214.4);
+  --linux-input: oklch(1 0 0 / 15%);
   --linux-ring: oklch(0.78 0.101 156.6);
   --linux-sidebar: oklch(0.218 0.008 223.9);
   --linux-sidebar-foreground: oklch(0.987 0.002 197.1);
@@ -260,12 +264,8 @@
   --android-palette-on-error: #490006;
   --android-palette-state-hover: rgba(222, 232, 223, 0.08);
   --android-palette-state-pressed: rgba(222, 232, 223, 0.1);
-  --linux-control-fill: color-mix(
-    in oklch,
-    oklch(1 0 0 / 15%) 30%,
-    transparent
-  );
-  --linux-button-outline-fill: var(--linux-control-fill);
+  --linux-control-fill: oklch(1 0 0 / 7.5%);
+  --linux-button-outline-fill: transparent;
 
   --raised: color-mix(in oklab, var(--foreground) 6%, var(--muted));
   --destructive-fill: color-mix(
@@ -878,10 +878,76 @@
   --sidebar-ring: var(--linux-sidebar-ring);
   --input-fill: var(--linux-control-fill);
   --select-fill: var(--linux-control-fill);
-  --checkbox-off: var(--linux-control-fill);
+  --checkbox-off: var(--control-off);
   --button-outline-fill: var(--linux-button-outline-fill);
-  --switch-off: var(--input);
+  --switch-off: var(--switch-off-track);
   --tooltip-surface: var(--foreground);
   --tooltip-foreground: var(--background);
   --tooltip-key-ink: var(--background);
+}
+
+[data-platform="linux"],
+[data-platform="linux"] [data-theme] {
+  --input-border: oklch(0.64 0.014 214.4);
+  --control-off: var(--input);
+  --switch-off-track: var(--input-border);
+  --segment-ring: oklch(0.635 0.014 214.4);
+  --card-ring: color-mix(in oklch, var(--foreground) 5%, transparent);
+  --tab-on: var(--background);
+  --destructive-soft: color-mix(in oklch, var(--destructive) 10%, transparent);
+  --destructive-soft-hover: color-mix(
+    in oklch,
+    var(--destructive) 16%,
+    transparent
+  );
+  --destructive-ink: oklch(0.505 0.213 27.518);
+
+  --control-edge: var(--input-border);
+  --radio-edge-on: var(--input-border);
+  --select-edge: var(--input-border);
+  --switch-edge: var(--input-border);
+  --button-outline-edge: var(--input-border);
+  --input-group-edge: var(--input-border);
+  --raised: var(--tab-on);
+  --tab-chosen-edge: var(--segment-ring);
+  --destructive-fill: var(--destructive-soft);
+  --destructive-fill-hover: var(--destructive-soft-hover);
+  --destructive-fill-pressed: var(--destructive-soft-hover);
+  --destructive-fill-foreground: var(--destructive-ink);
+
+  --radius-2xl: 1.125rem;
+  --radius-3xl: 1.375rem;
+  --radius-4xl: 1.625rem;
+  --card-radius: var(--radius-4xl);
+  --dialog-radius: var(--radius-4xl);
+  --select-radius: var(--radius-3xl);
+  --input-group-radius: var(--radius-3xl);
+  --menu-radius: var(--radius-2xl);
+  --toast-radius: var(--radius-2xl);
+
+  --font-desktop:
+    "Geist", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --platform-font: var(--font-desktop);
+}
+
+[data-platform="linux"][data-theme="dark"],
+[data-platform="linux"] [data-theme="dark"] {
+  --input-border: oklch(0.52 0.014 214.4);
+  --control-off: color-mix(in oklch, var(--input) 80%, transparent);
+  --switch-off-track: var(--control-off);
+  --segment-ring: oklch(0.56 0.014 214.4);
+  --card-ring: color-mix(in oklch, var(--foreground) 10%, transparent);
+  --tab-on: oklch(1 0 0 / 9%);
+  --destructive-soft: color-mix(in oklch, var(--destructive) 20%, transparent);
+  --destructive-soft-hover: color-mix(
+    in oklch,
+    var(--destructive) 30%,
+    transparent
+  );
+  --destructive-ink: oklch(0.808 0.114 19.571);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.3), 0 2px 4px -2px rgb(0 0 0 / 0.3);
+  --shadow-lg:
+    0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4);
 }

@@ -26,8 +26,8 @@ const LOOKS: readonly RadioLook[] = [
     size: 16,
     dot: 8,
     edgeWidth: "1px",
-    edgeOff: "--input",
-    edgeOn: "--input",
+    edgeOff: "--input-border",
+    edgeOn: "--input-border",
   },
   {
     platform: "android",

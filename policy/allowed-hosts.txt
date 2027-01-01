@@ -9,6 +9,7 @@ omnileaf.app
 registry.npmjs.org
 rustup.rs
 schemas.android.com
+scripts.sil.org
 services.gradle.org
 shadcn-svelte-extras.com
 shadcn-svelte.com

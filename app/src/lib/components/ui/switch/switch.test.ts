@@ -26,13 +26,13 @@ interface SwitchLook {
 const LOOKS: readonly SwitchLook[] = [
   {
     platform: "linux",
-    track: [32, 18.4],
-    knobOff: 16,
-    knobOn: 16,
-    trackOff: "--input",
+    track: [44, 20],
+    knobOff: 24,
+    knobOn: 24,
+    trackOff: "--switch-off-track",
     trackOn: "--primary",
     knobOffFill: "--background",
-    edgeOff: "transparent",
+    edgeOff: "--input-border",
   },
   {
     platform: "android",

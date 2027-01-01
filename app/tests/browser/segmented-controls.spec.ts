@@ -21,6 +21,7 @@ import {
 } from "./library-controls.ts";
 import { listenForPageErrors, PAGE_ERROR_BINDING } from "./page-errors.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+import { drawTestBracketsInOneWeight } from "./stand-in-font.ts";
 import { openViewOptions, viewOptions } from "./view-options.ts";
 
 const COMPACT_BELOW = 600;
@@ -325,6 +326,7 @@ for (const [platform, { project, target }] of Object.entries(PLATFORMS)) {
                 await page.setViewportSize({ width, height: HEIGHT });
                 const group = await control.open(page, messages);
                 await expect(group).toBeVisible();
+                await drawTestBracketsInOneWeight(page);
                 await framesPassed(page);
 
                 const segments = await segmentsOf(group);

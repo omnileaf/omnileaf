@@ -38,9 +38,9 @@ const SWITCH_NAMES = (Object.keys(SWITCHES) as (keyof OnCovers)[]).filter(
 );
 
 const SWITCH_ROW_HEIGHT = {
-  phone: 56,
-  tablet: 56,
-  desktop: 48,
+  phone: 60,
+  tablet: 60,
+  desktop: 60,
 } as const satisfies Record<ScreenSize, number>;
 
 const BADGE_INSET = {

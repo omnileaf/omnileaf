@@ -27,12 +27,12 @@ const LOOKS: readonly ChangeLook[] = [
   {
     platform: "linux",
     label: "Change",
-    corner: "8px",
+    corner: "9999px",
     height: 38,
     shadow: SHADOW_XS,
     fill: "--background",
-    edge: "--input",
-    bottomEdge: "--input",
+    edge: "--input-border",
+    bottomEdge: "--input-border",
   },
   {
     platform: "macos",

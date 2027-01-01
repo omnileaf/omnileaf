@@ -23,7 +23,7 @@ const SAVED_PANIC: CrashReportOffer = {
 const DIALOG_LOOK = {
   badge: 36,
   button: 36,
-  corner: "10px",
+  corner: "26px",
   inset: "20px",
   title: "17px",
   body: "14px",

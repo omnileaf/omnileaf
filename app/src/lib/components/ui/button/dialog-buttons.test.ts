@@ -34,12 +34,12 @@ const LOOKS: readonly DialogButtonLook[] = [
   {
     platform: "linux",
     buttonLooks: OUTLINED_LOOKS,
-    corner: "8px",
+    corner: "9999px",
     height: 36,
     weight: "500",
     fill: "--background",
-    edge: "--input",
-    bottomEdge: "--input",
+    edge: "--input-border",
+    bottomEdge: "--input-border",
   },
   {
     platform: "android",

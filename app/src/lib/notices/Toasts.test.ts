@@ -923,7 +923,7 @@ function cornerOf(element: Element): number {
 }
 
 test.each<{ platform: Platform; corner: number }>([
-  { platform: "linux", corner: 8 },
+  { platform: "linux", corner: 18 },
   { platform: "macos", corner: 10 },
 ])(
   "rounds a toast's corners by $corner px on $platform",

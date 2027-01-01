@@ -22,9 +22,9 @@ const LOOKS: readonly CheckboxLook[] = [
   {
     platform: "linux",
     size: 16,
-    corner: "4px",
+    corner: "5px",
     edgeWidth: "1px",
-    edge: "--input",
+    edge: "--input-border",
   },
   {
     platform: "android",
@@ -130,7 +130,7 @@ test.each(["light", "dark"])(
   },
 );
 
-test("leaves an unticked box clear in the light theme and lightly filled in the dark one", async () => {
+test("fills an unticked linux box lightly in both themes", async () => {
   document.documentElement.dataset.platform = "linux";
   document.documentElement.dataset.theme = "light";
   await render(Checkbox, { "aria-label": "Unticked" });
@@ -139,8 +139,8 @@ test("leaves an unticked box clear in the light theme and lightly filled in the 
 
   document.documentElement.dataset.theme = "dark";
 
-  expect(lightFill).toBe("rgba(0, 0, 0, 0)");
-  expect(fillOf(box)).not.toBe("rgba(0, 0, 0, 0)");
+  expect(lightFill).toBe("oklch(0.925 0.005 214.3)");
+  expect(fillOf(box)).toBe("oklch(1 0 0 / 0.12)");
 });
 
 async function press(element: Element): Promise<void> {
