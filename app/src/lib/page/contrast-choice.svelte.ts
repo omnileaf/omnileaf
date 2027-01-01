@@ -1,3 +1,4 @@
+import { assertNever } from "#lib/assert-never.ts";
 import type { SystemContrast } from "#lib/ipc/bindings.ts";
 import { ChoiceOverSystem } from "#lib/preferences/choice-over-system.svelte.ts";
 import {
@@ -6,17 +7,30 @@ import {
 } from "#lib/preferences/stored-preference.ts";
 
 import { type Contrast, followContrast } from "./display-modes";
+import { currentPlatform } from "./platform";
 
 const PREFERENCE_KEY = "omnileaf.higherContrast";
 
-const DRAWN_CONTRAST = {
-  standard: undefined,
-  medium: "medium",
-  high: "high",
-} satisfies Record<SystemContrast, Contrast | undefined>;
+function highestContrast(): Contrast {
+  return currentPlatform() === "ios" ? "more" : "high";
+}
+
+function drawnFor(contrast: SystemContrast): Contrast | undefined {
+  switch (contrast) {
+    case "standard":
+      return undefined;
+    case "medium":
+      return "medium";
+    case "high":
+      return highestContrast();
+    default:
+      return assertNever(contrast);
+  }
+}
 
 export class ContrastChoice {
   #system: SystemContrast = $state("standard");
+  #marked: Contrast | undefined;
 
   readonly #choice: ChoiceOverSystem;
 
@@ -31,20 +45,28 @@ export class ContrastChoice {
   get drawn(): Contrast | undefined {
     const { chosen } = this.#choice;
     if (chosen === undefined) {
-      return DRAWN_CONTRAST[this.#system];
+      return drawnFor(this.#system);
     }
-    return chosen ? "high" : undefined;
+    return chosen ? highestContrast() : undefined;
   }
 
   followSystem(contrast: SystemContrast): void {
     this.#system = contrast;
     this.#choice.followSystem(contrast !== "standard");
-    followContrast(this.drawn);
+    this.#mark();
   }
 
   choose(isHigher: boolean): void {
     this.#choice.choose(isHigher);
-    followContrast(this.drawn);
+    this.#mark();
+  }
+
+  #mark(): void {
+    const { drawn } = this;
+    if (drawn !== this.#marked) {
+      this.#marked = drawn;
+      followContrast(drawn);
+    }
   }
 }
 

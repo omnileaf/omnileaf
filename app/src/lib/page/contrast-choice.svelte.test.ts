@@ -6,6 +6,7 @@ import { ContrastChoice } from "./contrast-choice.svelte.ts";
 
 afterEach(() => {
   delete document.documentElement.dataset.contrast;
+  delete document.documentElement.dataset.platform;
 });
 
 test("starts from the phone's contrast", () => {
@@ -79,4 +80,36 @@ test("keeps an off choice over a phone asking for more contrast", () => {
 
   expect(choice.isHigher).toBe(false);
   expect(document.documentElement.dataset.contrast).toBeUndefined();
+});
+
+test("draws iOS's own higher contrast, chosen or asked for by the system", () => {
+  document.documentElement.dataset.platform = "ios";
+  const choice = new ContrastChoice(memoryPreferenceStore());
+
+  choice.followSystem("high");
+  expect(document.documentElement.dataset.contrast).toBe("more");
+
+  choice.followSystem("standard");
+  choice.choose(true);
+  expect(document.documentElement.dataset.contrast).toBe("more");
+});
+
+test("leaves the contrast a page draws while nobody asks for another", () => {
+  document.documentElement.dataset.contrast = "more";
+
+  new ContrastChoice(memoryPreferenceStore()).followSystem("standard");
+
+  expect(document.documentElement.dataset.contrast).toBe("more");
+});
+
+test("draws a saved Higher contrast from the start", () => {
+  const store = memoryPreferenceStore();
+  const first = new ContrastChoice(store);
+  first.followSystem("standard");
+  first.choose(true);
+  delete document.documentElement.dataset.contrast;
+
+  new ContrastChoice(store).followSystem("standard");
+
+  expect(document.documentElement.dataset.contrast).toBe("high");
 });

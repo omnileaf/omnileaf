@@ -37,6 +37,14 @@ test("draws the standard look once Android's contrast goes back to standard", ()
   expect(root.dataset.contrast).toBeUndefined();
 });
 
+test("leaves the contrast a page draws while iOS asks for none", () => {
+  root.dataset.contrast = "more";
+
+  followSystemContrast("ios");
+
+  expect(root.dataset.contrast).toBe("more");
+});
+
 test.each(ELSEWHERE)("leaves the contrast alone on %s", (platform) => {
   let isWatched = false;
 
