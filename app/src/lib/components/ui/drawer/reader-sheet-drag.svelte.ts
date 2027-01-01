@@ -109,7 +109,7 @@ export class ReaderSheetDrag {
       id: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      origin: visibleReaderHeight(sheet),
+      origin: visibleReaderHeight(sheet) - keyboardBehind(sheet),
     };
     target.setPointerCapture(event.pointerId);
   }
@@ -194,6 +194,11 @@ export class ReaderSheetDrag {
       event.stopImmediatePropagation();
     }
   }
+}
+
+/** How much of an iPhone's sheet stands behind the keyboard, as its foot border. */
+function keyboardBehind(sheet: HTMLElement): number {
+  return Number.parseFloat(getComputedStyle(sheet).borderBlockEndWidth);
 }
 
 function visibleReaderHeight(sheet: HTMLElement): number {

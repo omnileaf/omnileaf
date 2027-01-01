@@ -1204,6 +1204,9 @@
   --spacing-sheet-over-keyboard: calc(
     100dvh - min(var(--spacing-keyboard-room), var(--spacing-safe-top))
   );
+  --spacing-reader-sheet-over-keyboard: calc(
+    var(--spacing-sheet-over-keyboard) - var(--spacing-keyboard-room)
+  );
   --spacing-keyboard-squeeze: clamp(
     0px,
     (11rem - 100dvh + var(--keyboard-height, 0px)) * 3 / 14,
