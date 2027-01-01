@@ -32,6 +32,24 @@ test("answers an Android question with two text buttons", () => {
   expect(look.showsAppIcon).toBe(false);
 });
 
+test.each(PLATFORMS)(
+  "colours an answer that deletes for good only where its button is plain, on %s",
+  (platform) => {
+    const { warningConfirm, buttons } = alertLook(platform);
+
+    expect(warningConfirm !== "").toBe(buttons.confirm.variant === "plain");
+  },
+);
+
+test.each(PLATFORMS.filter((platform) => platform !== "android"))(
+  "keeps %s's look when a dialog holds a choice on Android",
+  (platform) => {
+    expect(alertLook(platform, { androidPhone: "choiceDialog" })).toBe(
+      alertLook(platform),
+    );
+  },
+);
+
 test.each(PLATFORMS.filter((platform) => platform !== "macos"))(
   "keeps %s's look when a dialog asks for the Mac alert",
   (platform) => {
