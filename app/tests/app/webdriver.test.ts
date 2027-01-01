@@ -702,6 +702,40 @@ test("runs steps in the native context and comes back to the page's", async () =
   expect(switched).toEqual(["switch", "step", "switch"]);
 });
 
+test("comes back to the page once the driver finds it again, since a web view too busy to answer is no context to it", async () => {
+  const switchedTo: unknown[] = [];
+  const server = await serve((route, response, body) => {
+    if (route === "POST /session") {
+      reply(response, 200, { sessionId: "busy" });
+    } else if (route === "GET /session/busy/appium/context") {
+      reply(response, 200, "WEBVIEW_1");
+    } else if (route === "POST /session/busy/appium/context") {
+      switchedTo.push((JSON.parse(body) as { name: string }).name);
+      if (switchedTo.length === 2 || switchedTo.length === 3) {
+        reply(response, 500, {
+          error: "unknown error",
+          message: "No such context found.",
+        });
+      } else {
+        reply(response, 200, null);
+      }
+    } else {
+      reply(response, 404, { error: "no such element", message: "" });
+    }
+  });
+  const session = await Session.start(server, {});
+
+  const answer = await session.inNativeContext(() => Promise.resolve("picked"));
+
+  expect(answer).toBe("picked");
+  expect(switchedTo).toEqual([
+    "NATIVE_APP",
+    "WEBVIEW_1",
+    "WEBVIEW_1",
+    "WEBVIEW_1",
+  ]);
+});
+
 test("comes back to the page's context when a native step fails", async () => {
   const switched: string[] = [];
   const session = await Session.start(
