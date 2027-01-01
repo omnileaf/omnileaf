@@ -1378,7 +1378,11 @@
     controls.hide();
   }
 
+  /** The tap guide's words are about whole pages, so once a book was read in panels or halves the guide stays away until a book next opens. */
+  let isGuideLeftForLater = $state(false);
+
   function fullPage(): void {
+    isGuideLeftForLater = true;
     guided = false;
     splitSpread = false;
     areSettingsOverGuidance = false;
@@ -1434,6 +1438,8 @@
     !isTryingPreset &&
       !isStripFoundDue &&
       isGuideDue &&
+      !showsGuidance &&
+      !isGuideLeftForLater &&
       !isOffPages &&
       !isOverlayOpen,
   );
