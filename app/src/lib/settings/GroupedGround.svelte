@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { marksGroupedGround } from "#lib/page/page-marks.ts";
   import type { Snippet } from "svelte";
   import type { ClassValue } from "svelte/elements";
 
@@ -10,6 +11,10 @@
   }: { class?: ClassValue; children: Snippet } = $props();
 </script>
 
-<div data-ground="grouped" class={[GROUPED_GROUND, className]}>
+<div
+  {@attach marksGroupedGround}
+  data-ground="grouped"
+  class={[GROUPED_GROUND, className]}
+>
   {@render children()}
 </div>

@@ -1,9 +1,15 @@
 import type { Attachment } from "svelte/attachments";
 import { afterEach, describe, expect, test } from "vitest";
 
-import { marksHeroBar, marksPicking, marksPickingBar } from "./page-marks";
+import {
+  marksGroupedGround,
+  marksHeroBar,
+  marksPicking,
+  marksPickingBar,
+} from "./page-marks";
 
 const PAGE_MARKS = [
+  ["a grouped ground", marksGroupedGround, "data-holds-grouped-ground"],
   ["a hero bar", marksHeroBar, "data-holds-hero-bar"],
   ["picking", marksPicking, "data-holds-picking"],
 ] as const;

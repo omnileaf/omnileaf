@@ -3616,7 +3616,10 @@
 
 /* What an iPhone's bars fade the page into. */
 [data-platform="ios"]
-  :is([data-ground="grouped"], main:has([data-ground="grouped"]) + * > *) {
+  :is(
+    [data-ground="grouped"],
+    main[data-holds-grouped-ground] ~ * > [data-bottom-edge]
+  ) {
   --screen-ground: var(--color-native-grouped-ground);
 }
 

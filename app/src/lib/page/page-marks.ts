@@ -1,7 +1,10 @@
 import type { Attachment } from "svelte/attachments";
 
 type PageMark =
-  "data-holds-hero-bar" | "data-holds-picking" | "data-holds-picking-bar";
+  | "data-holds-grouped-ground"
+  | "data-holds-hero-bar"
+  | "data-holds-picking"
+  | "data-holds-picking-bar";
 
 const holdersOf = new WeakMap<Element, Map<PageMark, number>>();
 
@@ -27,6 +30,8 @@ function marksOwnPage(mark: PageMark): Attachment {
     return page === null ? undefined : hold(page, mark);
   };
 }
+
+export const marksGroupedGround = marksOwnPage("data-holds-grouped-ground");
 
 export const marksHeroBar = marksOwnPage("data-holds-hero-bar");
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { marksGroupedGround } from "#lib/page/page-marks.ts";
   import { ArrowLeft } from "@lucide/svelte";
   import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
@@ -1193,6 +1194,7 @@
   </PageToolbar>
 {/if}
 <div
+  {@attach isIPhone && marksGroupedGround}
   data-ground={isIPhone ? "grouped" : undefined}
   data-search-view={isAndroidPhone || undefined}
   class={[
