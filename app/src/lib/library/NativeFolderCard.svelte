@@ -34,7 +34,11 @@
     className,
   ]}
 >
-  <TriangleAlert size={ICON_SIZE} class="row-span-2" aria-hidden="true" />
+  <TriangleAlert
+    size={ICON_SIZE}
+    class="row-span-2 text-native-row-title/native-row-title block-lh"
+    aria-hidden="true"
+  />
   <p
     id={titleId}
     class={[

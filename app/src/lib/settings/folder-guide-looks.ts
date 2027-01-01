@@ -15,6 +15,7 @@ export interface NativeGuideLook {
   readonly tree: string;
   readonly treeIconSize: number;
   readonly treeRow: string;
+  readonly treeIcon: string;
   readonly treeName: string;
   readonly treeIndents: Readonly<Record<FolderDepth, string>>;
   readonly rulesHeading: string;
@@ -33,6 +34,7 @@ export const ANDROID_GUIDE_LOOK: NativeGuideLook = {
   tree: "mbs-sm rounded-card px-lg py-xl inset-ring inset-ring-border",
   treeIconSize: 24,
   treeRow: "py-folder-row",
+  treeIcon: "pbs-2xs",
   treeName: ROW_TITLE_TYPE,
   treeIndents: FOLDER_INDENTS,
   rulesHeading:
@@ -49,6 +51,7 @@ export const IOS_GUIDE_LOOK: NativeGuideLook = {
   tree: `py-sm ${GROUP_PLATE}`,
   treeIconSize: 18,
   treeRow: "py-folder-row",
+  treeIcon: `items-center block-lh ${ROW_TITLE_TYPE}`,
   treeName: ROW_TITLE_TYPE,
   treeIndents: FOLDER_INDENTS,
   rulesHeading: `px-lg pbs-sm font-semibold ${ROW_TITLE_TYPE}`,

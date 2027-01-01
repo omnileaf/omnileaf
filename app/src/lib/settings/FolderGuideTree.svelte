@@ -25,11 +25,11 @@
           look.treeIndents[entry.depth],
         ]}
       >
-        <span class="flex shrink-0 inline-native-icon">
+        <span class={["flex shrink-0 inline-native-icon", look.treeIcon]}>
           <Icon
             name={ENTRY_ICONS[kindOf(entry)]}
             size={look.treeIconSize}
-            class={["mbs-2xs", ENTRY_TINTS[kindOf(entry)]]}
+            class={ENTRY_TINTS[kindOf(entry)]}
           />
         </span>
         <span class={["wrap-anywhere", look.treeName]}>

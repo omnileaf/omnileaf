@@ -26,7 +26,7 @@ const WINDOWS_LOOK: WelcomeStepLook = {
   isAppIconRound: false,
   promises: "mbs-sm gap-lg pbs-md",
   promise: "items-start gap-promise-gap",
-  marker: "text-windows-accent",
+  marker: "items-center text-windows-accent",
   title: "text-label leading-setup-body font-semibold",
   detail: "text-footnote",
   usesMaterialIcons: false,
@@ -38,7 +38,7 @@ const ANDROID_LOOK: WelcomeStepLook = {
   isAppIconRound: true,
   promises: "-mx-lg",
   promise: "items-center gap-lg px-lg py-md min-block-native-row-two",
-  marker: "list-row-lead text-muted",
+  marker: "list-row-lead items-start text-muted",
   title: ROW_TITLE_TYPE,
   detail: ROW_SUBTITLE_TYPE,
   usesMaterialIcons: true,
@@ -51,19 +51,19 @@ const TILE_LOOK: WelcomeStepLook = {
   promises: "mbs-sm gap-promise-gap",
   promise: "items-center gap-promise-gap",
   marker:
-    "rounded-control bg-step-tint text-accent block-promise-tile inline-promise-tile",
+    "items-center rounded-control bg-step-tint text-accent block-promise-tile inline-promise-tile",
   title: `font-semibold ${IOS_ROW_TITLE_TYPE}`,
   detail: `text-footnote ${IOS_ROW_SUBTITLE_TYPE}`,
   usesMaterialIcons: false,
 };
 
 const IOS_MARKER =
-  "text-accent inline-promise-lead *:block-promise-icon *:inline-promise-icon";
+  "items-center text-accent min-block-lh inline-promise-lead *:block-promise-icon *:inline-promise-icon";
 
 const IPAD_LOOK: WelcomeStepLook = {
   ...TILE_LOOK,
   promise: "items-start gap-list-row",
-  marker: IOS_MARKER,
+  marker: `${IOS_MARKER} ${IOS_ROW_TITLE_TYPE}`,
 };
 
 const WELCOME_STEP_LOOKS = {
@@ -81,7 +81,7 @@ const IOS_PHONE_LOOK: WelcomeStepLook = {
   isAppIconRound: false,
   promises: "mbs-md gap-promise-gap-phone px-lg",
   promise: "items-start gap-list-row",
-  marker: IOS_MARKER,
+  marker: `${IOS_MARKER} ${ROW_TITLE_TYPE}`,
   title: `${ROW_TITLE_TYPE} font-semibold`,
   detail: ROW_SUBTITLE_TYPE,
   usesMaterialIcons: false,

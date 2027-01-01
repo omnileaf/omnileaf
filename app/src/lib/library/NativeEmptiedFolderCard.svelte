@@ -62,7 +62,10 @@
   aria-labelledby={titleId}
   class="grid grid-cols-alert gap-x-native-row-gap gap-y-2xs rounded-native-group bg-warning-soft px-native-row-start pbs-native-alert-block font-ui wrap-anywhere text-on-warning"
 >
-  <Icon size={ICON_SIZE} class="row-span-2" />
+  <Icon
+    size={ICON_SIZE}
+    class="row-span-2 text-native-row-title/native-row-title block-lh"
+  />
   <h3
     id={titleId}
     class="col-start-2 text-native-row-title/native-row-title font-semibold tracking-native-row-title"
