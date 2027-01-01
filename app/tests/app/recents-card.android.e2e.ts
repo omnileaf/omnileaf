@@ -35,6 +35,7 @@ import {
   isPageCovered,
   openRecents,
   saveJudgedScreen,
+  showRecents,
   stillScreen,
   tapTheCard,
   waitForAppFocus,
@@ -134,7 +135,8 @@ function recentAppsCard(appSession: () => Session): void {
 
   /** Android's launcher can leave the card half off a small screen the first time recent apps opens after a start. */
   async function openRecentsForTheFirstTime(): Promise<void> {
-    await openRecents();
+    await showRecents();
+    await stillScreen();
     await comeBack();
   }
 

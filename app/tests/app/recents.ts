@@ -75,11 +75,15 @@ export async function stillScreen(): Promise<Screen> {
   );
 }
 
-/** Opens recent apps over the app and answers with how much of the app's card one colour fills. */
-export async function openRecents(): Promise<number> {
+export async function showRecents(): Promise<void> {
   await adbShell("input", "keyevent", RECENTS_KEY);
   await waitForLauncherFocus();
   await waitUntilPanelGone();
+}
+
+/** Opens recent apps over the app and answers with how much of the app's card one colour fills. */
+export async function openRecents(): Promise<number> {
+  await showRecents();
   return cardPlainness();
 }
 
@@ -87,20 +91,27 @@ export async function openRecents(): Promise<number> {
 let judged: Screen | undefined;
 
 export async function cardPlainness(): Promise<number> {
+  judged = undefined;
   judged = await stillScreen();
   return plainShare(judged, MIDDLE_OF_THE_CARD);
 }
 
-/** Forgets the picture after each test, so a later failure never saves one that isn't its own. */
+/** Forgets the picture after each test, so a later failure never saves one that isn't its own, and never throws, so what comes after it still runs. */
 export async function saveJudgedScreen(test: FinishedTest): Promise<void> {
   const screen = judged;
   judged = undefined;
-  if (screen !== undefined && hasFailed(test)) {
+  if (screen === undefined || !hasFailed(test)) {
+    return;
+  }
+  const name = fileNameFor(test);
+  try {
     await mkdir(FAILED_SCREENS, { recursive: true });
     await writeFile(
-      join(FAILED_SCREENS, `${fileNameFor(test)}.judged.png`),
+      join(FAILED_SCREENS, `${name}.judged.png`),
       pngOfScreen(screen),
     );
+  } catch (error) {
+    console.error(`could not save the judged screen ${name}:`, error);
   }
 }
 
