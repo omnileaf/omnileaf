@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { realDoubleTap } from "./double-tap.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
@@ -152,8 +153,7 @@ async function doubleTap(
     await dispatchTaps(page, at);
     return;
   }
-  await page.touchscreen.tap(at.x, at.y);
-  await page.touchscreen.tap(at.x, at.y);
+  await realDoubleTap(page, at);
 }
 
 function viewportSettings(page: Page): Promise<Record<string, string>> {
