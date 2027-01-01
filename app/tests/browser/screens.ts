@@ -746,13 +746,14 @@ function seriesSortAndFilterButton(
 
 /** Whether a screen checks picked books, which a narrow Windows window still gives two bars, one of them wider than the page. */
 function checksPickedBooks(page: Page, platform: Platform): boolean {
-  return (
-    platform !== "windows" ||
-    (page.viewportSize()?.width ?? 0) >= EXPANDED_MIN_WIDTH
-  );
+  return platform !== "windows" || !isNarrow(page);
 }
 
-/** Picks the sample series' first book, a row of a table on Windows and a cover elsewhere. */
+function isNarrow(page: Page): boolean {
+  return (page.viewportSize()?.width ?? 0) < EXPANDED_MIN_WIDTH;
+}
+
+/** Picks the sample series' first book: a row of a table on Windows, a row from its menu in any other narrow desktop window, and a cover elsewhere. */
 async function pickFirstBook(page: Page, platform: Platform): Promise<void> {
   const main = page.getByRole("main");
   if (platform === "windows") {
@@ -760,6 +761,20 @@ async function pickFirstBook(page: Page, platform: Platform): Promise<void> {
       .getByRole("checkbox", { name: english.series_select_all })
       .scrollIntoViewIfNeeded();
     await main.getByRole("row").nth(1).getByRole("checkbox").press("Space");
+    return;
+  }
+  if (isNarrow(page) && (platform === "macos" || platform === "linux")) {
+    await main
+      .getByRole("list", { name: english.series_books_list })
+      .getByRole("button")
+      .first()
+      .click();
+    await page
+      .getByRole("menuitem", { name: english.series_select, exact: true })
+      .or(
+        page.getByRole("button", { name: english.series_select, exact: true }),
+      )
+      .click();
     return;
   }
   const covers = main.getByRole("list", {
