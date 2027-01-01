@@ -3,7 +3,7 @@
   import { page } from "$app/state";
   import { OffersBackups } from "#lib/backups/offers-backups.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
   import NeedsAttentionCard from "#lib/problems/NeedsAttentionCard.svelte";
@@ -23,8 +23,10 @@
   const ICON_SIZE = 18;
   const FILLED = { fill: "currentColor" };
 
-  const look = pagesListLook(currentPlatform());
-  const androidLists = { isOn: currentPlatform() === "android" };
+  const platform = currentPlatform();
+  const isTouch = !isPointer(platform);
+  const look = pagesListLook(platform);
+  const androidLists = { isOn: platform === "android" };
   const offersBackups = new OffersBackups();
   drawAndroidListsWith(androidLists);
   const width = new WindowWidth();
@@ -58,7 +60,7 @@
     {/if}
     <nav aria-label={m.settings_sections_label()} class={look.nav}>
       <ul class={look.list}>
-        {#each sectionsShown(SETTINGS_SECTIONS, androidLists.isOn, offersBackups.isOn) as section (section.route)}
+        {#each sectionsShown(SETTINGS_SECTIONS, isTouch, offersBackups.isOn) as section (section.route)}
           {const current = $derived(
             sectionCurrent(page.url.pathname, resolve(section.route)),
           )}

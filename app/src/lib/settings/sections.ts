@@ -68,7 +68,7 @@ export interface SettingsSection {
   readonly iconName?: IconName;
   /** The colour of the section's tile in the iOS Settings list. */
   readonly chip: SectionChip;
-  readonly isAndroidOnly?: boolean;
+  readonly isTouchOnly?: boolean;
   readonly isBackups?: boolean;
 }
 
@@ -141,7 +141,7 @@ const ACCESSIBILITY: SettingsSection = {
   icon: PersonWheelchairMobility,
   iconName: "accessibility",
   chip: "blue",
-  isAndroidOnly: true,
+  isTouchOnly: true,
 };
 
 const PRIVACY: SettingsSection = {
@@ -212,12 +212,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] =
 
 export function sectionsShown(
   sections: readonly SettingsSection[],
-  drawsAndroidLists: boolean,
+  isTouch: boolean,
   offersBackups: boolean,
 ): readonly SettingsSection[] {
   return sections.filter(
-    ({ isAndroidOnly, isBackups }) =>
-      (drawsAndroidLists || isAndroidOnly !== true) &&
+    ({ isTouchOnly, isBackups }) =>
+      (isTouch || isTouchOnly !== true) &&
       (offersBackups || isBackups !== true),
   );
 }
