@@ -10,8 +10,8 @@ const MOST_TIMES_MAIN: f64 = 1.10;
 const DOUBTFUL_TIMES_MAIN: f64 = 1.05;
 /// A test of fewer cases strays by more than the limit too often for the middle of them to be held to it.
 const FEWEST_CASES_FOR_A_MIDDLE: usize = 10;
-/// The processors the budgets were set on, which a budget holds on whatever main takes.
-const BUDGET_PROCESSORS: [&str; 2] = ["EPYC 9V45", "EPYC 9V74"];
+/// The processors the budgets were set on and one at least as fast, which a budget holds on whatever main takes.
+const BUDGET_PROCESSORS: [&str; 3] = ["EPYC 9V45", "EPYC 9V74", "Xeon(R) 6973P"];
 const UNNAMED_PROCESSOR: &str = "a processor that gives no name";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -365,7 +365,11 @@ mod tests {
 
     #[test]
     fn fails_what_is_over_its_budget_on_a_processor_the_budgets_were_set_on_whatever_main_takes() {
-        for name in [BUDGETS_SET_ON, "AMD EPYC 9V45 96-Core Processor"] {
+        for name in [
+            BUDGETS_SET_ON,
+            "AMD EPYC 9V45 96-Core Processor",
+            "Intel(R) Xeon(R) 6973P-C",
+        ] {
             let (doubtful, verdict) = judged(&[&[4.1]], &[&[4.1]], &processor(name));
 
             assert!(doubtful.is_empty());
