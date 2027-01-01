@@ -31,7 +31,7 @@ impl Processor {
         )
     }
 
-    fn holds_budgets(&self) -> bool {
+    pub(super) fn holds_budgets(&self) -> bool {
         self.0
             .as_ref()
             .is_some_and(|name| BUDGET_PROCESSORS.iter().any(|known| name.contains(known)))
@@ -86,7 +86,12 @@ impl Taken {
             .iter()
             .map(|figure| amount(*figure, self.unit))
             .collect();
-        amounts.join(" and ")
+        match amounts.as_slice() {
+            [earlier @ .., last] if !earlier.is_empty() => {
+                format!("{} and {last}", earlier.join(", "))
+            }
+            _ => amounts.concat(),
+        }
     }
 }
 
@@ -177,7 +182,7 @@ pub(super) struct Comparison<'a> {
 }
 
 impl Comparison<'_> {
-    /// The tests to measure once more before the machine or the change is blamed, since one stall can hide a slower change as well as look like one.
+    /// The tests to measure again before the machine or the change is blamed, since one stall can hide a slower change as well as look like one.
     pub(super) fn doubtful_over_budget(&self) -> BTreeSet<String> {
         self.over_budget()
             .filter(|(_, _, main)| !self.processor.holds_budgets() && main.is_some())
