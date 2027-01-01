@@ -50,9 +50,10 @@ export class TouchSlide {
   };
 
   readonly #land = (event: PointerEvent): void => {
-    if (event.pointerType !== "touch" || this.#touch !== undefined) {
+    if (event.pointerType !== "touch" || this.#isSecondFinger(event)) {
       return;
     }
+    this.#leave();
     this.#touch = {
       pointerId: event.pointerId,
       x: event.clientX,
@@ -62,6 +63,11 @@ export class TouchSlide {
     };
     this.#stopsHearing = this.#hearEndings();
   };
+
+  /** A primary touch lands only when no other finger is down, so an earlier touch whose end was never heard is over. */
+  #isSecondFinger(event: PointerEvent): boolean {
+    return this.#touch !== undefined && !event.isPrimary;
+  }
 
   /** A sheet that takes the pointer capture for its own drag also takes the end of the touch, so the window hears it wherever it lands. */
   #hearEndings(): () => void {

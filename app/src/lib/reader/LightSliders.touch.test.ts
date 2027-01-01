@@ -30,11 +30,17 @@ const PAST_SLOP_PX = 20;
 const onChange = vi.fn<(light: ReaderLight) => void>();
 
 interface Touch {
-  readonly type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel";
+  readonly type:
+    | "pointerdown"
+    | "pointermove"
+    | "pointerup"
+    | "pointercancel"
+    | "lostpointercapture";
   readonly across?: number;
   readonly down?: number;
   readonly pointerId?: number;
   readonly pointerType?: string;
+  readonly isPrimary?: boolean;
 }
 
 /** Touches the Brightness slider, each event `across` and `down` from a place far along it. */
@@ -51,6 +57,7 @@ function touch(...events: readonly Touch[]): void {
     down = 0,
     pointerId = 7,
     pointerType = "touch",
+    isPrimary = false,
   } of events) {
     slider.dispatchEvent(
       new PointerEvent(type, {
@@ -58,6 +65,7 @@ function touch(...events: readonly Touch[]): void {
         cancelable: true,
         pointerId,
         pointerType,
+        isPrimary,
         clientX: x + width * FAR_ALONG + across,
         clientY: y + height / 2 + down,
       }),
@@ -166,12 +174,33 @@ for (const { name, platform, width, height } of SCREENS) {
   test(`takes the next tap once a sheet has taken a finger from it on ${name}`, async () => {
     await open();
 
-    touch({ type: "pointerdown" }, { type: "pointermove", down: PAST_SLOP_PX });
+    touch(
+      { type: "pointerdown" },
+      { type: "pointermove", down: PAST_SLOP_PX },
+      { type: "lostpointercapture", down: PAST_SLOP_PX },
+      { type: "pointermove", across: -PAST_SLOP_PX, down: PAST_SLOP_PX },
+    );
     liftElsewhere("touch");
     expect(onChange).not.toHaveBeenCalled();
     touch(
       { type: "pointerdown", pointerId: 8 },
       { type: "pointerup", pointerId: 8 },
+    );
+
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(lastBrightness()).toBeCloseTo(FAR_VALUE, -1);
+  });
+
+  test(`takes the next tap after a touch whose end was never heard on ${name}`, async () => {
+    await open();
+
+    touch(
+      { type: "pointerdown", isPrimary: true },
+      { type: "pointermove", down: PAST_SLOP_PX, isPrimary: true },
+    );
+    touch(
+      { type: "pointerdown", pointerId: 8, isPrimary: true },
+      { type: "pointerup", pointerId: 8, isPrimary: true },
     );
 
     expect(onChange).toHaveBeenCalledOnce();
