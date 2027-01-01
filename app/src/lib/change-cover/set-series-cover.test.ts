@@ -51,6 +51,7 @@ test("offers no Undo when the cover was that one already", async () => {
 
 test.each([
   { code: "pickedPictureGone", outcome: "pictureGone" },
+  { code: "coverPageGone", outcome: "pageGone" },
   { code: "internal", outcome: "failed" },
 ] as const)("answers $outcome to $code", async ({ code, outcome }) => {
   const { set, onChanged } = setter({

@@ -307,6 +307,39 @@ test("offers another picture when the one placed was let go meanwhile", async ()
   expect(show.mock.calls[0]?.[0].action?.label).toBe("Choose another");
 });
 
+test("lists a book's pages again when the one placed is gone", async () => {
+  const coverPages = vi
+    .fn<FakeBackend["coverPages"]>()
+    .mockReturnValue({ kind: "listed", pages: [PAGE], readingDirection: null });
+  const { change, show } = started({ coverPages }, { outcome: "pageGone" });
+  await change.chooseBook();
+  await change.choosePage(book(1));
+  change.placePage("pages/1" as PagePath);
+
+  await change.set(placing(change));
+
+  expect(kinds(change)).toEqual(["sheet", "books", "pages"]);
+  expect(coverPages).toHaveBeenCalledTimes(2);
+  expect(show.mock.calls.map(([{ title }]) => title)).toEqual([
+    "Couldn’t change the cover. Try again.",
+  ]);
+});
+
+test("leaves a page placed from elsewhere once it is gone", async () => {
+  const { change, show } = started({}, { outcome: "pageGone" });
+  change.end();
+  change.place({
+    kind: "page",
+    path: "pages/1" as PagePath,
+    startsAt: "left",
+  });
+
+  await change.set(placing(change));
+
+  expect(kinds(change)).toEqual([]);
+  expect(show).toHaveBeenCalledOnce();
+});
+
 test("puts the original back at once from the sheet", async () => {
   const { change, set } = started();
 

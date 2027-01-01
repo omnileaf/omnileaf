@@ -38,7 +38,7 @@ export interface CoverSeries {
   readonly direction: ReadingDirection;
 }
 
-export type CoverOutcome = "set" | "pictureGone" | "failed";
+export type CoverOutcome = "set" | "pictureGone" | "pageGone" | "failed";
 
 /** Sets the cover placed, or the files' own again. */
 export type SetCover = (
@@ -240,8 +240,22 @@ export class CoverChange {
       case "pictureGone":
         this.#offerAnotherPicture();
         return;
+      case "pageGone":
+        await this.#choosePageAgain();
+        return;
       case "failed":
         this.hasFailed = true;
+    }
+  }
+
+  /** Lists the pages of the page's book as they are now, or leaves a page that was not chosen from them. */
+  async #choosePageAgain(): Promise<void> {
+    const pagesAt = this.steps.findLastIndex(({ kind }) => kind === "pages");
+    const pages = this.steps[pagesAt];
+    this.#leave(this.steps.slice(0, Math.max(0, pagesAt)));
+    noticeFailure(this.#notices, m.cover_change_failed(), MAY_LAPSE);
+    if (pages?.kind === "pages") {
+      await this.choosePage(pages.book);
     }
   }
 

@@ -1,14 +1,25 @@
 import { reportFailure } from "#lib/errors/report-failure.ts";
 import { isCoreFailure } from "#lib/errors/core-failure.ts";
 import { touchResponse } from "#lib/haptics/touch-response.ts";
-import { commands } from "#lib/ipc/bindings.ts";
+import { commands, type IpcErrorCode } from "#lib/ipc/bindings.ts";
 import { readerReturnsFor } from "#lib/navigation/reader-returns.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
 import { m } from "#lib/paraglide/messages.js";
 import type { SeriesId } from "#lib/series/series-id.ts";
 
-import type { SetCover } from "./cover-change.svelte.ts";
+import type { CoverOutcome, SetCover } from "./cover-change.svelte.ts";
+
+function outcomeOf(refusal: IpcErrorCode): CoverOutcome {
+  switch (refusal) {
+    case "pickedPictureGone":
+      return "pictureGone";
+    case "coverPageGone":
+      return "pageGone";
+    default:
+      return "failed";
+  }
+}
 
 /** Sets a series' cover at once, with an Undo to take it back where anything changed. */
 export function setsSeriesCover(
@@ -35,9 +46,7 @@ export function setsSeriesCover(
         reportFailure(changed.error);
         return "failed";
       }
-      return changed.error.code === "pickedPictureGone"
-        ? "pictureGone"
-        : "failed";
+      return outcomeOf(changed.error.code);
     }
     showChange();
     if (changed.data !== null) {
