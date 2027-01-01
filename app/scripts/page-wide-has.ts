@@ -11,6 +11,7 @@ const PAGE_ELEMENTS = new Set(["main", "html", "body"]);
 const SELECTOR_ARGUMENTS = new Set(["is", "where", "not", "has"]);
 const ALTERNATIVES = new Set(["is", "where"]);
 const DESCENDANT = " ";
+const ANY_ELEMENT = "*";
 const REASON =
   "restyles the whole page on every element added or removed under it; mark the page from the code that knows the state instead";
 
@@ -51,9 +52,12 @@ function problemsInSelector(selector: string): string[] {
     );
     const isPageWide =
       pageWideAt !== -1 &&
-      steps
+      (steps
         .slice(pageWideAt)
-        .some(({ combinator }) => combinator === DESCENDANT);
+        .some(({ combinator }) => combinator === DESCENDANT) ||
+        steps
+          .slice(pageWideAt + 1)
+          .some(({ compound }) => compound === ANY_ELEMENT));
     const inArguments = steps.flatMap(({ compound }) =>
       compoundOf(compound).pseudoClasses.flatMap(({ name, argument }) =>
         SELECTOR_ARGUMENTS.has(name) && argument !== undefined
