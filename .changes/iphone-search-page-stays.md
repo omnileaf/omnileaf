@@ -1,7 +1,7 @@
 ---
 type: fix
-area: search
+area: platform
 credit: [kaiserbh]
 ---
 
-On iPhone, the top of Search and History stays on the screen while you type.
+On iPhone, the top of a page and a sheet's buttons stay on the screen while you type.

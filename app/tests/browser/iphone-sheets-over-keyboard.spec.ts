@@ -1,0 +1,344 @@
+import type { Locator, Page } from "@playwright/test";
+
+import type { SeriesDetails } from "../../src/lib/ipc/bindings.ts";
+import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
+import type { FakeBackend } from "./fake-backend.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  fakeAppInfo,
+  MEDIUM_MIN_WIDTH,
+  settle,
+  test,
+  testOnlyInItsWebview,
+  viewportOf,
+} from "./fixtures.ts";
+import { hideKeyboard, showKeyboard } from "./ios-keyboard.ts";
+import { openJump } from "./jump-to-page.ts";
+import {
+  BOOK_ID,
+  pressControl,
+  readerBackend,
+  servePages,
+  waitForTheBook,
+} from "./reader-book.ts";
+import { sampleLibraryOn } from "./screens.ts";
+import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
+
+const IPHONE = { width: 402, height: 874 };
+const KEYBOARD = 335;
+const IN_SIGHT = IPHONE.height - KEYBOARD;
+
+const DETAILS = {
+  title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
+  people: {
+    fromFile: [
+      { name: "Author A", roles: ["writer"] },
+      { name: "Author C", roles: ["penciller"] },
+    ],
+    edited: null,
+  },
+  tags: { fromFile: ["Seinen", "Sea"], edited: null },
+  summary: { fromFile: "A lighthouse keeper’s apprentice.", edited: null },
+  year: null,
+  language: null,
+  isMarkedAdult: false,
+  isRatedAdult: false,
+} satisfies SeriesDetails;
+
+const shelf = new FakeShelf([{ state: "notStarted" }]);
+
+const BACKEND: FakeBackend = {
+  ...DEFAULT_BACKEND,
+  appInfo: () => fakeAppInfo("ios"),
+  seriesOverview: (id) => shelf.backend().seriesOverview(id),
+  seriesBooks: (id, listing, after) =>
+    shelf.backend().seriesBooks(id, listing, after),
+  keepsDetailEdits: () => true,
+  seriesDetails: () => DETAILS,
+  libraryTags: () => [{ name: "Seinen", seriesCount: 7 }],
+};
+
+const SERIES_OF_EIGHT = new FakeShelf(
+  Array.from({ length: 8 }, () => ({ state: "notStarted" }) as const),
+);
+
+const IN_THE_READER = readerBackend({
+  ...DEFAULT_BACKEND,
+  appInfo: () => fakeAppInfo("ios"),
+  seriesBooks: (id, listing, after) =>
+    SERIES_OF_EIGHT.backend().seriesBooks(id, listing, after),
+});
+
+testOnlyInItsWebview("ios");
+test.use({ backend: BACKEND });
+test.beforeEach(async ({ page }) => {
+  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "iPhones only");
+  await page.setViewportSize(IPHONE);
+});
+
+async function openDetails(page: Page): Promise<Locator> {
+  await page.goto(`/series/${SERIES_ID}`);
+  await page
+    .getByRole("button", { name: `More for ${SERIES_TITLE}`, exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Edit details…" }).click();
+  const sheet = page.getByRole("dialog", { name: "Edit details" });
+  await expect(sheet.getByRole("textbox", { name: "Title" })).toBeVisible();
+  await settle(sheet);
+  return sheet;
+}
+
+function barOf(sheet: Locator): Promise<readonly unknown[]> {
+  return Promise.all(
+    ["Close", "Save"].map((name) =>
+      boxOf(sheet.getByRole("button", { name, exact: true })),
+    ),
+  );
+}
+
+/** Whether a field stands wholly over the keyboard and under what is above it. */
+async function expectFieldInSight(
+  field: Locator,
+  above: Locator,
+): Promise<void> {
+  await expect(field).toBeFocused();
+  await expect
+    .poll(async () => {
+      const box = await boxOf(field);
+      const over = await boxOf(above);
+      return {
+        isUnderTheBar: box.y < over.y + over.height,
+        isUnderTheKeyboard: box.y + box.height > IN_SIGHT,
+      };
+    })
+    .toEqual({ isUnderTheBar: false, isUnderTheKeyboard: false });
+}
+
+test.describe("Edit details on an iPhone", () => {
+  for (const { what, open } of [
+    {
+      what: "a tag",
+      open: async (sheet: Locator) => {
+        await sheet.getByRole("button", { name: "Add a tag" }).click();
+        return sheet.getByRole("textbox", { name: "Add a tag" });
+      },
+    },
+    {
+      what: "the summary",
+      open: async (sheet: Locator) => {
+        const summary = sheet.getByRole("textbox", { name: "Summary" });
+        await summary.click();
+        return summary;
+      },
+    },
+  ]) {
+    test(`keeps Close and Save where they were, and the field over the keyboard, while typing ${what} @native`, async ({
+      page,
+    }) => {
+      const sheet = await openDetails(page);
+      const bar = await barOf(sheet);
+
+      const field = await open(sheet);
+      await showKeyboard(page, KEYBOARD);
+
+      await expectFieldInSight(
+        field,
+        sheet.getByRole("button", { name: "Save", exact: true }),
+      );
+      expect(await barOf(sheet)).toEqual(bar);
+    });
+  }
+
+  test("brings each field over the keyboard as one goes from the last to the first and back @native", async ({
+    page,
+  }) => {
+    const sheet = await openDetails(page);
+    const save = sheet.getByRole("button", { name: "Save", exact: true });
+    const title = sheet.getByRole("textbox", { name: "Title" });
+    const summary = sheet.getByRole("textbox", { name: "Summary" });
+    await title.click();
+    await showKeyboard(page, KEYBOARD);
+
+    await summary.evaluate((field) => {
+      field.focus({ preventScroll: true });
+    });
+    await expectFieldInSight(summary, save);
+    await title.evaluate((field) => {
+      field.focus({ preventScroll: true });
+    });
+    await expectFieldInSight(title, save);
+  });
+
+  test("gives the sheet its whole height back once the keyboard is away @native", async ({
+    page,
+  }) => {
+    const sheet = await openDetails(page);
+    const body = sheet.getByRole("textbox", { name: "Summary" });
+    const before = await boxOf(sheet);
+    const contentHeight = (): Promise<number> =>
+      sheet.evaluate((element) => element.clientHeight);
+    const whole = await contentHeight();
+
+    await body.click();
+    await showKeyboard(page, KEYBOARD);
+    await expect.poll(contentHeight).toBe(whole - KEYBOARD);
+    expect(await boxOf(sheet)).toEqual(before);
+    await hideKeyboard(page);
+
+    await expect.poll(contentHeight).toBe(whole);
+    expect(await boxOf(sheet)).toEqual(before);
+  });
+
+  test("keeps the whole question for a person in the middle of what the keyboard leaves @native", async ({
+    page,
+  }) => {
+    const sheet = await openDetails(page);
+    await sheet.getByRole("button", { name: "Add a person" }).click();
+    const question = page.getByRole("dialog", { name: "Add a person" });
+    const name = question.getByRole("textbox", { name: "Name" });
+    await name.click();
+    await showKeyboard(page, KEYBOARD);
+
+    await expect(name).toBeFocused();
+    await expect
+      .poll(async () => {
+        const box = await boxOf(question);
+        return Math.round(box.y * 2 + box.height);
+      })
+      .toBe(IN_SIGHT);
+    expect((await boxOf(question)).y).toBeGreaterThan(0);
+  });
+});
+
+async function openReader(page: Page): Promise<void> {
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  await waitForTheBook(page);
+}
+
+async function openReadingSettings(page: Page): Promise<Locator> {
+  await openReader(page);
+  await pressControl(
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+    "tap",
+  );
+  const sheet = page.getByRole("dialog", { name: "Reading settings" });
+  await expect(sheet).toBeVisible();
+  await settle(sheet);
+  return sheet;
+}
+
+interface Typing {
+  readonly what: string;
+  readonly open: (page: Page) => Promise<Locator>;
+}
+
+const TYPING: readonly Typing[] = [
+  {
+    what: "the address for a reply to a report",
+    open: async (page) => {
+      await page.goto("/settings/about/report");
+      return page.getByRole("textbox", { name: /^Email for a reply/u });
+    },
+  },
+  {
+    what: "a new category",
+    open: async (page) => {
+      await page.goto("/settings/library/tabs");
+      await page.getByRole("button", { name: "New category" }).click();
+      return page.getByRole("dialog").getByRole("textbox");
+    },
+  },
+  {
+    what: "a tag to find",
+    open: async (page) => {
+      await page.goto("/settings/library/tags");
+      return page.getByRole("searchbox", { name: "Find a tag" });
+    },
+  },
+  {
+    what: "a book to find in a series",
+    open: async (page) => {
+      await page.goto(`/series/${sampleSeriesId(4)}`);
+      await page.getByRole("button", { name: "Find a book" }).click();
+      return page.getByRole("searchbox", { name: "Find a book" });
+    },
+  },
+];
+
+const TYPING_IN_THE_READER: readonly Typing[] = [
+  {
+    what: "a book to jump to",
+    open: async (page) => {
+      await openReader(page);
+      await page.keyboard.press("g");
+      return page.getByRole("dialog").getByRole("searchbox");
+    },
+  },
+  {
+    what: "a page to jump to",
+    open: async (page) => {
+      await openReader(page);
+      const question = await openJump(page);
+      return question.getByRole("textbox", { name: "Page number" });
+    },
+  },
+  {
+    what: "a preset's name",
+    open: async (page) => {
+      const sheet = await openReadingSettings(page);
+      await sheet.getByRole("button", { name: "Save preset" }).click();
+      return sheet.getByRole("textbox", { name: "Preset name" });
+    },
+  },
+  {
+    what: "a note",
+    open: async (page) => {
+      const sheet = await openReadingSettings(page);
+      await sheet.getByRole("tab", { name: "Notes" }).click();
+      return sheet.getByRole("textbox", { name: /^Note for page/u });
+    },
+  },
+];
+
+function keepsFieldInSight({ what, open }: Typing): void {
+  test(`keeps the field in sight over the keyboard while typing ${what} @native`, async ({
+    page,
+  }) => {
+    const field = await open(page);
+    await field.click();
+    await showKeyboard(page, KEYBOARD);
+
+    await expect(field).toBeFocused();
+    await expect
+      .poll(async () => {
+        const { y, height } = await boxOf(field);
+        const sheet = page.getByRole("dialog");
+        const top = (await sheet.count()) === 0 ? 0 : (await boxOf(sheet)).y;
+        return {
+          isAbove: y < Math.max(0, top),
+          isBelow: y + height > IN_SIGHT,
+          isSheetCutOff: top < 0,
+        };
+      })
+      .toEqual({ isAbove: false, isBelow: false, isSheetCutOff: false });
+  });
+}
+
+test.describe("each place to type on an iPhone", () => {
+  test.use({ backend: sampleLibraryOn("ios") });
+
+  for (const typing of TYPING) {
+    keepsFieldInSight(typing);
+  }
+});
+
+test.describe("each place to type in an iPhone's reader", () => {
+  test.use({ backend: IN_THE_READER });
+
+  for (const typing of TYPING_IN_THE_READER) {
+    keepsFieldInSight(typing);
+  }
+});

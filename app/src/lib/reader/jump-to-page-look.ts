@@ -124,7 +124,7 @@ const SQUEEZED = "iphone-side:min-block-squeezed-button iphone-side:py-none";
 const IPHONE: JumpToPageLook = {
   ...STACKED,
   sheet:
-    "iphone-side:mbe-keyboard iphone-side:max-block-over-keyboard iphone-side:overflow-hidden iphone-side:pbe-sheet-foot-over-keyboard",
+    "iphone-side:mbe-keyboard iphone-side:max-block-over-keyboard iphone-side:border-be-0 iphone-side:overflow-hidden iphone-side:pbe-sheet-foot-over-keyboard",
   content:
     "contents iphone-side:-mbs-keyboard-squeeze iphone-side:grid iphone-side:grid-cols-jump-to-page iphone-side:items-center iphone-side:gap-squeezed-gap iphone-side:min-block-none",
   title: `${STACKED.title} iphone-side:col-start-1 iphone-side:row-start-1 iphone-side:text-sheet-title-over-keyboard`,

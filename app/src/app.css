@@ -478,7 +478,7 @@
   --spacing-panel-page-foot: calc(
     var(--spacing-safe-bottom) + var(--spacing-sm)
   );
-  --spacing-dialog-limit: calc(100% - 6px - 2em);
+  --spacing-dialog-limit: calc(100% - 6px - 2em - var(--spacing-keyboard));
   --spacing-android-dialog: min(17.5rem, var(--spacing-android-dialog-limit));
   --spacing-android-dialog-field: 15rem;
   --spacing-android-dialog-limit: calc(100% - 2 * var(--spacing-xl));
@@ -619,7 +619,12 @@
   --spacing-sheet-inline: 1.25rem;
   --spacing-sheet-gap: 1.125rem;
   --spacing-sheet-buttons: 0.625rem;
-  --spacing-sheet-bottom: max(var(--spacing-safe-bottom), 2.125rem);
+  --spacing-sheet-bottom: max(
+    calc(
+      max(var(--spacing-safe-bottom), 2.125rem) - var(--keyboard-height, 0px)
+    ),
+    var(--spacing-md)
+  );
   --spacing-view-panel: 22.5rem;
   --spacing-view-panel-wide: 25rem;
   --spacing-panel-inline: 1.125rem;
@@ -1162,7 +1167,10 @@
   --spacing-below-pinned-bar: calc(
     var(--spacing-safe-top) + var(--spacing-native-top-bar) + var(--spacing-sm)
   );
-  --spacing-page-bottom: calc(var(--spacing-safe-bottom) + var(--spacing-xl));
+  --spacing-page-bottom: calc(
+    max(0px, var(--spacing-safe-bottom) - var(--keyboard-height, 0px)) +
+      var(--spacing-xl)
+  );
   --spacing-android-problem-foot: calc(
     var(--spacing-safe-bottom) + var(--spacing-2xl)
   );
@@ -1188,6 +1196,9 @@
   --spacing-keyboard: var(--keyboard-inset, 0px);
   --spacing-over-keyboard: calc(
     100dvh - var(--keyboard-height, 0px) - var(--spacing-sm)
+  );
+  --spacing-sheet-over-keyboard: calc(
+    100dvh - min(var(--spacing-keyboard), var(--spacing-safe-top))
   );
   --spacing-keyboard-squeeze: clamp(
     0px,

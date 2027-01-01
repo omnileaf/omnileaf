@@ -57,7 +57,6 @@
     NARROW_POINTER_QUERY,
     WindowWidth,
   } from "#lib/page/breakpoints.ts";
-  import { restsOnKeyboard } from "#lib/page/keyboard-inset.ts";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -1087,14 +1086,6 @@
   onMount(() => {
     void libraryView.load();
     void adultContent.load();
-  });
-
-  $effect(() => {
-    const visual = window.visualViewport;
-    if (isIPhone && visual !== null) {
-      return restsOnKeyboard(visual, document.documentElement);
-    }
-    return undefined;
   });
 
   onMount(() =>
