@@ -28,6 +28,10 @@ const END_INSET = 10;
 const LIST_PAD = 6;
 const FIELD_HEIGHT = 52;
 const LARGE = 2;
+const OPEN_WIDTH = 640;
+const OPEN_TOP = 90;
+const LONG_TITLE =
+  "The Harbour Letters and Every Lantern Kept Burning on the Long Quay Through the Winter";
 
 const FOUND: Wire<FoundSeries>[] = [
   {
@@ -281,22 +285,82 @@ test.describe("on Linux", () => {
     );
   });
 
-  for (const width of [1280, 900]) {
-    test(`keeps every row inside a window ${String(width)} wide, in the largest text too`, async ({
+  for (const { width, sidebar } of [
+    { width: 1280, sidebar: "shown" },
+    { width: 1280, sidebar: "hidden" },
+    { width: 900, sidebar: "shown" },
+    { width: 800, sidebar: "shown" },
+  ] as const) {
+    test(`opens over the middle of the page in a window ${String(width)} wide with the sidebar ${sidebar}`, async ({
       page,
     }) => {
-      await page.setViewportSize({ width, height: 700 });
-      await open(page, "harbour");
-      expect(await sidewaysOverflow(page)).toEqual([]);
+      await page.setViewportSize({ width, height: 800 });
+      await page.addInitScript((kept) => {
+        localStorage.setItem("omnileaf.sidebar", kept);
+      }, sidebar);
+      await open(page);
+      const navigation = await boxOf(page.locator("nav[data-app-navigation]"));
+      const pageStart = navigation.x + navigation.width;
 
-      await setTextScale(page, LARGE);
+      const dialog = await boxOf(quickOpen(page));
 
-      expect(await sidewaysOverflow(page)).toEqual([]);
-      await expect(quickOpen(page).locator("footer")).toBeInViewport({
-        ratio: 1,
-      });
+      expect(dialog.width).toBe(OPEN_WIDTH);
+      expect(dialog.y).toBe(OPEN_TOP);
+      expect(dialog.x + dialog.width / 2).toBe((pageStart + width) / 2);
     });
   }
+
+  for (const scale of [1, LARGE]) {
+    for (const width of [1280, 900, 680]) {
+      test(`keeps every row inside a window ${String(width)} wide at ${String(scale * 100)}% text`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 700 });
+        await setTextScale(page, scale);
+        await open(page, "harbour");
+
+        expect(await sidewaysOverflow(page)).toEqual([]);
+        for (const part of [quickOpen(page), quickOpen(page).locator("footer")])
+          await expect(part).toBeInViewport({ ratio: 1 });
+      });
+    }
+  }
+
+  test.describe("with a long title", () => {
+    test.use({
+      backend: {
+        ...BACKEND,
+        librarySearch: () => ({
+          series: FOUND.slice(0, 1).map((found) => ({
+            ...found,
+            series: { ...found.series, title: LONG_TITLE },
+          })),
+          next: null,
+        }),
+      },
+    });
+
+    for (const { scale, lines } of [
+      { scale: 1, lines: 1 },
+      { scale: LARGE, lines: 2 },
+    ]) {
+      test(`gives it ${String(lines)} of its lines at ${String(scale * 100)}% text`, async ({
+        page,
+      }) => {
+        await setTextScale(page, scale);
+        await open(page, "harbour");
+        const name = group(page, "Series").locator("[data-option-name]");
+
+        const shownLines = await name.evaluate(
+          (element) =>
+            element.clientHeight /
+            Number.parseFloat(getComputedStyle(element).lineHeight),
+        );
+
+        expect(Math.round(shownLines)).toBe(lines);
+      });
+    }
+  });
 
   for (const colorScheme of ["light", "dark"] as const) {
     test(`has no accessibility violations with chapters found in the ${colorScheme} theme`, async ({
