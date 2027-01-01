@@ -1,9 +1,23 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import {
   ANDROID_TEST_APP_ID,
   ANDROID_TEST_MAIN_COMPONENT,
   adbShell,
 } from "./android-settings.ts";
-import { plainShare, type Screen, screenNow } from "./screen-pixels.ts";
+import {
+  FAILED_SCREENS,
+  fileNameFor,
+  type FinishedTest,
+  hasFailed,
+} from "./failed-screen.ts";
+import {
+  plainShare,
+  pngOfScreen,
+  type Screen,
+  screenNow,
+} from "./screen-pixels.ts";
 import { pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const RECENTS_KEY = "APP_SWITCH";
@@ -67,8 +81,25 @@ export async function openRecents(): Promise<number> {
   return cardPlainness();
 }
 
+/** The picture the last answer was read from, kept because the screen has often moved on by the time its test has failed. */
+let judged: Screen | undefined;
+
 export async function cardPlainness(): Promise<number> {
-  return plainShare(await stillScreen(), MIDDLE_OF_THE_CARD);
+  judged = await stillScreen();
+  return plainShare(judged, MIDDLE_OF_THE_CARD);
+}
+
+/** Forgets the picture after each test, so a later failure never saves one that isn't its own. */
+export async function saveJudgedScreen(test: FinishedTest): Promise<void> {
+  const screen = judged;
+  judged = undefined;
+  if (screen !== undefined && hasFailed(test)) {
+    await mkdir(FAILED_SCREENS, { recursive: true });
+    await writeFile(
+      join(FAILED_SCREENS, `${fileNameFor(test)}.judged.png`),
+      pngOfScreen(screen),
+    );
+  }
 }
 
 /** Looks in the views of the app's newest screen. */
