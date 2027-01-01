@@ -39,7 +39,6 @@ import {
   untilScriptAnswers,
   xpath,
 } from "./webdriver.ts";
-import { printWindowSizes } from "./window-sizes.ts";
 
 const SCAN_TIMEOUT_MS = 60_000;
 const SYSTEM_TIMEOUT_MS = 30_000;
@@ -140,9 +139,7 @@ beforeAll(async () => {
   await copyNewBookInto(home, SERIES);
   await appSession().relaunchApp(relaunchOnSimulator);
   await appSession().run(SKIP_READER_GUIDES);
-  await printWindowSizes(appSession(), "before Files");
   await warmUpFilesPicker(appSession());
-  await printWindowSizes(appSession(), "after Files closed");
 });
 
 afterAll(async () => {
@@ -177,7 +174,6 @@ beforeEach(async () => {
   await appSession().waitUntil(ON_A_SERIES_PAGE, "the series page");
   await press(FIRST_BOOK);
   await appSession().waitUntil(PAGE_DRAWN, "the first page drawn");
-  await printWindowSizes(appSession(), "in the reader");
   await openMore();
   await tapWithFinger(appSession(), SAVE_A_PANEL, "Save a panel in More");
   await press(REVIEW_CROP);
