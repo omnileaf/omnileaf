@@ -48,3 +48,11 @@ test("a dialog placed on an iPhone by whatever opens it stays where that puts it
 
   expect(shelf().bottom).toBe("0px");
 });
+
+test("a dialog that fills an iPhone's screen keeps the height it asks for", async () => {
+  await render(DialogHarness, {
+    class: "inset-none block-dvh inline-full max-block-full",
+  });
+
+  expect(shelf().height).toBe(`${String(PHONE.height)}px`);
+});
