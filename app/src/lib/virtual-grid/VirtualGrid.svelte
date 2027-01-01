@@ -13,6 +13,7 @@
   import { followFingers } from "./fingers";
   import { beforeGliding, giveUpTheTop, isHeadedForTheTop } from "./go-to-top";
   import { columnsOf, type GridRows, optionId, type Reveal } from "./grid-keys";
+  import { slowDownForTheTrial } from "./trial-slowdown";
   import { areaOf, HeldFocus, type HeldRow, holdRow } from "./held-row";
   import {
     isOutOfReach,
@@ -1046,6 +1047,8 @@
     isMeasuringDue = true;
     lookNextFrame();
   }
+
+  onMount(slowDownForTheTrial);
 
   onMount(() => {
     followFingers();

@@ -7,7 +7,7 @@ import { median } from "./median.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
 const WRITER_COUNT = 300;
-const EVERY_SECTION_DRAWN_BUDGET_MS = 2500;
+const EVERY_SECTION_DRAWN_BUDGET_MS = 300;
 const WARM_UP_OPENINGS = 1;
 const OPENINGS = 3;
 
