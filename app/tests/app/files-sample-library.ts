@@ -5,11 +5,11 @@ import { afterAll, beforeAll } from "vitest";
 
 import {
   clickRowOfPage,
-  FINISHED_SCAN_REPORT,
   mainNavigationLink,
   openLibraryPage,
 } from "./app-session.ts";
 import { adbShell } from "./android-settings.ts";
+import { waitUntilBooksAreAdded } from "./books-added.ts";
 import {
   createDocumentsFixture,
   type DocumentsFixture,
@@ -196,6 +196,6 @@ export async function addSampleLibraryFromFiles(
   await clickRowOfPage(session, LIBRARY_SETTINGS_LINK);
   await clickRowOfPage(session, ADD_FOLDER_BUTTON);
   await pick(session, sample);
-  await session.waitFor(FINISHED_SCAN_REPORT, SCAN_TIMEOUT_MS);
+  await waitUntilBooksAreAdded(session, sample.name, SCAN_TIMEOUT_MS);
   await openLibraryPage(session);
 }
