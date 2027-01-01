@@ -7,6 +7,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  framesPassed,
   LARGEST_TEXT_SCALE,
   selectByLongPress,
   setTextScale,
@@ -64,6 +65,7 @@ const COVERS_UNDER_BAR = 8;
 const MANY = 40;
 const READ = 2;
 const SCROLLED_PX = 120;
+const PAST_THE_END = 1_000_000;
 const SAME_PLACE_PX = 1;
 const COUNT = "3 selected";
 const BOOK_ACTIONS = ["Mark read", "Mark unread", "Bookmark", "Delete"];
@@ -118,6 +120,12 @@ function end({ x, width }: Box): number {
 
 function bottom({ y, height }: Box): number {
   return y + height;
+}
+
+function backgroundOf(locator: Locator): Promise<string> {
+  return locator.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
 }
 
 function middle({ x, y, width, height }: Box): { x: number; y: number } {
@@ -228,6 +236,17 @@ function moving(page: Page): Promise<string[]> {
       .filter((animation) => animation.constructor === Animation)
       .map(({ id }) => id),
   );
+}
+
+/** Ends the app's own moves, which are held where they start. */
+async function finishMoves(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const animation of document.getAnimations()) {
+      if (animation.constructor === Animation) {
+        animation.finish();
+      }
+    }
+  });
 }
 
 async function expectActions(
@@ -755,23 +774,48 @@ test.describe(
       }).toPass();
     });
 
+    test("keeps the page's end where it is while the docked bar slides in", async ({
+      page,
+    }) => {
+      await holdScriptedAnimations(page);
+      await openLibrary(page);
+      await scrollBy(page, PAST_THE_END);
+      const last = covers(page)
+        .getByRole("listitem")
+        .filter({ hasText: LIBRARY.at(-1)?.title ?? "" });
+      await expect(last).toBeVisible();
+      await selectByLongPress(page, last);
+      await expect.poll(() => moving(page)).toContain("bar-slides-in");
+
+      await scrollBy(page, PAST_THE_END);
+      const reached = await scrollPlace(page);
+      await finishMoves(page);
+      await framesPassed(page);
+
+      expect(await scrollPlace(page)).toBe(reached);
+    });
+
     test("slides the docked bar up beside the sidebar, and down again", async ({
       page,
     }) => {
+      await holdScriptedAnimations(page);
       await openLibrary(page);
       const tabs = await boxOf(navigation(page));
-      await holdScriptedAnimations(page);
 
       await selectByLongPress(page, cover(page, 3));
       await expect
         .poll(() => moving(page))
         .toEqual(expect.arrayContaining(["bar-slides-in", "count-fades-in"]));
+      await finishMoves(page);
+      const stood = await boxOf(actions(page));
+      const colour = await backgroundOf(actions(page));
+      expect([stood.x, end(stood)]).toEqual([end(tabs), SIDEWAYS.width]);
 
       await cross(page).click();
       const leaving = page.locator("[data-leaving-bar]");
       await expect(leaving).toHaveCount(1);
-      const { x, width } = await boxOf(leaving);
-      expect([x, x + width]).toEqual([end(tabs), SIDEWAYS.width]);
+      expect(await boxOf(leaving)).toEqual(stood);
+      expect(await backgroundOf(leaving)).toBe(colour);
       expect(await boxOf(navigation(page))).toEqual(tabs);
     });
 

@@ -9,12 +9,16 @@ const FINGER_DOWN_AT = 10_000;
 interface FingerAt {
   readonly y: number;
   readonly afterMs: number;
+  readonly pointerId?: number;
 }
 
-function finger(type: string, { y, afterMs }: FingerAt): PointerEvent {
+function finger(
+  type: string,
+  { y, afterMs, pointerId = 1 }: FingerAt,
+): PointerEvent {
   const event = new PointerEvent(type, {
     pointerType: "touch",
-    pointerId: 1,
+    pointerId,
     isPrimary: true,
     button: 0,
     buttons: 1,
@@ -57,4 +61,26 @@ test("closes on a quick flick a busy page handles long after the finger lifted",
 
 test("stays open on a short slow drag a busy page handles all at once", () => {
   expect(dragDown(1_200, 1)).toBe(false);
+});
+
+test("takes a tap for a tap after a drag whose end was never heard", () => {
+  const onDismiss = vi.fn();
+  const drag = new SheetDrag(onDismiss);
+  const dragged = sheet();
+  drag.pressed(finger("pointerdown", { y: 0, afterMs: 0 }), dragged);
+  drag.moved(finger("pointermove", { y: 300, afterMs: 50 }), dragged);
+  expect(drag.isDragging).toBe(true);
+
+  const tap = { y: 100, pointerId: 2 };
+  drag.pressed(finger("pointerdown", { ...tap, afterMs: 2_000 }), dragged);
+  expect([drag.isDragging, drag.offset]).toEqual([false, 0]);
+
+  drag.moved(
+    finger("pointermove", { ...tap, y: 103, afterMs: 2_050 }),
+    dragged,
+  );
+  expect([drag.isDragging, drag.offset]).toEqual([false, 0]);
+
+  drag.released(finger("pointerup", { ...tap, y: 103, afterMs: 2_060 }));
+  expect(onDismiss).not.toHaveBeenCalled();
 });

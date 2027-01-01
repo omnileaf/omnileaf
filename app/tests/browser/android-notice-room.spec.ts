@@ -277,7 +277,7 @@ function scrollsSeen(page: Page): Promise<number[]> {
   );
 }
 
-/** How far the bar docked while picking is lifted off its way in from below, in every frame as it was laid out from the first that drew it, on the browser's own frames since a long press holds the page's clock. The page's end leaves out what a bar still below the screen adds to it. */
+/** How far the bar docked while picking is lifted off its way in from below, in every frame as it was laid out from the first that drew it, on the browser's own frames since a long press holds the page's clock. */
 function liftsOfThePickingBar(
   page: Page,
   { scrollsToTheEnd }: { readonly scrollsToTheEnd: boolean },
@@ -301,9 +301,7 @@ function liftsOfThePickingBar(
           drawn = bar;
           const main = document.querySelector("main");
           if (scrolls && bar !== null && main !== null) {
-            main.scrollTop = Math.floor(
-              main.scrollHeight - main.clientHeight - stillToRise(bar),
-            );
+            main.scrollTop = main.scrollHeight - main.clientHeight;
           }
           laidOut.port2.postMessage(undefined);
         };

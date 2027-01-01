@@ -37,6 +37,9 @@ export class SheetDrag {
     if (!event.isPrimary || event.button !== PRIMARY_BUTTON) {
       return;
     }
+    if (this.isDragging) {
+      this.cancelled();
+    }
     this.#press = {
       pointerId: event.pointerId,
       x: event.clientX,

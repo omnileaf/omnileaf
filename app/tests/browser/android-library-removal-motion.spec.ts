@@ -26,6 +26,7 @@ import { untilUnhurried } from "./deep-library.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
 
 const COVER_MOVE = "library-cover-move";
+const BAR_SLIDES_IN = "bar-slides-in";
 const COUNT = 8;
 const REMOVED = 0;
 const NEXT = 1;
@@ -82,10 +83,10 @@ function card(page: Page, index: number): Locator {
 
 async function removeFirst(page: Page): Promise<void> {
   await selectByLongPress(page, card(page, REMOVED));
-  await page
-    .getByRole("group", { name: "Selected series" })
-    .getByRole("button", { name: "Delete" })
-    .tap();
+  const pickingBar = page.getByRole("group", { name: "Selected series" });
+  await expect(pickingBar).toBeAttached();
+  await finishHeldMotions(page, BAR_SLIDES_IN);
+  await pickingBar.getByRole("button", { name: "Delete" }).tap();
   await page
     .getByRole("alertdialog", { name: "Remove from your library?" })
     .getByRole("button", { name: "Remove" })

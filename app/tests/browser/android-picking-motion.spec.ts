@@ -7,6 +7,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  framesPassed,
   hasPhoneForm,
   LONG_PRESS_TOUCH,
   MEDIUM_MIN_WIDTH,
@@ -30,6 +31,7 @@ const FAST_SPATIAL_MS = 383;
 const EFFECTS_MS = 233;
 const FADE_REDUCED_MS = 150;
 const SCROLLED_PX = 900;
+const PAST_THE_END = 1_000_000;
 const PICKED = 7;
 const SAME_PLACE_PX = 1;
 
@@ -245,6 +247,29 @@ test.describe("picking in the phone's form", { tag: "@native" }, () => {
     expect(Math.abs((await topOf(inView)) - stood)).toBeLessThanOrEqual(
       SAME_PLACE_PX,
     );
+  });
+
+  test("keeps the page's end where it is while the picking bar slides in", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "Android's WebView is Chromium");
+    await holdScriptedAnimations(page);
+    await openLibrary(page);
+    await scrollTo(page, PAST_THE_END);
+    const last = seriesList(page)
+      .getByRole("listitem")
+      .filter({ hasText: LIBRARY.at(-1)?.title ?? "" });
+    await expect(last).toBeVisible();
+    await selectByLongPress(page, last);
+    await expect(pickingBar(page)).toBeAttached();
+
+    await scrollTo(page, PAST_THE_END);
+    const reached = await scrolledBy(page);
+    await finishMoves(page);
+    await framesPassed(page);
+
+    expect(await scrolledBy(page)).toBe(reached);
   });
 
   test("keeps the cover pressed as the only one picked while the covers move under the finger", async ({

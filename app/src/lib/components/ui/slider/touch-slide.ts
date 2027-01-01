@@ -188,7 +188,7 @@ export class TouchSlide {
     }
   };
 
-  /** bits-ui's slider has no pointercancel handler and would follow the next finger anywhere, so a pointerup on the document ends its drag. */
+  /** bits-ui's slider has no pointercancel handler, so a pointerup on the document ends its drag. */
   readonly #lose = (event: PointerEvent): void => {
     if (this.#touch?.pointerId !== event.pointerId) {
       return;

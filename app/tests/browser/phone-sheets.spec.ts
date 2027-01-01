@@ -153,6 +153,35 @@ test("keeps following the drag when another pointer lifts over the sheet", async
   await expect(sheet).toBeHidden();
 });
 
+test(
+  "goes back into place when another press lands before the drag was let go",
+  { tag: "@native" },
+  async ({ page }) => {
+    const sheet = await openViewOptions(page);
+    const before = await boxOf(sheet);
+
+    await pullDown(page, sheet, LONG_PULL);
+    await sheet.dispatchEvent("pointerdown", {
+      pointerId: OTHER_POINTER_ID,
+      pointerType: "pen",
+      isPrimary: true,
+      buttons: 1,
+    });
+    await settle(sheet);
+    expect((await boxOf(sheet)).y).toBeCloseTo(before.y, 0);
+
+    await sheet.dispatchEvent("pointerup", {
+      pointerId: OTHER_POINTER_ID,
+      pointerType: "pen",
+      isPrimary: true,
+    });
+    await letGoSlowly(page);
+    await settle(sheet);
+    expect((await boxOf(sheet)).y).toBeCloseTo(before.y, 0);
+    await expect(sheet).toBeVisible();
+  },
+);
+
 test("springs back at once when motion is reduced", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const sheet = await openViewOptions(page);

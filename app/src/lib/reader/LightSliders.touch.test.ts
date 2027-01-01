@@ -100,7 +100,11 @@ for (const { name, platform, width, height } of SCREENS) {
       { type: "pointercancel", down: -PAST_SLOP_PX },
     );
     document.dispatchEvent(
-      new PointerEvent("pointermove", { bubbles: true, clientX: 1 }),
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        pointerId: 7,
+        clientX: 1,
+      }),
     );
 
     expect(onChange).not.toHaveBeenCalled();
