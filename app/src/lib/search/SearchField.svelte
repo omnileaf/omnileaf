@@ -37,7 +37,7 @@
   const CLEAR_ICON_SIZE = 14;
   const ANDROID_CLEAR_ICON_SIZE = 24;
   const ANDROID_WIDE_FIELD =
-    "flex-1 gap-lg rounded-full border-0 bg-android-container-high ps-lg pe-md block-android-search-bar min-inline-none";
+    "flex-1 gap-lg rounded-full border-0 bg-android-container-high ps-lg pe-md block-auto min-block-android-search-bar min-inline-none";
 
   let {
     text,
@@ -228,7 +228,9 @@
         ? "-me-sm max-inline-2/3 min-inline-none"
         : isMac
           ? "scrollbar-none flex-nowrap overflow-x-auto max-inline-1/2 min-inline-none"
-          : "shrink-0 flex-nowrap"}
+          : platform === "android"
+            ? "max-inline-2/3 min-inline-none"
+            : "shrink-0 flex-nowrap"}
     />
   {/if}
   <Input
