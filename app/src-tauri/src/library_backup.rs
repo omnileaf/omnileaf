@@ -1162,7 +1162,7 @@ mod tests {
             .await
             .unwrap();
         let picture = router
-            .hold_cover_picture(std::io::Cursor::new(page))
+            .hold_cover_picture(router.begin_cover_pick(), std::io::Cursor::new(page))
             .await
             .unwrap();
         let before = library.export_backup(counted(), Vec::new()).await.unwrap();
