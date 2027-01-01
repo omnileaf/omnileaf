@@ -211,10 +211,13 @@ jobs:
         against: ${{ fromJSON(github.event_name == 'schedule' && '["itself", "last week"]' || '["base"]') }}
         include:
           - part: budgets 1/2
+            cache: budgets-1
             check: --step "listing speed" --step "cb7 first page speed" --step "rar first page speed" --step "scan speed" --step "cover speed" --step "page speed" --step "cropped page speed" --step "next book speed"
           - part: budgets 2/2
+            cache: budgets-2
             check: --skip "listing speed" --skip "cb7 first page speed" --skip "rar first page speed" --skip "scan speed" --skip "cover speed" --skip "page speed" --skip "cropped page speed" --skip "next book speed" --skip "library filter speed"
           - part: filter budgets
+            cache: budgets-filter
             check: --step "library filter speed"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -224,7 +227,7 @@ jobs:
 
       - uses: ./.github/actions/rust-gate
         with:
-          cache-key: budgets
+          cache-key: ${{ matrix.cache }}
           check-args: ${{ matrix.check }}
           compare-with: ${{ matrix.against }}
           base: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha || github.event.before }}
