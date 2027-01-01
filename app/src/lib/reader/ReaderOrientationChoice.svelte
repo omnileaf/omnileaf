@@ -19,7 +19,18 @@
     control?: SettingChoiceControl;
   } = $props();
   const isRow = $derived(control === "rows");
-  const isShort = $derived(isRow && currentPlatform() === "android");
+  const isIphoneRow = $derived(isRow && currentPlatform() === "ios");
+  const isShort = $derived(
+    isIphoneRow || (isRow && currentPlatform() === "android"),
+  );
+  const help = $derived.by(() => {
+    if (isIphoneRow) {
+      return undefined;
+    }
+    return isShort
+      ? m.reader_orientation_until_left()
+      : m.reader_orientation_help();
+  });
   const note = $derived(isRow ? SHEET_ROW_NOTE : "text-caption text-muted");
   const alert = $derived(
     isRow
@@ -50,14 +61,16 @@
   });
 </script>
 
-<div bind:this={field} data-reader-orientation>
+<div
+  bind:this={field}
+  data-reader-orientation
+  class={isIphoneRow ? "*:first:border-bs-0" : undefined}
+>
   {#if orientation.isSupported}
     <SettingChoice
       {control}
       label={isShort ? m.reader_orientation_row() : m.reader_orientation()}
-      note={isShort
-        ? m.reader_orientation_until_left()
-        : m.reader_orientation_help()}
+      note={help}
       noteClass={note}
       choices={[
         { value: "followDevice", label: m.reader_orientation_system() },
@@ -69,7 +82,10 @@
         orientation.choose(choice);
       }}
     >
-      <p role="status" class={[note, "empty:sr-only"]}>
+      <p
+        role="status"
+        class={[note, isIphoneRow ? "sr-only" : "empty:sr-only"]}
+      >
         {orientation.pending === undefined
           ? ""
           : m.reader_orientation_changing()}

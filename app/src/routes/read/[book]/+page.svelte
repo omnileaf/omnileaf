@@ -311,9 +311,7 @@
         bind:splitSpread
         {wayBack}
         {tapWindow}
-        orientation={data.appInfo.platform === "android"
-          ? orientation
-          : undefined}
+        orientation={isPointer(data.appInfo.platform) ? undefined : orientation}
         {leaveReader}
         {swiped}
         isHandingOff={keepsLoadingPage}

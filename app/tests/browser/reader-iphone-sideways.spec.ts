@@ -80,6 +80,7 @@ const MIDDLE = {
 const IN_THE_MIDDLE = {
   ...readerBackend(ON_IPHONE),
   openBook: () => ({ ...readerBook(MIDDLE), bookmarkedPages: [2, 5] }),
+  screenOrientationSupported: () => true,
 };
 
 testOnlyInItsWebview("ios");
@@ -670,6 +671,28 @@ test.describe("an iPhone on its side", { tag: "@native" }, () => {
           "true",
         );
         await expect(note).toHaveValue("A lantern in the tower");
+      }
+    });
+
+    test("keeps the settings and the way chosen for the screen", async ({
+      page,
+    }) => {
+      await openPaged(page);
+      await openSettings(page);
+      await readingSettingsTab(page, "Controls").click();
+      const row = sheet(page).getByRole("combobox", {
+        name: "Orientation",
+        exact: true,
+      });
+      await row.click();
+      await page.getByRole("option", { name: "Landscape" }).click();
+
+      for (const size of [ON_ITS_SIDE, UPRIGHT]) {
+        await page.setViewportSize(size);
+        await expect(row).toHaveText("Landscape");
+        await row.scrollIntoViewIfNeeded();
+        await expect(row).toBeInViewport({ ratio: 1 });
+        expect(await isUncovered(row)).toBe(true);
       }
     });
 
