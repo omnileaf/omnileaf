@@ -72,12 +72,12 @@ struct Approved {
     seen: SeenBook,
 }
 
-/// A book with a crop that another app may be reading until `ends`; one shared by an earlier process has no token here.
+/// A book with a crop that another app may be reading until `ends`, or else until the share is forgotten; one shared by an earlier process has no token here.
 #[derive(Debug)]
 struct SharedBook {
     token: Option<String>,
     seen: SeenBook,
-    ends: Instant,
+    ends: Option<Instant>,
 }
 
 impl Slot {
@@ -125,8 +125,8 @@ impl PanelPreviews {
         slot.hide();
     }
 
-    /// Watches the preview's book until `ends`, while an app may read the crop, and answers with that book, or None once the preview was taken back.
-    pub fn share(&self, token: &str, ends: Instant) -> Option<SeenBook> {
+    /// Watches the preview's book until `ends`, or else until the share is forgotten, and answers with that book, or None once the preview was taken back.
+    pub fn share(&self, token: &str, ends: Option<Instant>) -> Option<SeenBook> {
         let mut slot = self.slot();
         slot.drop_expired(Instant::now());
         let seen = slot.live(token)?.seen;
@@ -138,17 +138,25 @@ impl PanelPreviews {
         Some(seen)
     }
 
+    /// Answers false once the share was taken back or is no longer watched.
+    pub fn is_shared(&self, token: &str) -> bool {
+        let mut slot = self.slot();
+        slot.drop_expired(Instant::now());
+        let mut tokens = slot.shared.iter().map(|shared| shared.token.as_deref());
+        tokens.any(|shared| shared == Some(token))
+    }
+
     /// Watches the book of a share that an earlier process of the app made.
     pub fn watch_left_over(&self, seen: SeenBook, ends: Instant) {
         self.slot().shared.push(SharedBook {
             token: None,
             seen,
-            ends,
+            ends: Some(ends),
         });
     }
 
-    /// Forgets a share that no app was given.
-    pub fn share_failed(&self, token: &str) {
+    /// Forgets a share that no app was given, or that has ended.
+    pub fn forget_share(&self, token: &str) {
         self.slot()
             .shared
             .retain(|shared| shared.token.as_deref() != Some(token));
@@ -265,7 +273,8 @@ impl Slot {
 
     fn drop_expired(&mut self, now: Instant) {
         self.preview.take_if(|shown| shown.preview.expires <= now);
-        self.shared.retain(|shared| shared.ends > now);
+        self.shared
+            .retain(|shared| shared.ends.is_none_or(|ends| ends > now));
     }
 }
 
@@ -508,7 +517,7 @@ mod tests {
         let previews = approved("approved");
         let book = opening(3).book;
         let now = Instant::now();
-        assert!(previews.share("approved", now + LIFETIME).is_some());
+        assert!(previews.share("approved", Some(now + LIFETIME)).is_some());
         assert!(previews.finish("approved"));
 
         previews.revoke();
@@ -522,10 +531,46 @@ mod tests {
     #[test]
     fn hiding_a_shared_book_ends_its_watch() {
         let previews = approved("approved");
-        previews.share("approved", Instant::now() + LIFETIME);
+        previews.share("approved", Some(Instant::now() + LIFETIME));
 
         previews.hide();
 
+        assert_eq!(watched(&previews), []);
+    }
+
+    #[test]
+    fn a_share_is_open_until_it_is_taken_back_or_over() {
+        let shared = || {
+            let previews = approved("approved");
+            previews.share("approved", Some(Instant::now() + LIFETIME));
+            assert!(previews.finish("approved"));
+            previews
+        };
+        let (open, hidden, veiled, over) = (shared(), shared(), shared(), shared());
+
+        hidden.hide();
+        assert!(ends_at(&veiled, Some(Veil::LeftOut)));
+        over.drop_expired(Instant::now() + LIFETIME);
+
+        assert!(open.is_shared("approved"));
+        assert!(!open.is_shared("another"));
+        for previews in [hidden, veiled, over, approved("approved")] {
+            assert!(!previews.is_shared("approved"));
+        }
+    }
+
+    #[test]
+    fn a_share_without_an_end_is_watched_until_it_is_forgotten() {
+        let previews = approved("approved");
+        previews.share("approved", None);
+        assert!(previews.finish("approved"));
+        previews.drop_expired(Instant::now() + LIFETIME * 60);
+        let while_open = (previews.is_shared("approved"), watched(&previews));
+
+        previews.forget_share("approved");
+
+        assert_eq!(while_open, (true, vec![opening(3).book]));
+        assert!(!previews.is_shared("approved"));
         assert_eq!(watched(&previews), []);
     }
 
@@ -597,7 +642,7 @@ mod tests {
 
         let _ = previews.follow_veils(
             |_| {
-                previews.share("approved", Instant::now() + LIFETIME);
+                previews.share("approved", Some(Instant::now() + LIFETIME));
                 previews.finish("approved");
                 Some(Veil::Blurred)
             },
@@ -647,7 +692,7 @@ mod tests {
         let previews = cropped_while(Veil::LeftOut);
         assert!(!ends_at(&previews, Some(Veil::Blurred)));
 
-        let shared = previews.share("approved", Instant::now() + LIFETIME);
+        let shared = previews.share("approved", Some(Instant::now() + LIFETIME));
         assert!(previews.finish("approved"));
 
         assert_eq!(shared.map(|seen| seen.veil), Some(Veil::Blurred));
@@ -662,7 +707,7 @@ mod tests {
 
         assert!(
             previews
-                .share("approved", Instant::now() + LIFETIME)
+                .share("approved", Some(Instant::now() + LIFETIME))
                 .is_none()
         );
         assert_eq!(watched(&previews), []);
@@ -689,16 +734,16 @@ mod tests {
     #[test]
     fn a_share_no_app_was_given_ends_only_its_own_watch() {
         let previews = approved("given");
-        let ends = Instant::now() + LIFETIME;
+        let ends = Some(Instant::now() + LIFETIME);
         previews.share("given", ends);
         let crop = previews.begin(source(3), Veil::Shown).unwrap();
         assert!(crop.approve(preview("failed")));
         previews.share("failed", ends);
         assert!(previews.finish("failed"));
 
-        previews.share_failed("failed");
+        previews.forget_share("failed");
         let watched_then = watched(&previews);
-        previews.share_failed("given");
+        previews.forget_share("given");
 
         assert_eq!(watched_then, [opening(3).book]);
         assert_eq!(watched(&previews), []);

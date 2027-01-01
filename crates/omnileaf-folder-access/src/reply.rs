@@ -15,6 +15,19 @@ pub struct ReopenedFolder {
     refreshed: Option<Vec<u8>>,
 }
 
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "ending", rename_all = "camelCase")]
+pub enum HandOver {
+    Saved {
+        place: PathBuf,
+    },
+    Shared,
+    Cancelled,
+    /// The app closed the screen before the file was taken.
+    Closed,
+    Failed,
+}
+
 impl From<PickedFolder> for RootLocator {
     fn from(folder: PickedFolder) -> Self {
         Self::AppleBookmark {
@@ -66,6 +79,37 @@ mod tests {
         let picked = serde_json::from_str::<Option<PickedFolder>>(r#"{"path":"/Comics"}"#);
 
         assert!(picked.is_err());
+    }
+
+    #[test]
+    fn a_saved_file_is_answered_with_its_place() {
+        let reply = r#"{"ending":"saved","place":"/private/var/mobile/Comics/Panel.png"}"#;
+
+        let handed: HandOver = serde_json::from_str(reply).unwrap();
+
+        let place = PathBuf::from("/private/var/mobile/Comics/Panel.png");
+        assert_eq!(handed, HandOver::Saved { place });
+    }
+
+    #[test]
+    fn a_save_without_a_place_is_refused() {
+        let handed = serde_json::from_str::<HandOver>(r#"{"ending":"saved"}"#);
+
+        assert!(handed.is_err());
+    }
+
+    #[test]
+    fn every_other_ending_is_answered_by_its_name() {
+        let replies = [
+            (r#"{"ending":"shared"}"#, HandOver::Shared),
+            (r#"{"ending":"cancelled"}"#, HandOver::Cancelled),
+            (r#"{"ending":"closed"}"#, HandOver::Closed),
+            (r#"{"ending":"failed"}"#, HandOver::Failed),
+        ];
+
+        for (reply, ending) in replies {
+            assert_eq!(serde_json::from_str::<HandOver>(reply).unwrap(), ending);
+        }
     }
 
     #[test]

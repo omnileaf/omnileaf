@@ -1036,6 +1036,8 @@ export function sampleBackend(
   const updates = sampleUpdates(
     scenario.platform === "android" ? scenario.updates : "none",
   );
+  const sharesPanels =
+    scenario.platform === "android" || scenario.platform === "ios";
   const hasOwnFolders = content.linkedFolders.length > 0;
   const folderOf = (series: SampleSeries): LinkedFolder | undefined =>
     hasOwnFolders
@@ -3617,10 +3619,7 @@ export function sampleBackend(
         : { kind: "wholePage", size };
     },
     pageCameTooLate: () => false,
-    panelExportCapabilities: () => ({
-      save: scenario.platform !== "ios",
-      share: scenario.platform === "android",
-    }),
+    panelExportCapabilities: () => ({ save: true, share: sharesPanels }),
     previewPanelExport: async (request) => {
       panelPreview = undefined;
       const id = ++panelPreviewId;
@@ -3661,7 +3660,7 @@ export function sampleBackend(
       return "saved";
     },
     sharePanelExport: (token) => {
-      if (scenario.platform !== "android") {
+      if (!sharesPanels) {
         return "unavailable";
       }
       if (!currentPanel(token)) {

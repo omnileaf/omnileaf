@@ -1,3 +1,4 @@
+import FileHandOver
 import FolderBookmarks
 import Foundation
 @preconcurrency import Tauri
@@ -19,6 +20,31 @@ struct PickedFolder: Encodable {
 struct ReopenedFolder: Encodable {
   let path: String
   let refreshed: [UInt8]?
+}
+
+struct FileArgs: Decodable {
+  let path: String
+}
+
+struct ClosingArgs: Decodable {
+  let evenIfChosen: Bool
+}
+
+struct HandedOver: Encodable {
+  let ending: String
+  let place: String?
+
+  init(_ ending: FileHandOver.Ending) {
+    place = if case .saved(let place) = ending { place } else { nil }
+    self.ending =
+      switch ending {
+      case .saved: "saved"
+      case .shared: "shared"
+      case .cancelled: "cancelled"
+      case .closed: "closed"
+      case .failed: "failed"
+      }
+  }
 }
 
 final class FolderAccessPlugin: Plugin {
@@ -65,6 +91,56 @@ final class FolderAccessPlugin: Plugin {
       invoke.reject(error.localizedDescription)
     }
   }
+
+  @objc public func exportFile(_ invoke: Invoke) {
+    handOver(invoke) { file, presenter, answer in
+      HandOverScreen.askForPlace(of: file, over: presenter, answer: answer)
+    }
+  }
+
+  @objc public func shareFile(_ invoke: Invoke) {
+    handOver(invoke) { file, presenter, answer in
+      HandOverScreen.share(file, over: presenter, answer: answer)
+    }
+  }
+
+  @objc public func closeHandOver(_ invoke: Invoke) {
+    do {
+      let args = try invoke.parseArgs(ClosingArgs.self)
+      DispatchQueue.main.async {
+        HandOverScreen.close(evenIfChosen: args.evenIfChosen)
+        invoke.resolve()
+      }
+    } catch {
+      invoke.reject(error.localizedDescription)
+    }
+  }
+
+  private func handOver(
+    _ invoke: Invoke,
+    on show:
+      @escaping @MainActor @Sendable (
+        URL, UIViewController, @escaping (FileHandOver.Ending) -> Void
+      ) -> Void
+  ) {
+    do {
+      let file = URL(fileURLWithPath: try invoke.parseArgs(FileArgs.self).path)
+      let manager = self.manager
+      DispatchQueue.main.async {
+        guard let root = manager.viewController,
+          FileManager.default.fileExists(atPath: file.path)
+        else {
+          invoke.resolve(HandedOver(.failed))
+          return
+        }
+        show(file, root.topmostPresented) { ending in
+          invoke.resolve(HandedOver(ending))
+        }
+      }
+    } catch {
+      invoke.reject(error.localizedDescription)
+    }
+  }
 }
 
 /// Presents full screen so the picker can't be swiped away without an answer.
@@ -87,17 +163,13 @@ final class FolderPicker: NSObject, UIDocumentPickerDelegate {
     guard shown == nil else {
       return false
     }
-    var presenter = root
-    while let presented = presenter.presentedViewController {
-      presenter = presented
-    }
     let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
     picker.allowsMultipleSelection = false
     picker.modalPresentationStyle = .fullScreen
     let delegate = FolderPicker(picker, finish: finish)
     picker.delegate = delegate
     shown = delegate
-    presenter.present(picker, animated: true)
+    root.topmostPresented.present(picker, animated: true)
     return true
   }
 

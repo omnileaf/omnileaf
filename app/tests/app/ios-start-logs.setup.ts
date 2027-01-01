@@ -1,5 +1,6 @@
 import { afterAll } from "vitest";
 
+import { saveAppCrashReports } from "./app-crash-reports.ts";
 import { capability } from "./app-under-test.ts";
 import { APP_START_FILES, fileNameFor, specName } from "./failed-screen.ts";
 import { lookFirstAtFailures } from "./first-look.ts";
@@ -27,6 +28,7 @@ afterAll(async ({}, file) => {
   const spec = specName(file.name);
   const span = startLogsSpan(startedAt, Date.now());
   await saveMacState(spec);
+  await saveAppCrashReports(spec, startedAt);
   await saveStartLogs({
     sources: simulatorAndMacLogs(capability("appium:udid")),
     span,

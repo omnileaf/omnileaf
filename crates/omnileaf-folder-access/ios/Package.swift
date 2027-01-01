@@ -17,6 +17,7 @@ let package = Package(
       dependencies: [
         .product(name: "Tauri", package: "Tauri"),
         .product(name: "FolderBookmarks", package: "FolderBookmarks"),
+        .product(name: "FileHandOver", package: "FolderBookmarks"),
       ],
       path: "Sources/FolderAccessPlugin")
   ]

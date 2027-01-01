@@ -44,6 +44,6 @@ pub use grants::{PersistedGrant, grants_to_release};
 #[cfg(any(target_os = "android", target_os = "linux"))]
 pub use handed_document::{DocumentUri, HandedDocument};
 #[cfg(target_os = "ios")]
-pub use ios::{FolderAccess, init};
-pub use reply::{PickedFolder, ReopenedFolder};
+pub use ios::{FolderAccess, HandOverScreen, init};
+pub use reply::{HandOver, PickedFolder, ReopenedFolder};
 pub use tree_messages::{FolderToWrite, LinkedBefore};
