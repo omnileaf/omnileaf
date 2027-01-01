@@ -2726,7 +2726,8 @@
     platform !== "android" ||
       (!isOffPages &&
         !controls.isHeld &&
-        !isSpeedOpen &&
+        !isModalOpen() &&
+        !reportCapture.isActive &&
         (isStripShown || isFramed)),
   );
 

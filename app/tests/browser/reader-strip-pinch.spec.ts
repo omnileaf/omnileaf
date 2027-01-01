@@ -32,6 +32,8 @@ const OPEN_GAP = 150;
 const LARGER = 1.5;
 const LOCKED = { "maximum-scale": "1", "user-scalable": "no" };
 const PINCHED = 2;
+/** Slow enough for a whole pinch to pass while a sheet closes. */
+const SLOWED = 0.02;
 const FINGERS_ONLY = "only a phone or tablet takes two fingers";
 const ANDROID_ONLY =
   "real touches go through Chromium's DevTools protocol, and only Android's own pinch is held to the pages";
@@ -295,6 +297,36 @@ test.describe("the browser's pinch in the reader", { tag: "@native" }, () => {
     });
   }
 
+  test.describe("with motion", () => {
+    test.use({ reducedMotion: "no-preference" });
+
+    test("leaves the screen alone under Reading settings still closing over a strip", async ({
+      page,
+    }) => {
+      await openStrip(page);
+      const session = await page.context().newCDPSession(page);
+      await session.send("Animation.enable");
+      await pressControl(settingsButton(page), "tap");
+      const sheet = page.getByRole("dialog", { name: "Reading settings" });
+      await settle(sheet);
+      await session.send("Animation.setPlaybackRate", { playbackRate: SLOWED });
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveAttribute("data-state", "closed");
+
+      await pinchAt(page, { x: 40, y: 160 });
+
+      await expect(sheet).toHaveAttribute("data-state", "closed");
+      expect(await scaleOf(page)).toBe(1);
+
+      await session.send("Animation.setPlaybackRate", { playbackRate: 1 });
+      await expect(sheet).toHaveCount(0);
+      await framesPassed(page);
+      await pinchMiddle(page);
+
+      expect(await scaleOf(page)).toBeGreaterThan(LARGER);
+    });
+  });
+
   test("shows Reading settings at their own size over a pinched strip", async ({
     page,
   }) => {
@@ -309,6 +341,37 @@ test.describe("the browser's pinch in the reader", { tag: "@native" }, () => {
       page.getByRole("dialog", { name: "Reading settings" }),
     ).toBeVisible();
     await expect.poll(() => scaleOf(page)).toBe(1);
+  });
+
+  test.describe("when something goes wrong", () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        openBook: () => tallStripBook(),
+        offerInterfaceErrorReport: ({ message }) => ({
+          origin: "interface",
+          details: message,
+        }),
+      } satisfies FakeBackend,
+    });
+
+    test("shows the crash report at its own size over a pinched strip, and leaves it alone", async ({
+      page,
+    }) => {
+      await openStrip(page);
+      await pinchMiddle(page);
+      expect(await scaleOf(page)).toBeGreaterThan(LARGER);
+
+      await page.evaluate(() => {
+        reportError(new Error("The strip lost its place"));
+      });
+
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+      await expect.poll(() => scaleOf(page)).toBe(1);
+      await pinchMiddle(page);
+
+      expect(await scaleOf(page)).toBe(1);
+    });
   });
 
   test("leaves Up next alone after a pinched strip", async ({ page }) => {
