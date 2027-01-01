@@ -27,8 +27,10 @@ const SPEED_STEP: &str = "speed";
 const CPUINFO: &str = "/proc/cpuinfo";
 const NOTHING_TO_COMPARE: &str = "nothing to compare with: ";
 const SUMMARY_FILE: &str = "GITHUB_STEP_SUMMARY";
-/// Enough failed tests, or slower ones within their budgets, to show what a change slowed down. Measuring all the rest again could run into the job's time limit.
-const TESTS_THAT_SETTLE_A_STEP: usize = 3;
+/// How often both sides of a Rust step are measured in the trial, whatever the first readings say.
+const TRIAL_ROUNDS_OF_A_TEST: usize = 5;
+/// How often both sides of the interface are measured in the trial, whatever the first readings say.
+const TRIAL_ROUNDS_OF_THE_INTERFACE: usize = 6;
 
 const INTERFACE: Step = Step {
     name: "interface speed",
@@ -166,23 +168,21 @@ impl<B: Bench> Comparing<'_, B> {
     }
 
     fn measure_again(&mut self, tests: &BTreeSet<String>) -> io::Result<()> {
-        self.measure(Side::Branch, tests)?;
-        self.measure(Side::Main, tests)?;
-        self.judge(tests)
-    }
-
-    fn leave_unsettled(&mut self, tests: &BTreeSet<String>) -> io::Result<()> {
-        for test in tests {
-            let compared = self.comparison().verdict_of(test).compared;
-            self.learn(Verdict {
-                reported: vec![format!(
-                    "may be slower too, but not measured again to save time: {test}"
-                )],
-                compared,
-                ..Verdict::default()
-            })?;
+        let rounds = if self.bench.can_time_one_test(self.step) {
+            TRIAL_ROUNDS_OF_A_TEST
+        } else {
+            TRIAL_ROUNDS_OF_THE_INTERFACE
+        };
+        for round in 1..rounds {
+            let (first, second) = if round % 2 == 1 {
+                (Side::Branch, Side::Main)
+            } else {
+                (Side::Main, Side::Branch)
+            };
+            self.measure(first, tests)?;
+            self.measure(second, tests)?;
         }
-        Ok(())
+        self.judge(tests)
     }
 }
 
@@ -209,33 +209,8 @@ fn compare(bench: &impl Bench, step: &Step, processor: &Processor) -> io::Result
         ))?,
     }
     comparing.measure(Side::Branch, &every_test)?;
-    let over_budget = comparing.comparison().doubtful_over_budget();
-    let slower = &comparing.comparison().doubtful_within_budget() - &over_budget;
-    let doubtful = &over_budget | &slower;
-    let settled = &comparing.comparison().tests() - &doubtful;
-    comparing.judge(&settled)?;
-    if !bench.can_time_one_test(step) {
-        if !doubtful.is_empty() {
-            comparing.measure_again(&doubtful)?;
-        }
-        return Ok(comparing.verdict);
-    }
-    let only_reported = slower
-        .into_iter()
-        .enumerate()
-        .map(|(earlier, test)| (test, earlier < TESTS_THAT_SETTLE_A_STEP));
-    for (test, is_worth_it) in over_budget
-        .into_iter()
-        .map(|test| (test, true))
-        .chain(only_reported)
-    {
-        let test = BTreeSet::from([test]);
-        if is_worth_it && comparing.red_tests < TESTS_THAT_SETTLE_A_STEP {
-            comparing.measure_again(&test)?;
-        } else {
-            comparing.leave_unsettled(&test)?;
-        }
-    }
+    let every_name = comparing.comparison().tests();
+    comparing.measure_again(&every_name)?;
     Ok(comparing.verdict)
 }
 

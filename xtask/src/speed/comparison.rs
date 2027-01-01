@@ -12,7 +12,7 @@ const DOUBTFUL_TIMES_MAIN: f64 = 1.05;
 /// A test of fewer cases strays by more than the limit too often for the middle of them to be held to it.
 const FEWEST_CASES_FOR_A_MIDDLE: usize = 10;
 /// The processors the budgets were set on and one at least as fast, which a budget holds on whatever main takes.
-const BUDGET_PROCESSORS: [&str; 3] = ["EPYC 9V45", "EPYC 9V74", "Xeon(R) 6973P"];
+const BUDGET_PROCESSORS: [&str; 1] = ["none in the trial"];
 const UNNAMED_PROCESSOR: &str = "a processor that gives no name";
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -117,14 +117,24 @@ test("draws every section of a library grouped by three hundred writers within t
   await page.addInitScript(noteTheListingAnswer, LISTING_COMMAND);
   await page.addInitScript(timeEverySectionDrawn, WRITER_COUNT);
   const timings: number[] = [];
+  const added: string[] = [];
+  await page.addInitScript((by) => {
+    localStorage.setItem("trial-slowed-by", by);
+  }, process.env["TRIAL_SLOWED_BY"] ?? "");
 
   for (let opening = 0; opening < WARM_UP_OPENINGS; opening += 1) {
     await drawTheGroupedLibraryTimed(page);
   }
   for (let opening = 0; opening < OPENINGS; opening += 1) {
     timings.push(await drawTheGroupedLibraryTimed(page));
+    added.push(
+      await page.evaluate(
+        () => document.documentElement.dataset["trialAdded"] ?? "0",
+      ),
+    );
   }
 
+  process.stdout.write(`trial slowdown added ms ${added.join(", ")}\n`);
   await expect(
     page.getByRole("region", { name: writerName(WRITER_COUNT) }),
   ).toBeAttached();
