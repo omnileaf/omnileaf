@@ -18,8 +18,11 @@
   const ICON_CLASS =
     "pointer-events-none absolute inset-e-pill-inline text-muted";
 
-  const FIELD =
-    "flex-1 appearance-none rounded-select border border-select-edge bg-select ps-md pe-select-end text-label text-ellipsis block-panel-field min-inline-none macos:shadow-raised windows:border-be-windows-stroke-strong";
+  const platform = currentPlatform();
+  const FIELD = cn(
+    "flex-1 appearance-none rounded-select border border-select-edge bg-select ps-md pe-select-end text-label text-ellipsis block-panel-field min-inline-none macos:shadow-raised windows:border-be-windows-stroke-strong",
+    platform === "linux" && "block-auto py-xs min-block-panel-field",
+  );
 
   type FieldAttributes = SelectName & {
     readonly id?: string;
@@ -55,7 +58,6 @@
     onChoiceSettled?: () => void;
   } = $props();
 
-  const platform = currentPlatform();
   const drawsItsOwnMenu = $derived(usesAppMenu || platform === "android");
   const drawsMaterialArrow = $derived(
     icon === undefined && platform === "android",

@@ -124,6 +124,13 @@ export const MAC_INSPECTOR_PANEL = {
   reset: { variant: "secondary", size: "small" },
 } as const;
 
+export const LINUX_FILTER = {
+  heading: "text-small font-semibold text-muted",
+  following: "pbs-md",
+  chipGroup: "flex flex-wrap gap-x-sm gap-y-md",
+  moreChip: "border-field bg-input-fill hover:bg-hover",
+} as const;
+
 export const DOCKED_PANEL = {
   aside:
     "sticky inset-bs-docked-top flex flex-col self-start border-s border-sidebar-edge bg-sidebar block-docked-fill",
@@ -137,4 +144,11 @@ export const DOCKED_PANEL = {
     look: "text",
     class: "rounded-badge px-sm text-small block-panel-button",
   },
+} as const;
+
+/** Stands beside the whole page under its header, so its head is ruled off at rest too. */
+export const LINUX_DOCKED_PANEL = {
+  ...DOCKED_PANEL,
+  head: "flex items-center gap-md border-be border-border px-lg pbs-lg pbe-md",
+  foot: "px-lg pbs-md pbe-md",
 } as const;

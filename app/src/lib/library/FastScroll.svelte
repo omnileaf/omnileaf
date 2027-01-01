@@ -111,6 +111,9 @@
     const range = scroller.scrollHeight - scroller.clientHeight;
     const box = scroller.getBoundingClientRect();
     const isPage = scroller === document.scrollingElement;
+    const coversEnd =
+      anchor.closest("[data-beside-panel]")?.getBoundingClientRect().right ??
+      box.right;
     const top = isPage ? 0 : box.top;
     const coversTop =
       anchor.getBoundingClientRect().top - top + scroller.scrollTop;
@@ -126,7 +129,7 @@
       frame: {
         top: top + aboveTrack,
         height: scroller.clientHeight - aboveTrack - underBar,
-        end: isPage ? 0 : document.documentElement.clientWidth - box.right,
+        end: isPage ? 0 : document.documentElement.clientWidth - coversEnd,
       },
       fraction: range <= 0 ? 0 : scroller.scrollTop / range,
       isLong:

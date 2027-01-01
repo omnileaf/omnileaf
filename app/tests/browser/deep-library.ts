@@ -64,7 +64,11 @@ export async function scrollToTop(
             const view = main.getBoundingClientRect();
             const covered = Math.max(
               view.top,
-              ...[...main.children]
+              ...[
+                ...main.querySelectorAll(
+                  ":scope > *, [data-page-wrapper] [data-page-wrapper] > *",
+                ),
+              ]
                 .filter((bar) => getComputedStyle(bar).position === "sticky")
                 .map((bar) => bar.getBoundingClientRect())
                 .filter((bar) => bar.top < view.top + view.height / 2)
@@ -90,7 +94,11 @@ export function bottomOfBars(page: Page): Promise<number> {
     const view = main.getBoundingClientRect();
     return Math.max(
       view.top,
-      ...[...main.children]
+      ...[
+        ...main.querySelectorAll(
+          ":scope > *, [data-page-wrapper] [data-page-wrapper] > *",
+        ),
+      ]
         .filter((bar) => getComputedStyle(bar).position === "sticky")
         .map((bar) => bar.getBoundingClientRect())
         .filter((bar) => bar.top < view.top + view.height / 2)
@@ -148,6 +156,19 @@ export async function expectKept(
 ): Promise<void> {
   await expect
     .poll(async () => Math.abs((await rowOf(page, number)).top - top))
+    .toBeLessThanOrEqual(SLACK_PX);
+}
+
+/** Expects the row where it was, or right under the bars where they have grown over that place. */
+export async function expectKeptInSight(
+  page: Page,
+  { number, top }: Anchor,
+): Promise<void> {
+  await expect
+    .poll(async () => {
+      const inSight = Math.max(top, await bottomOfBars(page));
+      return Math.abs((await rowOf(page, number)).top - inSight);
+    })
     .toBeLessThanOrEqual(SLACK_PX);
 }
 

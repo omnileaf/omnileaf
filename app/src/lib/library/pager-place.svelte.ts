@@ -2,6 +2,7 @@ import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 import { SvelteMap } from "svelte/reactivity";
 
+import { pagePartHoldersOf, pagePartsOf } from "#lib/page/page-parts.ts";
 import { laidOutSize, shownScaleOf } from "#lib/page/shown-scale.ts";
 import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
 
@@ -34,12 +35,14 @@ export class PagerPlace {
     });
     const observeEveryPart = (): void => {
       resized.disconnect();
-      for (const part of [screen, pager, ...screen.children]) {
+      for (const part of [screen, pager, ...pagePartsOf(screen)]) {
         resized.observe(part);
       }
     };
     const regrouped = new MutationObserver(observeEveryPart);
-    regrouped.observe(screen, { childList: true });
+    for (const holder of pagePartHoldersOf(screen)) {
+      regrouped.observe(holder, { childList: true });
+    }
     observeEveryPart();
     const stopFollowingScroll = on(
       screen,

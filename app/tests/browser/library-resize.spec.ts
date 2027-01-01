@@ -193,7 +193,11 @@ async function recordPainted(page: Page, followed?: number): Promise<Painted> {
       const view = main.getBoundingClientRect();
       const bars = Math.max(
         view.top,
-        ...[...main.children]
+        ...[
+          ...main.querySelectorAll(
+            ":scope > *, [data-page-wrapper] [data-page-wrapper] > *",
+          ),
+        ]
           .filter((bar) => getComputedStyle(bar).position === "sticky")
           .map((bar) => bar.getBoundingClientRect())
           .filter((bar) => bar.top < view.top + view.height / 2)
@@ -425,7 +429,11 @@ async function scrollToSeries(
             return Number.POSITIVE_INFINITY;
           }
           const bars = Math.max(
-            ...[...main.children]
+            ...[
+              ...main.querySelectorAll(
+                ":scope > *, [data-page-wrapper] [data-page-wrapper] > *",
+              ),
+            ]
               .filter((bar) => getComputedStyle(bar).position === "sticky")
               .map((bar) => bar.getBoundingClientRect())
               .filter((bar) => bar.top < main.clientHeight / 2)

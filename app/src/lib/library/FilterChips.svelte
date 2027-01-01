@@ -135,7 +135,7 @@
     <Button
       type="button"
       look="quiet"
-      class="shrink-0 rounded-control px-sm text-small block-auto min-block-search-chip touch:touch-target-around"
+      class="shrink-0 rounded-control px-sm text-small block-auto min-block-search-chip linux:font-medium linux:text-foreground touch:touch-target-around"
       onclick={onClearAll}
     >
       {m.library_clear_all()}

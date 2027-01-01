@@ -79,6 +79,27 @@ test("moves the pager's top when something new is put above it", async () => {
   stop();
 });
 
+test("follows what sits above the pager inside a wrapper that draws no box", async () => {
+  const { screen, above, pager } = screenWithAPager();
+  const wrapper = document.createElement("div");
+  wrapper.dataset.pageWrapper = "";
+  wrapper.style.display = "contents";
+  wrapper.append(...screen.children);
+  screen.append(wrapper);
+  const place = new PagerPlace();
+  const stop = place.follow(pager);
+  await expect.poll(() => place.top).toBe(PADDING_PX + ABOVE_PX);
+
+  above.style.blockSize = `${String(ABOVE_PX + GROWN_PX)}px`;
+  await expect.poll(() => place.top).toBe(PADDING_PX + ABOVE_PX + GROWN_PX);
+  const banner = document.createElement("div");
+  banner.style.cssText = `flex-shrink:0;block-size:${String(GROWN_PX)}px`;
+  wrapper.prepend(banner);
+
+  await expect.poll(() => place.top).toBe(PADDING_PX + ABOVE_PX + 2 * GROWN_PX);
+  stop();
+});
+
 test("shifts a page beside by the distance between this scroll and the one it lands on", async () => {
   const { screen, pager } = screenWithAPager();
   const place = new PagerPlace();

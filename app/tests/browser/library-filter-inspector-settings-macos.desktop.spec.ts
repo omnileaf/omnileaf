@@ -419,18 +419,22 @@ for (const platform of ["windows", "linux"] as const) {
       const only = panel.getByRole("radio", { name: "Only" }).first();
       expect((await boxOf(only)).height).toBeGreaterThan(SEGMENTED_HEIGHT);
     });
-
-    test("keeps Smart filters as plain text under the Filter heading", async ({
-      page,
-    }) => {
-      const panel = await openInspector(page);
-
-      await expect(
-        panel.getByRole("heading", { name: "Smart filters" }),
-      ).toHaveCount(0);
-      await expect(
-        panel.getByText("Smart filters", { exact: true }),
-      ).toBeVisible();
-    });
   });
 }
+
+test.describe("keeping its look on windows", () => {
+  test.use({ platform: "windows" });
+
+  test("keeps Smart filters as plain text under the Filter heading", async ({
+    page,
+  }) => {
+    const panel = await openInspector(page);
+
+    await expect(
+      panel.getByRole("heading", { name: "Smart filters" }),
+    ).toHaveCount(0);
+    await expect(
+      panel.getByText("Smart filters", { exact: true }),
+    ).toBeVisible();
+  });
+});

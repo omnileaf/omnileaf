@@ -62,7 +62,9 @@
     </span>
     <ButtonGroup
       aria-labelledby={labelId}
-      class={isInspector ? "gap-sm inline-full" : "inline-setting-control"}
+      class={isInspector
+        ? "gap-sm inline-full"
+        : "inline-setting-control linux:items-center"}
     >
       <NativeSelect
         aria-labelledby={labelId}
