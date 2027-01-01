@@ -7,7 +7,7 @@ use std::{
     env,
     fmt::{self, Display, Formatter},
     fs::{self, OpenOptions},
-    io::Write,
+    io::{self, Write},
     path::PathBuf,
 };
 
@@ -27,6 +27,8 @@ const SPEED_STEP: &str = "speed";
 const CPUINFO: &str = "/proc/cpuinfo";
 const NOTHING_TO_COMPARE: &str = "nothing to compare with: ";
 const SUMMARY_FILE: &str = "GITHUB_STEP_SUMMARY";
+/// Enough failed tests, or slower ones within their budgets, to show what a change slowed down. Measuring all the rest again could run into the job's time limit.
+const TESTS_THAT_SETTLE_A_STEP: usize = 3;
 
 const INTERFACE: Step = Step {
     name: "interface speed",
@@ -66,95 +68,175 @@ struct Timed {
 trait Bench {
     fn has(&self, side: Side, step: &Step) -> anyhow::Result<bool>;
 
+    fn can_time_one_test(&self, step: &Step) -> bool;
+
+    /// Says what is known already, so that the log names it even if the job is stopped.
+    fn tell(&self, line: &str) -> io::Result<()>;
+
     /// Runs only the named tests, or every one of the step when none are named.
     fn time(&self, side: Side, step: &Step, tests: &BTreeSet<String>) -> anyhow::Result<Timed>;
 }
 
-/// One step's readings on both sides, and what went wrong while taking them.
-#[derive(Default)]
-struct Measurements {
+/// One step being timed on both sides, each of its tests judged as soon as it has been measured often enough.
+struct Comparing<'a, B> {
+    bench: &'a B,
+    step: &'a Step,
+    processor: &'a Processor,
     branch: Readings,
     main: Readings,
-    problems: BTreeSet<String>,
+    verdict: Verdict,
+    red_tests: usize,
 }
 
-impl Measurements {
-    fn take(&mut self, bench: &impl Bench, side: Side, step: &Step, tests: &BTreeSet<String>) {
-        let name = step.name;
-        let (readings, nothing_to_compare) = match side {
-            Side::Branch => (&mut self.branch, ""),
-            Side::Main => (&mut self.main, NOTHING_TO_COMPARE),
-        };
-        let timed = match bench.time(side, step, tests) {
-            Ok(timed) => timed,
-            Err(error) => {
-                self.problems.insert(format!(
-                    "{nothing_to_compare}{name} did not build or pass on {side}: {error:#}"
-                ));
-                return;
-            }
-        };
-        let tests = timed_tests(&timed.printed);
-        let silent: Vec<&str> = tests
-            .iter()
-            .filter(|test| test.readings.is_empty())
-            .map(|test| test.name.as_str())
-            .collect();
-        let is_all_silent = silent.len() == tests.len();
-        if !timed.passed {
-            self.problems.insert(format!(
-                "{nothing_to_compare}{name} did not build or pass on {side}"
-            ));
-        } else if tests.is_empty() || (is_all_silent && side == Side::Main) {
-            self.problems.insert(format!(
-                "{nothing_to_compare}{name} printed no reading on {side}"
-            ));
-        } else if side == Side::Branch {
-            self.problems.extend(
-                silent
-                    .iter()
-                    .map(|test| format!("{test} printed no reading on {side}")),
-            );
-        }
-        readings.add(tests);
-    }
-
-    fn comparison<'a>(&'a self, processor: &'a Processor) -> Comparison<'a> {
+impl<B: Bench> Comparing<'_, B> {
+    fn comparison(&self) -> Comparison<'_> {
         Comparison {
             branch: &self.branch,
             main: &self.main,
-            processor,
+            processor: self.processor,
         }
+    }
+
+    fn learn(&mut self, verdict: Verdict) -> io::Result<()> {
+        for line in verdict.told() {
+            self.bench.tell(line)?;
+        }
+        self.verdict.add(verdict);
+        Ok(())
+    }
+
+    fn fail(&mut self, problem: String) -> io::Result<()> {
+        if self.verdict.red.contains(&problem) {
+            return Ok(());
+        }
+        self.learn(Verdict {
+            red: vec![problem],
+            ..Verdict::default()
+        })
+    }
+
+    fn measure(&mut self, side: Side, tests: &BTreeSet<String>) -> io::Result<()> {
+        let name = self.step.name;
+        let nothing_to_compare = match side {
+            Side::Branch => "",
+            Side::Main => NOTHING_TO_COMPARE,
+        };
+        let timed = match self.bench.time(side, self.step, tests) {
+            Ok(timed) => timed,
+            Err(error) => {
+                return self.fail(format!(
+                    "{nothing_to_compare}{name} did not build or pass on {side}: {error:#}"
+                ));
+            }
+        };
+        let tests = timed_tests(&timed.printed);
+        let silent: Vec<String> = tests
+            .iter()
+            .filter(|test| test.readings.is_empty())
+            .map(|test| test.name.clone())
+            .collect();
+        let is_all_silent = silent.len() == tests.len();
+        if !timed.passed {
+            self.fail(format!(
+                "{nothing_to_compare}{name} did not build or pass on {side}"
+            ))?;
+        } else if tests.is_empty() || (is_all_silent && side == Side::Main) {
+            self.fail(format!(
+                "{nothing_to_compare}{name} printed no reading on {side}"
+            ))?;
+        } else if side == Side::Branch {
+            for test in silent {
+                self.fail(format!("{test} printed no reading on {side}"))?;
+            }
+        }
+        match side {
+            Side::Branch => self.branch.add(tests),
+            Side::Main => self.main.add(tests),
+        }
+        Ok(())
+    }
+
+    fn judge(&mut self, tests: &BTreeSet<String>) -> io::Result<()> {
+        for test in tests {
+            let verdict = self.comparison().verdict_of(test);
+            self.red_tests += usize::from(!verdict.red.is_empty());
+            self.learn(verdict)?;
+        }
+        Ok(())
+    }
+
+    fn measure_again(&mut self, tests: &BTreeSet<String>) -> io::Result<()> {
+        self.measure(Side::Branch, tests)?;
+        self.measure(Side::Main, tests)?;
+        self.judge(tests)
+    }
+
+    fn leave_unsettled(&mut self, tests: &BTreeSet<String>) -> io::Result<()> {
+        for test in tests {
+            let compared = self.comparison().verdict_of(test).compared;
+            self.learn(Verdict {
+                reported: vec![format!(
+                    "may be slower too, but not measured again to save time: {test}"
+                )],
+                compared,
+                ..Verdict::default()
+            })?;
+        }
+        Ok(())
     }
 }
 
-fn compare(bench: &impl Bench, step: &Step, processor: &Processor) -> Verdict {
+fn compare(bench: &impl Bench, step: &Step, processor: &Processor) -> io::Result<Verdict> {
     let every_test = BTreeSet::new();
-    let mut measured = Measurements::default();
-    let mut notes = Vec::new();
+    let mut comparing = Comparing {
+        bench,
+        step,
+        processor,
+        branch: Readings::default(),
+        main: Readings::default(),
+        verdict: Verdict::default(),
+        red_tests: 0,
+    };
     match bench.has(Side::Main, step) {
-        Ok(true) => measured.take(bench, Side::Main, step, &every_test),
-        Ok(false) => notes.push(format!(
+        Ok(true) => comparing.measure(Side::Main, &every_test)?,
+        Ok(false) => comparing.verdict.compared.push(format!(
             "{}: main has no such check, so its budgets alone hold it",
             step.name
         )),
-        Err(error) => {
-            measured.problems.insert(format!(
-                "{NOTHING_TO_COMPARE}{} cannot be looked up on main: {error:#}",
-                step.name
-            ));
+        Err(error) => comparing.fail(format!(
+            "{NOTHING_TO_COMPARE}{} cannot be looked up on main: {error:#}",
+            step.name
+        ))?,
+    }
+    comparing.measure(Side::Branch, &every_test)?;
+    let over_budget = comparing.comparison().doubtful_over_budget();
+    let slower = &comparing.comparison().doubtful_within_budget() - &over_budget;
+    let doubtful = &over_budget | &slower;
+    let settled = &comparing.comparison().tests() - &doubtful;
+    comparing.judge(&settled)?;
+    if !bench.can_time_one_test(step) {
+        if !doubtful.is_empty() {
+            comparing.measure_again(&doubtful)?;
+        }
+        return Ok(comparing.verdict);
+    }
+    let only_reported = slower
+        .into_iter()
+        .enumerate()
+        .map(|(earlier, test)| (test, earlier < TESTS_THAT_SETTLE_A_STEP));
+    for (test, is_worth_it) in over_budget
+        .into_iter()
+        .map(|test| (test, true))
+        .chain(only_reported)
+    {
+        let test = BTreeSet::from([test]);
+        if is_worth_it && comparing.red_tests < TESTS_THAT_SETTLE_A_STEP {
+            comparing.measure_again(&test)?;
+        } else {
+            comparing.leave_unsettled(&test)?;
         }
     }
-    measured.take(bench, Side::Branch, step, &every_test);
-    let doubtful = measured.comparison(processor).doubtful_tests();
-    if !doubtful.is_empty() {
-        measured.take(bench, Side::Branch, step, &doubtful);
-        measured.take(bench, Side::Main, step, &doubtful);
-    }
-    let mut verdict = measured.comparison(processor).verdict();
-    verdict.red.splice(0..0, measured.problems);
-    verdict.compared.extend(notes);
-    verdict
+    Ok(comparing.verdict)
 }
 
 #[derive(clap::Args)]
@@ -197,7 +279,7 @@ pub(crate) fn run(request: &Request) -> anyhow::Result<Report> {
     match Checkouts::new(workspace::root(), &request.main) {
         Ok(bench) => {
             for step in steps {
-                verdict.add(compare(&bench, step, &processor));
+                verdict.add(compare(&bench, step, &processor)?);
             }
         }
         Err(error) => verdict.red.push(format!("{NOTHING_TO_COMPARE}{error:#}")),
@@ -232,20 +314,11 @@ impl Report {
     }
 
     fn told(&self) -> Vec<String> {
-        let Verdict {
-            red,
-            slow_machine,
-            reported,
-            ..
-        } = &self.verdict;
-        let passed = red
-            .is_empty()
-            .then(|| "every speed check passed".to_owned());
-        [slow_machine, reported, red]
-            .into_iter()
-            .flatten()
-            .cloned()
+        let passed = (!self.has_failed()).then_some("every speed check passed");
+        self.verdict
+            .told()
             .chain(passed)
+            .map(str::to_owned)
             .collect()
     }
 
@@ -293,7 +366,11 @@ mod tests {
         branch: Vec<Answer>,
         main: Vec<Answer>,
         main_has_it: anyhow::Result<bool>,
+        tests: Vec<&'static str>,
+        cases: usize,
+        times_one_test: bool,
         asked: RefCell<Vec<(Side, Vec<String>)>>,
+        told: RefCell<Vec<(usize, String)>>,
     }
 
     impl FakeBench {
@@ -302,12 +379,16 @@ mod tests {
                 branch,
                 main,
                 main_has_it: Ok(true),
+                tests: vec!["pages"],
+                cases: 1,
+                times_one_test: true,
                 asked: RefCell::default(),
+                told: RefCell::default(),
             }
         }
 
         fn verdict(&self) -> Verdict {
-            compare(self, &STEP, &Processor::from_cpuinfo(Some(SLOW)))
+            compare(self, &STEP, &Processor::from_cpuinfo(Some(SLOW))).unwrap()
         }
 
         fn sides(&self) -> Vec<Side> {
@@ -324,6 +405,16 @@ mod tests {
             }
         }
 
+        fn can_time_one_test(&self, _: &Step) -> bool {
+            self.times_one_test
+        }
+
+        fn tell(&self, line: &str) -> io::Result<()> {
+            let measured = self.asked.borrow().len();
+            self.told.borrow_mut().push((measured, line.to_owned()));
+            Ok(())
+        }
+
         fn time(&self, side: Side, _: &Step, tests: &BTreeSet<String>) -> anyhow::Result<Timed> {
             let earlier = self.sides().iter().filter(|asked| **asked == side).count();
             self.asked
@@ -333,15 +424,23 @@ mod tests {
                 Side::Branch => &self.branch,
                 Side::Main => &self.main,
             };
-            let done = "PASS [   0.1s] (1/1) db::speed pages";
-            let (passed, printed) = match &answers[earlier] {
+            let ran = self
+                .tests
+                .iter()
+                .filter(|name| tests.is_empty() || tests.contains(&format!("db::speed {name}")));
+            let printed = |reading: &str| -> String {
+                let readings = reading.repeat(self.cases);
+                ran.map(|name| [&readings, "PASS [   0.1s] (1/1) db::speed ", name, "\n"].concat())
+                    .collect()
+            };
+            let (passed, printed) = match &answers[earlier.min(answers.len() - 1)] {
                 Answer::Took(ms) => (
                     true,
-                    format!(
-                        "a page: p95 {ms:?}ms in the fastest of 1 passes of 1 samples (pass 1: median {ms:?}ms, p95 {ms:?}ms, slowest {ms:?}ms), over the 4ms budget\n{done}"
-                    ),
+                    printed(&format!(
+                        "a page: p95 {ms:?}ms in the fastest of 1 passes of 1 samples (pass 1: median {ms:?}ms, p95 {ms:?}ms, slowest {ms:?}ms), over the 4ms budget\n"
+                    )),
                 ),
-                Answer::Silent => (true, done.to_owned()),
+                Answer::Silent => (true, printed("")),
                 Answer::NothingRan => (true, String::new()),
                 Answer::Failed => (false, "error: could not compile".to_owned()),
                 Answer::CannotStart => anyhow::bail!("No such file or directory"),
@@ -357,12 +456,11 @@ mod tests {
 
     #[test]
     fn measures_main_first_and_the_branch_after_it() {
-        let bench = FakeBench::new(vec![Answer::Took(5.0)], vec![Answer::Took(5.0)]);
+        let bench = FakeBench::new(vec![Answer::Took(3.0)], vec![Answer::Took(3.0)]);
 
         let verdict = bench.verdict();
 
         assert!(verdict.red.is_empty(), "{verdict:?}");
-        assert_eq!(verdict.slow_machine.len(), 1);
         assert_eq!(bench.sides(), [Side::Main, Side::Branch]);
     }
 
@@ -419,6 +517,88 @@ mod tests {
                 (Side::Main, named),
             ]
         );
+    }
+
+    #[test]
+    fn says_each_verdict_before_it_measures_the_next_test_again() {
+        let mut bench = FakeBench::new(vec![Answer::Took(6.0)], vec![Answer::Took(5.0)]);
+        bench.tests = vec!["pages", "counts"];
+
+        bench.verdict();
+
+        let told = bench.told.borrow();
+        let after: Vec<(usize, bool)> = told
+            .iter()
+            .map(|(measured, line)| (*measured, line.starts_with("over budget: ")))
+            .collect();
+        assert_eq!(after, [(4, true), (6, true)], "{told:?}");
+        assert!(told[0].1.contains("db::speed counts"), "{told:?}");
+    }
+
+    #[test]
+    fn says_at_once_what_measuring_again_could_not_change() {
+        let mut bench = FakeBench::new(vec![Answer::Took(5.0)], vec![Answer::Silent]);
+        bench.tests = vec!["pages", "counts"];
+
+        bench.verdict();
+
+        let told = bench.told.borrow();
+        let after: Vec<usize> = told.iter().map(|(measured, _)| *measured).collect();
+        assert_eq!(after, [1, 2, 2], "{told:?}");
+    }
+
+    #[test]
+    fn measures_no_further_test_again_once_three_are_proven_slower() {
+        let mut bench = FakeBench::new(vec![Answer::Took(6.0)], vec![Answer::Took(5.0)]);
+        bench.tests = vec!["a", "b", "c", "d", "e"];
+
+        let verdict = bench.verdict();
+
+        assert_eq!(bench.sides().len(), 2 + 3 * 2);
+        assert_eq!(verdict.red.len(), 3, "{verdict:?}");
+        assert_eq!(
+            verdict.reported,
+            ["d", "e"].map(|test| format!(
+                "may be slower too, but not measured again to save time: db::speed {test}"
+            ))
+        );
+    }
+
+    #[test]
+    fn measures_only_three_tests_again_that_are_slower_within_their_budgets() {
+        let mut bench = FakeBench::new(vec![Answer::Took(3.0)], vec![Answer::Took(2.8)]);
+        bench.tests = vec!["a", "b", "c", "d", "e"];
+        bench.cases = 12;
+
+        let verdict = bench.verdict();
+
+        assert_eq!(bench.sides().len(), 2 + 3 * 2);
+        assert!(verdict.red.is_empty(), "{verdict:?}");
+        assert_eq!(verdict.reported.len(), 2, "{verdict:?}");
+        assert_eq!(verdict.compared.len(), 5, "{verdict:?}");
+    }
+
+    #[test]
+    fn measures_every_test_again_when_none_is_proven_slower() {
+        let mut bench = FakeBench::new(vec![Answer::Took(5.0)], vec![Answer::Took(5.0)]);
+        bench.tests = vec!["a", "b", "c", "d", "e"];
+
+        let verdict = bench.verdict();
+
+        assert_eq!(bench.sides().len(), 2 + 5 * 2);
+        assert_eq!(verdict.slow_machine.len(), 5, "{verdict:?}");
+    }
+
+    #[test]
+    fn measures_a_step_that_cannot_run_one_test_again_only_once() {
+        let mut bench = FakeBench::new(vec![Answer::Took(6.0)], vec![Answer::Took(5.0)]);
+        bench.tests = vec!["a", "b", "c", "d", "e"];
+        bench.times_one_test = false;
+
+        let verdict = bench.verdict();
+
+        assert_eq!(bench.sides().len(), 4);
+        assert_eq!(verdict.red.len(), 5, "{verdict:?}");
     }
 
     #[test]
@@ -539,6 +719,20 @@ mod tests {
     }
 
     #[test]
+    fn tells_in_the_job_summary_what_is_no_longer_timed() {
+        let report = Report {
+            title: "The Rust speed against main".to_owned(),
+            verdict: Verdict {
+                no_longer_timed: vec!["no longer timed: 1 case".to_owned()],
+                ..Verdict::default()
+            },
+        };
+
+        assert!(!report.has_failed());
+        assert!(report.summary().contains("- no longer timed: 1 case\n"));
+    }
+
+    #[test]
     fn says_that_every_check_passed_only_when_none_is_red() {
         let report = |verdict| Report {
             title: String::new(),
@@ -591,6 +785,27 @@ mod tests {
         assert!(!steps_of(&[], &["page speed"]).contains(&"page speed"));
     }
 
+    fn ci_workflow() -> String {
+        fs::read_to_string(workspace::root().join(".github/workflows/ci.yml")).unwrap()
+    }
+
+    fn job<'a>(workflow: &'a str, name: &str) -> &'a str {
+        let rest = workflow.split_once(&format!("\n  {name}:\n")).unwrap().1;
+        let end = rest
+            .match_indices("\n  ")
+            .map(|(at, _)| at)
+            .find(|at| !rest[at + 3..].starts_with(' '))
+            .unwrap_or(rest.len());
+        &rest[..end]
+    }
+
+    fn values<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
+        let key = format!("{key}: ");
+        text.lines()
+            .filter_map(|line| line.trim_start_matches([' ', '-']).strip_prefix(&key))
+            .collect()
+    }
+
     #[derive(clap::Parser)]
     struct Parsed {
         #[command(flatten)]
@@ -599,10 +814,8 @@ mod tests {
 
     #[test]
     fn the_linux_jobs_time_every_speed_check_once() {
-        let path = workspace::root().join(".github/workflows/ci.yml");
-        let workflow = fs::read_to_string(path).unwrap();
-        let job = workflow.split_once("\n  rust-budgets:\n").unwrap().1;
-        let job = job.split_once("\n  rust-linux-gate:\n").unwrap().0;
+        let workflow = ci_workflow();
+        let job = job(&workflow, "rust-budgets");
         let mut timed: Vec<&str> = job
             .lines()
             .filter_map(|line| line.trim().strip_prefix("check: "))

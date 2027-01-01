@@ -7,6 +7,7 @@ use super::reading::{TimedTest, Unit, middle};
 
 /// How much longer than main's build a change may take before it, and not the machine, is to blame.
 const MOST_TIMES_MAIN: f64 = 1.10;
+/// How much slower the middle case looks before a test within its budget is measured again.
 const DOUBTFUL_TIMES_MAIN: f64 = 1.05;
 /// A test of fewer cases strays by more than the limit too often for the middle of them to be held to it.
 const FEWEST_CASES_FOR_A_MIDDLE: usize = 10;
@@ -70,8 +71,13 @@ impl Taken {
         self.figures.iter().any(|figure| *figure > self.budget)
     }
 
-    fn is_slower_than(&self, main: &Self, most_times: f64) -> bool {
-        mean(&self.figures) > mean(&main.figures) * most_times
+    /// The fastest measurement, as a stall only ever adds time.
+    fn fastest(&self) -> f64 {
+        self.figures.iter().copied().fold(f64::INFINITY, f64::min)
+    }
+
+    fn is_slower_than(&self, main: &Self) -> bool {
+        self.fastest() > main.fastest() * MOST_TIMES_MAIN
     }
 
     fn figures(&self) -> String {
@@ -135,6 +141,8 @@ pub(super) struct Verdict {
     pub(super) slow_machine: Vec<String>,
     /// What would fail the check if being slower than main within the budget did.
     pub(super) reported: Vec<String>,
+    /// What main times and the branch no longer does.
+    pub(super) no_longer_timed: Vec<String>,
     /// How each test compares with main.
     pub(super) compared: Vec<String>,
 }
@@ -144,7 +152,21 @@ impl Verdict {
         self.red.extend(other.red);
         self.slow_machine.extend(other.slow_machine);
         self.reported.extend(other.reported);
+        self.no_longer_timed.extend(other.no_longer_timed);
         self.compared.extend(other.compared);
+    }
+
+    /// What a reader of the job's summary should know, what fails the check last.
+    pub(super) fn told(&self) -> impl Iterator<Item = &str> {
+        [
+            &self.slow_machine,
+            &self.reported,
+            &self.no_longer_timed,
+            &self.red,
+        ]
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
     }
 }
 
@@ -155,36 +177,41 @@ pub(super) struct Comparison<'a> {
 }
 
 impl Comparison<'_> {
-    /// The tests to measure once more on both sides before they are judged.
-    pub(super) fn doubtful_tests(&self) -> BTreeSet<String> {
-        let over_budget = self
-            .over_budget()
-            .filter(|(_, branch, main)| {
-                !self.processor.holds_budgets()
-                    && main.is_some_and(|main| branch.is_slower_than(main, DOUBTFUL_TIMES_MAIN))
-            })
-            .map(|(case, _, _)| case.test.clone());
-        let slower = self
-            .times_main_by_test()
-            .into_iter()
-            .filter(|(_, cases)| middle_of_many(cases).is_some_and(|it| it > DOUBTFUL_TIMES_MAIN))
-            .map(|(test, _)| test.to_owned());
-        over_budget.chain(slower).collect()
+    /// The tests to measure once more before the machine or the change is blamed, since one stall can hide a slower change as well as look like one.
+    pub(super) fn doubtful_over_budget(&self) -> BTreeSet<String> {
+        self.over_budget()
+            .filter(|(_, _, main)| !self.processor.holds_budgets() && main.is_some())
+            .map(|(case, _, _)| case.test.clone())
+            .collect()
     }
 
-    pub(super) fn verdict(&self) -> Verdict {
+    /// The tests to measure once more before they are reported as slower.
+    pub(super) fn doubtful_within_budget(&self) -> BTreeSet<String> {
+        self.times_main_by_test()
+            .into_iter()
+            .filter(|(_, cases)| middle_of_many(cases).is_some_and(|it| it > DOUBTFUL_TIMES_MAIN))
+            .map(|(test, _)| test.to_owned())
+            .collect()
+    }
+
+    pub(super) fn tests(&self) -> BTreeSet<String> {
+        let cases = self.branch.cases.keys().chain(self.main.cases.keys());
+        cases.map(|case| case.test.clone()).collect()
+    }
+
+    pub(super) fn verdict_of(&self, test: &str) -> Verdict {
         let mut verdict = Verdict::default();
-        for (case, branch, main) in self.over_budget() {
+        for (case, branch, main) in self.over_budget().filter(|(case, _, _)| case.test == test) {
             let taken = self.taken(case, branch, main);
             let is_the_machines = !self.processor.holds_budgets()
-                && main.is_some_and(|main| !branch.is_slower_than(main, MOST_TIMES_MAIN));
+                && main.is_some_and(|main| !branch.is_slower_than(main));
             if is_the_machines {
                 verdict.slow_machine.push(format!("slow machine: {taken}"));
             } else {
                 verdict.red.push(format!("over budget: {taken}"));
             }
         }
-        for (test, cases) in self.times_main_by_test() {
+        if let Some(cases) = self.times_main_by_test().remove(test) {
             let count = cases.len();
             if let Some(times) = middle_of_many(&cases).filter(|times| *times > MOST_TIMES_MAIN) {
                 verdict.reported.push(format!(
@@ -199,7 +226,7 @@ impl Comparison<'_> {
                 ));
             }
         }
-        verdict.compared.extend(self.no_longer_timed());
+        verdict.no_longer_timed.extend(self.no_longer_timed(test));
         verdict
     }
 
@@ -226,24 +253,19 @@ impl Comparison<'_> {
         tests
     }
 
-    fn no_longer_timed(&self) -> Vec<String> {
-        let mut tests: BTreeMap<&str, usize> = BTreeMap::new();
-        for case in self.main.cases.keys() {
-            if !self.branch.cases.contains_key(case) {
-                *tests.entry(&case.test).or_default() += 1;
-            }
-        }
-        tests
-            .into_iter()
-            .map(|(test, count)| format!("{test}: {} of main's no longer timed", counted(count)))
-            .collect()
+    fn no_longer_timed(&self, test: &str) -> Option<String> {
+        let mains = self.main.cases.keys().filter(|case| case.test == test);
+        let left_out = mains
+            .filter(|case| !self.branch.cases.contains_key(case))
+            .count();
+        (left_out > 0).then(|| format!("no longer timed: {} of main's: {test}", counted(left_out)))
     }
 
     fn taken(&self, case: &Case, branch: &Taken, main: Option<&Taken>) -> String {
         let compared = match main {
             None => "main gave nothing to compare with".to_owned(),
             Some(main) => {
-                let times = times(mean(&branch.figures), mean(&main.figures))
+                let times = times(branch.fastest(), main.fastest())
                     .map(|times| format!(", {times:.2} times main"))
                     .unwrap_or_default();
                 format!("main took {} here{times}", main.figures())
@@ -321,6 +343,18 @@ mod tests {
         readings
     }
 
+    fn doubtful_tests(comparison: &Comparison<'_>) -> BTreeSet<String> {
+        &comparison.doubtful_over_budget() | &comparison.doubtful_within_budget()
+    }
+
+    fn whole_verdict(comparison: &Comparison<'_>) -> Verdict {
+        let mut verdict = Verdict::default();
+        for test in comparison.tests() {
+            verdict.add(comparison.verdict_of(&test));
+        }
+        verdict
+    }
+
     fn judged(branch: &[&[f64]], main: &[&[f64]], processor: &Processor) -> (Vec<String>, Verdict) {
         let (branch, main) = (readings(branch), readings(main));
         let comparison = Comparison {
@@ -329,8 +363,8 @@ mod tests {
             processor,
         };
         (
-            comparison.doubtful_tests().into_iter().collect(),
-            comparison.verdict(),
+            doubtful_tests(&comparison).into_iter().collect(),
+            whole_verdict(&comparison),
         )
     }
 
@@ -338,7 +372,7 @@ mod tests {
     fn passes_equal_code_over_its_budget_on_a_slow_machine_and_says_what_main_took() {
         let (doubtful, verdict) = judged(&[&[5.0]], &[&[4.9]], &processor(KNOWN_SLOW));
 
-        assert!(doubtful.is_empty());
+        assert_eq!(doubtful, ["db::speed pages"]);
         assert!(verdict.red.is_empty(), "{verdict:?}");
         assert_eq!(
             verdict.slow_machine,
@@ -346,6 +380,18 @@ mod tests {
                 "slow machine: took 5.000 ms, the budget is 4.000 ms, main took 4.900 ms here, 1.02 times main, on AMD EPYC 7763 64-Core Processor: db::speed pages, case 000"
             ]
         );
+    }
+
+    #[test]
+    fn measures_what_is_over_its_budget_again_when_main_looks_much_slower() {
+        let slow = processor(KNOWN_SLOW);
+
+        let (doubtful, _) = judged(&[&[6.0]], &[&[13.8]], &slow);
+        let (_, settled) = judged(&[&[6.0], &[6.1]], &[&[13.8], &[5.0]], &slow);
+
+        assert_eq!(doubtful, ["db::speed pages"]);
+        assert_eq!(settled.red.len(), 1, "{settled:?}");
+        assert!(settled.red[0].contains("1.20 times main"), "{settled:?}");
     }
 
     #[test]
@@ -422,14 +468,14 @@ mod tests {
     }
 
     #[test]
-    fn counts_all_four_measurements() {
+    fn compares_the_faster_measurement_of_each_side() {
         let slow = processor(KNOWN_SLOW);
 
-        let (_, settled) = judged(&[&[5.6], &[5.0]], &[&[5.0], &[5.0]], &slow);
-        let (_, still_slower) = judged(&[&[6.0], &[3.9]], &[&[4.0], &[4.0]], &slow);
+        let (_, stalled) = judged(&[&[9.0], &[5.0]], &[&[5.0], &[5.0]], &slow);
+        let (_, still_slower) = judged(&[&[6.0], &[6.0]], &[&[5.0], &[9.0]], &slow);
 
-        assert!(settled.red.is_empty(), "{settled:?}");
-        assert_eq!(settled.slow_machine.len(), 1);
+        assert!(stalled.red.is_empty(), "{stalled:?}");
+        assert_eq!(stalled.slow_machine.len(), 1);
         assert_eq!(still_slower.red.len(), 1, "{still_slower:?}");
     }
 
@@ -463,11 +509,18 @@ mod tests {
 
         assert!(verdict.red.is_empty());
         assert_eq!(
-            verdict.compared,
-            [
-                "db::speed pages: 1.00 times main over 1 case",
-                "db::speed pages: 2 cases of main's no longer timed",
-            ]
+            verdict.no_longer_timed,
+            ["no longer timed: 2 cases of main's: db::speed pages"]
+        );
+    }
+
+    #[test]
+    fn says_when_the_branch_has_lost_a_whole_test() {
+        let (_, verdict) = judged(&[], &[&[3.0]], &processor(KNOWN_SLOW));
+
+        assert_eq!(
+            verdict.no_longer_timed,
+            ["no longer timed: 1 case of main's: db::speed pages"]
         );
     }
 
@@ -526,12 +579,11 @@ mod tests {
         };
         let (branch, main) = (of([1.0, 6.0]), of([1.0, 5.0]));
 
-        let verdict = Comparison {
+        let verdict = whole_verdict(&Comparison {
             branch: &branch,
             main: &main,
             processor: &processor(KNOWN_SLOW),
-        }
-        .verdict();
+        });
 
         assert_eq!(verdict.red.len(), 1, "{verdict:?}");
         assert!(verdict.red[0].contains("1.20 times main"), "{verdict:?}");
@@ -556,9 +608,9 @@ mod tests {
             processor: &processor(KNOWN_SLOW),
         };
 
-        assert_eq!(comparison.doubtful_tests().len(), 1);
+        assert_eq!(doubtful_tests(&comparison).len(), 1);
         assert_eq!(
-            comparison.verdict().red,
+            whole_verdict(&comparison).red,
             [
                 "over budget: took 6 frames, the budget is 4 frames, main took 0 frames here, on AMD EPYC 7763 64-Core Processor: scrolls, case 000"
             ]
