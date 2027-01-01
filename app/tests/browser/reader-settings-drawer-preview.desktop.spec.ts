@@ -24,6 +24,12 @@ const WINDOWS = {
   ios: { width: 700, height: 760 },
   android: { width: 700, height: 480 },
 } as const;
+const CLOSE_BUTTON = {
+  linux: "Done",
+  macos: "Done",
+  ios: "Done",
+  android: "Close reading settings",
+} as const;
 const ARTWORK =
   '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360"><rect width="720" height="360" fill="#f4f1ea"/><path d="M0 360 360 0l360 360Z" fill="#364e67"/></svg>';
 
@@ -126,7 +132,7 @@ for (const platform of ["linux", "macos", "ios", "android"] as const) {
         "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
       );
       await drawer(page)
-        .getByRole("button", { name: "Done", exact: true })
+        .getByRole("button", { name: CLOSE_BUTTON[platform], exact: true })
         .click();
 
       await expect(drawer(page)).toBeHidden();
