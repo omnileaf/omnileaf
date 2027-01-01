@@ -1,5 +1,6 @@
 import type { FilterCondition } from "#lib/library/library-listing.ts";
 import type {
+  ChapterHit,
   HistoryEntry,
   LibrarySeries,
   MissingFolder,
@@ -9,6 +10,7 @@ import type { Place } from "./places";
 
 export type Choice =
   | { readonly kind: "series"; readonly series: LibrarySeries }
+  | { readonly kind: "chapter"; readonly hit: ChapterHit }
   | { readonly kind: "place"; readonly place: Place }
   | { readonly kind: "continue"; readonly entry: HistoryEntry }
   | {
@@ -23,6 +25,8 @@ export function choiceKey(choice: Choice): string {
   switch (choice.kind) {
     case "series":
       return choice.series.id;
+    case "chapter":
+      return `chapter:${choice.hit.book}`;
     case "place":
       return choice.place.route;
     case "continue":

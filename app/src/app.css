@@ -809,6 +809,9 @@
   --spacing-quick-open-top-upright: 4.5rem;
   --spacing-quick-open-upright: 35rem;
   --spacing-quick-open-height-upright: min(45rem, calc(100% - 6rem));
+  --spacing-quick-open-limit: calc(
+    100% - var(--spacing-quick-open-top) - var(--spacing-xl)
+  );
   --spacing-quick-open-label: 12em;
   --spacing-quick-open-field: 3.5rem;
   --spacing-quick-open-results: 32.5rem;
@@ -1676,6 +1679,7 @@
     --spacing-setting-grid-row: 3.75rem;
     --spacing-settings-row: 3.75rem;
     --spacing-list-row: 1rem;
+    --spacing-quick-open-field: 3.25rem;
     --radius-segment-outer: 9999px;
     --spacing-progress: 0.25rem;
     --spacing-progress-compact: 0.25rem;

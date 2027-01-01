@@ -776,6 +776,7 @@ export const TOKEN_THEME = {
     "quick-open-field",
     "quick-open-height-upright",
     "quick-open-label",
+    "quick-open-limit",
     "quick-open-option",
     "quick-open-results",
     "quick-open-top",

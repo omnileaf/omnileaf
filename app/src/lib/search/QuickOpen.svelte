@@ -13,6 +13,7 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { isPointer } from "#lib/page/platform.ts";
   import {
+    type ChapterHit,
     commands,
     type HistoryEntry,
     type LibrarySeries,
@@ -36,6 +37,7 @@
   import { browserPreferenceStore } from "#lib/preferences/stored-preference.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import type { BookId } from "#lib/reader/opened-book.ts";
 
   import { isComposing } from "./composition";
@@ -47,13 +49,14 @@
   } from "./places";
   import { type Choice, choiceKey } from "./quick-open-choice";
   import { quickOpenShortcutLabel } from "./quick-open-shortcut";
+  import QuickOpenKeys from "./QuickOpenKeys.svelte";
   import QuickOpenOption from "./QuickOpenOption.svelte";
   import type { QuickOpenState } from "./quick-open-state.svelte";
   import { RecentSearches } from "./recent-searches.svelte";
   import { searchQuery } from "./search-route";
 
   interface Group {
-    readonly name: "continue" | "recent" | "series" | "actions";
+    readonly name: "continue" | "recent" | "series" | "chapters" | "actions";
     readonly label: string;
     readonly choices: readonly Choice[];
     readonly start: number;
@@ -69,11 +72,14 @@
   const SETTINGS_PLACE = PLACES.find(
     (place) => place.route === "/(app)/settings",
   );
+  const CHAPTERS_SHOWN = 3;
   const SEARCH_ICON_SIZE = 20;
+  const LINUX_SEARCH_ICON_SIZE = 16;
 
   let {
     platform,
     quickOpen,
+    isSidebarHidden,
     usesStandIns,
     finder,
     missingFolders,
@@ -81,18 +87,22 @@
   }: {
     platform: Platform;
     quickOpen: QuickOpenState;
+    isSidebarHidden: boolean;
     usesStandIns: boolean;
     finder: Pick<FolderFinder, "find" | "findFrom">;
     missingFolders: readonly MissingFolder[];
     onListingChosen: () => void;
   } = $props();
 
+  const textScale = new TextScale();
+  const isLinux = $derived(platform === "linux");
   const marksAway = $derived(marksBooksNotConnected(platform));
   let searchFailure = $state<string | undefined>();
 
   let text = $state("");
   let isAnswered = $state(true);
   let series: readonly LibrarySeries[] = $state([]);
+  let chapters: readonly ChapterHit[] = $state([]);
   let unfinished: readonly HistoryEntry[] = $state([]);
   let awayBooks: ReadonlyMap<string, MissingFolder> = $state(new Map());
   let recent: readonly string[] = $state([]);
@@ -164,6 +174,11 @@
         choices: series.map((one): Choice => ({ kind: "series", series: one })),
       },
       {
+        name: "chapters",
+        label: m.quick_open_chapters(),
+        choices: chapters.map((hit): Choice => ({ kind: "chapter", hit })),
+      },
+      {
         name: "actions",
         label: m.quick_open_actions(),
         choices: [
@@ -203,6 +218,7 @@
     text = "";
     isAnswered = true;
     series = [];
+    chapters = [];
     clearFailedSearch();
     recent = new RecentSearches(browserPreferenceStore()).entries
       .slice(0, RECENT_SHOWN)
@@ -251,6 +267,8 @@
         return awayBooks.has(choice.entry.book);
       case "series":
         return marksAway && !choice.series.isConnected;
+      case "chapter":
+        return marksAway && choice.hit.file.kind === "notConnected";
       case "place":
       case "search":
       case "showLibrary":
@@ -267,6 +285,8 @@
       }
     } else if (choice.kind === "series") {
       void finder.findFrom(commands.seriesMissingFolder(choice.series.id));
+    } else if (choice.kind === "chapter") {
+      void finder.findFrom(commands.bookMissingFolder(choice.hit.book));
     }
   }
 
@@ -289,6 +309,7 @@
     text = typed;
     selectedKey = "";
     series = [];
+    chapters = [];
     const search = ++latestSearch;
     const isBlank = typed.trim() === "";
     isAnswered = isBlank;
@@ -297,14 +318,11 @@
       selectFirstChoice();
       return;
     }
-    const page = await commands.librarySearch(
-      null,
-      {
-        text: typed,
-        filter: NEW_LIBRARY_LISTING.filter,
-      },
-      "titlesOnly",
-    );
+    const wanted = { text: typed, filter: NEW_LIBRARY_LISTING.filter };
+    const [page, titled] = await Promise.all([
+      commands.librarySearch(null, wanted, "titlesOnly"),
+      isLinux ? commands.librarySearchChapters(wanted, null) : undefined,
+    ]);
     if (!quickOpen.isOpen || search !== latestSearch) {
       return;
     }
@@ -316,6 +334,8 @@
     series = page.data.series
       .slice(0, SERIES_SHOWN)
       .map((found) => found.series);
+    chapters =
+      titled?.status === "ok" ? titled.data.hits.slice(0, CHAPTERS_SHOWN) : [];
     isAnswered = true;
     selectFirstChoice();
   }
@@ -371,6 +391,9 @@
         return;
       case "continue":
         readBook(choice.entry.book);
+        return;
+      case "chapter":
+        readBook(choice.hit.book);
         return;
       case "search":
         void goto(resolve(`/(app)/search${searchQuery(choice.text)}`));
@@ -457,8 +480,9 @@
       "inset-none mx-auto flex flex-col overflow-hidden rounded-dialog border border-border bg-card text-foreground fade-motion shadow-dialog block-fit max-inline-full android:rounded-android-xl android:border-0 android:bg-android-container-high linux:rounded-panel linux:border-transparent linux:bg-dialog",
       isUpright
         ? "inset-bs-quick-open-top-upright inline-quick-open-upright max-block-quick-open-height-upright"
-        : "inset-bs-quick-open-top inline-quick-open max-block-dialog-limit",
+        : "inset-bs-quick-open-top inline-quick-open max-block-dialog-limit linux:max-block-quick-open-limit linux:desktop-shell:inset-s-sidebar-desktop linux:desktop-shell:inline-auto linux:desktop-shell:max-inline-quick-open linux:sidebar-hidden:inset-s-sidebar-hidden",
     ]}
+    data-sidebar-hidden={isSidebarHidden || undefined}
     {...ownForm}
   >
     <Command.Root
@@ -474,13 +498,17 @@
           "border-be px-lg",
           isUpright
             ? "shrink-0 gap-lg border-android-outline min-block-quick-open-field"
-            : "gap-label border-border block-quick-open-field",
+            : "gap-label border-border block-quick-open-field linux:shrink-0 linux:gap-md linux:block-auto linux:min-block-quick-open-field",
         ]}
       >
         {#if isUpright}
           <Icon name="search" class="shrink-0" />
         {:else}
-          <Search size={SEARCH_ICON_SIZE} aria-hidden="true" class="shrink-0" />
+          <Search
+            size={isLinux ? LINUX_SEARCH_ICON_SIZE : SEARCH_ICON_SIZE}
+            aria-hidden="true"
+            class="shrink-0"
+          />
         {/if}
         <Command.Input value={text} maxlength={SEARCH_MAX_CHARS} autofocus>
           {#snippet child({ props })}
@@ -501,13 +529,13 @@
               value={text}
               class={isUpright
                 ? "text-body tracking-quick-open-row"
-                : "text-quick-open"}
+                : "text-quick-open linux:text-body"}
               oninput={type}
               onkeydown={keyDownInInput}
             />
           {/snippet}
         </Command.Input>
-        {#if !hasNoEscapeKey}
+        {#if !hasNoEscapeKey && !isLinux}
           <Kbd aria-hidden="true">{m.search_escape_key()}</Kbd>
         {/if}
       </InputGroup>
@@ -517,17 +545,20 @@
         class={[
           "overflow-y-auto",
           !isUpright && "max-block-quick-open-results",
-          choices.length > 0 && (isUpright ? "py-sm" : "p-sm"),
+          choices.length > 0 &&
+            (isUpright ? "py-sm" : "p-sm linux:p-setting-card"),
         ]}
       >
-        <Command.Viewport class={["flex flex-col", !isUpright && "gap-2xs"]}>
+        <Command.Viewport
+          class={["flex flex-col", !isUpright && "gap-2xs linux:gap-none"]}
+        >
           {#each groups as group (group.name)}
             {const headingId = $derived(`${id}-${group.name}`)}
             <Command.Group value={group.name}>
               <Command.GroupHeading
                 id={headingId}
                 class={[
-                  "pbe-xs text-overline font-bold tracking-overline text-muted uppercase android:text-caption android:font-medium android:normal-case desktop:text-caption desktop:font-medium desktop:tracking-normal desktop:normal-case",
+                  "pbe-xs text-overline font-bold tracking-overline text-muted uppercase android:text-caption android:font-medium android:normal-case desktop:text-caption desktop:font-medium desktop:tracking-normal desktop:normal-case linux:desktop:py-setting-card",
                   isUpright
                     ? "px-lg pbs-sm android:tracking-quick-open-group"
                     : "px-option-inline pbs-group-label-top android:tracking-normal",
@@ -536,7 +567,10 @@
                 {group.label}
               </Command.GroupHeading>
               <Command.GroupItems
-                class={["flex flex-col", !isUpright && "gap-2xs"]}
+                class={[
+                  "flex flex-col",
+                  !isUpright && "gap-2xs linux:gap-none",
+                ]}
               >
                 {#each group.choices as choice (choiceKey(choice))}
                   <QuickOpenOption
@@ -546,6 +580,8 @@
                     {usesStandIns}
                     isNotConnected={isAway(choice)}
                     isOneLine={isUpright}
+                    isTextLarge={textScale.isLarge}
+                    words={text}
                     namesBook={namesBook(choice)}
                     onChoose={() => {
                       choose(choice);
@@ -587,6 +623,8 @@
           m.search_key_open(),
         ].join(" · ")}
       </footer>
+    {:else if isLinux}
+      <QuickOpenKeys />
     {:else}
       <footer
         class="flex items-center gap-lg border-bs border-border px-lg text-caption text-muted block-key-hints"
