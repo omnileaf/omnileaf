@@ -435,8 +435,7 @@
     const settle = flight.kind === "cut" ? land : launch;
     const isCaughtMidway =
       flight.kind === "slide" && flight.start === "inMotion";
-    const goesOnFromFinger = flight.isLetGo && awaitsWhatEdgeStandsFor;
-    if (isTargetReady || isCaughtMidway || goesOnFromFinger) {
+    if (isTargetReady || isCaughtMidway || flight.isLetGo) {
       untrack(settle);
       return;
     }

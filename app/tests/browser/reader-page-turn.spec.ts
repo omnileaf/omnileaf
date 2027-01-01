@@ -588,6 +588,34 @@ test("settles a slide at once with reduced motion", async ({ page }) => {
   );
 });
 
+async function expectSwipeToGoOnAtOnce(
+  page: Page,
+  { to, drag }: { readonly to: number; readonly drag: number },
+): Promise<void> {
+  await openBookOnAPausedClock(
+    page,
+    { pageTurn: "slide" },
+    {
+      pageArrives: (index) =>
+        index + 1 === to ? new Promise(() => undefined) : Promise.resolve(),
+    },
+  );
+  await slowSlides(page);
+  const start = await leftOf(shownPage(page, 14));
+  await dragBy(page, drag);
+  expectNear(await leftOf(shownPage(page, 14)), start + drag);
+
+  await page.mouse.up();
+
+  await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+  const goneOn = (await leftOf(anyPage(page, 14))) - start - drag;
+  expect(goneOn * Math.sign(drag)).toBeGreaterThanOrEqual(0);
+  await finishSlides(page);
+  await expectOnPage(page, to);
+  await page.clock.runFor(SPINNER_DELAY_MS);
+  await expect(loadingSaid(page)).toHaveText([`Loading page ${String(to)}`]);
+}
+
 const DRAGS = [
   { turn: "next", to: 15, drag: -DRAG_PX, side: RIGHT },
   { turn: "previous", to: 13, drag: DRAG_PX, side: LEFT },
@@ -607,6 +635,12 @@ for (const { turn, to, drag, side } of DRAGS) {
     await expect(anyPage(page, to)).toBeVisible();
     expectNear(await leftOf(shownPage(page, 14)), start + drag);
     expectNear(await leftOf(anyPage(page, to)), start + drag + side * width);
+  });
+
+  test(`goes on at once from where a swipe let go of the page, though the ${turn} page is still on its way`, async ({
+    page,
+  }) => {
+    await expectSwipeToGoOnAtOnce(page, { to, drag });
   });
 }
 
@@ -639,6 +673,12 @@ test.describe("a book read right to left", () => {
 
       await expect(anyPage(page, to)).toBeVisible();
       expectNear(await leftOf(anyPage(page, to)), start + drag + side * width);
+    });
+
+    test(`goes on at once from where a swipe let go of the page, though the ${turn} page is still on its way`, async ({
+      page,
+    }) => {
+      await expectSwipeToGoOnAtOnce(page, { to, drag });
     });
   }
 
@@ -1094,6 +1134,24 @@ test("slides a page still decoding in on its loading fill, its spinner following
   const spinning = await stopRecordingSpinners(page);
   expect(bare).toEqual([]);
   expect(spinning).toBeGreaterThan(0);
+});
+
+test("leaves no bare place for a page swiped to that decodes as it slides in", async ({
+  page,
+}) => {
+  await letDecodesRunLate(page);
+  await openBookWith(page, { pageTurn: "slide" });
+  await expectDecoded(page, 15);
+  await decodeLate(page, [15], QUICK_DECODE_MS);
+  await recordBarePages(page);
+
+  await dragBy(page, -DRAG_PX);
+  await page.mouse.up();
+
+  await expectOnPage(page, 15);
+  await expect.poll(() => decodedAt(page, 15)).toBeDefined();
+  await settle(page.getByRole("main"));
+  expect(await stopRecordingBarePages(page)).toEqual([]);
 });
 
 test("brings a page dragged into view in on its fill with no spinner when it decodes quickly", async ({
