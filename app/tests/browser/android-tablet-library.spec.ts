@@ -16,6 +16,7 @@ import {
 } from "./fixtures.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+import { devToolsFinger } from "./touch-finger.ts";
 
 const SIDEWAYS = { width: 1280, height: 800 } as const;
 const NARROWER = { width: 1024, height: 768 } as const;
@@ -300,6 +301,22 @@ test.describe(
         await expect(button).toHaveText(NOTHING_BUT_A_COUNT);
       }
       expect(await sidewaysOverflow(page, "body")).toEqual([]);
+    });
+
+    test("keeps a cover at its size under the finger", async ({ page }) => {
+      await openLibrary(page);
+      const link = tiles(page).first().locator("[data-pickable-link]");
+      const box = await boxOf(link);
+
+      const finger = await devToolsFinger(
+        page,
+        { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+        { steps: 1 },
+      );
+
+      await expect(link).toHaveAttribute("data-ripple");
+      expect(await link.getAttribute("data-pressed")).toBeNull();
+      await finger.release();
     });
 
     test("keeps every part whole at the largest text", async ({ page }) => {
