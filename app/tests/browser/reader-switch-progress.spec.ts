@@ -2,7 +2,7 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 
 import { CommandFailure } from "./fake-backend.ts";
 import { entry, type WireEntry } from "./history-entries.ts";
-import { expect, openFakeApp, test } from "./fixtures.ts";
+import { boxOf, expect, openFakeApp, test } from "./fixtures.ts";
 import { countHistoryBacks } from "./history-backs.ts";
 import {
   NEXT_BOOK,
@@ -17,6 +17,7 @@ import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 const FIRST = 0;
 const SECOND = 1;
 const PAGE_COUNT = 4;
+const SWIPE_PX = 100;
 
 async function onPage(page: Page, number: number): Promise<void> {
   await expect(
@@ -251,6 +252,46 @@ test("keeps the named loading page while a page turn waits for outgoing progress
       `close ${shelf.idOf(FIRST)}`,
       `open ${shelf.idOf(SECOND)}`,
     ]);
+  } finally {
+    reply.resolve(undefined);
+  }
+});
+
+async function swipe(page: Page, across: number): Promise<void> {
+  const { x, y, width, height } = await boxOf(page.locator("[data-tap-zones]"));
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 + across, y + height / 2, { steps: 5 });
+  await page.mouse.up();
+}
+
+test("saves the book left once when a swipe turns on and more follow while the next book opens", async ({
+  context,
+}) => {
+  const { page, shelf, reply, openedBooks, closedGenerations, lifecycle } =
+    await readingTwoBooks(context, "open");
+  const first = shelf.idOf(FIRST);
+  const second = shelf.idOf(SECOND);
+
+  try {
+    await page.keyboard.press("End");
+    await onPage(page, PAGE_COUNT);
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("[data-up-next]")).toBeInViewport({ ratio: 0.9 });
+    await swipe(page, -SWIPE_PX);
+    await expect.poll(() => openedBooks).toEqual([first, second]);
+    await swipe(page, -SWIPE_PX);
+    await swipe(page, SWIPE_PX);
+    reply.resolve(undefined);
+
+    await onPage(page, 2);
+    expect(closedGenerations).toEqual([1]);
+    expect(lifecycle).toEqual([
+      `open ${first}`,
+      `close ${first}`,
+      `open ${second}`,
+    ]);
+    expect(shelf.books[FIRST]?.reading).toMatchObject({ page: PAGE_COUNT });
   } finally {
     reply.resolve(undefined);
   }

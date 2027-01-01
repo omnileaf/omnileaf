@@ -34,7 +34,7 @@ import {
   readerBook,
   servePages,
 } from "./reader-book.ts";
-import { fakeProtocolRoute } from "./fake-backend.ts";
+import { CommandFailure, fakeProtocolRoute } from "./fake-backend.ts";
 import {
   decodedAt,
   decodeLate,
@@ -323,8 +323,29 @@ async function holdSlidesAt(page: Page, share: number): Promise<void> {
 
 async function slowSlides(page: Page): Promise<void> {
   await page.addStyleTag({
-    content: `:root, :root * { --native-duration-slide: ${String(SLOW_SLIDE_MS)}ms !important; }`,
+    content: `:root, :root * { --native-duration-slide: ${String(SLOW_SLIDE_MS)}ms !important; --native-duration-fast-spatial: ${String(SLOW_SLIDE_MS)}ms !important; }`,
   });
+}
+
+async function countSlidesOf(
+  page: Page,
+  selector: string,
+): Promise<() => Promise<number>> {
+  const slides = await page.evaluateHandle((wanted) => {
+    const counted = { count: 0 };
+    const { animate } = Element.prototype as {
+      animate: (
+        this: Element,
+        ...motion: Parameters<Element["animate"]>
+      ) => Animation;
+    };
+    Element.prototype.animate = function counting(...motion) {
+      counted.count += this.querySelector(wanted) === null ? 0 : 1;
+      return animate.apply(this, motion);
+    };
+    return counted;
+  }, selector);
+  return () => slides.evaluate(({ count }) => count);
 }
 
 function slidesUnderWay(page: Page): Promise<number> {
@@ -1541,6 +1562,7 @@ const DIRECTIONS = [
 ] as const;
 
 const LONGEST_DECODE_WAIT_MS = 250;
+const SPINNER_DELAY_MS = 100;
 const STEADY_TURN_MS = 200;
 const QUICK_TURNS = 5;
 const QUICK_TURN_GAP_MS = 60;
@@ -2112,15 +2134,19 @@ test.describe("turning between books", () => {
     title: "Sample Series 01 v04",
   } as const;
   let nextBookOpened: Promise<void> = Promise.resolve();
+  let nextBookFailsWith: "bookNotFound" | "bookUnreadable" | undefined;
   let nextBookIs: Partial<ReturnType<typeof readerBook>> = {};
   let previousBookOpened: Promise<void> = Promise.resolve();
   let seriesRead: Promise<void> = Promise.resolve();
   let isNextBookMadeReady = true;
+  let nextBookReadied: Promise<void> = Promise.resolve();
 
   test.afterEach(() => {
     isNextBookMadeReady = true;
+    nextBookReadied = Promise.resolve();
     seriesRead = Promise.resolve();
     nextBookOpened = Promise.resolve();
+    nextBookFailsWith = undefined;
     nextBookIs = {};
     previousBookOpened = Promise.resolve();
   });
@@ -2128,7 +2154,10 @@ test.describe("turning between books", () => {
   test.use({
     backend: {
       ...DEFAULT_BACKEND,
-      readyBook: () => isNextBookMadeReady,
+      readyBook: async () => {
+        await nextBookReadied;
+        return isNextBookMadeReady;
+      },
       seriesOverview: async (id) => {
         await seriesRead;
         return DEFAULT_BACKEND.seriesOverview(id);
@@ -2136,6 +2165,12 @@ test.describe("turning between books", () => {
       openBook: async (id) => {
         if (id === NEXT_BOOK.id) {
           await nextBookOpened;
+          if (nextBookFailsWith !== undefined) {
+            throw new CommandFailure({
+              code: nextBookFailsWith,
+              message: "the next book didn't open",
+            });
+          }
         }
         if (id === PREVIOUS_BOOK.id) {
           await previousBookOpened;
@@ -2297,7 +2332,36 @@ test.describe("turning between books", () => {
     await onTheLastPage(page, look);
     await page.keyboard.press("ArrowRight");
     await expect(upNext(page)).toBeVisible();
-    await finishSlides(page);
+    const { x } = await pageArea(page);
+    await expect
+      .poll(async () => {
+        await finishSlides(page);
+        return Math.abs((await leftOf(page.locator(UP_NEXT))) - x);
+      })
+      .toBeLessThan(CLOSE_PX);
+  }
+
+  async function onUpNextOnAPausedClock(page: Page): Promise<void> {
+    await page.clock.install();
+    await onUpNext(page, { pageTurn: "slide" });
+    await pauseTheClock(page);
+    await slowSlides(page);
+  }
+
+  async function openWithinTheWait(
+    page: Page,
+    opening: PromiseWithResolvers<undefined>,
+  ): Promise<void> {
+    await expect(page.locator(BOOK_LOADING)).toBeAttached();
+    await page.clock.runFor(LONGEST_DECODE_WAIT_MS - 1);
+    opening.resolve(undefined);
+    await expect(page.locator(BOOK_LOADING)).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(1);
+        return slidesUnderWay(page);
+      })
+      .toBeGreaterThan(0);
   }
 
   async function onTheFirstPage(page: Page, look: object): Promise<void> {
@@ -2484,20 +2548,24 @@ test.describe("turning between books", () => {
   test("slides the next book's own first page in, never its loading page, when that book is ready", async ({
     page,
   }) => {
-    await onUpNext(page, { pageTurn: "slide" });
+    const opening = Promise.withResolvers<undefined>();
+    nextBookOpened = opening.promise;
+    await onUpNextOnAPausedClock(page);
     const area = await pageArea(page);
     await noteLoadingWords(page);
 
-    await turnSlowly(page, () => page.keyboard.press("ArrowRight"));
+    await page.keyboard.press("ArrowRight");
+    await openWithinTheWait(page, opening);
     await expect(page).toHaveURL(NEXT_BOOK_PAGE);
     await expect(shownPage(page, 1)).toBeVisible();
-    await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
-    const [upNextLeft, firstPage] = await placesNow(page, [UP_NEXT, NEXT_CELL]);
+    const firstPage = await leftOf(page.locator(NEXT_CELL));
+    const upNextLeft = await leftOf(page.locator(UP_NEXT));
+    await page.clock.resume();
     await finishSlides(page);
 
-    expect(firstPage?.x).toBeGreaterThan(area.x);
-    expect(firstPage?.x).toBeLessThanOrEqual(area.x + area.width);
-    expectNear(upNextLeft?.x, (firstPage?.x ?? Number.NaN) - area.width);
+    expect(firstPage).toBeGreaterThan(area.x);
+    expect(firstPage).toBeLessThanOrEqual(area.x + area.width);
+    expectNear(upNextLeft, firstPage - area.width);
     await expect(page.locator(UP_NEXT)).toHaveCount(0);
     await expect(page.locator(NEXT_CELL)).toHaveCount(1);
     expectNear((await placeOf(page, NEXT_CELL)).x, area.x);
@@ -2630,6 +2698,216 @@ test.describe("turning between books", () => {
     await expect(upNext(page)).toBeVisible();
     await framesPassed(page);
     await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`));
+  });
+
+  test("waits as long as for a page before a ready next book that opens late slides in, and says so only once that moves", async ({
+    page,
+  }) => {
+    nextBookOpened = new Promise(() => undefined);
+    await onUpNextOnAPausedClock(page);
+    const words = page.locator(`${BOOK_LOADING} p`);
+
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator(BOOK_LOADING)).toBeAttached();
+    await page.clock.runFor(LONGEST_DECODE_WAIT_MS - 1);
+    expect(await slidesUnderWay(page)).toBe(0);
+    await page.clock.runFor(1);
+
+    await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+    await page.clock.runFor(SPINNER_DELAY_MS - 1);
+    await expect(words).toBeHidden();
+    await page.clock.runFor(1);
+    await expect(words).toBeVisible();
+  });
+
+  async function countWordsTakenAway(
+    page: Page,
+    words: Locator,
+  ): Promise<() => Promise<number>> {
+    const taken = await words.evaluateHandle((said) => {
+      const seen = { count: 0 };
+      new MutationObserver(() => {
+        seen.count += said.checkVisibility() ? 0 : 1;
+      }).observe(document.body, {
+        attributes: true,
+        childList: true,
+        subtree: true,
+      });
+      return seen;
+    });
+    return async () => {
+      await framesPassed(page);
+      await framesPassed(page);
+      return taken.evaluate(({ count }) => count);
+    };
+  }
+
+  for (const { turned, begin } of [
+    {
+      turned: "a key turned to it",
+      begin: async (page: Page) => {
+        await page.keyboard.press("ArrowRight");
+        await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+      },
+    },
+    {
+      turned: "a finger began to drag it in",
+      begin: (page: Page) => dragBy(page, -DRAG_PX),
+    },
+  ]) {
+    test(
+      `keeps saying that the next book is loading when that is got ready after ${turned}`,
+      { tag: "@native" },
+      async ({ page }) => {
+        const readied = Promise.withResolvers<undefined>();
+        nextBookReadied = readied.promise;
+        nextBookOpened = new Promise(() => undefined);
+        await onUpNextOnAPausedClock(page);
+        const words = page.locator(`${BOOK_LOADING} p`);
+        await begin(page);
+        await page.clock.runFor(SPINNER_DELAY_MS);
+        await expect(words).toBeVisible();
+        const wordsTakenAway = await countWordsTakenAway(page, words);
+
+        readied.resolve(undefined);
+        await page.clock.resume();
+
+        expect(await wordsTakenAway()).toBe(0);
+        await page.mouse.up();
+        expect(await wordsTakenAway()).toBe(0);
+        await expect(words).toBeVisible();
+      },
+    );
+  }
+
+  test("goes on at once from where a swipe let go of it, though the next book opens late", async ({
+    page,
+  }) => {
+    nextBookOpened = new Promise(() => undefined);
+    await onUpNextOnAPausedClock(page);
+    await dragBy(page, -DRAG_PX);
+    const held = await leftOf(page.locator(BOOK_LOADING));
+
+    await page.mouse.up();
+
+    await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+    expect(await leftOf(page.locator(BOOK_LOADING))).toBeLessThanOrEqual(held);
+    await expect(page.locator(`${BOOK_LOADING} p`)).toBeHidden();
+  });
+
+  async function swipeOn(page: Page): Promise<void> {
+    await dragBy(page, -DRAG_PX);
+    await page.mouse.up();
+    await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+  }
+
+  async function expectNothingOfTheTurnLeft(page: Page): Promise<void> {
+    await expect(page.locator(UP_NEXT)).toHaveCount(0);
+    await expect(page.locator(BOOK_LOADING)).not.toBeInViewport();
+    await expect.poll(() => slidesUnderWay(page)).toBe(0);
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+  }
+
+  for (const { book, code, says } of [
+    {
+      book: "has gone",
+      code: "bookNotFound",
+      says: "This book isn’t in your library",
+    },
+    {
+      book: "can't be read",
+      code: "bookUnreadable",
+      says: "This book couldn’t be opened",
+    },
+  ] as const) {
+    for (const when of ["while it slides in", "once it has landed"] as const) {
+      test(`says so when the next book swiped to ${book}, heard ${when}`, async ({
+        page,
+      }) => {
+        const opening = Promise.withResolvers<undefined>();
+        nextBookOpened = opening.promise;
+        nextBookFailsWith = code;
+        await onUpNext(page, { pageTurn: "slide" });
+        await slowSlides(page);
+        await swipeOn(page);
+        if (when === "once it has landed") {
+          await finishSlides(page);
+          await expect(page.locator(`${BOOK_LOADING} p`)).toBeVisible();
+        }
+
+        opening.resolve(undefined);
+
+        await expect(page.getByRole("heading", { name: says })).toBeFocused();
+        await expectNothingOfTheTurnLeft(page);
+      });
+    }
+  }
+
+  test("asks about a damaged next book swiped to, and reads it from its first page", async ({
+    page,
+  }) => {
+    nextBookIs = {
+      damage: { promisedPages: PAGE_COUNT + 1, cause: "archiveEndsEarly" },
+    };
+    const opening = Promise.withResolvers<undefined>();
+    nextBookOpened = opening.promise;
+    await onUpNext(page, { pageTurn: "slide" });
+    await slowSlides(page);
+    await swipeOn(page);
+
+    opening.resolve(undefined);
+    await page.getByRole("button", { name: /pages that work$/ }).click();
+
+    await expect(shownPage(page, 1)).toBeVisible();
+    await expectNothingOfTheTurnLeft(page);
+  });
+
+  for (const { way, across } of [
+    { way: "on", across: -DRAG_PX },
+    { way: "back", across: DRAG_PX },
+  ]) {
+    for (const when of ["slides in", "has landed"] as const) {
+      test(`opens the next book on its first page after a swipe ${way} while its loading page ${when}`, async ({
+        page,
+      }) => {
+        const opening = Promise.withResolvers<undefined>();
+        nextBookOpened = opening.promise;
+        await onUpNext(page, { pageTurn: "slide" });
+        await slowSlides(page);
+        await swipeOn(page);
+        if (when === "has landed") {
+          await finishSlides(page);
+          await expect(page.locator(`${BOOK_LOADING} p`)).toBeVisible();
+        }
+
+        await dragBy(page, across);
+        await page.mouse.up();
+        opening.resolve(undefined);
+
+        await expect(shownPage(page, 1)).toBeVisible();
+        await finishSlides(page);
+        await expectNothingOfTheTurnLeft(page);
+        await expect(page.locator(`${NEXT_CELL} img`)).toHaveAttribute(
+          "alt",
+          "Page 1",
+        );
+      });
+    }
+  }
+
+  test("slides only the first page of a ready next book in when that opens within the wait", async ({
+    page,
+  }) => {
+    const opening = Promise.withResolvers<undefined>();
+    nextBookOpened = opening.promise;
+    await onUpNextOnAPausedClock(page);
+    const loadingSlides = await countSlidesOf(page, BOOK_LOADING);
+
+    await page.keyboard.press("ArrowRight");
+    await openWithinTheWait(page, opening);
+
+    expect(await loadingSlides()).toBe(0);
+    await expect(shownPage(page, 1)).toBeVisible();
   });
 
   test("goes back to the series though the next book opens while the series is still being read", async ({
