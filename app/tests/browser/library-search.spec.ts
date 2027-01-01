@@ -1192,7 +1192,7 @@ test.describe("on an iPhone", () => {
 
   for (const [how, scrolled] of [
     ["over the foot of the page", 0],
-    ["under a page WebKit has scrolled up for it", 335],
+    ["with the page back where WebKit scrolled it up from", 335],
   ] as const) {
     test(`rests the field and the Library circle 12 above the keyboard, ${how}`, async ({
       page,
@@ -1222,8 +1222,7 @@ test.describe("on an iPhone", () => {
 
       await showKeyboard(page, KEYBOARD, scrolled);
 
-      const keyboardTop = KEYBOARD - scrolled;
-      expect(await roomBelow()).toEqual([keyboardTop + 12, keyboardTop + 12]);
+      expect(await roomBelow()).toEqual([KEYBOARD + 12, KEYBOARD + 12]);
     });
   }
 

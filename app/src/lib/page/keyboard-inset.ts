@@ -37,6 +37,35 @@ export function followKeyboard(
   };
 }
 
+/** Undoes WebKit's scroll of the whole page for a field under the keyboard, which takes the top of the page off the screen, where the field is lifted over the keyboard instead. */
+export function keepPageInView(viewport: Viewport): () => void {
+  const scrollBack = (): void => {
+    if (viewport.offsetTop > 0) {
+      window.scrollTo(0, 0);
+    }
+  };
+  scrollBack();
+  viewport.addEventListener("resize", scrollBack);
+  viewport.addEventListener("scroll", scrollBack);
+  return () => {
+    viewport.removeEventListener("resize", scrollBack);
+    viewport.removeEventListener("scroll", scrollBack);
+  };
+}
+
+/** Lifts what rests on the foot of the page over the keyboard and keeps the rest of the page where it is. */
+export function restsOnKeyboard(
+  viewport: Viewport,
+  root: HTMLElement,
+): () => void {
+  const stopFollowing = followKeyboard(viewport, root);
+  const stopKeeping = keepPageInView(viewport);
+  return () => {
+    stopFollowing();
+    stopKeeping();
+  };
+}
+
 export const KEYBOARD_SHOWN_MARK = "data-keyboard-shown";
 
 /** Android shortens the WebView for the keyboard after focus has already scrolled, and Chromium then leaves a field that is still partly in view under the keyboard, so `place` runs when the keyboard shows and again once the page has shortened. */

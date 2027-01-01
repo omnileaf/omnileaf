@@ -1,6 +1,10 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { followKeyboard, whenKeyboardOpens } from "./keyboard-inset";
+import {
+  followKeyboard,
+  keepPageInView,
+  whenKeyboardOpens,
+} from "./keyboard-inset";
 
 class FakeViewport extends EventTarget {
   height: number;
@@ -91,6 +95,25 @@ test.each([
     height: page.style.getPropertyValue("--keyboard-height"),
   }).toEqual(expected);
   stop();
+});
+
+test("scrolls back a page WebKit scrolled up for the keyboard, and leaves it to WebKit once stopped", () => {
+  const scrollTo = vi.spyOn(window, "scrollTo").mockReturnValue();
+  const viewport = new FakeViewport(874);
+  const stop = keepPageInView(viewport);
+  const asked = [scrollTo.mock.calls.length];
+
+  viewport.moveTo(539, 335);
+  asked.push(scrollTo.mock.calls.length);
+  viewport.moveTo(539, 0);
+  asked.push(scrollTo.mock.calls.length);
+  stop();
+  viewport.moveTo(539, 335);
+  asked.push(scrollTo.mock.calls.length);
+
+  expect(asked).toEqual([0, 1, 1, 1]);
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  scrollTo.mockRestore();
 });
 
 test("leaves the inset alone while the keyboard stays where it was", () => {

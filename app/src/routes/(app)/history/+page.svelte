@@ -77,7 +77,7 @@
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { keepsRound } from "#lib/components/ui/button/round-button.ts";
   import { TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
-  import { followKeyboard } from "#lib/page/keyboard-inset.ts";
+  import { restsOnKeyboard } from "#lib/page/keyboard-inset.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
@@ -507,7 +507,7 @@
   $effect(() => {
     const visual = window.visualViewport;
     return ios.isOn && isSearching && visual !== null
-      ? followKeyboard(visual, document.documentElement)
+      ? restsOnKeyboard(visual, document.documentElement)
       : undefined;
   });
 
