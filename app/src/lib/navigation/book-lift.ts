@@ -336,13 +336,13 @@ export class BookLift {
       left: cover.left + (cover.width - box.width * scale) / 2,
       top: cover.top - leftToScroll + (cover.height - box.height * scale) / 2,
     };
+    const settle = settleTiming();
+    const fade = feedbackTiming("moves");
     const layer = layerAt(box, pictureFrom(page));
     layer.dataset.returningPage = "";
     layer.classList.add("fixed", "z-dialog");
     document.body.append(layer);
     this.#returning = layer;
-    const settle = settleTiming();
-    const fade = feedbackTiming("moves");
     layer.animate(moved(landing, box).toReversed(), {
       id: PAGE_RETURNS,
       fill: "forwards",

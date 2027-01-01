@@ -29,6 +29,7 @@
   } from "#lib/navigation/tap-open-tab.svelte.ts";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { afterNextPaint } from "#lib/page/after-next-paint.ts";
   import { getAndroidBackPreview } from "#lib/navigation/android-back-preview.svelte.ts";
   import AppNavigation from "#lib/navigation/AppNavigation.svelte";
   import { openTabTap } from "#lib/navigation/open-tab-tap.ts";
@@ -285,7 +286,9 @@
   }
 
   onMount(() => {
-    preloadCode(READER_ROUTE_ID).catch(reportFailure);
+    afterNextPaint(() => {
+      preloadCode(READER_ROUTE_ID).catch(reportFailure);
+    });
     const arrival = takeHomeArrival(data.homeArrival);
     if (arrival !== null) {
       void showHomeArrival(arrival);

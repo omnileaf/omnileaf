@@ -1,6 +1,8 @@
 <script lang="ts">
   import { on } from "svelte/events";
 
+  import { afterNextPaint } from "#lib/page/after-next-paint.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { NO_INSETS, type ScreenEdges } from "#lib/page/safe-area.ts";
 
   let { safeArea = $bindable(NO_INSETS) }: { safeArea?: ScreenEdges } =
@@ -55,7 +57,11 @@
         left: Number.parseFloat(style.paddingLeft),
       };
     };
-    report();
+    if (currentPlatform() === "android") {
+      afterNextPaint(report);
+    } else {
+      report();
+    }
     const observer = new ResizeObserver(report);
     observer.observe(shield);
     return () => {
