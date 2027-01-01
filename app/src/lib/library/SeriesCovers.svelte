@@ -341,11 +341,11 @@
   const moves = new CoverMoves();
   const picksSettle = new PicksSettle<SeriesId>();
 
-  $effect.pre(() => {
-    if (selection?.count !== undefined) {
-      void tick().then(untrack(() => picksSettle.from(viewMotion.allowed)));
-    }
-  });
+  $effect(() =>
+    selection?.watchBeforeChange(() => {
+      picksSettle.beforeChange(viewMotion.allowed);
+    }),
+  );
 
   let viewFade: Animation | undefined;
   let drawnSeries = untrack(() => series);

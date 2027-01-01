@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { tick, untrack } from "svelte";
-
   import type { ResolvedPathname } from "$app/types";
   import type { SeriesBook, SortDirection } from "#lib/ipc/bindings.ts";
   import type { ShownCover } from "#lib/library/series-look.ts";
@@ -63,11 +61,11 @@
   const motion = new AndroidMotion("navigation");
   const picksSettle = new PicksSettle<PickKey>();
 
-  $effect.pre(() => {
-    if (selection?.count !== undefined) {
-      void tick().then(untrack(() => picksSettle.from(motion.allowed)));
-    }
-  });
+  $effect(() =>
+    selection?.watchBeforeChange(() => {
+      picksSettle.beforeChange(motion.allowed);
+    }),
+  );
 
   function shownCover(book: SeriesBook): ShownCover {
     if (usesStandIns) {
