@@ -368,6 +368,9 @@ struct ChosenCoverVector {
     #[serde(flatten)]
     page: Option<PageInput>,
     picture: String,
+    /// Items a later version wrote after those this one reads.
+    #[serde(default)]
+    items_after: usize,
     cbor: String,
 }
 
@@ -396,13 +399,15 @@ fn chosen_covers_match_the_golden_vectors() {
             None => ChosenCover::Picture(picture),
         };
 
-        assert_eq!(hex(&Value::from(cover).to_cbor()), vector.cbor, "{cover:?}");
-        assert_eq!(
-            ChosenCover::read(&Value::from_cbor(&unhex(&vector.cbor)).unwrap()),
-            Some(cover),
-            "{}",
-            vector.cbor
-        );
+        let value = Value::from_cbor(&unhex(&vector.cbor)).unwrap();
+        assert_eq!(ChosenCover::read(&value), Some(cover), "{}", vector.cbor);
+        assert_eq!(hex(&value.to_cbor()), vector.cbor, "{value:?}");
+        let (Value::List(mut items), Value::List(written)) = (value, Value::from(cover)) else {
+            panic!("{} is no list", vector.cbor);
+        };
+        assert_eq!(items.len(), written.len() + vector.items_after);
+        items.truncate(written.len());
+        assert_eq!(items, written, "{}", vector.cbor);
     }
 }
 

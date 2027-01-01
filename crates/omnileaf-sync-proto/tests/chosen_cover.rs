@@ -121,7 +121,7 @@ fn leaves_a_kind_of_cover_it_does_not_know_or_cannot_use_unread() {
         Value::Text("cover".to_owned()),
         Value::List(Vec::new()),
         Value::List(vec![Value::Unsigned(2), name()]),
-        Value::List(vec![Value::Unsigned(1), name(), name()]),
+        Value::List(vec![Value::Unsigned(1)]),
         Value::List(vec![Value::Unsigned(1), Value::Bytes(vec![1; 15])]),
         page(Value::Bytes(vec![0; 16]), 0, whole()),
         page(id(), u64::from(u32::MAX) + 1, whole()),
@@ -133,6 +133,30 @@ fn leaves_a_kind_of_cover_it_does_not_know_or_cannot_use_unread() {
 
     assert_eq!(read, [None; 10]);
     assert!(ChosenCover::read(&page(id(), 0, whole())).is_some());
+}
+
+#[test]
+fn reads_a_cover_by_its_first_items_whatever_a_later_version_wrote_after_them() {
+    let later = || {
+        [
+            Value::Bytes(vec![7; 32]),
+            Value::List(vec![Value::Null]),
+            Value::Unsigned(1),
+        ]
+    };
+
+    for cover in [
+        page_cover(),
+        ChosenCover::Picture(PictureName::of(b"sample")),
+    ] {
+        let Value::List(mut items) = Value::from(cover) else {
+            panic!("a cover is a list");
+        };
+        for item in later() {
+            items.push(item);
+            assert_eq!(ChosenCover::read(&Value::List(items.clone())), Some(cover));
+        }
+    }
 }
 
 proptest! {

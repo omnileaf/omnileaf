@@ -139,7 +139,7 @@ impl ChosenCover {
         }
     }
 
-    /// Nothing for a kind this version does not know, or one that is not as it should be.
+    /// Reads a cover by its kind's first items, leaving out any a later version wrote after them, and nothing for a kind this version does not know or one that is not as it should be.
     #[must_use]
     pub fn read(value: &Value) -> Option<Self> {
         let Value::List(items) = value else {
@@ -152,13 +152,14 @@ impl ChosenCover {
                 Value::Unsigned(index),
                 Value::List(placement),
                 Value::Bytes(picture),
+                ..,
             ] => Some(Self::Page {
                 book: BookId::try_from(book.as_slice()).ok()?,
                 index: u32::try_from(*index).ok()?,
                 placement: read_placement(placement)?,
                 picture: PictureName::try_from(picture.as_slice()).ok()?,
             }),
-            [Value::Unsigned(PICTURE), Value::Bytes(picture)] => {
+            [Value::Unsigned(PICTURE), Value::Bytes(picture), ..] => {
                 PictureName::try_from(picture.as_slice())
                     .ok()
                     .map(Self::Picture)
