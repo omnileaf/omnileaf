@@ -3,6 +3,7 @@
   import { currentPlatform } from "#lib/page/platform.ts";
 
   import { coverTileLook } from "./cover-tile";
+  import { marksDownloadsOn } from "./downloaded-marks.ts";
   import DownloadedMark from "./DownloadedMark.svelte";
   import LanguageBadge from "./LanguageBadge.svelte";
   import { seriesSelection } from "./series-selection";
@@ -12,7 +13,8 @@
     $props();
 
   const selection = seriesSelection();
-  const tile = coverTileLook(currentPlatform());
+  const platform = currentPlatform();
+  const tile = coverTileLook(platform);
   const isSelecting = $derived(selection?.isSelecting === true);
   const language = $derived(
     onCovers.showsLanguage && series.language !== null
@@ -23,7 +25,9 @@
     onCovers.showsUnreadCount && series.unreadCount > 0,
   );
   const showsDownloads = $derived(
-    onCovers.showsDownloaded && series.hasDownloads,
+    onCovers.showsDownloaded &&
+      series.hasDownloads &&
+      marksDownloadsOn(platform),
   );
 </script>
 

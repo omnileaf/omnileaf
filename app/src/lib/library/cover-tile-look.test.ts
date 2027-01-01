@@ -35,6 +35,11 @@ const ON_COVERS: OnCovers = {
   showsLanguage: true,
 };
 
+interface DownloadedLook {
+  readonly size: number;
+  readonly fill: string;
+}
+
 interface BadgeLook {
   readonly cover: { readonly corner: string };
   readonly badge: {
@@ -45,7 +50,7 @@ interface BadgeLook {
     readonly weight: string;
     readonly numerals: string;
   };
-  readonly downloaded: { readonly size: number; readonly fill: string };
+  readonly downloaded: DownloadedLook | undefined;
 }
 
 interface TileLook extends BadgeLook {
@@ -141,14 +146,8 @@ async function markOf(
   });
 }
 
-function downloadMarkOf(root: ParentNode): Element {
-  const mark = [
-    ...root.querySelectorAll('[aria-label="Downloaded chapters"]'),
-  ].at(-1);
-  if (mark === undefined) {
-    throw new Error("the tile drew no download mark");
-  }
-  return mark;
+function downloadMarksIn(root: ParentNode): readonly Element[] {
+  return [...root.querySelectorAll('[aria-label="Downloaded chapters"]')];
 }
 
 async function badgeLookOn(
@@ -162,7 +161,7 @@ async function badgeLookOn(
   const cover = await coverOf(series);
   await render(CoverBadges, { series, onCovers: ON_COVERS });
   const unread = page.getByRole("img", { name: "3 unread" }).last().element();
-  const downloaded = downloadMarkOf(document.body);
+  const downloaded = downloadMarksIn(document.body).at(-1);
 
   return {
     cover: { corner: styleOf(cover).borderTopLeftRadius },
@@ -174,7 +173,7 @@ async function badgeLookOn(
       weight: styleOf(unread).fontWeight,
       numerals: styleOf(unread).fontVariantNumeric,
     },
-    downloaded: {
+    downloaded: downloaded && {
       size: downloaded.getBoundingClientRect().height,
       fill: styleOf(downloaded).backgroundColor,
     },
@@ -236,7 +235,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-test("draws iOS's tile with an accent count badge, a glass download mark and edit-mode select circles", async () => {
+test("draws iOS's tile with an accent count badge, no download mark and edit-mode select circles", async () => {
   const { emptyMark, ...look } = await lookOn("ios", "light");
   const { corner, ...badge } = look.badge;
 
@@ -250,7 +249,7 @@ test("draws iOS's tile with an accent count badge, a glass download mark and edi
       weight: "590",
       numerals: "tabular-nums",
     },
-    downloaded: { size: 20, fill: "rgba(255, 255, 255, 0.78)" },
+    downloaded: undefined,
     mark: {
       size: 22,
       corner: "999px",
@@ -264,26 +263,40 @@ test("draws iOS's tile with an accent count badge, a glass download mark and edi
   );
 });
 
-test("draws an iPhone cover's language as a capsule and its download mark as a circle", async () => {
+test("draws an iPhone cover's language as a capsule", async () => {
   document.documentElement.dataset.theme = "light";
   followCorePlatform("ios");
   const series = await oneSeries();
   await render(CoverBadges, { series, onCovers: ON_COVERS });
-  const marks = [
-    page.getByRole("img", { name: "Japanese" }).element(),
-    downloadMarkOf(document.body),
-  ];
+  const mark = page.getByRole("img", { name: "Japanese" }).element();
 
-  for (const mark of marks) {
-    const { width, height } = mark.getBoundingClientRect();
-    expect(height).toBe(20);
-    expect(width).toBeGreaterThanOrEqual(height);
-    expect(
-      Number.parseFloat(styleOf(mark).borderTopLeftRadius),
-    ).toBeGreaterThanOrEqual(height / 2);
-  }
-  expect(marks[1]?.getBoundingClientRect().width).toBe(20);
+  const { width, height } = mark.getBoundingClientRect();
+  expect(height).toBe(20);
+  expect(width).toBeGreaterThanOrEqual(height);
+  expect(
+    Number.parseFloat(styleOf(mark).borderTopLeftRadius),
+  ).toBeGreaterThanOrEqual(height / 2);
 });
+
+for (const [device, size] of [
+  ["an iPhone", PHONE],
+  ["an iPad", TABLET],
+] as const) {
+  for (const display of ["grid", "covers", "compact", "list"] as const) {
+    test(`marks no downloads on ${device}'s ${display} display`, async () => {
+      followCorePlatform("ios");
+      await page.viewport(size.width, size.height);
+
+      await render(SeriesCovers, coversOf(await oneSeries(), display));
+
+      await expect
+        .element(page.getByText("Harbour Lights").first())
+        .toBeInTheDocument();
+      expect(downloadMarksIn(document.body)).toEqual([]);
+      expect(document.querySelector("[data-icon='download']")).toBeNull();
+    });
+  }
+}
 
 test("puts iOS's select circle at the cover's bottom end, on a scrim with a glass blur", async () => {
   document.documentElement.dataset.theme = "light";
@@ -401,7 +414,7 @@ test("draws Android's tile with a 16px primary count pill and no download dot", 
   const { corner, ...pill } = badge;
 
   expect(Number.parseFloat(corner)).toBeGreaterThanOrEqual(pill.height / 2);
-  expect(downloaded.size).toBe(0);
+  expect(downloaded?.size).toBe(0);
   expect({ ...look, badge: pill }).toEqual({
     cover: { corner: "4px" },
     badge: {
@@ -428,7 +441,7 @@ test("rounds linux's cover and keeps its marks", async () => {
 
   expect([
     look.cover.corner,
-    look.downloaded.size,
+    look.downloaded?.size,
     look.mark.size,
     look.mark.corner,
     look.emptyMark.ring,
@@ -507,7 +520,7 @@ test("draws linux's unread count as a round 24px badge on the primary", async ()
   ]);
 });
 
-test("draws an iPad cover's language as a glass capsule and its download mark as a glass circle", async () => {
+test("draws an iPad cover's language as a glass capsule", async () => {
   document.documentElement.dataset.theme = "light";
   followCorePlatform("ios");
   await page.viewport(TABLET.width, TABLET.height);
@@ -515,55 +528,45 @@ test("draws an iPad cover's language as a glass capsule and its download mark as
     series: await oneSeries(),
     onCovers: ON_COVERS,
   });
-  const marks = [
-    page.getByRole("img", { name: "Japanese" }).element(),
-    downloadMarkOf(document.body),
-  ];
+  const mark = page.getByRole("img", { name: "Japanese" }).element();
 
-  for (const mark of marks) {
-    const { width, height } = mark.getBoundingClientRect();
-    const style = styleOf(mark);
-    expect(height).toBe(20);
-    expect(width).toBeGreaterThanOrEqual(height);
-    expect(Number.parseFloat(style.borderTopLeftRadius)).toBeGreaterThanOrEqual(
-      height / 2,
-    );
-    expect(style.backgroundColor).toBe("rgba(255, 255, 255, 0.78)");
-    expect(style.color).toBe("rgb(0, 0, 0)");
-  }
+  const { width, height } = mark.getBoundingClientRect();
+  const style = styleOf(mark);
+  expect(height).toBe(20);
+  expect(width).toBeGreaterThanOrEqual(height);
+  expect(Number.parseFloat(style.borderTopLeftRadius)).toBeGreaterThanOrEqual(
+    height / 2,
+  );
+  expect(style.backgroundColor).toBe("rgba(255, 255, 255, 0.78)");
+  expect(style.color).toBe("rgb(0, 0, 0)");
 });
 
 test("keeps an iPad's cover and count badge, with a round mark", async () => {
   await page.viewport(TABLET.width, TABLET.height);
 
-  const { cover, badge, downloaded, mark } = await lookOn("ios", "light");
+  const { cover, badge, mark } = await lookOn("ios", "light");
 
-  expect([
-    cover.corner,
-    badge.height,
-    downloaded.size,
-    mark.size,
-    mark.corner,
-  ]).toEqual(["6px", 24, 20, 22, "999px"]);
+  expect([cover.corner, badge.height, mark.size, mark.corner]).toEqual([
+    "6px",
+    24,
+    22,
+    "999px",
+  ]);
 });
 
-test("gives a list row's downloaded mark the covers' blur on an iPad, at its own size", async () => {
+test("keeps a list row's select mark at its own size on an iPad", async () => {
   document.documentElement.dataset.theme = "light";
   followCorePlatform("ios");
   await page.viewport(TABLET.width, TABLET.height);
-  const series = await oneSeries();
 
-  const mark = styleOf(await markOf(series, { isOn: true, display: "list" }));
-  const markLook = [Number.parseFloat(mark.height), mark.borderTopLeftRadius];
-  document.body.replaceChildren();
-  await render(SeriesCovers, coversOf(series, "list"));
-  const downloaded = downloadMarkOf(document.body);
+  const mark = styleOf(
+    await markOf(await oneSeries(), { isOn: true, display: "list" }),
+  );
 
-  expect([
-    ...markLook,
-    downloaded.getBoundingClientRect().height,
-    styleOf(downloaded).backdropFilter,
-  ]).toEqual([22, "6px", 22, "blur(24px)"]);
+  expect([Number.parseFloat(mark.height), mark.borderTopLeftRadius]).toEqual([
+    22,
+    "6px",
+  ]);
 });
 
 test("sets Android's count pill in 11px type with 4px sides and the cover title in 14px type and the book count in 12px type", async () => {
