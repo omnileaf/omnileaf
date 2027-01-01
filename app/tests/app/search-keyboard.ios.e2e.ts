@@ -10,6 +10,11 @@ import {
   relaunchOnSimulator,
 } from "./ios-app-data.ts";
 import { tapWithFinger } from "./ios-finger-tap.ts";
+import {
+  furthestThePageMoved,
+  putTheKeyboardAway,
+  watchThePageMove,
+} from "./ios-keyboard.ts";
 import { xpath } from "./webdriver.ts";
 
 const SCAN_TIMEOUT_MS = 60_000;
@@ -20,8 +25,6 @@ const SERIES = ["Typed Lantern", "Typed Harbour"] as const;
 const LAST_SERIES_TITLE = xpath(`//main//*[normalize-space()='${SERIES[1]}']`);
 const SEARCH = `document.querySelector("a[href='/search']")`;
 const SEARCH_FIELD = `document.querySelector("input[type='search']")`;
-const PUT_THE_KEYBOARD_AWAY = "document.activeElement.blur();";
-const NO_KEYBOARD = "return visualViewport.height === screen.height;";
 
 /** What is wrong with the page while the keyboard is open, for the field and for each of `parts`. */
 function faultsOverTheKeyboard(parts: string): string {
@@ -83,6 +86,7 @@ test(
       "the search field",
     );
     const titleTop = await appSession().run(TITLE_TOP);
+    await watchThePageMove(appSession());
 
     await tapWithFinger(appSession(), SEARCH_FIELD, "the search field");
     await expectInSight(`{ title: ${PAGE_TITLE} }`);
@@ -92,8 +96,10 @@ test(
       `{ title: ${PAGE_TITLE}, "the first result": ${FIRST_RESULT} }`,
     );
 
-    await appSession().run(PUT_THE_KEYBOARD_AWAY);
-    await appSession().waitUntil(NO_KEYBOARD, "the keyboard away");
-    expect(await appSession().run(TITLE_TOP)).toBe(titleTop);
+    await putTheKeyboardAway(appSession());
+    await expect
+      .poll(() => appSession().run(TITLE_TOP), { timeout: SYSTEM_TIMEOUT_MS })
+      .toBe(titleTop);
+    expect(await furthestThePageMoved(appSession())).toBe(0);
   },
 );

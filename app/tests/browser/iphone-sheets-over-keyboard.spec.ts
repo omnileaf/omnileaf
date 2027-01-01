@@ -18,11 +18,14 @@ import { hideKeyboard, showKeyboard } from "./ios-keyboard.ts";
 import { openJump } from "./jump-to-page.ts";
 import {
   BOOK_ID,
+  NOT_STARTED,
   pressControl,
   readerBackend,
+  readerBook,
   servePages,
   waitForTheBook,
 } from "./reader-book.ts";
+import { openBookmarkNotes } from "./reading-settings-tabs.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -60,16 +63,19 @@ const BACKEND: FakeBackend = {
   libraryTags: () => [{ name: "Seinen", seriesCount: 7 }],
 };
 
-const SERIES_OF_EIGHT = new FakeShelf(
-  Array.from({ length: 8 }, () => ({ state: "notStarted" }) as const),
+const LONG_SERIES = new FakeShelf(
+  Array.from({ length: 24 }, () => ({ state: "notStarted" }) as const),
 );
 
-const IN_THE_READER = readerBackend({
-  ...DEFAULT_BACKEND,
-  appInfo: () => fakeAppInfo("ios"),
-  seriesBooks: (id, listing, after) =>
-    SERIES_OF_EIGHT.backend().seriesBooks(id, listing, after),
-});
+const IN_THE_READER: FakeBackend = {
+  ...readerBackend({
+    ...DEFAULT_BACKEND,
+    appInfo: () => fakeAppInfo("ios"),
+  }),
+  openBook: () => ({ ...readerBook(NOT_STARTED), bookmarkedPages: [0] }),
+  seriesBooks: (_series, listing, after) =>
+    LONG_SERIES.backend().seriesBooks(SERIES_ID, listing, after),
+};
 
 testOnlyInItsWebview("ios");
 test.use({ backend: BACKEND });
@@ -297,7 +303,7 @@ const TYPING_IN_THE_READER: readonly Typing[] = [
     what: "a note",
     open: async (page) => {
       const sheet = await openReadingSettings(page);
-      await sheet.getByRole("tab", { name: "Notes" }).click();
+      await openBookmarkNotes(page);
       return sheet.getByRole("textbox", { name: /^Note for page/u });
     },
   },
