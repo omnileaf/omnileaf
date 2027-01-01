@@ -91,6 +91,11 @@ const SHORT_DRAG_PX = -30;
 const BUSY_REQUEST = "/busy-until-answered";
 const EARLY_LANDINGS_MS = [0, 100, 300];
 const FLICK_PX = -90;
+const SWIPE_PX = 120;
+const ABOVE_THE_NOTICES = 0.25;
+const FRAME_MS = 16;
+const FRAMES_TO_SET_OFF = 4;
+const SMALL_PHONE = { width: 320, height: 640 } as const;
 const BETWEEN_FLICKS_MS = 100;
 const SECOND_FINGER_AWAY = { x: 60, y: 20 };
 const OPENED_PX = [10, 20, 30, 40, 50] as const;
@@ -2047,6 +2052,84 @@ test.describe("a book read right to left", { tag: "@native" }, () => {
     await expectZoomedPagePans(page);
   });
 });
+
+const SWIPES = [
+  { direction: "leftToRight", turn: "next", to: 15, way: -1 },
+  { direction: "leftToRight", turn: "previous", to: 13, way: 1 },
+  { direction: "rightToLeft", turn: "next", to: 15, way: 1 },
+  { direction: "rightToLeft", turn: "previous", to: 13, way: -1 },
+] as const;
+
+for (const { screen, use } of [
+  { screen: "this screen", use: {} },
+  { screen: "a small phone", use: { viewport: SMALL_PHONE } },
+]) {
+  for (const { direction, turn, to, way } of SWIPES) {
+    test.describe(
+      `a swipe to the ${turn} page of a ${direction} book on ${screen}`,
+      { tag: "@native" },
+      () => {
+        test.use({
+          ...use,
+          backend: {
+            ...readerBackend(DEFAULT_BACKEND, OPENING),
+            openBook: () => ({
+              ...readerBook(OPENING),
+              readingDirection: direction,
+            }),
+          },
+        });
+
+        test("slides on from under the finger without a stop, though that page is still on its way", async ({
+          page,
+        }) => {
+          await page.clock.install();
+          await slidesFollowTheClock(page);
+          await servePages(page, (_route, index) =>
+            index === to - 1 ? new Promise(() => undefined) : Promise.resolve(),
+          );
+          await openBookWith(page, { pageTurn: "slide" });
+          const session = await page.context().newCDPSession(page);
+          const from = {
+            x: viewportOf(page).width / 2,
+            y: viewportOf(page).height * ABOVE_THE_NOTICES,
+          };
+          const left = page.getByRole("main").locator('img[alt="Page 14"]');
+          const placed = async () =>
+            (await left.boundingBox())?.x ?? Number.NaN;
+          const start = await placed();
+
+          await fingerDown(session, from);
+          await panFinger(page, session, {
+            from,
+            to: movedBy(from, { x: way * SWIPE_PX, y: 0 }),
+          });
+          await stopTheClock(page);
+          const places = [await placed()];
+          await liftFinger(session);
+          await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+          while ((await slidesUnderWay(page)) > 0) {
+            places.push(await placed());
+            await page.clock.runFor(FRAME_MS);
+          }
+
+          const gone = places.map((x) => (x - start) * way);
+          const offScreen = gone.findIndex(
+            (px) => px >= viewportOf(page).width - CLOSE_PX,
+          );
+          const onScreen = gone.slice(0, offScreen);
+          expect(offScreen).toBeGreaterThan(FRAMES_TO_SET_OFF);
+          expect(gone[0]).toBeGreaterThan(FINGER_SLOP_PX);
+          expect(onScreen).toEqual(
+            onScreen.toSorted((one, other) => one - other),
+          );
+          expect(gone[FRAMES_TO_SET_OFF]).toBeGreaterThan(gone[0] ?? 0);
+          await expectOnPage(page, to);
+        });
+      },
+    );
+  }
+}
 
 test.describe("at the end of a book", { tag: "@native" }, () => {
   const THREE_BEFORE_THE_END = {

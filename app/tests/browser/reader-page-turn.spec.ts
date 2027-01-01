@@ -75,6 +75,7 @@ const SMALL_MOVE_PX = 6;
 const NEVER_ARRIVING_PAGE = 16;
 const CAUGHT_AT = 0.4;
 const TAPPED_ACROSS = 0.75;
+const TAPPED_AT_THE_EDGE = 0.95;
 const PHONE_SCREEN = { width: 390, height: 844 };
 const SCROLLBAR_ROOM_PX = 20;
 const SCROLLBAR_ROOM_TAKEN =
@@ -588,6 +589,65 @@ test("settles a slide at once with reduced motion", async ({ page }) => {
   );
 });
 
+async function expectSwipeToGoOnAtOnce(
+  page: Page,
+  { to, drag }: { readonly to: number; readonly drag: number },
+): Promise<void> {
+  await openBookOnAPausedClock(
+    page,
+    { pageTurn: "slide" },
+    {
+      pageArrives: (index) =>
+        index + 1 === to ? new Promise(() => undefined) : Promise.resolve(),
+    },
+  );
+  await slowSlides(page);
+  const start = await leftOf(shownPage(page, 14));
+  await dragBy(page, drag);
+  expectNear(await leftOf(shownPage(page, 14)), start + drag);
+
+  await page.mouse.up();
+
+  await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+  const goneOn = (await leftOf(anyPage(page, 14))) - start - drag;
+  expect(goneOn * Math.sign(drag)).toBeGreaterThanOrEqual(0);
+  await finishSlides(page);
+  await expectOnPage(page, to);
+  await page.clock.runFor(SPINNER_DELAY_MS);
+  await expect(loadingSaid(page)).toHaveText([`Loading page ${String(to)}`]);
+}
+
+test(
+  "keeps a page on screen after quick swipes past pages that are all still on their way",
+  { tag: "@native" },
+  async ({ page }) => {
+    const swipes = 3;
+    await openBookOnAPausedClock(
+      page,
+      { pageTurn: "slide" },
+      {
+        pageArrives: (index) =>
+          index >= 14 && index < 14 + swipes
+            ? new Promise(() => undefined)
+            : Promise.resolve(),
+      },
+    );
+    await slowSlides(page);
+
+    for (let swiped = 0; swiped < swipes; swiped += 1) {
+      await dragBy(page, -DRAG_PX);
+      await page.mouse.up();
+    }
+
+    await page.clock.runFor(LONGEST_DECODE_WAIT_MS - 1);
+    await expect(anyPage(page, 14)).toBeInViewport();
+    await expect(anyPage(page, 14)).toBeVisible();
+    await page.clock.runFor(1);
+    await expect(anyPage(page, 14)).not.toBeInViewport();
+    await expectOnPage(page, 14 + swipes);
+  },
+);
+
 const DRAGS = [
   { turn: "next", to: 15, drag: -DRAG_PX, side: RIGHT },
   { turn: "previous", to: 13, drag: DRAG_PX, side: LEFT },
@@ -607,6 +667,12 @@ for (const { turn, to, drag, side } of DRAGS) {
     await expect(anyPage(page, to)).toBeVisible();
     expectNear(await leftOf(shownPage(page, 14)), start + drag);
     expectNear(await leftOf(anyPage(page, to)), start + drag + side * width);
+  });
+
+  test(`goes on at once from where a swipe let go of the page, though the ${turn} page is still on its way`, async ({
+    page,
+  }) => {
+    await expectSwipeToGoOnAtOnce(page, { to, drag });
   });
 }
 
@@ -639,6 +705,12 @@ test.describe("a book read right to left", () => {
 
       await expect(anyPage(page, to)).toBeVisible();
       expectNear(await leftOf(anyPage(page, to)), start + drag + side * width);
+    });
+
+    test(`goes on at once from where a swipe let go of the page, though the ${turn} page is still on its way`, async ({
+      page,
+    }) => {
+      await expectSwipeToGoOnAtOnce(page, { to, drag });
     });
   }
 
@@ -1094,6 +1166,24 @@ test("slides a page still decoding in on its loading fill, its spinner following
   const spinning = await stopRecordingSpinners(page);
   expect(bare).toEqual([]);
   expect(spinning).toBeGreaterThan(0);
+});
+
+test("leaves no bare place for a page swiped to that decodes as it slides in", async ({
+  page,
+}) => {
+  await letDecodesRunLate(page);
+  await openBookWith(page, { pageTurn: "slide" });
+  await expectDecoded(page, 15);
+  await decodeLate(page, [15], QUICK_DECODE_MS);
+  await recordBarePages(page);
+
+  await dragBy(page, -DRAG_PX);
+  await page.mouse.up();
+
+  await expectOnPage(page, 15);
+  await expect.poll(() => decodedAt(page, 15)).toBeDefined();
+  await settle(page.getByRole("main"));
+  expect(await stopRecordingBarePages(page)).toEqual([]);
 });
 
 test("brings a page dragged into view in on its fill with no spinner when it decodes quickly", async ({
@@ -2328,8 +2418,12 @@ test.describe("turning between books", () => {
     await finishSlides(page);
   }
 
-  async function onUpNext(page: Page, look: object): Promise<void> {
-    await onTheLastPage(page, look);
+  async function onUpNext(
+    page: Page,
+    look: object,
+    opening?: Opening,
+  ): Promise<void> {
+    await onTheLastPage(page, look, opening);
     await page.keyboard.press("ArrowRight");
     await expect(upNext(page)).toBeVisible();
     const { x } = await pageArea(page);
@@ -2341,9 +2435,12 @@ test.describe("turning between books", () => {
       .toBeLessThan(CLOSE_PX);
   }
 
-  async function onUpNextOnAPausedClock(page: Page): Promise<void> {
+  async function onUpNextOnAPausedClock(
+    page: Page,
+    opening?: Opening,
+  ): Promise<void> {
     await page.clock.install();
-    await onUpNext(page, { pageTurn: "slide" });
+    await onUpNext(page, { pageTurn: "slide" }, opening);
     await pauseTheClock(page);
     await slowSlides(page);
   }
@@ -2800,6 +2897,63 @@ test.describe("turning between books", () => {
     await page.mouse.up();
     await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
   }
+
+  async function onUpNextBeforeALatePicture(page: Page): Promise<void> {
+    await onUpNextOnAPausedClock(page, {
+      pageArrives: (index) =>
+        index === 0 ? new Promise(() => undefined) : Promise.resolve(),
+    });
+  }
+
+  async function expectNextBookOpen(page: Page): Promise<void> {
+    await expect(page.locator(`${NEXT_CELL} img[alt="Page 1"]`)).toBeAttached();
+    await expect(page.locator(BOOK_LOADING)).toHaveCount(0);
+  }
+
+  for (const { by, turnOn } of [
+    { by: "key", turnOn: (page: Page) => page.keyboard.press("ArrowRight") },
+    {
+      by: "tap",
+      turnOn: async (page: Page) => {
+        const { x, y, width, height } = await boxOf(
+          page.locator("[data-tap-zones]"),
+        );
+        await page.mouse.click(
+          x + width * TAPPED_AT_THE_EDGE,
+          y + height * TAPPED_DOWN,
+        );
+      },
+    },
+  ]) {
+    test(
+      `waits after a ${by} for the first picture of a next book that is open already`,
+      { tag: "@native" },
+      async ({ page }) => {
+        await onUpNextBeforeALatePicture(page);
+
+        await turnOn(page);
+        await expectNextBookOpen(page);
+
+        await page.clock.runFor(LONGEST_DECODE_WAIT_MS - 1);
+        expect(await slidesUnderWay(page)).toBe(0);
+        await page.clock.runFor(1);
+        await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+      },
+    );
+  }
+
+  test(
+    "goes on after a swipe into a next book that is open already, though its first picture is late",
+    { tag: "@native" },
+    async ({ page }) => {
+      await onUpNextBeforeALatePicture(page);
+
+      await swipeOn(page);
+      await expectNextBookOpen(page);
+
+      expect(await slidesUnderWay(page)).toBeGreaterThan(0);
+    },
+  );
 
   async function expectNothingOfTheTurnLeft(page: Page): Promise<void> {
     await expect(page.locator(UP_NEXT)).toHaveCount(0);
