@@ -116,8 +116,14 @@ function sortButton(page: Page): Locator {
   return page.getByRole("button", { name: /^Sort: / });
 }
 
-async function openRows(page: Page): Promise<void> {
+/** Waits for the series itself first, as a cold browser can take seconds to start the app once its page has loaded. */
+async function openSeries(page: Page): Promise<void> {
   await page.goto(`/series/${SERIES_ID}`);
+  await main(page).getByRole("heading", { level: 1 }).waitFor();
+}
+
+async function openRows(page: Page): Promise<void> {
+  await openSeries(page);
   await expect(rowOf(page, 0)).toBeAttached();
   await sortButton(page).scrollIntoViewIfNeeded();
 }
@@ -634,7 +640,7 @@ test.describe(
         platform === undefined && (viewport?.width ?? 0) < EXPANDED_MIN_WIDTH,
         "a narrow window of the shared look lists rows, not covers",
       );
-      await page.goto(`/series/${SERIES_ID}`);
+      await openSeries(page);
       const listOfCovers = page.getByRole("list", { name: "Volumes" });
       await expect(listOfCovers.getByRole("listitem").first()).toBeVisible();
       held.isHolding = true;
