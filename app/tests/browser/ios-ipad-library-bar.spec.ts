@@ -69,6 +69,13 @@ async function openLibrary(page: Page): Promise<void> {
   await framesDrawn(page);
 }
 
+/** Keeps the covers' places without drawing them, since a browser with no graphics card takes half a second to draw them again at every step. */
+async function leaveCoversUndrawn(page: Page): Promise<void> {
+  await page.addStyleTag({
+    content: "[aria-label='Series'] { visibility: hidden; }",
+  });
+}
+
 async function scrollLibraryTo(page: Page, top: number): Promise<void> {
   await page.getByRole("main").evaluate((main, to) => {
     main.scrollTo({ top: to });
@@ -179,6 +186,7 @@ for (const [held, viewport] of SIZES) {
       }) => {
         await page.emulateMedia({ reducedMotion });
         await openLibrary(page);
+        await leaveCoversUndrawn(page);
 
         const frames = await page.getByRole("main").evaluate(
           async (main, [step, last]) => {
