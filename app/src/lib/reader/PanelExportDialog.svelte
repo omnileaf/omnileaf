@@ -20,7 +20,11 @@
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import { getSnackbarRoom, marksActionRow } from "#lib/notices/toast-room.ts";
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
-  import { keepOwnForm, TABLET_QUERY } from "#lib/page/breakpoints.ts";
+  import {
+    isPhoneOnItsSide,
+    keepOwnForm,
+    TABLET_QUERY,
+  } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import DialogPageBar from "#lib/page/DialogPageBar.svelte";
@@ -106,11 +110,12 @@
   keepOwnForm();
   const isTablet = new MediaQuery(TABLET_QUERY);
   const isAndroid = currentPlatform() === "android";
+  const isApple = currentPlatform() === "ios";
   const look = $derived(
     panelExportLook({
-      isOn: phone.isOn || (isAndroid && isTablet.current),
-      isOnItsSide: phone.isOnItsSide,
-      isApple: currentPlatform() === "ios",
+      isOn: isApple || phone.isOn || (isAndroid && isTablet.current),
+      isOnItsSide: isApple ? isPhoneOnItsSide("ios") : phone.isOnItsSide,
+      isApple,
     }),
   );
   const snackbarRoom = getSnackbarRoom();
@@ -442,7 +447,10 @@
             })}
           {/if}
           {#if canShare}
-            {@render deliverButton("share", { variant: "plain" })}
+            {@render deliverButton("share", {
+              variant: "plain",
+              size: look.shareButton,
+            })}
           {/if}
         {/if}
       </div>
@@ -456,7 +464,7 @@
       </DialogTitle>
       {@render pageChoices()}
       {@render picture()}
-      <div class={[look.words, message === "" && look.instructions]}>
+      <div class={look.words}>
         {@render words()}
       </div>
       <div {@attach marksActionRow} class={["flex", look.actions]}>
@@ -489,7 +497,7 @@
 </Dialog.Root>
 
 {#snippet words()}
-  <div class="text-small text-muted">
+  <div class="text-muted">
     {#if stage.kind === "editing" && message === ""}
       <p>{m.reader_crop_instructions()}</p>
     {/if}
@@ -522,7 +530,7 @@
     class={[
       "grid grid-cols-1 grid-rows-1 place-items-center overflow-hidden",
       look.picture,
-      stage.kind === "editing" && look.measured,
+      stage.kind === "editing" ? look.measured : look.finished,
     ]}
     style:margin-block-end={pictureClearance > 0
       ? `${String(pictureClearance)}px`
@@ -580,7 +588,7 @@
   >
     {#if look.isPage}
       {#if !isDelivering}
-        <Icon name={DELIVERIES[delivery].icon} />
+        <Icon name={DELIVERIES[delivery].icon} size={look.iconSize} />
       {/if}
       {DELIVERIES[delivery].pageLabel()}
     {:else}
