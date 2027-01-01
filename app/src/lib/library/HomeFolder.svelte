@@ -43,8 +43,10 @@
   } = $props();
 
   const ICON_SIZE = 18;
+  const LINUX_ICON_SIZE = 16;
   const NATIVE_PLACE = `font-ui ${ROW_SUBTITLE_TYPE} wrap-anywhere text-muted`;
   const ANDROID_PLACE = `font-mono ${ROW_SUBTITLE_TYPE} wrap-anywhere text-muted`;
+  const isLinux = $derived(platform === "linux");
   const headingId = $props.id();
   const pathId = `${headingId}-path`;
   const width = new WindowWidth();
@@ -59,6 +61,12 @@
   }
 </script>
 
+{#snippet place(home: LibraryFolder, look: string)}
+  <code id={pathId} class={look}>
+    {folderLocation(libraryFolderShown(home, usesStandIns), platform)}
+  </code>
+{/snippet}
+
 <section data-settings-group aria-labelledby={headingId} class={className}>
   {#if folders.kind === "loaded" && folders.home !== undefined}
     {const home = $derived(folders.home)}
@@ -68,7 +76,7 @@
         android.isOn
           ? `${FLUSH_BLEED} py-md ps-native-row-start pe-native-row-end min-block-native-row-two`
           : [
-              "gap-md rounded-card border border-border bg-card px-lg py-md linux:border-0 linux:shadow-card-rest",
+              "gap-md rounded-card border border-border bg-card px-lg py-md linux:border-0 linux:px-xl linux:py-lg linux:shadow-card-rest",
               CARD_PLATE,
             ],
       ]}
@@ -96,9 +104,9 @@
         {:else}
           <span
             aria-hidden="true"
-            class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile ios:rounded-settings-chip-ios ios:border-transparent ios:bg-ios-chip-grey ios:text-reader-white ios:block-settings-chip-ios ios:inline-settings-chip-ios android:rounded-full android:border-transparent android:bg-android-tonal android:block-settings-chip android:inline-settings-chip"
+            class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile ios:rounded-settings-chip-ios ios:border-transparent ios:bg-ios-chip-grey ios:text-reader-white ios:block-settings-chip-ios ios:inline-settings-chip-ios android:rounded-full android:border-transparent android:bg-android-tonal android:block-settings-chip android:inline-settings-chip linux:bg-chip"
           >
-            <HardDrive size={ICON_SIZE} />
+            <HardDrive size={isLinux ? LINUX_ICON_SIZE : ICON_SIZE} />
           </span>
         {/if}
         <div
@@ -116,16 +124,16 @@
           >
             {m.library_settings_home_folder()}
           </h2>
-          <code
-            id={pathId}
-            class={android.isOn
-              ? ANDROID_PLACE
-              : isNative
-                ? NATIVE_PLACE
-                : "font-mono text-detail wrap-anywhere text-muted"}
-          >
-            {folderLocation(libraryFolderShown(home, usesStandIns), platform)}
-          </code>
+          {#if !isLinux}
+            {@render place(
+              home,
+              android.isOn
+                ? ANDROID_PLACE
+                : isNative
+                  ? NATIVE_PLACE
+                  : "font-mono text-detail wrap-anywhere text-muted",
+            )}
+          {/if}
         </div>
         {#if platform === "android"}
           {@render change?.(headingId, pathId)}
@@ -139,11 +147,20 @@
           {@render rowAction?.(home)}
         {/if}
       </div>
+      {#if isLinux}
+        {@render place(
+          home,
+          "basis-full rounded-field border border-border bg-chip px-md py-list-row-block font-mono text-detail wrap-anywhere",
+        )}
+        <div class="basis-full">{@render children?.()}</div>
+      {/if}
     </div>
   {:else}
     <h2 id={headingId} class="px-xs text-caption font-semibold text-muted">
       {m.library_settings_home_folder()}
     </h2>
   {/if}
-  {@render children?.()}
+  {#if !(isLinux && folders.kind === "loaded" && folders.home !== undefined)}
+    {@render children?.()}
+  {/if}
 </section>

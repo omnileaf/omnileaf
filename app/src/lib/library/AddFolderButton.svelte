@@ -44,7 +44,7 @@
       "-my-sm gap-sm min-block-touch-target max-medium:rounded-full max-medium:text-accent max-medium:inline-touch-target medium:rounded-control medium:border medium:border-field medium:bg-card medium:ps-md medium:pe-lg medium:text-foreground desktop:text-label desktop:medium:-my-xs desktop:medium:min-block-pointer-button linux:medium:rounded-full touch:max-medium:-me-sm",
     "empty-state": EMPTY_MAIN_ACTION,
     "card-foot":
-      "gap-sm rounded-full border-foreground px-lg transition-control inline-full block-folders-button enabled:hover:tint-hover enabled:active:tint-pressed desktop:text-label",
+      "gap-sm rounded-full border-foreground px-lg transition-control inline-full block-folders-button enabled:hover:tint-hover enabled:active:tint-pressed desktop:text-label linux:border-accent linux:text-accent",
     "below-list":
       "gap-sm rounded-full border border-accent px-lg text-accent inline-full min-block-touch-button touch:font-bold android:text-native-button-large android:touch:font-medium android:tracking-native-button-large android:border-native-button-outline-edge android:text-muted android:min-block-first-launch-button ios:rounded-ios-button desktop:rounded-control desktop:text-label desktop:min-block-pointer-button linux:desktop:rounded-full",
     "drop-area":

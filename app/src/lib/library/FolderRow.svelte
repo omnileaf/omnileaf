@@ -35,6 +35,7 @@
   const FOLDER_RECONNECTED = "library-folder-reconnected";
   const SEPARATOR = " · ";
   const IOS_ICON_SIZE = 22;
+  const LINUX_ICON_SIZE = 16;
   const PLATE_DETAIL = `text-muted ${ROW_SUBTITLE_TYPE}`;
 
   const LOOKS = {
@@ -55,7 +56,7 @@
     },
     standard: {
       title: `truncate text-body font-medium ${IOS_ROW_TITLE_TYPE}`,
-      description: `truncate text-detail ${IOS_ROW_SUBTITLE_TYPE}`,
+      description: `truncate text-detail linux:text-small ${IOS_ROW_SUBTITLE_TYPE}`,
       detail: `text-footnote text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
     },
   } as const;
@@ -107,7 +108,12 @@
   const wrapsNames = $derived(isOnPlate && textScale.isLarge);
   const detailLook = $derived(isOnPlate ? PLATE_DETAIL : look.detail);
 
-  const glyphSize = platform === "ios" ? IOS_ICON_SIZE : ICON_SIZE;
+  const glyphSize = $derived.by(() => {
+    if (platform === "ios") {
+      return IOS_ICON_SIZE;
+    }
+    return platform === "linux" && !isOwnCard ? LINUX_ICON_SIZE : ICON_SIZE;
+  });
 
   const status = $derived.by((): string | undefined => {
     if (isFoundEmpty) {
@@ -158,7 +164,9 @@
   look={android.isOn ? "row" : isNative ? "row-static" : "folder"}
   class={[
     stacksActions && "flex-wrap",
-    isOwnCard && "windows:py-md windows:pe-lg",
+    isOwnCard
+      ? "windows:py-md windows:pe-lg"
+      : !android.isOn && "linux:py-md linux:ps-xl linux:pe-lg",
     android.isOn && ["flex-wrap gap-y-sm", androidRow],
   ]}
 >
@@ -219,7 +227,9 @@
         : [
             "rounded-control block-icon-tile inline-icon-tile linux:rounded-tile",
             folder.kind === "home" ? "bg-accent-soft" : "bg-chip",
-            isOwnCard && "windows:bg-transparent",
+            isOwnCard
+              ? "windows:bg-transparent"
+              : "linux:border linux:border-border linux:block-entry-tile linux:inline-entry-tile",
           ]}
   >
     {#if folder.kind === "home"}
