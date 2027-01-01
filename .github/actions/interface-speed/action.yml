@@ -29,6 +29,16 @@ runs:
         pnpm --dir app exec playwright install chromium
         pnpm --dir app build
 
+    - name: Time a main whose speed specs still stop at their budgets with this branch's
+      shell: bash
+      env:
+        MAIN: ${{ steps.main.outputs.folder }}
+      run: |
+        if [ ! -f "$MAIN/app/tests/speed-budget.ts" ]; then
+          cp app/tests/speed-budget.ts "$MAIN/app/tests/"
+          cp app/tests/browser/hold-to-budget.ts app/tests/browser/*.speed.ts "$MAIN/app/tests/browser/"
+        fi
+
     - name: Time the interface on both sides
       shell: bash
       env:
