@@ -88,6 +88,7 @@ interface BarsMenu {
   readonly choosePageMode: (mode: Exclude<PageMode, "full">) => void;
   readonly showFullPage: () => void;
   readonly savePanel: (() => void) | undefined;
+  readonly useAsCover: (() => void) | undefined;
   readonly jumpToPage: () => void;
   readonly markRead: () => void;
 }
