@@ -76,7 +76,7 @@
       look="bar-button"
       iconOnly
       label={m.library_delete()}
-      class="text-foreground block-native-toolbar-button inline-native-toolbar-button"
+      class="text-danger block-native-toolbar-button inline-native-toolbar-button"
       onclick={onDelete}
     >
       <Trash size={ICON_SIZE} aria-hidden="true" />

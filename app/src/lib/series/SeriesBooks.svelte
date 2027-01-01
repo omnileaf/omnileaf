@@ -801,7 +801,7 @@
           type="button"
           look="bar-icon"
           disabled={pickedBooks.length === 0}
-          class="flex-col text-caption font-semibold wrap-anywhere min-block-selection-action"
+          class="flex-col text-caption font-semibold wrap-anywhere min-block-selection-action ios:text-danger"
           onclick={askToRemove}
         >
           <Trash size={ACTION_ICON_SIZE} aria-hidden="true" />

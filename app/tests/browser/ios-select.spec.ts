@@ -6,6 +6,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   test,
+  tokenColour,
   viewportOf,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
@@ -97,6 +98,26 @@ test.describe("selecting series on an iPhone", { tag: "@native" }, () => {
 
     expect(await accessibilityViolations(page)).toEqual([]);
   });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    for (const contrast of ["no-preference", "more"] as const) {
+      test(`draws only Delete in red, in ${colorScheme} with contrast ${contrast}`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme, contrast });
+        await startSelecting(page);
+
+        await expect(capsule(page, "Delete")).toHaveCSS(
+          "color",
+          await tokenColour(page, "--color-danger"),
+        );
+        await expect(capsule(page, "Mark as read")).toHaveCSS(
+          "color",
+          await tokenColour(page, "--color-foreground"),
+        );
+      });
+    }
+  }
 
   test("sizes Select all and Done to their words, on one line", async ({
     page,
