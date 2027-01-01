@@ -391,6 +391,7 @@ for (const platform of PLATFORMS) {
           await page
             .getByRole("button", { name: `Remove the ${name} filter` })
             .click({ trial: true });
+          await page.mouse.move(0, 0);
         }
       };
       await page.goto("/search");
