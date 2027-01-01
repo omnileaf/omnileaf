@@ -390,9 +390,7 @@ function slideStarts(page: Page): Promise<unknown[]> {
 }
 
 async function expectSlidesStartTogether(page: Page): Promise<void> {
-  await expect
-    .poll(() => slideStarts(page))
-    .toEqual([expect.any(Number) as number]);
+  await expect.poll(() => slideStarts(page)).toEqual([expect.any(Number)]);
 }
 
 /** WebKit counts a slide from its last frame, so on a slow machine a slide at the reader's own speed can end before the test sees it. */
