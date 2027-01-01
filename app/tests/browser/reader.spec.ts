@@ -2163,7 +2163,7 @@ test.describe("pinched in", () => {
 
     await pinchTo(page, 1);
 
-    await expect.poll(() => surfaceTouchAction(page)).toBe("manipulation");
+    await expect.poll(() => surfaceTouchAction(page)).toBe("pan-x pan-y");
     await swipe(page, -SWIPE_PX);
     await expectOnPage(page, 2);
     await zone(page, "Next page").click();

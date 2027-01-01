@@ -856,7 +856,7 @@ test("pans rather than turns after a double tap zooms the page in", async ({
   await expect(page.getByText("200%", { exact: false })).toBeVisible();
   await expect(page.locator("[data-tap-zones]")).toHaveCSS(
     "touch-action",
-    "manipulation",
+    "pan-x pan-y",
   );
   const start = await leftOf(shownPage(page, 14));
 

@@ -1065,14 +1065,15 @@ test.describe("a double tap under real touches", { tag: "@native" }, () => {
     await holdMotionAt(page, PART_WAY_MS);
     const middle = await pointAt(page, 0.5, 0.5);
 
+    const caught = (await placeOf(page))[2];
     const fingers = await twoFingersOn(page, middle, 60);
     await fingers.spreadTo(150);
+    const growing = (await placeOf(page))[2];
     await fingers.release();
-
-    expect(
-      await page.evaluate(() => window.visualViewport?.scale ?? 1),
-    ).toBeGreaterThan(1.2);
     await finish(page);
+
+    expect(growing).toBeGreaterThan(caught * 1.5);
+    expect((await placeOf(page))[2]).toBeCloseTo(growing, 0);
     await expect(
       page.getByRole("button", { name: "Show the controls" }),
     ).toBeVisible();

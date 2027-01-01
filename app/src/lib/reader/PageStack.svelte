@@ -84,6 +84,9 @@
     PinchedMiddle,
     type PointOnPage,
   } from "#lib/reader/pinched-middle.ts";
+  import { givenWayAround, type PanRooms } from "#lib/reader/edge-give.ts";
+  import { PinchedPages } from "#lib/reader/pinched-pages.ts";
+  import { measurableScaleOf } from "#lib/page/shown-scale.ts";
   import { ThumbRest } from "#lib/reader/thumb-rest.svelte.ts";
   import {
     type ArtworkPoint,
@@ -152,6 +155,7 @@
     onFocusLeft,
     onShownReady,
     onSettled,
+    onPinchCut,
   }: {
     pages: readonly BookPage[];
     crop: PageCrop;
@@ -190,6 +194,8 @@
     onFocusLeft: () => void;
     onShownReady: () => void;
     onSettled: () => void;
+    /** The window changed size under two fingers, and the reader answers the zoom the page now rests at. */
+    onPinchCut?: () => number;
   } = $props();
 
   interface Flight {
@@ -439,34 +445,43 @@
     };
   });
 
-  /** A new size is reported before the next frame, which starts this again, so a hold waits for one frame at most and is then used in the size there is. */
+  /** Keeps the held point as soon as the zoom is laid out, so that no scroll can come in between, and waits only for a new size, which is reported before the next frame and starts this again. */
   $effect(() => {
     const scale = zoom;
     const page = shown;
     const reported = { width: outerWidth, height: outerHeight };
     if (untrack(() => heldPoint ?? viewsZoomed) === undefined) return;
-    let frame = requestAnimationFrame(() => {
-      const caught = catchReframe();
-      const before = viewsZoomed ?? caught;
-      viewsZoomed = undefined;
-      if (
-        scroller?.offsetWidth === reported.width &&
-        scroller.offsetHeight === reported.height
-      ) {
+    if (
+      scroller?.offsetWidth === reported.width &&
+      scroller.offsetHeight === reported.height
+    ) {
+      untrack(() => {
+        const before = takeViewsZoomed();
         keepHeldPoint(scale, page);
-      } else {
-        frame = requestAnimationFrame(() => {
-          onSettledLayout(() => {
-            keepHeldPoint(scale, page);
-          });
+        reframeFrom(before);
+      });
+      return;
+    }
+    let frame = requestAnimationFrame(() => {
+      const before = takeViewsZoomed();
+      frame = requestAnimationFrame(() => {
+        onSettledLayout(() => {
+          keepHeldPoint(scale, page);
         });
-      }
+      });
       reframeFrom(before);
     });
     return () => {
       cancelAnimationFrame(frame);
     };
   });
+
+  function takeViewsZoomed(): PageViews | undefined {
+    const caught = catchReframe();
+    const before = viewsZoomed ?? caught;
+    viewsZoomed = undefined;
+    return before;
+  }
 
   $effect(() => {
     const heldOn = isSliderHeld ? shown : undefined;
@@ -1020,15 +1035,109 @@
 
   /** Has the page move to the zoom a double tap is about to give it, from how it is drawn now. */
   export function readyToZoom(): void {
+    viewsZoomed = viewsToMoveFrom();
+  }
+
+  function viewsToMoveFrom(): PageViews | undefined {
     const cell = shownCell();
-    viewsZoomed =
-      hasNativeLook(currentPlatform()) &&
+    return hasNativeLook(currentPlatform()) &&
       animations?.moves("reader") === true &&
       !isBlank &&
       cell !== undefined
-        ? reframe.views(cell, rotation)
-        : undefined;
+      ? reframe.views(cell, rotation)
+      : undefined;
   }
+
+  function scrolledNow(): ArtworkPoint {
+    return { x: scroller?.scrollLeft ?? 0, y: scroller?.scrollTop ?? 0 };
+  }
+
+  const pinchedPages = new PinchedPages();
+  let pinchedMiddle: ArtworkPoint = { x: 0, y: 0 };
+  /** The middle of the window a pinch lost when the window changed size, until the page is laid out at the zoom it had reached. */
+  let middleOfCutPinch: HeldMiddle | undefined;
+
+  /** Lets go of pages whose window changed size under the fingers, since where the fingers took them is gone, and has them laid out as large as they were drawn. */
+  function cutPinch(): void {
+    const under = pinchedPages.pointUnder(pinchedMiddle);
+    const page = under === undefined ? undefined : spread[under.box];
+    pinchedPages.letGo();
+    heldPoint = undefined;
+    middleOfCutPinch =
+      under === undefined || page === undefined
+        ? undefined
+        : { page, point: under.point, ...scrolledAsHeld() };
+    const laidOutAt = zoom;
+    if (onPinchCut?.() === laidOutAt) {
+      heldMiddle = takeMiddleOfCutPinch() ?? heldMiddle;
+    }
+  }
+
+  function takeMiddleOfCutPinch(): HeldMiddle | undefined {
+    const middle = middleOfCutPinch;
+    middleOfCutPinch = undefined;
+    return middle;
+  }
+
+  function scrolledAsHeld(): { left: number; top: number } {
+    const { x, y } = scrolledNow();
+    return { left: x, top: y };
+  }
+
+  /** Puts the pages shown under two fingers and answers the zoom they are drawn at, or nothing while no page can follow them. */
+  export function startPinch(at: ArtworkPoint): number | undefined {
+    const cell = shownCell();
+    const shownScale = cell === undefined ? undefined : measurableScaleOf(cell);
+    if (
+      cell === undefined ||
+      scroller === undefined ||
+      shownScale === undefined ||
+      !isOnAPage ||
+      isHoldPending()
+    ) {
+      return undefined;
+    }
+    pinchedMiddle = viewportCentre(scroller);
+    const grown = pinchedPages.take(
+      [...cell.children].filter((box) => box instanceof HTMLElement),
+      at,
+      scrolledNow(),
+      shownScale,
+      () => {
+        reframe.stop();
+      },
+    );
+    return grown === undefined ? undefined : grown * zoom;
+  }
+
+  /** Draws the pages `spread` times as large as when the fingers took them. */
+  export function pinchTo(at: ArtworkPoint, spread: number): void {
+    pinchedPages.carry(at, spread, scrolledNow());
+  }
+
+  /** Lets go of the pages, the point between the fingers staying there as far as the page reaches once it rests at `restingZoom`, and says whether they were still held. */
+  export function endPinch(at: ArtworkPoint, restingZoom: number): boolean {
+    if (!pinchedPages.areHeld) {
+      return false;
+    }
+    const held = pointInArtwork(at, false);
+    const before = viewsToMoveFrom();
+    pinchedPages.letGo();
+    heldPoint = held;
+    if (restingZoom === zoom) {
+      keepHeldPoint(zoom, shown);
+      reframeFrom(before);
+    } else {
+      viewsZoomed = before;
+    }
+    return true;
+  }
+
+  $effect(() => {
+    pinchedPages.laidOutAs(
+      [shown, rotation, zoom, crop, fit, isWaiting].join(" "),
+    );
+  });
 
   /** Hands a page still on its way to its zoom to the finger that lands on it, the point drawn under the finger staying there as the page comes to rest. */
   export function catchZoom(at: { x: number; y: number }): void {
@@ -1187,6 +1296,16 @@
     heldPoint = pointInArtwork(point, staysThroughResize);
   }
 
+  /** Keeps a point of the page in place through a zoom drawn at once, the middle of the window when none is named, and the first of several asked for within a frame. */
+  export function holdStillAt(
+    point: { x: number; y: number } | undefined,
+    staysThroughResize: boolean,
+  ): void {
+    if (scroller !== undefined && !isHoldPending()) {
+      holdPoint(point ?? viewportCentre(scroller), staysThroughResize);
+    }
+  }
+
   /** A zoom still on its way to the point it holds keeps that point when a finger lands. */
   function isHoldPending(): boolean {
     return heldPoint !== undefined && heldPoint.appliedZoom === undefined;
@@ -1208,13 +1327,11 @@
 
   const releasesZoomAnchor: Attachment<HTMLDivElement> = (element) => {
     const release = () => {
-      heldPoint = undefined;
-    };
-    const stopPointer = on(element, "pointerdown", () => {
       if (!isHoldPending()) {
-        release();
+        heldPoint = undefined;
       }
-    });
+    };
+    const stopPointer = on(element, "pointerdown", release);
     const stopWheel = on(element, "wheel", release);
     const stopKey = on(element, "keydown", release);
     return () => {
@@ -1288,6 +1405,24 @@
       from: flight.from,
       timing: flight.timing,
       startedAt: first.startTime ?? document.timeline.currentTime ?? 0,
+    };
+  }
+
+  /** How far the zoomed page can still be panned each way, and nothing along a way it fits. */
+  export function roomToPan(): PanRooms {
+    if (scroller === undefined) {
+      return { across: undefined, down: undefined };
+    }
+    const { scrollLeft, scrollTop, scrollWidth, scrollHeight } = scroller;
+    const across = scrollWidth - scroller.clientWidth;
+    const down = scrollHeight - scroller.clientHeight;
+    const fromLeft =
+      isReversed && fit === "original" ? across + scrollLeft : scrollLeft;
+    return {
+      across:
+        across < 1 ? undefined : { before: fromLeft, after: across - fromLeft },
+      down:
+        down < 1 ? undefined : { before: scrollTop, after: down - scrollTop },
     };
   }
 
@@ -1380,8 +1515,11 @@
   }
 
   const pinched = new PinchedMiddle({
-    pageUnder,
-    placeOf: placeOnScreen,
+    pageUnder: (at) => pageUnder(givenWayAround(scroller).drawn(at)),
+    placeOf: (held) => {
+      const place = placeOnScreen(held);
+      return place && givenWayAround(scroller).atRest(place);
+    },
     scrollBy: ({ x, y }) => {
       if (canScroll) {
         scroller?.scrollBy({ left: x, top: y, behavior: "instant" });
@@ -1471,7 +1609,11 @@
   $effect(() => {
     const view = { zoom, shown, rotation, crop, fit };
     untrack(() => {
-      if (view.zoom > RESTING_ZOOM || heldMiddle !== undefined) {
+      const middle = takeMiddleOfCutPinch();
+      if (middle !== undefined) {
+        heldMiddle = middle;
+        returnToMiddle();
+      } else if (view.zoom > RESTING_ZOOM || heldMiddle !== undefined) {
         holdMiddle();
       }
       if (scroller !== undefined && isLaidOut(scroller)) {
@@ -1483,6 +1625,9 @@
   $effect(() => {
     const room = { width: spaceWidth, height: spaceHeight };
     untrack(() => {
+      if (pinchedPages.areHeld) {
+        cutPinch();
+      }
       if (room.width > 0 && room.height > 0) {
         onSettledLayout(() => {
           if (pinched.restore()) {

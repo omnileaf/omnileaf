@@ -48,7 +48,6 @@
   import { mouseBack } from "#lib/reader/mouse-back.ts";
   import { backShortcut } from "#lib/reader/reader-keys.ts";
   import { readerTapWindow } from "#lib/reader/double-tap-window.ts";
-  import { allowPinchZoom } from "#lib/reader/pinch-zoom.ts";
   import { readingReportsFor } from "#lib/reader/reading-report.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { shortcut } from "#lib/shortcut.ts";
@@ -245,13 +244,6 @@
 
   $effect(() => {
     bookPresence.isBeingRead = hasOpenReader;
-  });
-
-  $effect(() => {
-    if (!hasOpenReader) {
-      return;
-    }
-    return allowPinchZoom();
   });
 
   $effect(() => {

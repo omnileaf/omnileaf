@@ -13,6 +13,7 @@ export const PAGE_REFRAME = "reader-page-reframe";
 const FULL_TURN = 360;
 const HALF_TURN = 180;
 const SAME_SCALE = 0.001;
+const SAME_PLACE_PX = 1;
 const FRAMED_IMAGE = "img[data-guided-panel]";
 const ARTWORK = "img[data-page-artwork]";
 
@@ -133,7 +134,10 @@ function resizedFrames(
   const scale = from.width / to.width;
   const across = (from.centre.x - to.centre.x) / shownScale;
   const down = (from.centre.y - to.centre.y) / shownScale;
-  return !Number.isFinite(scale) || Math.abs(scale - 1) < SAME_SCALE
+  const isInPlace =
+    Math.abs(scale - 1) < SAME_SCALE &&
+    Math.hypot(across, down) < SAME_PLACE_PX;
+  return !Number.isFinite(scale) || isInPlace
     ? undefined
     : [
         { translate: px(across, down), scale: String(scale) },
