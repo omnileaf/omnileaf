@@ -374,6 +374,25 @@ function leastSlideShare(page: Page): Promise<number> {
   );
 }
 
+function slideStarts(page: Page): Promise<unknown[]> {
+  return page.evaluate(() => [
+    ...new Set(
+      document
+        .getAnimations()
+        .filter(
+          ({ effect }) =>
+            effect instanceof KeyframeEffect &&
+            effect.getKeyframes().some((frame) => "translate" in frame),
+        )
+        .map(({ startTime }) => startTime),
+    ),
+  ]);
+}
+
+async function expectSlidesStartTogether(page: Page): Promise<void> {
+  await expect.poll(() => slideStarts(page)).toEqual([expect.any(Number)]);
+}
+
 /** WebKit counts a slide from its last frame, so on a slow machine a slide at the reader's own speed can end before the test sees it. */
 async function turnSlowly(
   page: Page,
@@ -401,6 +420,19 @@ async function finishSlides(page: Page): Promise<void> {
       }
     }
   });
+}
+
+/** Waits for a whole turn, as its slide starts only once the page coming in is decoded or couldn't be shown, and a headless WebKit just started can go over 3 seconds before it draws its first frame. */
+async function expectTurnOver(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page
+        .locator('[data-turns="0"]')
+        .evaluateAll((shown) =>
+          shown.map((cell) => (cell as HTMLElement).style.translate),
+        ),
+    )
+    .toEqual([""]);
 }
 
 function expectBeside(
@@ -1248,7 +1280,7 @@ test.describe(
     async function turnOntoFailedPage(page: Page): Promise<void> {
       await page.keyboard.press("ArrowLeft");
       await expectOnPage(page, FAILED_PAGE);
-      await finishSlides(page);
+      await expectTurnOver(page);
       await expect(problemSaid(page)).toBeVisible();
     }
 
@@ -1276,6 +1308,7 @@ test.describe(
 
       await page.keyboard.press("ArrowLeft");
       await expectOnPage(page, FAILED_PAGE - 1);
+      await expectSlidesStartTogether(page);
       await holdSlidesAt(page, CAUGHT_AT);
 
       await expect(problemSaid(page)).toBeVisible();
@@ -2202,19 +2235,19 @@ test.describe("turning between books", () => {
     return { x: box.x, width: box.width };
   }
 
+  /** Reads the places in a drawn frame, as between frames WebKit places a slide just started earlier than one already running with the same start. */
   function placesNow(
     page: Page,
     selectors: readonly string[],
   ): Promise<{ x: number }[]> {
-    return page.evaluate(
-      (wanted) =>
-        wanted.map((selector) => ({
-          x:
-            document.querySelector(selector)?.getBoundingClientRect().x ??
-            Number.NaN,
-        })),
-      selectors,
-    );
+    return page.evaluate(async (wanted) => {
+      await new Promise((drawn) => requestAnimationFrame(drawn));
+      return wanted.map((selector) => ({
+        x:
+          document.querySelector(selector)?.getBoundingClientRect().x ??
+          Number.NaN,
+      }));
+    }, selectors);
   }
 
   /** Looks on every frame at the words a loading page shows, which stay hidden while a page is not waited for long. */
@@ -2482,12 +2515,15 @@ test.describe("turning between books", () => {
     await expect(page.locator(BOOK_LOADING)).toBeVisible();
     await moveSlidesOnTo(page, CAUGHT_AT);
     const [before] = await placesNow(page, [UP_NEXT]);
+    const started = await slideStarts(page);
 
     opening.resolve(undefined);
     await expect(shownPage(page, 1)).toBeVisible();
 
     const [after, firstPage] = await placesNow(page, [UP_NEXT, NEXT_CELL]);
     const { width } = await pageArea(page);
+    expect(started).toHaveLength(1);
+    expect(await slideStarts(page)).toEqual(started);
     expect(await leastSlideShare(page)).toBeGreaterThanOrEqual(CAUGHT_AT);
     expect(after?.x).toBeLessThanOrEqual(before?.x ?? Number.NaN);
     expectNear(after?.x, (firstPage?.x ?? Number.NaN) - width);
