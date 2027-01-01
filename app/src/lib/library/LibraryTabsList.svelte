@@ -29,6 +29,7 @@
     ROW_FOCUS_RING,
     ROW_SUBTITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
+  import { IPAD_PLATE } from "#lib/page/plates.ts";
   import { NOTICE_WINDOW_MS } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { FLUSH_LIST } from "#lib/settings/android-flush-look.ts";
@@ -343,7 +344,7 @@
     ? FLUSH_LIST
     : ios.isOn
       ? IOS_PLATE
-      : "flex flex-col divide-y divide-border rounded-card border border-border bg-card"}
+      : `flex flex-col divide-y divide-border rounded-card border border-border bg-card ${IPAD_PLATE}`}
 >
   <ul
     bind:this={list}
@@ -354,7 +355,8 @@
         (drag !== undefined || settling !== undefined) &&
         "overflow-x-clip",
       ios.isOn && "row-rules",
-      isDesktopLook && "divide-y divide-border",
+      isDesktopLook &&
+        "divide-y divide-border ios-grouped:divide-ios-separator",
     ]}
   >
     {#each tabs as tab, at (tabKey(tab.id))}

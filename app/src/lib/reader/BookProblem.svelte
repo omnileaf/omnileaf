@@ -21,6 +21,7 @@
   } from "#lib/components/ui/empty/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
   import type { BookPlace, Platform } from "#lib/ipc/bindings.ts";
+  import { emptyPageWidth } from "#lib/page/action-group.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { phoneOf } from "#lib/page/platform.ts";
   import {
@@ -136,14 +137,15 @@
   const libraryHref = resolve("/(app)");
   const showFile = $derived(showFileLabel(platform));
   const width = new WindowWidth();
-  const look = $derived(bookProblemLook(platform, width.current));
-  const phone = $derived(phoneOf(platform, width.current));
+  const drawnFor = $derived(emptyPageWidth(platform, width.current));
+  const look = $derived(bookProblemLook(platform, drawnFor));
+  const phone = $derived(phoneOf(platform, drawnFor));
   const wideFrame = $derived(
     platform === "android" ? ANDROID_WIDE_FRAME : TODAYS_FRAME,
   );
   const frame = $derived(phone === undefined ? wideFrame : FRAMES[phone]);
   const actions = $derived(
-    problemActionGroup(platform, width.current, TODAYS_PROBLEM_ACTIONS),
+    problemActionGroup(platform, drawnFor, TODAYS_PROBLEM_ACTIONS),
   );
   const backLook = $derived(
     kind === "notConnected" && onFind !== undefined

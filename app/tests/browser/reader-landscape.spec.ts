@@ -173,7 +173,9 @@ async function openSettings(page: Page): Promise<void> {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
-  const close = page.getByRole("button", { name: "Close reading settings" });
+  const close = page
+    .getByRole("button", { name: "Close reading settings" })
+    .or(page.getByRole("button", { name: "Done", exact: true }));
   await expect(close).toBeVisible();
   await settle(close);
 }

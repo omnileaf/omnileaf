@@ -2035,16 +2035,14 @@ test.describe("the first book of a series", () => {
 
 test.describe("on an iPad in landscape", () => {
   const IOS_TOUCH_TARGET_PX = 44;
-  const IOS_SLIDER_THUMB_PX = 24;
+  const IOS_SLIDER_THUMB = { width: 38, height: 24 };
 
   test.use({
     backend: readerBackend(onPlatform("ios").backend),
     viewport: { width: 1180, height: 820 },
   });
 
-  test("lays the reader out as on desktop with controls sized for touch", async ({
-    page,
-  }) => {
+  test("keeps the reader's controls sized for touch", async ({ page }) => {
     await openBook(page);
 
     await expect(controls(page)).toBeVisible();
@@ -2065,19 +2063,23 @@ test.describe("on an iPad in landscape", () => {
 
     const thumb = await boxOf(page.locator("[data-progress-thumb]"));
 
-    expect(thumb.width).toBe(IOS_SLIDER_THUMB_PX);
-    expect(thumb.height).toBe(IOS_SLIDER_THUMB_PX);
+    expect({ width: thumb.width, height: thumb.height }).toEqual(
+      IOS_SLIDER_THUMB,
+    );
   });
 
-  test("names the series once, in the breadcrumb beside a bare back arrow", async ({
+  test("names the series once, in the title beside a bare back arrow", async ({
     page,
   }) => {
     await openBook(page);
 
     await expect(controls(page)).toHaveText("", { useInnerText: true });
     await expect(
-      page.getByRole("navigation", { name: "Breadcrumb" }),
+      page.getByRole("button", { name: /Jump to a book/ }),
     ).toContainText(BOOK_SERIES_TITLE);
+    await expect(
+      page.getByRole("navigation", { name: "Breadcrumb" }),
+    ).toHaveCount(0);
   });
 });
 

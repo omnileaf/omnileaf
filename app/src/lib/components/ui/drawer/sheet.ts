@@ -21,6 +21,10 @@ export interface SheetLook {
   readonly grounds: Readonly<Record<SheetGround, string>>;
 }
 
+/** The ground a sheet's plates stand out from, with the plates' own colour for everything on it. */
+export const GROUPED_SHEET_GROUND =
+  "bg-native-grouped-sheet [--native-color-group:var(--native-color-sheet-group)] [--native-color-card:var(--native-color-sheet-group)]";
+
 const TODAYS_LOOK: SheetLook = {
   scrim: "",
   surface: "",

@@ -20,6 +20,7 @@
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import type { Notices } from "#lib/notices/notices.ts";
   import { retryableUndo } from "#lib/notices/retryable-undo.ts";
+  import { emptyPageWidth } from "#lib/page/action-group.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import {
     bookProblemLook,
@@ -75,10 +76,11 @@
   const settings = untrack(() => readerSettings(settingsKeyOf(place)));
   const showFile = $derived(showFileLabel(platform));
   const width = new WindowWidth();
-  const layout = $derived(problemLayout(platform, width.current));
-  const look = $derived(bookProblemLook(platform, width.current));
+  const drawnFor = $derived(emptyPageWidth(platform, width.current));
+  const layout = $derived(problemLayout(platform, drawnFor));
+  const look = $derived(bookProblemLook(platform, drawnFor));
   const actions = $derived(
-    problemActionGroup(platform, width.current, TODAYS_PROBLEM_ACTIONS),
+    problemActionGroup(platform, drawnFor, TODAYS_PROBLEM_ACTIONS),
   );
   const group = $derived(cn(actions.group, "flex-wrap"));
   const other = $derived(cn(actions.other, WRAPPING_ACTION));
@@ -141,7 +143,7 @@
       <ProblemHeading
         icon={FileX}
         kitIcon={look.hasKitIcons ? "file-x" : undefined}
-        {platform}
+        {layout}
         {look}
         tone="muted"
       >

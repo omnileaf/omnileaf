@@ -3,6 +3,7 @@ import {
   buttonClasses,
   variantClasses,
 } from "#lib/components/ui/button/looks.ts";
+import { GROUPED_SHEET_GROUND } from "#lib/components/ui/drawer/sheet.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { isPhone, phoneOf } from "#lib/page/platform.ts";
@@ -39,6 +40,9 @@ export function edgeToEdgeBars(areSolid: boolean): string {
   );
 }
 
+/** An iPad's panel beside the page, on the ground its plates stand out from. */
+export const IPAD_SIDE_PANEL = `absolute inset-e-reader-edge inset-bs-reader-settings-top-wide inset-be-reader-edge me-safe-end flex flex-col overflow-clip rounded-native-sheet border border-border text-foreground shadow-reader-glass inline-reader-settings ${GROUPED_SHEET_GROUND}`;
+
 /** An Android tablet's panel beside the page, from under the top bar to the bottom of the window. */
 export const READER_SIDE_PANEL =
   "absolute inset-e-none inset-bs-reader-side-panel-top inset-be-none flex flex-col border-s border-border bg-native-sheet pe-safe-end text-foreground inline-reader-side-panel keyboard-shown:inset-bs-safe-top";
@@ -64,11 +68,8 @@ const ANDROID_BAR_BUTTON = cn(
   "text-muted",
 );
 
-export function floatsReaderBars(
-  platform: Platform,
-  width: WidthClass,
-): boolean {
-  return FLOATS_READER_BARS[platform] && isPhone(platform, width);
+export function floatsReaderBars(platform: Platform): boolean {
+  return FLOATS_READER_BARS[platform];
 }
 
 export function spansReaderBars(
@@ -95,7 +96,7 @@ export function readerButton(platform: Platform, width: WidthClass): string {
   if (usesCommandBar(platform)) {
     return WINDOWS_ICON_BUTTON;
   }
-  if (floatsReaderBars(platform, width)) {
+  if (floatsReaderBars(platform)) {
     return CAPSULE_BUTTON;
   }
   return spansReaderBars(platform, width) ? ANDROID_BAR_BUTTON : READER_BUTTON;
@@ -105,8 +106,8 @@ export function readerBackLook(platform: Platform, width: WidthClass): string {
   if (usesCommandBar(platform)) {
     return WINDOWS_ICON_BUTTON;
   }
-  return isPhone(platform, width)
-    ? buttonClasses("header-control", platform, { width })
+  return isPhone(platform, width) || floatsReaderBars(platform)
+    ? buttonClasses("header-control", platform, { width: "compact" })
     : READER_BUTTON;
 }
 

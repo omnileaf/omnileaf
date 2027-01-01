@@ -10,6 +10,7 @@
   import { DrawerContent } from "#lib/components/ui/drawer/index.ts";
   import {
     SHEET_DRAG_ZONE_CLASS,
+    GROUPED_SHEET_GROUND,
     sheetDragZone,
   } from "#lib/components/ui/drawer/sheet.ts";
   import { Tabs } from "#lib/components/ui/tabs/index.ts";
@@ -25,12 +26,14 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { showsFieldOverKeyboard } from "#lib/page/keyboard-inset.ts";
+  import { drawForWidth } from "#lib/page/look-width.ts";
   import { m } from "#lib/paraglide/messages.js";
   import type { Snippet } from "svelte";
 
   import type { ReaderOrientation } from "./reader-orientation.svelte.ts";
 
   import {
+    IPAD_SIDE_PANEL,
     READER_GLASS,
     READER_ICON_SIZE,
     READER_SIDE_PANEL,
@@ -141,9 +144,10 @@
 
   const titleId = $props.id();
   const chrome = getReaderChrome();
+  drawForWidth(chrome.settingsLookWidth);
   const isAside = $derived(!chrome.usesSettingsDrawer);
   const sheet = $derived(
-    readingSettingsSheetLook(chrome.platform, chrome.width),
+    readingSettingsSheetLook(chrome.platform, chrome.settingsWidth),
   );
   const layout = $derived(
     sheet.tabs !== undefined ? "tabs" : isAside ? "aside" : "list",
@@ -268,7 +272,7 @@
       event.preventDefault();
       return;
     }
-    if (sheet.phone !== undefined && onReturnToPage !== undefined) {
+    if (chrome.isOnPhone && onReturnToPage !== undefined) {
       event.preventDefault();
       onReturnToPage();
     }
@@ -396,7 +400,8 @@
         focusWithoutTrigger,
       }))}
       {@attach closesPaneOnEscape("settings", onClose)}
-      class={READER_SIDE_PANEL}
+      data-ground={sheet.ground === "grouped" ? "grouped" : undefined}
+      class={chrome.isOnIpad ? IPAD_SIDE_PANEL : READER_SIDE_PANEL}
     >
       {@render tabbed(sheet.tabs)}
     </aside>
@@ -461,13 +466,20 @@
       ground={sheet.ground ?? "plain"}
       backdrop={sheet.backdrop}
       onDismiss={onClose}
-      readerStops={sheet.phone === undefined ? undefined : true}
+      readerStops={chrome.isOnPhone || undefined}
       readerHandle={sheet.handle}
       readerListMinimum={sheet.listMinimum}
       reportsGenericHeight
       {onReaderHeight}
       onCloseAutoFocus={returnFocus}
-      class={[sheet.height, sheet.surface]}
+      class={[
+        sheet.height,
+        sheet.surface,
+        chrome.isOnIpad && [
+          "max-block-reader-settings-drawer",
+          GROUPED_SHEET_GROUND,
+        ],
+      ]}
     >
       {#if sheet.tabs === undefined}
         <div {...sheetDragZone} class={sheet.header}>

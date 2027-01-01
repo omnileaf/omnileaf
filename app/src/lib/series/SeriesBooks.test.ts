@@ -212,3 +212,17 @@ for (const action of ["Mark read", "Mark unread", "Bookmark"]) {
     await expect.element(rowBoxes().first()).not.toBeChecked();
   });
 }
+
+test.each([
+  ["ios", true],
+  ["linux", false],
+] as const)(
+  "shows the books' own heading over a wide table only on an iPad: %s",
+  async (platform, isShown) => {
+    await showBooks(platform, DESKTOP);
+    const heading = page.getByRole("heading", { level: 2 });
+    await expect.element(heading).toBeInTheDocument();
+
+    expect(heading.element().getBoundingClientRect().height > 1).toBe(isShown);
+  },
+);

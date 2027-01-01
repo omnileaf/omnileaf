@@ -76,12 +76,18 @@
   <DropdownMenu.Trigger
     class={cn(
       look.button,
+      chrome.isOnIpad && look.toggle,
       "max-expanded:hidden",
       isOpen && popup.isPressedWhileOpen && look.open,
     )}
   >
-    <MoveVertical size={look.iconSize} aria-hidden="true" class="shrink-0" />
-    {m.reader_fit()}
+    {#if chrome.isOnIpad}
+      <QuickSettingIcon name="move-vertical" fallback={MoveVertical} {look} />
+      <span class={look.toggleLabel}>{m.reader_fit()}</span>
+    {:else}
+      <MoveVertical size={look.iconSize} aria-hidden="true" class="shrink-0" />
+      {m.reader_fit()}
+    {/if}
   </DropdownMenu.Trigger>
   <DropdownMenuContent
     to="main"

@@ -17,6 +17,7 @@ export const PAGES_IN_PHONE_FORM: Record<FormPlatform, readonly string[]> = {
   ],
   ios: [
     "/src/routes/+layout.svelte",
+    "/src/routes/first-launch/+page.svelte",
     "/src/routes/read/[book]/+page.svelte",
     ...globSync("src/routes/(app)/**/+*.svelte").map((file) => `/${file}`),
   ],

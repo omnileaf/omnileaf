@@ -90,7 +90,8 @@
   import { ANDROID_SEARCH_VIEW, IOS_SEARCH } from "#lib/search/search-look.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
   import { numberedNames } from "#lib/series-sections/book-number-words.ts";
-  import GroupedGround from "#lib/settings/GroupedGround.svelte";
+  import { marksGroupedGround } from "#lib/page/page-marks.ts";
+  import { PAGE_GROUND } from "#lib/page/plates.ts";
   import { shortcut } from "#lib/shortcut.ts";
 
   import type { PageProps } from "./$types";
@@ -137,7 +138,7 @@
   const ios = new IosPhone();
   const swipe = new RowSwipe((side) => side === "towardStart");
   const goToLibraryLook = $derived.by(() => {
-    if (ios.isOn) {
+    if (platform === "ios") {
       return variantClasses("primary", "large", false, platform);
     }
     return platform === "android"
@@ -692,7 +693,7 @@
     <div
       role="status"
       aria-label={m.history_loading()}
-      class={ios.isOn
+      class={platform === "ios"
         ? ["mbs-lg", entryLook.day.list]
         : "mbs-lg flex flex-col gap-md android:gap-none android:max-medium:mbs-none android:max-medium:pbs-sm"}
     >
@@ -700,7 +701,7 @@
         <div
           class={[
             "flex items-center",
-            ios.isOn
+            platform === "ios"
               ? "px-native-row-start py-native-row-block"
               : "ps-xs android:py-sm android:ps-none android:pe-sm",
             entryLook.coverGap,
@@ -742,7 +743,7 @@
         >
           {#if platform === "android"}
             <Icon name="library" size={ANDROID_ACTION_ICON_SIZE} />
-          {:else if ios.isOn}
+          {:else if platform === "ios"}
             <Icon name="library" size={IOS_ACTION_ICON_SIZE} />
           {:else}
             <LibraryBig size={FIELD_ICON_SIZE} aria-hidden="true" />
@@ -819,8 +820,10 @@
   {/if}
 {/snippet}
 
-{#if ios.isOn}
-  <GroupedGround>{@render content()}</GroupedGround>
+{#if platform === "ios"}
+  <div {@attach marksGroupedGround} data-ground="grouped" class={PAGE_GROUND}>
+    {@render content()}
+  </div>
 {:else}
   {@render content()}
 {/if}

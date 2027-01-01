@@ -885,6 +885,12 @@
     if (chrome.isCommandBar) {
       return ["inset-x-none inset-be-none", room];
     }
+    if (chrome.isOnIpad) {
+      return [
+        "inset-x-reader-dock-side inset-be-reader-bar-bottom mx-auto max-inline-reader-dock",
+        room,
+      ];
+    }
     return [
       "expanded:inset-x-reader-dock-side expanded:inset-be-lg expanded:mx-auto expanded:max-inline-reader-dock",
       chrome.spans
@@ -3426,12 +3432,12 @@
       jumpTo(0);
     }}
     onShowFile={libraryBookFileShower(book, notices)}
-    onShortcuts={chrome.isOnAndroidTablet
+    onShortcuts={chrome.isOnAndroidTablet || chrome.isOnIpad
       ? () => {
           act("shortcuts");
         }
       : undefined}
-    series={chrome.isOnAndroidTablet && book.isInLibrary
+    series={(chrome.isOnAndroidTablet || chrome.isOnIpad) && book.isInLibrary
       ? {
           href: seriesHref,
           goBack: leadsBackToSeries(wayBack)
@@ -3889,7 +3895,9 @@
             ? "inset-x-none inset-bs-none"
             : chrome.spans
               ? "inset-x-none inset-bs-none"
-              : "inset-s-reader-bar-start inset-e-reader-bar-end inset-bs-reader-bar-top expanded:inset-s-reader-side-start expanded:inset-e-reader-side-end expanded:inset-bs-md android:expanded:inset-bs-reader-bar-top-wide",
+              : chrome.isOnIpad
+                ? "inset-s-reader-side-start inset-e-reader-side-end inset-bs-reader-bar-top"
+                : "inset-s-reader-bar-start inset-e-reader-bar-end inset-bs-reader-bar-top expanded:inset-s-reader-side-start expanded:inset-e-reader-side-end expanded:inset-bs-md android:expanded:inset-bs-reader-bar-top-wide",
           returnPage !== undefined && "landscape:z-10",
           showsOutsideNotice && isStripShown && !isOverlayOpen && "z-10",
           platform === "android" &&
@@ -3909,7 +3917,6 @@
             {seriesHref}
             backHref={wayBack.href}
             backLabel={wayBack.label}
-            isBackToSeries={wayBack.isSeries}
             goesBackToSeries={leadsBackToSeries(wayBack)}
             onBack={() => {
               void leaveReader();
@@ -4170,6 +4177,7 @@
     {/if}
     <JumpToPage
       isOpen={isPageJumpOpen}
+      isDark={look.controls === "dark"}
       {pageCount}
       onJump={jumpByNumber}
       onClose={closePageJump}

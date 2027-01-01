@@ -1,14 +1,13 @@
 <script lang="ts">
   import { ArrowLeft, ChevronLeft } from "@lucide/svelte";
   import type { Snippet } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
 
   import { cn } from "#lib/components/cn.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { makesToastRoom } from "#lib/notices/toast-room.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { backIcon, NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
@@ -36,7 +35,8 @@
       "gap-sm expanded:px-step-dialog-inline expanded:pbs-step-dialog-block expanded:pbe-none expanded:min-block-none",
     back: "expanded:hidden",
     body: "expanded:flex-none expanded:px-step-dialog-inline expanded:pbs-xl expanded:pbe-xl",
-    bodyWithoutTopBar: "pbs-step-open-top expanded:pbs-step-dialog-block",
+    bodyWithoutTopBar:
+      "pbs-step-open-top iphone-side:pbs-lg expanded:pbs-step-dialog-block",
     footer:
       "pbe-sheet-bottom expanded:flex-row expanded:items-center expanded:gap-sm expanded:px-step-dialog-inline expanded:pbe-step-dialog-block",
     actions:
@@ -68,8 +68,8 @@
   const look = isAndroid ? PANE_LOOK : CARD_LOOK;
   const iosPhone = new IosPhone();
   const textScale = new TextScale();
-  const isExpanded = new MediaQuery(EXPANDED_QUERY);
-  const isDialog = $derived(!isAndroid && isExpanded.current);
+  const width = new WindowWidth();
+  const isDialog = $derived(!isAndroid && width.current === "expanded");
   const isSetupPage = usesSetupPages(platform);
   const hasTopBar = $derived(
     title !== undefined || position !== undefined || onBack !== undefined,

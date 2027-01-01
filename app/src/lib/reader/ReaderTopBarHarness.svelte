@@ -21,11 +21,13 @@
     onShowFile,
     isBookmarked = false,
     isInLibrary = true,
+    seriesTitle = "Sample Series",
   }: {
     platform: Platform;
     onShowFile?: (() => void) | undefined;
     isBookmarked?: boolean;
     isInLibrary?: boolean;
+    seriesTitle?: string;
   } = $props();
 
   setReaderChrome(untrack(() => new ReaderChrome(platform)));
@@ -86,11 +88,10 @@
     seriesHref={resolve("/(app)")}
     backHref={resolve("/(app)")}
     backLabel="Back to Sample Series"
-    isBackToSeries={true}
     onBack={nothing}
     {isInLibrary}
     {platform}
-    seriesTitle="Sample Series"
+    {seriesTitle}
     bookTitle="Volume 2"
     pageNumber={4}
     pageCount={64}

@@ -189,9 +189,19 @@ const IPHONE_LOOK: HistoryEntryLook = {
   bookLink: "ps-history-text-start min-block-native-row",
 };
 
+/** Keeps the time read each day, which the wider rows have room for. */
+const IPAD_LOOK: HistoryEntryLook = {
+  ...IPHONE_LOOK,
+  day: {
+    ...IPHONE_LOOK.day,
+    head: "flex items-baseline justify-between pe-lg",
+    showsTotal: true,
+  },
+};
+
 const HISTORY_ENTRY_LOOKS = {
   android: ANDROID_LOOK,
-  ios: TODAYS_LOOK,
+  ios: IPAD_LOOK,
   linux: DESKTOP_LOOK,
   macos: DESKTOP_LOOK,
   windows: DESKTOP_LOOK,

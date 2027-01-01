@@ -39,9 +39,10 @@
   );
   const wide = $derived(previewWindow(shown, pages.length, WIDE_REACH));
   const phone = $derived(previewWindow(shown, pages.length, PHONE_REACH));
-  const shownAtThisWidth = $derived(
-    chrome.windowWidth === "expanded" ? wide : phone,
+  const showsWide = $derived(
+    chrome.windowWidth === "expanded" || chrome.isOnIpad,
   );
+  const shownAtThisWidth = $derived(showsWide ? wide : phone);
   const near = $derived(
     Array.from(
       { length: wide.last - wide.first + 1 },
@@ -103,7 +104,8 @@
         "flex",
         look.item,
         isShown ? look.shownInk : look.otherInk,
-        (index < phone.first || index > phone.last) && "max-expanded:hidden",
+        (index < phone.first || index > phone.last) &&
+          (chrome.isOnIpad ? "max-medium:hidden" : "max-expanded:hidden"),
       ]}
     >
       <button

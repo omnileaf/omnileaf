@@ -36,12 +36,12 @@ test("gives an Android tablet alone taller rows for a series' books", () => {
   expect(rowOn("ios", true)).toBe(rowOn("ios", false));
 });
 
-test("leaves an iPhone's finished books without a bar, and keeps an iPad's", () => {
+test("leaves an iPhone's and an iPad's finished books without a bar", () => {
   const drawsBar = (["compact", "medium"] as const).map(
     (width) => historyEntryLook("ios", width).showsFinishedBar,
   );
 
-  expect(drawsBar).toEqual([false, true]);
+  expect(drawsBar).toEqual([false, false]);
 });
 
 test.each(["linux", "macos", "windows"] as const)(

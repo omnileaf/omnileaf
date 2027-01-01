@@ -29,11 +29,12 @@ const ListWithAppContext = WithAppContext<{
 async function openList(
   platform: Platform,
   currentTitle?: string,
+  size: { width: number; height: number } = PHONE,
 ): Promise<void> {
   document.body.replaceChildren();
   followCorePlatform(platform);
   document.documentElement.dataset.theme = "light";
-  await page.viewport(PHONE.width, PHONE.height);
+  await page.viewport(size.width, size.height);
   await render(ListWithAppContext, {
     screenshotMode: screenshotModeTurned("off"),
     page: JumpToBookListHarness,
@@ -173,4 +174,23 @@ test("keeps the iPhone's read title in the strong ink beside the kit's own check
     getComputedStyle(rowTitle("Volume 3")).color,
   );
   expect(document.querySelector("li a [data-icon='check']")).not.toBeNull();
+});
+
+test.each([
+  { width: 834, height: 1194 },
+  { width: 1180, height: 820 },
+])("draws the iPad's rows as the iPhone's at $width wide", async (size) => {
+  const rowLooks = (): string[][] =>
+    [...document.querySelectorAll("li a")].map((row) => {
+      const { minHeight, paddingInline, display, backgroundColor } =
+        getComputedStyle(row);
+      return [minHeight, paddingInline, display, backgroundColor];
+    });
+  await openList("ios");
+  const onIphone = rowLooks();
+
+  await openList("ios", undefined, size);
+
+  expect(rowLooks()).toEqual(onIphone);
+  expect(currentRowBar().bar.width).toBe(IPHONE_BAR_WIDTH);
 });

@@ -40,7 +40,7 @@
     opensOnChoices,
     shownOpensOn,
   } from "#lib/library/opens-on-choices.ts";
-  import { GROUP_PLATE } from "#lib/page/plates.ts";
+  import { GROUP_PLATE, IPAD_PLATE } from "#lib/page/plates.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import {
     failureTitleOf,
@@ -418,7 +418,12 @@
       />
     </div>
   {:else}
-    <section class="mbs-lg rounded-card border border-border bg-card p-md">
+    <section
+      class={[
+        "mbs-lg rounded-card border border-border bg-card p-md",
+        IPAD_PLATE,
+      ]}
+    >
       <div
         class="flex flex-col gap-sm desktop:medium:grid desktop:medium:grid-cols-setting-grid desktop:medium:items-center desktop:medium:gap-x-md"
       >

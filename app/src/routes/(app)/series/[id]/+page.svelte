@@ -1,6 +1,6 @@
 <script lang="ts">
   import { marksGroupedGround } from "#lib/page/page-marks.ts";
-  import { CircleAlert, RefreshCw, Unplug } from "@lucide/svelte";
+  import { CircleAlert, FolderSearch, RefreshCw, Unplug } from "@lucide/svelte";
   import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -48,6 +48,7 @@
   import { IOS_GROUND_TO_THE_END } from "#lib/page/plates.ts";
   import { phoneOf } from "#lib/page/platform.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
@@ -58,6 +59,7 @@
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
   import RelatedSeries from "#lib/series/RelatedSeries.svelte";
+  import SeriesNotFound from "#lib/series/SeriesNotFound.svelte";
   import SeriesSkeleton from "#lib/series/SeriesSkeleton.svelte";
   import SeriesWithoutBooks from "#lib/series/SeriesWithoutBooks.svelte";
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
@@ -921,13 +923,35 @@
     </div>
   {:else if shown === undefined}
     <SeriesSkeleton />
-  {:else if shown.kind === "missing"}
-    <div class="flex flex-col gap-sm">
-      <h1 tabindex="-1" class="text-headline font-bold">
-        {m.series_not_found()}
-      </h1>
-      <p class="text-body text-muted">{m.series_not_found_body()}</p>
+  {:else if shown.kind === "missing" && tryAgainOnIos !== undefined && phone === undefined}
+    <div class="flex flex-1 flex-col">
+      <EmptyState
+        icon={FolderSearch}
+        iosIcon="folder-search"
+        title={m.series_not_found()}
+        body={m.series_not_found_body()}
+        headingLevel={1}
+      >
+        <a
+          href={resolve("/(app)")}
+          class={[
+            "mbs-lg",
+            variantClasses(
+              tryAgainOnIos.variant,
+              tryAgainOnIos.size,
+              false,
+              "ios",
+            ),
+            tryAgainOnIos.fit,
+          ]}
+        >
+          <Icon name="library" size={TRY_AGAIN_ICON_SIZE} />
+          {m.series_back_label()}
+        </a>
+      </EmptyState>
     </div>
+  {:else if shown.kind === "missing"}
+    <SeriesNotFound platform={data.appInfo.platform} />
   {:else}
     <h1 tabindex="-1" class="sr-only">{m.library_title()}</h1>
     <div class="flex flex-1 flex-col">

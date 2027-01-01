@@ -7,14 +7,13 @@
   import { readerIconSize } from "./reader-bar.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
 
-  let { platform, isOnPhone }: { platform: Platform; isOnPhone: boolean } =
-    $props();
+  let { platform, isKit }: { platform: Platform; isKit: boolean } = $props();
 </script>
 
 <ReaderIcon
   name={backIcon(platform)}
   fallback={ChevronLeft}
-  isKit={isOnPhone}
+  {isKit}
   size={readerIconSize(platform)}
   class="shrink-0 rtl:-scale-x-100"
 />

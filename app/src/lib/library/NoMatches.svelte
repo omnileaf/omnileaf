@@ -8,6 +8,7 @@
   import {
     ANDROID_PHONE_EMPTY,
     EMPTY_ACTION_GAP,
+    WORDS_ALONE_ON_ITS_SIDE,
   } from "#lib/page/empty-action.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { joinedList } from "#lib/language/joined-list.ts";
@@ -64,7 +65,7 @@
   iosIcon="list-filter"
   title={m.library_no_matches_title()}
   {body}
-  class={android.isOn ? ANDROID_PHONE_EMPTY : undefined}
+  class={android.isOn ? ANDROID_PHONE_EMPTY : WORDS_ALONE_ON_ITS_SIDE}
 >
   {#if currentPlatform() === "android"}
     <Button

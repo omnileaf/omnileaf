@@ -1461,15 +1461,19 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await expectControlsHidden(page);
   });
 
-  test("keeps an iPad's bars floating inside the screen's edges with rounded corners", async ({
+  test("floats an iPad's buttons and slider inside the screen's edges with rounded corners", async ({
     page,
     platform,
   }) => {
-    test.skip(platform === "android", "an Android tablet's top bar spans it");
+    test.skip(platform !== "ios", "only an iPad floats them");
     await page.setViewportSize(TABLET);
     await openBook(page);
 
-    for (const bar of [topBar(page).locator("> div"), bottomBar(page)]) {
+    for (const bar of [
+      topBar(page).getByRole("link", { name: BACK_TO_SERIES }),
+      readerActions(page),
+      page.getByRole("group", { name: "Pages" }),
+    ]) {
       expect((await boxOf(bar)).x).toBeGreaterThan(0);
       await expect(bar).not.toHaveCSS("border-top-left-radius", SQUARE);
     }
@@ -1489,20 +1493,24 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await expect(top).toHaveCSS("border-top-left-radius", SQUARE);
   });
 
-  test("opens More under the one bar on a tablet, a menu on Android and a sheet on an iPad", async ({
+  test("opens More as a menu on a tablet and as a sheet in a desktop window as wide, and groups only an iPad's buttons", async ({
     page,
     platform,
   }) => {
+    const groups = platform === "ios" ? 1 : 0;
     const [opened, other] =
-      platform === "android"
-        ? (["menu", "dialog"] as const)
-        : (["dialog", "menu"] as const);
+      platform === undefined
+        ? (["dialog", "menu"] as const)
+        : (["menu", "dialog"] as const);
     await page.setViewportSize(TABLET);
     await openBook(page);
 
-    await expect(readerActions(page)).toHaveCount(0);
-    await expect(page.getByRole("group", { name: "Pages" })).toHaveCount(0);
-    await expect(topBar(page).locator("> div")).not.toHaveCSS(
+    await expect(readerActions(page)).toHaveCount(groups);
+    await expect(page.getByRole("group", { name: "Pages" })).toHaveCount(
+      groups,
+    );
+    const slab = expect(topBar(page).locator("> div"));
+    await (platform === "ios" ? slab : slab.not).toHaveCSS(
       "background-color",
       CLEAR,
     );

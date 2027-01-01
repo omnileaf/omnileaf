@@ -9,19 +9,28 @@
 
   let {
     ref = $bindable(null),
+    level = 2,
     class: className,
     children,
     ...restProps
-  }: WithElementRef<HTMLAttributes<HTMLElement>> = $props();
+  }: WithElementRef<HTMLAttributes<HTMLElement>> & {
+    level?: 1 | 2;
+  } = $props();
 
   const look = emptyLook(currentPlatform());
 </script>
 
-<h2
+<svelte:element
+  this={level === 1 ? "h1" : "h2"}
   bind:this={ref}
+  tabindex={level === 1 ? -1 : undefined}
   data-slot="empty-title"
-  class={cn("mbs-sm font-medium tracking-tight", look.title, className)}
+  class={cn(
+    "mbs-sm font-medium tracking-tight wrap-break-word max-inline-full",
+    look.title,
+    className,
+  )}
   {...restProps}
 >
   {@render children?.()}
-</h2>
+</svelte:element>

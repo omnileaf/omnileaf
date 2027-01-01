@@ -7,10 +7,14 @@ import "../../app.css";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { resolvedColour } from "../../../tests/components/resolved-colour";
+
 import { BOOKMARK_NOTE_LIMIT } from "./bookmark-note-drafts.svelte.ts";
 import ReaderBookmarkNotesHarness from "./ReaderBookmarkNotesHarness.svelte";
 
 const PHONE = { width: 390, height: 844 };
+const TARGET_PX = 44;
+const IPAD = { width: 834, height: 1194 };
 const TEXT_BUTTON = { "font-size": "14px", "font-weight": "500" };
 const SPOKEN_ONLY = 1;
 const SAVED_PAGE = 47;
@@ -22,11 +26,12 @@ const THREE_LINES_AT_TWICE_THE_SIZE = 168;
 async function openNotes(
   platform: Platform = "android",
   pages: readonly number[] = [SAVED_PAGE, OTHER_PAGE],
+  size = PHONE,
 ): Promise<void> {
   document.body.replaceChildren();
   followCorePlatform(platform);
   document.documentElement.dataset.theme = "dark";
-  await page.viewport(PHONE.width, PHONE.height);
+  await page.viewport(size.width, size.height);
   await render(ReaderBookmarkNotesHarness, { platform, pages });
 }
 
@@ -144,3 +149,26 @@ test("keeps the count in view and the pictures out on iOS", async () => {
     page.getByText("Note for page 48", { exact: true }).elements(),
   ).toHaveLength(1);
 });
+
+test.each([
+  ["iPhone", PHONE],
+  ["iPad", IPAD],
+] as const)(
+  "fills an %s's main button across the width of the field",
+  async (_device, size) => {
+    await openNotes("ios", [SAVED_PAGE], size);
+    const save = page.getByRole("button", { name: "Update bookmark" });
+    const { width, height } = save.element().getBoundingClientRect();
+
+    expect(width).toBeCloseTo(
+      field().element().getBoundingClientRect().width,
+      0,
+    );
+    expect(height).toBeGreaterThanOrEqual(TARGET_PX);
+    await field().fill("One");
+    await expect.element(save).toBeEnabled();
+    expect(getComputedStyle(save.element()).backgroundColor).toBe(
+      resolvedColour("--native-color-button-primary", "backgroundColor"),
+    );
+  },
+);

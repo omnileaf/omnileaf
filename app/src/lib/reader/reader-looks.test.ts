@@ -23,15 +23,16 @@ const SCREENS = [
 }[];
 
 const PHONES = new Set(["iPhone", "Android phone"]);
+const FLOATING = new Set(["iPhone", "iPad"]);
 
 test.each(SCREENS)(
-  "floats the reader's bars on the $screen only if it is an iPhone",
-  ({ platform, width, screen }) => {
-    expect(floatsReaderBars(platform, width)).toBe(screen === "iPhone");
+  "floats the reader's bars on the $screen only if it is an iPhone or an iPad",
+  ({ platform, screen }) => {
+    expect(floatsReaderBars(platform)).toBe(FLOATING.has(screen));
   },
 );
 
-const OWN_LOOKS = new Set([...PHONES, "Windows desktop"]);
+const OWN_LOOKS = new Set([...PHONES, ...FLOATING, "Windows desktop"]);
 
 test.each(SCREENS)(
   "keeps today's reader buttons on the $screen unless it has a look of its own",
@@ -55,10 +56,10 @@ test("draws the iPhone's and the Android phone's reader buttons each their own w
 });
 
 test.each(SCREENS)(
-  "draws quick settings as toolbar items on the $screen only if it is an iPhone",
+  "draws quick settings as toolbar items on the $screen only if it is an iPhone or an iPad",
   ({ platform, width, screen }) => {
     expect(quickSettingLook(platform, width).toggleLabel === "sr-only").toBe(
-      screen === "iPhone",
+      FLOATING.has(screen),
     );
   },
 );

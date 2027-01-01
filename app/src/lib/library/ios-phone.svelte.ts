@@ -1,8 +1,8 @@
-import { WindowWidth } from "#lib/page/breakpoints.ts";
+import { lookWidth } from "#lib/page/look-width.ts";
 import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
 export class IosPhone {
-  readonly #width = new WindowWidth();
+  readonly #width = lookWidth();
   readonly #platform = currentPlatform();
 
   get isOn(): boolean {

@@ -92,9 +92,12 @@ const PHONE_LABEL_TYPE = {
   android: { size: "14px", tracking: "0.1px", weight: "500" },
 } satisfies Record<PhonePlatform, PhoneType>;
 const NO_SPACES = "Low_Tides_Vol_105_Digital_Colored_Edition";
-const TABLET_TITLE_SIZE = "20px";
+const TABLET_TITLE_LOOK = {
+  ios: { size: "22px", align: "center" },
+  android: { size: "20px", align: "start" },
+} satisfies Record<PhonePlatform, { size: string; align: string }>;
 const TABLET_READ_LOOK = {
-  ios: { height: 50, corner: "14px" },
+  ios: { height: 50, corner: "999px" },
   android: { height: 48, corner: "9999px" },
 } satisfies Record<PhonePlatform, { height: number; corner: string }>;
 
@@ -614,15 +617,19 @@ test.describe("up next as the phone draws it", { tag: "@native" }, () => {
     });
   });
 
-  test("keeps today's title on a tablet", async ({ page, platform }) => {
+  test("draws the phone's title on an iPad and today's on an Android tablet", async ({
+    page,
+    platform,
+  }) => {
     expectPhone(platform);
     await page.setViewportSize(TABLET);
     await openBook(page);
 
     await turnPastTheEnd(page);
 
-    await expect(upNext(page)).toHaveCSS("text-align", "start");
-    await expect(upNext(page)).toHaveCSS("font-size", TABLET_TITLE_SIZE);
+    const { size, align } = TABLET_TITLE_LOOK[platform];
+    await expect(upNext(page)).toHaveCSS("text-align", align);
+    await expect(upNext(page)).toHaveCSS("font-size", size);
   });
 
   test("stays on Up next on a touch tap on the Skip this screen row beside its switch on an iPhone", async ({
@@ -704,7 +711,7 @@ test.describe("up next as the phone draws it", { tag: "@native" }, () => {
     ).toBeLessThan(0);
   });
 
-  test("keeps today's Read button and Skip this screen row on a tablet", async ({
+  test("draws Read as a capsule on a tablet and toggles Skip this screen from its whole row", async ({
     page,
     platform,
   }) => {

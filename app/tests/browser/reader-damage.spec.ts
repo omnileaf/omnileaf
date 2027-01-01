@@ -178,31 +178,55 @@ test.describe("a damaged book, on a phone", { tag: "@native" }, () => {
   });
 });
 
-for (const platform of ["android", "ios"] as const) {
-  test.describe(`a damaged book, on ${platform} wider than a phone`, () => {
-    testOnlyInItsWebview(platform);
-    test.use({ platform });
+test.describe("a damaged book, on an Android tablet", () => {
+  testOnlyInItsWebview("android");
+  test.use({ platform: "android" });
 
-    test("keeps its badge beside a title and count read from the start", async ({
-      page,
-    }) => {
-      test.skip(
-        viewportOf(page).width < MEDIUM_MIN_WIDTH,
-        "wider than a phone only",
-      );
-      await openDamagedBook(page);
-      await expect(heading(page)).toBeFocused();
+  test("keeps its badge beside a title and count read from the start", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width < MEDIUM_MIN_WIDTH,
+      "wider than a phone only",
+    );
+    await openDamagedBook(page);
+    await expect(heading(page)).toBeFocused();
 
-      const shownBadge = await boxOf(badge(page));
-      const title = await boxOf(heading(page));
+    const shownBadge = await boxOf(badge(page));
+    const title = await boxOf(heading(page));
 
-      await expect(heading(page)).toHaveCSS("text-align", "start");
-      await expect(count(page)).toHaveCSS("text-align", "start");
-      expect(title.x).toBeGreaterThanOrEqual(shownBadge.x + shownBadge.width);
-      expect(title.y + title.height / 2).toBeCloseTo(
-        shownBadge.y + shownBadge.height / 2,
-        0,
-      );
-    });
+    await expect(heading(page)).toHaveCSS("text-align", "start");
+    await expect(count(page)).toHaveCSS("text-align", "start");
+    expect(title.x).toBeGreaterThanOrEqual(shownBadge.x + shownBadge.width);
+    expect(title.y + title.height / 2).toBeCloseTo(
+      shownBadge.y + shownBadge.height / 2,
+      0,
+    );
   });
-}
+});
+
+test.describe("a damaged book, on an iPad", () => {
+  testOnlyInItsWebview("ios");
+  test.use({ platform: "ios" });
+
+  test("centres its badge, title and count in the middle of the screen", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width < MEDIUM_MIN_WIDTH,
+      "wider than a phone only",
+    );
+    await openDamagedBook(page);
+    await expect(heading(page)).toBeFocused();
+
+    const shownBadge = await boxOf(badge(page));
+    const title = await boxOf(heading(page));
+    const middle = viewportOf(page).width / 2;
+
+    await expect(heading(page)).toHaveCSS("text-align", "center");
+    await expect(count(page)).toHaveCSS("text-align", "center");
+    expect(title.y).toBeGreaterThanOrEqual(shownBadge.y + shownBadge.height);
+    expect(shownBadge.x + shownBadge.width / 2).toBeCloseTo(middle, 0);
+    expect(title.x + title.width / 2).toBeCloseTo(middle, 0);
+  });
+});

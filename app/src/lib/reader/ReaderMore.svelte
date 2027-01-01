@@ -133,6 +133,7 @@
   const chrome = getReaderChrome();
   const floats = $derived(chrome.floats);
   const isOnPhone = $derived(chrome.isOnPhone);
+  const isKit = $derived(chrome.hasKitIcons);
   const button = $derived(readerButton(platform, chrome.width));
   const sheet = $derived(isOnPhone ? PHONE_SHEET : SHEET);
   const heading = $derived(moreHeading(title, seriesTitle));
@@ -282,7 +283,7 @@
           <ReaderIcon
             name="ellipsis"
             fallback={Ellipsis}
-            isKit={isOnPhone}
+            {isKit}
             size={readerIconSize(platform)}
           />
         </Button>

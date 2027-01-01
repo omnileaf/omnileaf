@@ -53,7 +53,7 @@
         <ReaderIcon
           name={shape.kitIcon}
           fallback={shape.icon}
-          isKit={chrome.isOnPhone}
+          isKit={chrome.hasKitIcons}
           size={readerIconSize(chrome.platform)}
         />
       </Button>
@@ -75,7 +75,7 @@
         <ReaderIcon
           name={shape.kitIcon}
           fallback={shape.icon}
-          isKit={chrome.isOnPhone}
+          isKit={chrome.hasKitIcons}
           size={readerIconSize(chrome.platform)}
         />
       </a>

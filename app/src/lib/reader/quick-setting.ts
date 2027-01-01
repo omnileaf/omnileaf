@@ -145,5 +145,5 @@ export function quickSettingLook(
   if (phoneOf(platform, width) === "android") {
     return STRIP_LOOK;
   }
-  return floatsReaderBars(platform, width) ? CAPSULE_LOOK : SEGMENT_LOOK;
+  return floatsReaderBars(platform) ? CAPSULE_LOOK : SEGMENT_LOOK;
 }

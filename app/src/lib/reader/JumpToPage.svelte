@@ -3,13 +3,7 @@
   import { tick, untrack } from "svelte";
   import type { ClassValue } from "svelte/elements";
 
-  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
-  import {
-    alertLook,
-    ANDROID_FIELD_DIALOG,
-    CONTENT_DIALOG_PANEL,
-  } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
@@ -19,6 +13,7 @@
   } from "#lib/components/ui/outlined-field/index.ts";
   import { marksAndroidPhoneActionRow } from "#lib/notices/toast-room.ts";
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { keepsFieldWhole } from "#lib/page/field-room.ts";
   import {
     followKeyboard,
@@ -37,12 +32,15 @@
 
   let {
     isOpen,
+    isDark,
     pageCount,
     onJump,
     onClose,
     onReturnFocus,
   }: {
     isOpen: boolean;
+    /** Whether the reader's own controls are dark, whatever the app's theme is. */
+    isDark: boolean;
     pageCount: number;
     onJump: (index: number) => void;
     onClose: () => void;
@@ -54,11 +52,11 @@
 
   const id = $props.id();
   const platform = currentPlatform();
-  const isAndroid = platform === "android";
   const isApple = platform === "ios";
-  const androidAlert = alertLook("android");
   const phone = new AndroidPhoneEitherWay();
-  const look = $derived(jumpToPageLook(platform, phone));
+  const width = new WindowWidth();
+  const isOnIpad = $derived(isApple && width.current !== "compact");
+  const look = $derived(jumpToPageLook(platform, phone, isOnIpad));
   let input: HTMLInputElement | null = $state(null);
   let content: HTMLElement | null = $state(null);
   let title: HTMLElement | null = $state(null);
@@ -166,10 +164,9 @@
 >
   <ModalContent
     keepsPhoneForm
-    wideClass={isAndroid
-      ? cn(CONTENT_DIALOG_PANEL, androidAlert.surface, ANDROID_FIELD_DIALOG)
-      : CONTENT_DIALOG_PANEL}
-    wideOverlayClass={isAndroid ? androidAlert.scrim : ""}
+    data-theme={isOnIpad && isDark ? "dark" : undefined}
+    wideClass={look.panel}
+    wideOverlayClass={look.scrim}
     phoneClass="gap-lg overflow-y-auto ps-sheet-start pe-sheet-end pbe-page-bottom medium:ps-android-sheet-start medium:pe-android-sheet-end {look.sheet}"
     onDismiss={onClose}
     onOpenAutoFocus={focusInput}
@@ -235,9 +232,7 @@
         >
           <Button
             type="button"
-            {...look.isOutlined
-              ? androidAlert.buttons.cancel
-              : { look: "confirm-cancel" as const }}
+            {...look.faces.cancel}
             class={look.cancel}
             onclick={onClose}
           >
@@ -245,9 +240,7 @@
           </Button>
           <Button
             type="submit"
-            {...look.isOutlined
-              ? androidAlert.buttons.confirm
-              : { look: "dialog-primary" as const }}
+            {...look.faces.submit}
             class={look.submit}
             onmousedown={keepFieldFocused}
           >

@@ -1,6 +1,7 @@
 import { cn } from "#lib/components/cn.ts";
 import { variantClasses } from "#lib/components/ui/button/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
+import { emptyPageWidth } from "#lib/page/action-group.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf } from "#lib/page/platform.ts";
 import {
@@ -91,7 +92,7 @@ const ANDROID_LOOK: PageProblemLook = {
   hasKitIcons: true,
 };
 
-function iPhoneLook(width: WidthClass): PageProblemLook {
+function appleLook(width: WidthClass): PageProblemLook {
   const actions = problemActionGroup("ios", width, TODAYS_PROBLEM_ACTIONS);
   const book = bookProblemLook("ios", width);
   const section = "px-lg py-page-problem-block";
@@ -123,5 +124,8 @@ export function pageProblemLook(
   if (platform === "android") {
     return ANDROID_LOOK;
   }
-  return phoneOf(platform, width) === "ios" ? iPhoneLook(width) : TODAYS_LOOK;
+  const drawnFor = emptyPageWidth(platform, width);
+  return phoneOf(platform, drawnFor) === "ios"
+    ? appleLook(drawnFor)
+    : TODAYS_LOOK;
 }

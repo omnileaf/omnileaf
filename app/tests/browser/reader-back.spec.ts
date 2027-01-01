@@ -801,7 +801,7 @@ test.describe(
       await serveSampleArt(page);
     });
 
-    test("names the series beside Back when the book was opened from its series page", async ({
+    test("leaves the series name out of Back when the book was opened from its series page", async ({
       page,
       platform,
     }) => {
@@ -810,6 +810,11 @@ test.describe(
       await expect(
         page
           .getByRole("link", { name: `Back to ${SERIES_TITLE}`, exact: true })
+          .getByText(SERIES_TITLE),
+      ).toHaveCount(0);
+      await expect(
+        page
+          .getByRole("button", { name: /Jump to a book/ })
           .getByText(SERIES_TITLE),
       ).toBeVisible();
     });

@@ -1,8 +1,9 @@
 import { WINDOWS_SLIDER_THUMB } from "#lib/components/ui/slider/windows-slider.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
-import { type PhonePlatform, phoneOf } from "#lib/page/platform.ts";
+import { phoneOf } from "#lib/page/platform.ts";
 
+import { floatsReaderBars } from "./reader-bar.ts";
 import { usesCommandBar } from "./windows-reader-bar.ts";
 
 export interface ProgressSliderLook {
@@ -47,11 +48,6 @@ const IPHONE_LOOK: ProgressSliderLook = {
     "absolute inset-y-none my-auto rounded-full bg-native-switch-thumb shadow-native-shadow-glass reader-pill-thumb",
 };
 
-const PHONE_LOOKS = {
-  android: ANDROID_PHONE_LOOK,
-  ios: IPHONE_LOOK,
-} satisfies Record<PhonePlatform, ProgressSliderLook>;
-
 export function pageSliderLook(
   platform: Platform,
   width: WidthClass,
@@ -59,6 +55,10 @@ export function pageSliderLook(
   if (usesCommandBar(platform)) {
     return WINDOWS_LOOK;
   }
-  const phone = phoneOf(platform, width);
-  return phone === undefined ? TODAYS_LOOK : PHONE_LOOKS[phone];
+  if (floatsReaderBars(platform)) {
+    return IPHONE_LOOK;
+  }
+  return phoneOf(platform, width) === "android"
+    ? ANDROID_PHONE_LOOK
+    : TODAYS_LOOK;
 }

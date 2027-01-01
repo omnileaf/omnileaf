@@ -24,7 +24,8 @@
   import RenameTagDialog from "#lib/library/RenameTagDialog.svelte";
   import { type ShownTag, shownTags } from "#lib/library/shown-tag.ts";
   import SwipeActions from "#lib/library/SwipeActions.svelte";
-  import { GROUP_PLATE } from "#lib/page/plates.ts";
+  import { GROUP_PLATE, IPAD_PLATE } from "#lib/page/plates.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
   import {
@@ -62,7 +63,7 @@
     if (android.isOn) {
       return "gap-lg rounded-full bg-android-container-high ps-lg pe-lg text-muted block-native-row";
     }
-    return ios.isOn
+    return currentPlatform() === "ios"
       ? "gap-sm rounded-full border border-transparent bg-native-button-secondary px-md text-muted block-native-target focus-within:border-accent"
       : "gap-sm rounded-control border border-border bg-card px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
   });
@@ -259,7 +260,7 @@
           ? "-mx-page-start -me-page-end flex flex-col"
           : ios.isOn
             ? `flex flex-col divide-y divide-ios-separator overflow-hidden ${GROUP_PLATE}`
-            : "flex flex-col divide-y divide-border rounded-card border border-border bg-card"}
+            : `flex flex-col divide-y divide-border rounded-card border border-border bg-card ${IPAD_PLATE}`}
       >
         {#each shown as tag (tag.name)}
           {#if ios.isOn}

@@ -36,6 +36,7 @@
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
+  import { drawForWidth } from "#lib/page/look-width.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
     bookListWords,
@@ -88,7 +89,10 @@
 
   const chrome = getReaderChrome();
   const showLabelId = $props.id();
-  const phoneLook = $derived(jumpListPhoneLook(chrome.platform, chrome.width));
+  drawForWidth(chrome.settingsLookWidth);
+  const phoneLook = $derived(
+    jumpListPhoneLook(chrome.platform, chrome.settingsWidth),
+  );
   const look = $derived(phoneLook ?? JUMP_LIST_LOOK);
   const phoneTools = jumpListPhoneTools(chrome.platform);
 

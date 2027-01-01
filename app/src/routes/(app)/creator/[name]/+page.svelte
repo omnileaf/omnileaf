@@ -37,6 +37,7 @@
   import {
     ANDROID_PHONE_EMPTY,
     EMPTY_ACTION_GAP,
+    WORDS_ALONE_ON_ITS_SIDE,
   } from "#lib/page/empty-action.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageHeading from "#lib/page/PageHeading.svelte";
@@ -99,7 +100,9 @@
   const shownName = $derived(
     screenshotMode.isOn ? writerStandIn(data.name) : data.name,
   );
-  const layout = $derived(problemLayout(platform, width.current));
+  const layout = $derived(
+    problemLayout(platform, emptyPageWidth(platform, width.current)),
+  );
   let isReadingAgain = $state(false);
   let attempts = $state(0);
   let tryAgainButton: HTMLButtonElement | null = $state(null);
@@ -327,7 +330,7 @@
         iosIcon="folder-search"
         title={m.creator_empty({ name: shownName })}
         body={m.creator_empty_body()}
-        class={isAndroidPhone ? ANDROID_PHONE_EMPTY : undefined}
+        class={isAndroidPhone ? ANDROID_PHONE_EMPTY : WORDS_ALONE_ON_ITS_SIDE}
       >
         <div class={cn(actions.group, EMPTY_ACTION_GAP)}>
           <a href={resolve("/(app)")} class={actions.other}>
@@ -356,7 +359,7 @@
       >
         <ProblemHeading
           icon={CircleAlert}
-          {platform}
+          {layout}
           look={problemLook(platform)}
         >
           {m.creator_failed({ name: shownName })}

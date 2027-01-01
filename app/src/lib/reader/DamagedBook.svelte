@@ -13,6 +13,7 @@
     AlertTitle,
   } from "#lib/components/ui/alert/index.ts";
   import type { BookDamage, OpenedBook, Platform } from "#lib/ipc/bindings.ts";
+  import { emptyPageWidth } from "#lib/page/action-group.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import {
     bookProblemLook,
@@ -67,10 +68,11 @@
   const readable = $derived(book.pages.length);
   const showFile = $derived(showFileLabel(platform));
   const width = new WindowWidth();
-  const layout = $derived(problemLayout(platform, width.current));
-  const look = $derived(bookProblemLook(platform, width.current));
+  const drawnFor = $derived(emptyPageWidth(platform, width.current));
+  const layout = $derived(problemLayout(platform, drawnFor));
+  const look = $derived(bookProblemLook(platform, drawnFor));
   const actions = $derived(
-    problemActionGroup(platform, width.current, TODAYS_PROBLEM_ACTIONS),
+    problemActionGroup(platform, drawnFor, TODAYS_PROBLEM_ACTIONS),
   );
 </script>
 
@@ -103,7 +105,7 @@
       <ProblemHeading
         icon={FileExclamationPoint}
         kitIcon={look.hasKitIcons ? "file-exclamation-point" : undefined}
-        {platform}
+        {layout}
         {look}
         tone="warning"
       >

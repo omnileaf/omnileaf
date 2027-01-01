@@ -97,7 +97,7 @@
   const look = $derived(settings.look);
   const chrome = getReaderChrome();
   const content = $derived(
-    readingSettingsContentLook(chrome.platform, chrome.width),
+    readingSettingsContentLook(chrome.platform, chrome.settingsWidth),
   );
   const control = $derived(content.control);
   const switchRow = $derived(content.switchRow);

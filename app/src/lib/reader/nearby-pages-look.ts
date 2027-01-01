@@ -2,6 +2,7 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf } from "#lib/page/platform.ts";
 
+import { floatsReaderBars } from "./reader-bar.ts";
 import {
   usesCommandBar,
   WINDOWS_CURRENT_PAGE_INK,
@@ -66,12 +67,11 @@ export function nearbyPagesLook(
   if (usesCommandBar(platform)) {
     return WINDOWS_LOOK;
   }
-  const phone = phoneOf(platform, width);
-  if (phone === undefined) {
-    return TODAYS_LOOK;
-  }
-  if (phone === "ios") {
+  if (floatsReaderBars(platform)) {
     return IPHONE_LOOK;
+  }
+  if (phoneOf(platform, width) !== "android") {
+    return TODAYS_LOOK;
   }
   return barsAreSolid ? ANDROID_PHONE_LOOK : ANDROID_PHONE_SEE_THROUGH_LOOK;
 }
