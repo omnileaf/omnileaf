@@ -224,13 +224,13 @@ impl Comparison<'_> {
             let count = cases.len();
             if let Some(times) = middle_of_many(&cases).filter(|times| *times > MOST_TIMES_MAIN) {
                 verdict.reported.push(format!(
-                    "slower than main, reported only: the middle of {count} cases takes {times:.2} times main, on {}: {test}",
+                    "slower than main, reported only: the middle of {count} cases usually takes {times:.2} times main, on {}: {test}",
                     self.processor
                 ));
             }
             if let Some(times) = middle(cases) {
                 verdict.compared.push(format!(
-                    "{test}: {times:.2} times main over {}",
+                    "{test}: usually {times:.2} times main over {}",
                     counted(count)
                 ));
             }
@@ -546,7 +546,7 @@ mod tests {
         assert_eq!(
             verdict.reported,
             [
-                "slower than main, reported only: the middle of 12 cases takes 1.20 times main, on AMD EPYC 9V74 80-Core Processor: db::speed pages"
+                "slower than main, reported only: the middle of 12 cases usually takes 1.20 times main, on AMD EPYC 9V74 80-Core Processor: db::speed pages"
             ]
         );
     }
@@ -571,7 +571,7 @@ mod tests {
         assert!(verdict.reported.is_empty());
         assert_eq!(
             verdict.compared,
-            ["db::speed pages: 1.30 times main over 9 cases"]
+            ["db::speed pages: usually 1.30 times main over 9 cases"]
         );
     }
 
