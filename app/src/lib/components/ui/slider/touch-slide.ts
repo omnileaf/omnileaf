@@ -1,7 +1,7 @@
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 
-import { TOUCH_SLOP_PX } from "../touch-slop.ts";
+import { dragStartFrom } from "../drawer/drag.ts";
 
 type Going = "undecided" | "sideways" | "elsewhere";
 
@@ -88,15 +88,16 @@ export class TouchSlide {
     this.#stopsHearing = undefined;
   }
 
+  /** A sheet around the slider decides the same way, so one finger never moves both. */
   readonly #move = (event: PointerEvent): void => {
     const touch = this.#touch;
     if (touch?.pointerId !== event.pointerId || touch.going !== "undecided") {
       return;
     }
-    const across = Math.abs(event.clientX - touch.x);
-    const along = Math.abs(event.clientY - touch.y);
-    if (Math.max(across, along) > TOUCH_SLOP_PX) {
-      touch.going = across > along ? "sideways" : "elsewhere";
+    const travel = { x: event.clientX - touch.x, y: event.clientY - touch.y };
+    const sheetStart = dragStartFrom(travel, event.pointerType);
+    if (sheetStart !== "undecided") {
+      touch.going = sheetStart === "dragging" ? "elsewhere" : "sideways";
     }
   };
 

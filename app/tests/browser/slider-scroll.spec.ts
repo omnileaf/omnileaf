@@ -272,12 +272,13 @@ for (const { name, platform, viewport, backend, ...sheet } of PULLED_SHEETS) {
         expect(await sliderValue(slider)).toBe(value);
       });
 
-      test("never lets the slider and the sheet follow one finger", async ({
+      test("leaves the value alone when the pull starts diagonally", async ({
         page,
       }) => {
         const opened = await sheet.open(page);
         await settle(opened);
         const slider = opened.getByRole("slider", { name: sheet.slider });
+        const value = await sliderValue(slider);
         const { y: top } = await boxOf(opened);
 
         const finger = await devToolsFinger(
@@ -287,12 +288,15 @@ for (const { name, platform, viewport, backend, ...sheet } of PULLED_SHEETS) {
         );
         await finger.to(DIAGONAL.x, DIAGONAL.y);
         await finger.to(DIAGONAL.x, TAKEN_PX);
-        await finger.to(DIAGONAL.x, 2 * TAKEN_PX);
+        await finger.to(SLIDE_PX, 2 * TAKEN_PX);
         await framesPassed(page);
         const { y: pulledTop } = await boxOf(opened);
+        const pulled = await sliderValue(slider);
         await finger.release();
 
-        expect(pulledTop).toBe(top);
+        expect(pulledTop).toBeGreaterThan(top);
+        expect(pulled).toBe(value);
+        expect(await sliderValue(slider)).toBe(value);
       });
 
       for (const { does, act } of NEXT_TOUCHES) {
