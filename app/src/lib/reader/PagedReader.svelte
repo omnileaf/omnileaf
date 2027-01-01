@@ -2743,6 +2743,7 @@
         !controls.isHeld &&
         !isModalOpen() &&
         !reportCapture.isActive &&
+        !isStripFoundDue &&
         (isStripShown || isFramed)),
   );
 

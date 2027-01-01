@@ -359,6 +359,29 @@ test.describe("the browser's pinch in the reader", { tag: "@native" }, () => {
     expect(await scaleOf(page)).toBeGreaterThan(LARGER);
   });
 
+  test("leaves the card of a strip just found at its own size, and zooms the strip once it has gone", async ({
+    page,
+  }) => {
+    await page.addInitScript((series) => {
+      localStorage.removeItem(`omnileaf.stripFound.${series}`);
+    }, BOOK_SERIES_ID);
+    await openStrip(page);
+    const card = page.getByRole("note", { name: "Opened as a long strip" });
+    await expect(card).toBeVisible();
+
+    await pinchMiddle(page);
+
+    await expect(card).toBeVisible();
+    expect(await viewportSettings(page)).toMatchObject(LOCKED);
+    expect(await scaleOf(page)).toBe(1);
+
+    await card.getByRole("button", { name: "Got it" }).tap();
+    await expect(card).toBeHidden();
+    await pinchMiddle(page);
+
+    expect(await scaleOf(page)).toBeGreaterThan(LARGER);
+  });
+
   const BARS = [
     {
       name: "top bar",
