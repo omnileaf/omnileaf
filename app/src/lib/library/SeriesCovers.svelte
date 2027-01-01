@@ -135,6 +135,7 @@
 
   const windowPhone = new AndroidPhone();
   const windowWidth = new WindowWidth();
+  const viewMotion = new AndroidMotion("navigation");
   const phoneForm = takePhoneForm();
   const androidPhone = new AndroidPhone();
   const isAndroidPhone = $derived(androidPhone.isOn && !androidPhone.isTablet);
@@ -337,7 +338,6 @@
     !usesStandIns && animations?.moves("navigation") === true,
   );
   const moves = new CoverMoves();
-  const viewMotion = new AndroidMotion("navigation");
   let viewFade: Animation | undefined;
   let drawnSeries = untrack(() => series);
   let drawnView = untrack(() => view);

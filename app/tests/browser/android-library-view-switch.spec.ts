@@ -6,7 +6,13 @@ import {
   type LibraryView,
 } from "../../src/lib/ipc/bindings.ts";
 import { type FakeBackend } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, framesPassed, test } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  TABLET_ON_ITS_SIDE,
+  test,
+} from "./fixtures.ts";
 import {
   ANDROID_EFFECTS_MS,
   easingOf,
@@ -105,6 +111,16 @@ test.describe(
 
     test("shows the list at once with Navigation off", async ({ page }) => {
       await holdStill(page);
+      await notePlayedMotions(page);
+      await openLibrary(page);
+      await choose(await openViewOptions(page), "List");
+      await expect.poll(() => storedView.display).toBe("list");
+      await framesPassed(page);
+      expect(await playedMotions(page, VIEW_FADE)).toEqual([]);
+    });
+
+    test("shows the list at once on a tablet on its side", async ({ page }) => {
+      await page.setViewportSize(TABLET_ON_ITS_SIDE);
       await notePlayedMotions(page);
       await openLibrary(page);
       await choose(await openViewOptions(page), "List");
