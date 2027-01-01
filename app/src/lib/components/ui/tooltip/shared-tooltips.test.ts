@@ -77,17 +77,19 @@ test("runs a shared tooltip's action on a tap and makes no label for it", async 
 
 test("gives an Android action of its own a place for its label only once that is shown", async () => {
   followCorePlatform("android");
-  const portals = () => document.body.childElementCount;
+  const before = document.body.childNodes.length;
   const screen = await render(TooltipHarness, {
     label: "Rescan",
     onclick: () => undefined,
   });
   const action = screen.getByRole("button", { name: "Rescan Sample Comics" });
   await expect.element(action).toBeVisible();
-  const before = portals();
+
+  expect([...document.body.childNodes].slice(before)).toEqual([
+    screen.container,
+  ]);
 
   await userEvent.tab();
 
   await expect.element(shownLabel()).toBeVisible();
-  expect(portals()).toBeGreaterThan(before);
 });
