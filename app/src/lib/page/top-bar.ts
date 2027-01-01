@@ -1,7 +1,11 @@
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { IconName } from "#lib/icons/names.ts";
 
-import type { WidthClass } from "./breakpoints";
+import {
+  isAndroidTablet,
+  isAndroidTabletUpright,
+  type WidthClass,
+} from "./breakpoints";
 import { hasTopTabBar, isPhone } from "./platform";
 
 /** An Android bar draws a button's shade 40 px wide and lets it be touched 4 px further out on every side. */
@@ -64,6 +68,16 @@ export const ANDROID_PHONE_BACK_PRESS =
 export const ANDROID_TOP_APP_BAR =
   "box-content pbs-safe-top min-block-native-top-bar";
 
+/** The bar of a series' page in a window wider than a phone's, which ends where the page under it starts. */
+export const WIDE_SERIES_BAR = "pbs-series-bar-top pbe-sm";
+
+/** The bar that counts what is picked on an Android phone, and on a tablet on its side as low as the bar it stands in for. */
+export function androidPickingBar(): string {
+  return isAndroidTablet() && !isAndroidTabletUpright()
+    ? WIDE_SERIES_BAR
+    : ANDROID_TOP_APP_BAR;
+}
+
 export const TOP_BAR_FADE = {
   colors:
     "not-android:motion-safe:transition-colors not-android:motion-safe:duration-fade android:medium:motion-safe:transition-colors android:medium:motion-safe:duration-fade android:max-medium:motion-navigation:transition-colors android:max-medium:motion-navigation:duration-fast-effects android:max-medium:motion-navigation:ease-effects",
@@ -71,7 +85,10 @@ export const TOP_BAR_FADE = {
     "not-android:motion-safe:transition-opacity not-android:motion-safe:duration-fade android:medium:motion-safe:transition-opacity android:medium:motion-safe:duration-fade android:max-medium:motion-navigation:transition-opacity android:max-medium:motion-navigation:duration-fast-effects android:max-medium:motion-navigation:ease-effects",
 };
 
-export const ANDROID_PINNED_BAR = `sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center ${ANDROID_TOP_APP_BAR}`;
+export const ANDROID_PINNED_BAR_PLACE =
+  "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center";
+
+export const ANDROID_PINNED_BAR = `${ANDROID_PINNED_BAR_PLACE} ${ANDROID_TOP_APP_BAR}`;
 
 /** Where a row stands that a large title's bar pins under itself: on its own below the bar, or up against it. */
 export type PinnedRow = "apart" | "joined";

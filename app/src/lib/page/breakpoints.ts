@@ -75,6 +75,13 @@ export function isAndroidTabletUpright(): boolean {
   return isUprightTablet.current && tallWindow.current;
 }
 
+const isAndroidSizedTablet = new MediaQuery(ANDROID_TABLET_QUERY);
+
+/** Whether this is an Android tablet, held either way, in a window wider than a phone's. */
+export function isAndroidTablet(): boolean {
+  return currentPlatform() === "android" && isAndroidSizedTablet.current;
+}
+
 export function keepsPhoneForm(): boolean {
   switch (currentPlatform()) {
     case "ios":
