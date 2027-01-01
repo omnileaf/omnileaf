@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { useAppSession } from "./app-session.ts";
 import { warmUpFilesPicker } from "./files-picker.ts";
 import { tapWithFinger } from "./ios-finger-tap.ts";
+import { printKeyboardSizes } from "./keyboard-sizes.ts";
 
 const HEIGHTS = `return {
   window: innerHeight,
@@ -10,8 +11,17 @@ const HEIGHTS = `return {
 };`;
 const SEARCH = `document.querySelector("a[href='/search']")`;
 const SEARCH_FIELD = `document.querySelector("input[type='search']")`;
-const KEYBOARD_COVERS_PART =
-  "return visualViewport.height < screen.height - 200;";
+const FIELD_STANDS_ON_THE_KEYBOARD = `const { height, offsetTop } = visualViewport;
+const root = document.documentElement;
+const covered = parseFloat(root.style.getPropertyValue("--keyboard-inset"));
+const field = document.activeElement;
+const bar = field.parentElement.getBoundingClientRect();
+const over = offsetTop + height - bar.bottom;
+return field.type === "search" &&
+  covered > 200 &&
+  Math.abs(root.clientHeight - height - offsetTop - covered) < 1 &&
+  bar.top >= offsetTop &&
+  Math.abs(over - 12) < 1;`;
 const KEYBOARD_COVERS_NOTHING =
   "return visualViewport.height === screen.height;";
 const PUT_THE_KEYBOARD_AWAY = "document.activeElement.blur();";
@@ -34,17 +44,22 @@ test("fills the whole screen", async () => {
   await expectPageToFillTheScreen();
 });
 
-test("keeps its height under the keyboard, and fills the screen once it's away", async () => {
+test("keeps the search field right above the keyboard, and fills the screen once it's away", async () => {
   await tapWithFinger(appSession(), SEARCH, "Search");
   await tapWithFinger(appSession(), SEARCH_FIELD, "the search field");
-  await appSession().waitUntil(KEYBOARD_COVERS_PART, "the keyboard open");
-  expect(await appSession().run("return innerHeight;")).toBe(
-    await screenHeight(),
-  );
+  try {
+    await appSession().waitUntil(
+      FIELD_STANDS_ON_THE_KEYBOARD,
+      "the search field on the keyboard",
+    );
+  } finally {
+    await printKeyboardSizes(appSession(), "with the keyboard open");
+  }
 
   await appSession().run(PUT_THE_KEYBOARD_AWAY);
 
   await appSession().waitUntil(KEYBOARD_COVERS_NOTHING, "the keyboard away");
+  await printKeyboardSizes(appSession(), "with the keyboard away");
   await expectPageToFillTheScreen();
 });
 
