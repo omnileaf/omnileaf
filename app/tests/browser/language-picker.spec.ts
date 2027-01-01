@@ -18,7 +18,7 @@ const SYSTEM_OPTION = "Use the system language";
 const INTRO = "Changes straight away.";
 const INTRO_GAP = 8;
 const FOOTNOTE = "More languages arrive as people translate Omnileaf.";
-const POINTER_ROW_HEIGHT = 44;
+const POINTER_ROW_HEIGHT = 60;
 const CHECK_SIZE = 20;
 const SHORT_VIEWPORT_HEIGHT = 240;
 const PSEUDO_LOCALE_MARK = "⟦";
@@ -253,7 +253,7 @@ test.describe("on an Android phone", () => {
 test.describe("on a desktop", () => {
   test.use(onPlatform("linux"));
 
-  test("lists every option in one card of 44px rows with a 20px check", async ({
+  test("lists every option in one card of 60px rows with a 20px check", async ({
     page,
   }) => {
     await page.goto(LANGUAGE_PAGE);

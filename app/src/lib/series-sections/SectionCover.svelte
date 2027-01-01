@@ -95,15 +95,13 @@
       class={[look.cover, isPicked && look.pickedCover, isAway && look.away]}
     >
       <CoverImage {cover} {coverUrl} />
-      {#if isSelecting}
-        {#if marksPicks}
-          <SelectionMark
-            isOn={isPicked}
-            class={look.mark}
-            onClass={look.markOn}
-            offClass={look.markOff}
-          />
-        {/if}
+      {#if isSelecting && marksPicks}
+        <SelectionMark
+          isOn={isPicked}
+          class={look.mark}
+          onClass={look.markOn}
+          offClass={look.markOff}
+        />
       {:else if book.reading.state === "read"}
         <span
           {@attach acknowledgement?.words(book.id)}

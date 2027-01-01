@@ -51,12 +51,12 @@ With the first three the app is signed; with the last three as well it is notari
 
 | Name | Kind | Holds |
 |---|---|---|
-| `ANDROID_KEYSTORE` | secret | the upload keystore, as base64 |
+| `ANDROID_KEYSTORE` | secret | the release keystore, as base64 |
 | `ANDROID_KEYSTORE_PASSWORD` | secret | the keystore password |
 | `ANDROID_KEY_ALIAS` | secret | the key's alias |
 | `ANDROID_KEY_PASSWORD` | secret | the key's password |
 
-Make the keystore once with `keytool -genkeypair -v -keystore omnileaf-release.jks -alias omnileaf -keyalg RSA -keysize 4096 -validity 10000` and keep it safe. Google Play signs what users install with its own key and checks uploads against this one, so enrol in Play App Signing when creating the app. A local release build reads the same four values from `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
+Make the keystore once with `keytool -genkeypair -v -keystore omnileaf-release.jks -alias omnileaf -keyalg RSA -keysize 4096 -validity 10000` and keep it safe, with a backup. One key signs the app on Google Play and on GitHub, so that either can update the other. Google Play makes its own key unless told otherwise: before the first open test or production release, give it this one with "Change key" on the Play app signing page. A local release build reads the same four values from `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 
 ### Windows
 
@@ -65,7 +65,7 @@ Make the keystore once with `keytool -genkeypair -v -keystore omnileaf-release.j
 | `SIGNPATH_API_TOKEN` | secret | a SignPath API token |
 | `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`, `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` | variables | which SignPath project and policy sign the installer |
 
-SignPath signs open source projects for free after approval.
+SignPath signs open source projects for free after approval, and takes only projects that already have a release.
 
 ## Checking the workflow
 

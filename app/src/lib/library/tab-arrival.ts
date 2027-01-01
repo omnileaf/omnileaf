@@ -54,6 +54,6 @@ function slideInFrom(covers: HTMLElement, side: TabSide): Animation {
   const from = isFromRight ? COMES_FROM_PX : -COMES_FROM_PX;
   return covers.animate(
     [{ translate: `${String(from)}px 0px` }, { translate: "0px 0px" }],
-    { id: "tab-slides-in", ...rearrangeTiming(covers) },
+    { id: "tab-slides-in", ...rearrangeTiming() },
   );
 }

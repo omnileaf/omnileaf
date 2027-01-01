@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { tick, untrack } from "svelte";
-
   import type { ResolvedPathname } from "$app/types";
   import type { SeriesBook, SortDirection } from "#lib/ipc/bindings.ts";
   import type { ShownCover } from "#lib/library/series-look.ts";
   import { PicksSettle } from "#lib/library/picks-settle.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { PickingWidth } from "#lib/page/picking-width.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { bookLiftFor } from "#lib/navigation/book-lift.ts";
   import { foundBookReturn } from "#lib/series/found-book.ts";
   import type { GridRows } from "#lib/virtual-grid/grid-keys.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
@@ -49,7 +49,10 @@
     orderedBy?: SortDirection | undefined;
   } = $props();
 
+  const MOST_COVERS_ON_A_PHONE = 12;
+
   const foundBook = foundBookReturn();
+  const { bookLeft } = bookLiftFor(document);
   const platform = currentPlatform();
   const look = sectionTileLook(platform);
   const width = new WindowWidth();
@@ -57,17 +60,31 @@
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
-  const marksPicks = $derived(!isAndroidPhone);
+  const pickingWidth = new PickingWidth();
+  const framesPicks = $derived(
+    phoneOf(platform, pickingWidth.current) === "android",
+  );
+  /** A screenful, and as far as the cover of the book just left, which its page shrinks into. */
+  const drawnAtFirst = $derived(
+    isAndroidPhone
+      ? Math.max(
+          MOST_COVERS_ON_A_PHONE,
+          tiles.findIndex(
+            (tile) => tile.kind === "book" && tile.book.id === bookLeft,
+          ) + 1,
+        )
+      : undefined,
+  );
   const marksAway = marksBooksNotConnected(platform);
   const pickOrder = () => pickKeysOf(tiles);
-  const motion = new AndroidMotion("navigation");
+  const motion = new AndroidMotion("navigation", pickingWidth);
   const picksSettle = new PicksSettle<PickKey>();
 
-  $effect.pre(() => {
-    if (selection?.count !== undefined) {
-      void tick().then(untrack(() => picksSettle.from(motion.allowed)));
-    }
-  });
+  $effect(() =>
+    selection?.watchBeforeChange(() => {
+      picksSettle.beforeChange(motion.allowed);
+    }),
+  );
 
   function shownCover(book: SeriesBook): ShownCover {
     if (usesStandIns) {
@@ -95,7 +112,7 @@
         : undefined}
       {look}
       {selection}
-      {marksPicks}
+      marksPicks={!framesPicks}
       {picksSettle}
       order={pickOrder}
     />
@@ -107,7 +124,7 @@
       {look}
       isStandIn={usesStandIns}
       {selection}
-      {marksPicks}
+      marksPicks={!framesPicks}
       {picksSettle}
       order={pickOrder}
     />
@@ -116,20 +133,23 @@
   {/if}
 {/snippet}
 
-<VirtualGrid
-  items={tiles}
-  key={tileKey}
-  {label}
-  {isComplete}
-  {onNearEnd}
-  {orderedBy}
-  onRowsReady={(rows: GridRows) => {
-    foundBook?.rowsReady(rows);
-  }}
-  holdsPlace={(tile: SectionTile) => tile.kind !== "gap"}
-  {cell}
-  style={grid.track}
-  class={grid.gap}
-  itemClass="min-inline-none"
-  trailingGap={isAndroidPhone ? "dropped" : "kept"}
-/>
+<div class="contents" data-frames-picks={framesPicks || undefined}>
+  <VirtualGrid
+    items={tiles}
+    key={tileKey}
+    {label}
+    {isComplete}
+    {onNearEnd}
+    {orderedBy}
+    itemsBeforeMeasuring={drawnAtFirst}
+    onRowsReady={(rows: GridRows) => {
+      foundBook?.rowsReady(rows);
+    }}
+    holdsPlace={(tile: SectionTile) => tile.kind !== "gap"}
+    {cell}
+    style={grid.track}
+    class={grid.gap}
+    itemClass="min-inline-none"
+    trailingGap={isAndroidPhone ? "dropped" : "kept"}
+  />
+</div>

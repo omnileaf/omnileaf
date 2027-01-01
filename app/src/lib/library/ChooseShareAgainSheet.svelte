@@ -103,7 +103,7 @@
   <ModalContent
     wideClass={isAndroid
       ? ANDROID_SHEET_DIALOG
-      : "inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-card px-sheet-inline py-sheet-inline text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"}
+      : "inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-card px-sheet-inline py-sheet-inline text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit linux:bg-dialog"}
     phoneClass={isAndroid
       ? "max-block-dialog-limit"
       : "gap-lg px-sheet-inline pbs-md pbe-sheet-bottom max-block-dialog-limit"}

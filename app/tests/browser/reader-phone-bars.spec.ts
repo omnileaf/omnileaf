@@ -1,5 +1,6 @@
 import type { JSHandle, Locator, Page } from "@playwright/test";
 
+import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import {
   accessibilityViolations,
   boxOf,
@@ -58,8 +59,11 @@ const PAGE_ON_THE_LINE = new RegExp(
   `^· (${FIRST_PAGE}|1 of ${String(PAGE_COUNT)})$`,
 );
 const LANDSCAPE_TABLET = { width: 1180, height: 820 };
-const TABLET_MENU_RULE_INSET = "-4px";
-const ANDROID_MENU_RULE_INSET = "12px";
+const MENU_RULE_INSETS: Readonly<Partial<Record<Platform, string>>> = {
+  android: "12px",
+  ios: "-4px",
+  linux: "-6px",
+};
 const CAPSULE_INLINE_PADDING = "12px";
 const BESIDE_CAPSULE_PX = 16;
 const IOS_MENU_MAX_PX = 320;
@@ -1541,8 +1545,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
         return colour;
       }),
     );
-    const inset =
-      platform === "android" ? ANDROID_MENU_RULE_INSET : TABLET_MENU_RULE_INSET;
+    const inset = MENU_RULE_INSETS[platform ?? "linux"] ?? "none";
     await expect(rule).toHaveCSS("margin-left", inset);
     await expect(rule).toHaveCSS("margin-right", inset);
   });

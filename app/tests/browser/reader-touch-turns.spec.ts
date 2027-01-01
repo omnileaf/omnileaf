@@ -2215,7 +2215,7 @@ test.describe("at the end of a book", { tag: "@native" }, () => {
       await expect(
         page.getByRole("heading", { level: 2, name: FINISHED }),
       ).toBeVisible();
-      await expect.poll(() => slidesRunning(page)).toBe(0);
+      await settle(page.getByRole("main"));
       return page.context().newCDPSession(page);
     }
 

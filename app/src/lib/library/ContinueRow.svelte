@@ -108,7 +108,7 @@
               type="button"
               look="outline"
               disabled={arrow.isDisabled}
-              class="hidden items-center justify-center rounded-small-control shadow-raised block-pointer-target inline-pointer-target enabled:hover:tint-hover disabled:text-faint large:flex"
+              class="hidden items-center justify-center rounded-small-control shadow-raised block-pointer-target inline-pointer-target enabled:hover:tint-hover disabled:text-faint large:flex linux:shadow-none"
               onclick={() => {
                 page(arrow.towardsEnd);
               }}

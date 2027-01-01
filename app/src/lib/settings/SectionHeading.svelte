@@ -13,6 +13,7 @@
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
+  import { watchTabBarReach } from "#lib/navigation/tab-bar-reach.ts";
   import PageNoticeSlot from "#lib/notices/PageNoticeSlot.svelte";
   import AndroidTopAppBar from "#lib/page/AndroidTopAppBar.svelte";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
@@ -54,7 +55,7 @@
 
   const TODAYS_TITLE =
     "text-bar-title font-bold tracking-tight touch:medium:max-expanded:text-page-title";
-  const IPAD_TITLE = "text-page-title font-bold tracking-tight";
+  const IPAD_TITLE = `mbs-native-large-title-above wrap-anywhere ${NATIVE_TOP_BAR.largeTitle}`;
   const PHONE_TITLE = `${NATIVE_TOP_BAR.largeTitle} ios:ps-xs android:mbs-none`;
 
   const platform = currentPlatform();
@@ -73,6 +74,7 @@
     platform === "android" && !showsSectionsBeside(width.current),
   );
   let isScrolled = $state(false);
+  let isUnderTabBar = $state(false);
 
   function followScroll(bar: HTMLElement): (() => void) | undefined {
     const screen = bar.closest("main");
@@ -81,6 +83,12 @@
       : watchScrolled(screen, (is) => {
           isScrolled = is;
         });
+  }
+
+  function followTabBar(back: HTMLElement): (() => void) | undefined {
+    return watchTabBarReach(back, (is) => {
+      isUnderTabBar = is;
+    });
   }
 
   const backLabel = $derived(m.back_to({ page: parent.title }));
@@ -170,8 +178,14 @@
   </header>
 {:else if isIpad}
   <header class="flex flex-col items-start">
-    <div class="block-top-tab-bar-row flex items-center">
+    <div
+      class={[
+        "block-top-tab-bar-row flex items-center",
+        isUnderTabBar && "mbs-top-tab-bar-row",
+      ]}
+    >
       <a
+        {@attach followTabBar}
         href={settingsHref(parent.route)}
         data-back-link
         aria-label={backLabel}
@@ -184,7 +198,7 @@
         <Icon name={backIcon(platform)} class="shrink-0 rtl:-scale-x-100" />
       </a>
     </div>
-    <h1 tabindex="-1" class={["mbs-xs wrap-anywhere", IPAD_TITLE]}>
+    <h1 tabindex="-1" class={IPAD_TITLE}>
       {title}
     </h1>
   </header>

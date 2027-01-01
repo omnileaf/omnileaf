@@ -24,10 +24,10 @@ const LOOKS: readonly RadioLook[] = [
   {
     platform: "linux",
     size: 16,
-    dot: 8,
+    dot: 6,
     edgeWidth: "1px",
     edgeOff: "--input-border",
-    edgeOn: "--input-border",
+    edgeOn: "--primary",
   },
   {
     platform: "android",
@@ -107,6 +107,30 @@ for (const look of LOOKS) {
     );
   });
 }
+
+test("fills linux's chosen radio with the accent around a light dot", async () => {
+  document.documentElement.dataset.platform = "linux";
+  document.documentElement.dataset.theme = "light";
+  await render(SettingRadios, {
+    title: "Time format",
+    options: ["clock", "words"],
+    labels: { clock: "Clock", words: "Words" },
+    chosen: "clock",
+    onChoose: () => undefined,
+  });
+  const chosen = ringOf("Clock");
+  const dot = chosen.firstElementChild;
+
+  expect(getComputedStyle(chosen).backgroundColor).toBe(
+    resolvedColour("--primary", "backgroundColor"),
+  );
+  expect(dot && getComputedStyle(dot).backgroundColor).toBe(
+    resolvedColour("--primary-foreground", "backgroundColor"),
+  );
+  expect(getComputedStyle(ringOf("Words")).backgroundColor).toBe(
+    resolvedColour("--control-off", "backgroundColor"),
+  );
+});
 
 test("ticks the chosen row on iOS, with no ring, under a heading that names the list", async () => {
   followCorePlatform("ios");
@@ -247,3 +271,23 @@ for (const theme of ["light", "dark"] as const) {
     );
   });
 }
+
+test("draws linux's lines between radio rows straight to their ends", async () => {
+  document.documentElement.dataset.platform = "linux";
+  document.documentElement.dataset.theme = "light";
+  await render(SettingRadios, {
+    title: "Time format",
+    options: ["clock", "words"],
+    labels: { clock: "Clock", words: "Words" },
+    chosen: "clock",
+    onChoose: () => undefined,
+  });
+  const row = getComputedStyle(
+    page.getByRole("radio", { name: "Clock" }).element(),
+  );
+
+  expect([row.borderBottomLeftRadius, row.borderBottomWidth]).toEqual([
+    "0px",
+    "1px",
+  ]);
+});

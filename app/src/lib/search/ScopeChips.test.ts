@@ -88,10 +88,10 @@ test("keeps the scopes on one line that scrolls sideways when they do not fit on
   expect(group.scrollWidth).toBeGreaterThan(group.clientWidth);
 });
 
-test("keeps the bordered wrapping scopes on an iPad", async () => {
+test("draws the scopes on an iPad as borderless capsules too", async () => {
   await scopeChipsOn("ios", TABLET);
 
-  expect(getComputedStyle(chip("Everything")).borderTopWidth).toBe("1px");
+  expect(getComputedStyle(chip("Everything")).borderTopWidth).toBe("0px");
 });
 
 test("draws an Android phone's scope outline inside the chip, 16px either side of its name", async () => {
@@ -144,4 +144,23 @@ test("scrolls the chosen scope into view at the largest text on a 360 point iPho
   await screen.rerender({ scope: "everything" });
 
   await expect.poll(() => isInView("Everything")).toBe(true);
+});
+
+test("outlines linux's idle scope like a field and leaves the chosen one on the muted fill", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("linux");
+  await render(ScopeChips, { scope: "manga", onNarrow: () => undefined });
+
+  expect([
+    getComputedStyle(chip("Everything")).borderTopColor,
+    getComputedStyle(chip("Manga")).borderTopColor,
+    getComputedStyle(chip("Manga")).backgroundColor,
+    getComputedStyle(chip("Manga")).fontWeight,
+  ]).toEqual([
+    resolvedColour("--input-border", "color"),
+    "rgba(0, 0, 0, 0)",
+    resolvedColour("--muted", "backgroundColor"),
+    "500",
+  ]);
 });

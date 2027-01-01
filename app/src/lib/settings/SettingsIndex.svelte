@@ -50,7 +50,7 @@
   const TODAYS_HEADING =
     "px-lg text-small font-semibold text-muted ios:text-native-row-title/native-row-title ios:font-native-tile-title ios:tracking-native-row-title android:font-medium android:text-accent";
   const TODAYS_LIST =
-    "divide-y divide-border overflow-hidden rounded-list border border-border bg-card ios:divide-y-0";
+    "divide-y divide-border overflow-hidden rounded-list border border-border bg-card ios:divide-y-0 linux:border-0 linux:shadow-card-rest";
 
   function headingOf(group: SettingsGroup): (() => string) | undefined {
     return android.isOn

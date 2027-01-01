@@ -1,4 +1,4 @@
-import { afterEach, expect, onTestFinished, test } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -118,3 +118,29 @@ for (const [name, platform, size, isLocked] of [
     expect(document.querySelector("[data-menu-shield]")).not.toBeNull();
   });
 }
+
+test.each([true, false])(
+  "measures the safe area of an Android menu before it is painted only when it starts open: %s",
+  async (isOpen) => {
+    followCorePlatform("android");
+    const measure = vi.spyOn(window, "getComputedStyle");
+    onTestFinished(() => {
+      measure.mockRestore();
+      delete document.documentElement.dataset.platform;
+    });
+    const measuredAsItCame = new Promise<boolean>((resolve) => {
+      const arrivals = new MutationObserver(() => {
+        const shield = document.querySelector("[data-menu-shield]");
+        if (shield !== null) {
+          arrivals.disconnect();
+          resolve(measure.mock.calls.some(([asked]) => asked === shield));
+        }
+      });
+      arrivals.observe(document.body, { childList: true, subtree: true });
+    });
+
+    await render(MenuNamingHarness, { opener: "More", isOpen });
+
+    expect(await measuredAsItCame).toBe(isOpen);
+  },
+);

@@ -94,7 +94,9 @@
     jumpListPhoneLook(chrome.platform, chrome.settingsWidth),
   );
   const look = $derived(phoneLook ?? JUMP_LIST_LOOK);
-  const phoneTools = jumpListPhoneTools(chrome.platform);
+  const phoneTools = $derived(
+    jumpListPhoneTools(chrome.platform, chrome.isOnIpad),
+  );
 
   let shown = $state<BooksShown>("all");
   let isWrapped = $state(false);
@@ -124,6 +126,12 @@
 
   function toggleDirection(): void {
     direction = direction === "ascending" ? "descending" : "ascending";
+  }
+
+  /** Scrolls a row of large words back to the button just pressed, since its new word may be longer. */
+  async function keepInRow(button: HTMLElement): Promise<void> {
+    await tick();
+    button.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   function asRead(book: SeriesBook): SeriesBook {
@@ -252,7 +260,10 @@
           variant={phoneTools.crowdedButton}
           class={phoneTools.crowdedSort}
           aria-label={sortLabel}
-          onclick={toggleDirection}
+          onclick={(event: MouseEvent & { currentTarget: HTMLElement }) => {
+            toggleDirection();
+            void keepInRow(event.currentTarget);
+          }}
         >
           <Icon name="arrow-down-up" class="shrink-0" />
           {order}
@@ -365,7 +376,14 @@
                   );
                 }}
               >
-                <span class={look.titleLine}>
+                <span
+                  class={cn(
+                    look.titleLine,
+                    isCurrent &&
+                      textScale.isLarge &&
+                      look.currentLineInLargeText,
+                  )}
+                >
                   <ItemTitle
                     class={cn(
                       look.title,

@@ -277,7 +277,7 @@ function scrollsSeen(page: Page): Promise<number[]> {
   );
 }
 
-/** How far the bar docked while picking is lifted off its way in from below, in every frame from its first as it was laid out, on the browser's own frames since a long press holds the page's clock. The page's end leaves out what a bar still below the screen adds to it. */
+/** How far the bar docked while picking is lifted off its way in from below, in every frame as it was laid out from the first that drew it, on the browser's own frames since a long press holds the page's clock. The page's end leaves out what a bar still below the screen adds to it. */
 function liftsOfThePickingBar(
   page: Page,
   { scrollsToTheEnd }: { readonly scrollsToTheEnd: boolean },
@@ -295,8 +295,10 @@ function liftsOfThePickingBar(
       return new Promise<number[]>((resolve) => {
         const lifts: number[] = [];
         const laidOut = new MessageChannel();
+        let drawn: Element | null = null;
         const follow = (): void => {
           const bar = barNow();
+          drawn = bar;
           const main = document.querySelector("main");
           if (scrolls && bar !== null && main !== null) {
             main.scrollTop = Math.floor(
@@ -306,10 +308,9 @@ function liftsOfThePickingBar(
           laidOut.port2.postMessage(undefined);
         };
         laidOut.port1.onmessage = (): void => {
-          const bar = barNow();
-          if (bar !== null) {
-            const { bottom } = bar.getBoundingClientRect();
-            lifts.push(window.innerHeight - bottom + stillToRise(bar));
+          if (drawn !== null) {
+            const { bottom } = drawn.getBoundingClientRect();
+            lifts.push(window.innerHeight - bottom + stillToRise(drawn));
           }
           if (lifts.length < frames) {
             nextFrame(follow);

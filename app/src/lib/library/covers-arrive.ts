@@ -65,7 +65,7 @@ function arrive(
     fadeIn(page, COVERS_ARRIVE, allowed);
     return;
   }
-  const { each, within, easing } = arriveTiming(page);
+  const { each, within, easing } = arriveTiming();
   if (each === 0) {
     return;
   }

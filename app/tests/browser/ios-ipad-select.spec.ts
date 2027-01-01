@@ -1,6 +1,7 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import {
+  accessibilityViolations,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -8,12 +9,19 @@ import {
   onPlatform,
   test,
   testOnlyInItsWebview,
+  tokenColour,
   viewportOf,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(9);
 const CENTRE_TOLERANCE_PX = 2;
+
+function action(page: Page, name: string): Locator {
+  return page
+    .getByRole("group", { name: "Selected series" })
+    .getByRole("button", { name });
+}
 
 test.describe("selecting series on an iPad", () => {
   testOnlyInItsWebview("ios");
@@ -47,6 +55,14 @@ test.describe("selecting series on an iPad", () => {
       .click();
     await expect(page.getByText("1 selected").first()).toBeVisible();
   }
+
+  test("keeps every part in the page's own regions for a screen reader", async ({
+    page,
+  }) => {
+    await startSelecting(page);
+
+    expect(await accessibilityViolations(page)).toEqual([]);
+  });
 
   test("centres Categories, Tags and Mark as read in capsules at the bottom, keeping the tab bar", async ({
     page,
@@ -82,6 +98,27 @@ test.describe("selecting series on an iPad", () => {
     }
     await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
   });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    for (const contrast of ["no-preference", "more"] as const) {
+      test(`draws only Delete in red, in ${colorScheme} with contrast ${contrast}`, async ({
+        page,
+      }) => {
+        test.skip(viewportOf(page).width < MEDIUM_MIN_WIDTH, "iPads only");
+        await page.emulateMedia({ colorScheme, contrast });
+        await startSelecting(page);
+
+        await expect(action(page, "Delete")).toHaveCSS(
+          "color",
+          await tokenColour(page, "--color-danger"),
+        );
+        await expect(action(page, "Mark as read")).toHaveCSS(
+          "color",
+          await tokenColour(page, "--color-foreground"),
+        );
+      });
+    }
+  }
 
   test("holds the tab bar between Select all and Done on their row", async ({
     page,

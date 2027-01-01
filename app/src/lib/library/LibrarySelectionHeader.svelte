@@ -10,13 +10,14 @@
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { fadesInOverTitle } from "#lib/navigation/bar-trade.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { takePhoneForm, WindowWidth } from "#lib/page/breakpoints.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import { marksPickingBar } from "#lib/page/page-marks.ts";
   import { isPhone, isPointer, usesCommandKey } from "#lib/page/platform.ts";
   import {
     ANDROID_BAR_TITLE_INSET,
-    ANDROID_PINNED_BAR,
+    ANDROID_PINNED_BAR_PLACE,
+    androidPickingBar,
     foldingBarLook,
     NATIVE_TOP_BAR,
   } from "#lib/page/top-bar.ts";
@@ -37,7 +38,7 @@
   }
 
   const ICON_SIZE = 20;
-  const ANDROID_BAR = `${ANDROID_PINNED_BAR} gap-none bg-native-top-bar-scrolled px-xs`;
+  const ANDROID_BAR = `${ANDROID_PINNED_BAR_PLACE} gap-none bg-native-top-bar-scrolled px-xs`;
   const ANDROID_NAVIGATION_ICON = "mx-xs text-native-on-top-bar";
   const ANDROID_ACTION_ICON = "mx-xs text-muted";
 
@@ -57,6 +58,15 @@
     actions?: readonly SelectionAction[];
   } = $props();
 
+  /** A focused button taken away with its bar has Chromium lay the half-changed page out first, so it lets go of the focus it is about to lose. */
+  function cancelFromTheBar(): void {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    onCancel();
+  }
+
+  const phoneForm = takePhoneForm();
   const reveal = selectionReveal();
   const motion = new AndroidMotion("navigation");
   const fadesIn = fadesInOverTitle(() => motion.allowed);
@@ -115,13 +125,14 @@
 
 <h1 tabindex="-1" class="sr-only">{m.library_title()}</h1>
 <div
+  {...phoneForm}
   data-page-toolbar
   {@attach onIosPhone && marksPickingBar}
   {@attach onAndroidPhone ? fadesIn : reveal}
   class={[
     SELECTION_REVEAL_LOOK,
     onAndroidPhone
-      ? ANDROID_BAR
+      ? [ANDROID_BAR, androidPickingBar()]
       : [
           "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex ps-page-start pe-page-end pbs-page-top pbe-xs in-toolbar:-inset-bs-title-gap in-toolbar:-ms-gutter in-toolbar:-mbs-title-gap in-toolbar:border-be in-toolbar:border-border in-toolbar:px-lg in-toolbar:pbs-none in-toolbar:pbe-none in-toolbar:min-block-toolbar",
           onIosPhone ? "items-start" : "items-center",
@@ -135,7 +146,7 @@
       look: ANDROID_NAVIGATION_ICON,
       label: m.library_cancel_selecting(),
       icon: "x",
-      onclick: onCancel,
+      onclick: cancelFromTheBar,
       keys: "Escape",
     })}
     <p

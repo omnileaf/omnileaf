@@ -357,7 +357,7 @@
       aria-label={m.reader_quick_settings()}
       class={isWindows
         ? "hidden shrink-0 items-center gap-2xs large:flex"
-        : "hidden shrink-0 items-stretch rounded-shadcn-control shadow-raised large:flex"}
+        : "hidden shrink-0 items-stretch rounded-shadcn-control shadow-raised large:flex linux:shadow-none"}
     >
       {@render quickSettings()}
     </div>

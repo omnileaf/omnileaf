@@ -26,8 +26,8 @@ const LOOKS: readonly DialogLook[] = [
     platform: "linux",
     corner: "26px",
     fill: "--background",
-    edge: "--border",
-    shadow: "--shadow-lg",
+    edge: "transparent",
+    shadow: "--dialog-shadow",
   },
   {
     platform: "android",
@@ -541,6 +541,21 @@ for (const [held, size] of [
     ]);
   });
 }
+
+test("rings Linux's dialog, pads it 24px and titles it at 18px in semibold", async () => {
+  const dialog = await openAlertOn("linux", DESKTOP_WINDOW);
+  const title = getComputedStyle(
+    page.getByRole("heading", { name: "Delete downloads?" }).element(),
+  );
+  const actions = ["Cancel", "Delete"].map((name) =>
+    page.getByRole("button", { name }).element().getBoundingClientRect(),
+  );
+
+  expect(getComputedStyle(dialog).boxShadow).toMatch(/ 0px 0px 0px 1px/);
+  expect(getComputedStyle(dialog).padding).toBe("24px");
+  expect([title.fontSize, title.fontWeight]).toEqual(["18px", "600"]);
+  expect(actions.map(({ height }) => height)).toEqual([36, 36]);
+});
 
 test("only fades a dialog in on Linux", async () => {
   const dialog = await openAlertOn("linux", DESKTOP_WINDOW);

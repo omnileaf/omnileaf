@@ -3,7 +3,10 @@ import type { Locator, Page } from "@playwright/test";
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import { sampleArt } from "../../src/lib/sample-library/sample-art.ts";
-import { sampleBookId } from "../../src/lib/sample-library/sample-library.ts";
+import {
+  sampleBookId,
+  sampleSeriesId,
+} from "../../src/lib/sample-library/sample-library.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
@@ -26,6 +29,8 @@ import { serveCovers } from "./served-covers.ts";
 
 const SERIES = `/series/${SAMPLE_SERIES}`;
 const SERIES_NUMBER = 4;
+const LONG_SERIES_NUMBER = 12;
+const VOLUME_FAR_DOWN = 20;
 const FIRST_VOLUME = `/read/${sampleBookId(SERIES_NUMBER, 1)}`;
 const VOLUME_BEING_READ = `/read/${sampleBookId(SERIES_NUMBER, 3)}`;
 const VOLUME_OUT_OF_SIGHT = `/read/${sampleBookId(SERIES_NUMBER, 8)}`;
@@ -209,6 +214,20 @@ test.describe("a book opened from its cover", { tag: "@native" }, () => {
     });
   }
 
+  test("grows its cover until a long strip is there", async ({ page }) => {
+    await keep(page, {
+      [`omnileaf.readingDirection.${SAMPLE_SERIES}`]: "longStrip",
+    });
+    await notePlayedMotions(page);
+    await openSeries(page);
+
+    await CONTINUE.link(page).click();
+
+    await expect(page.locator("[data-strip] img").first()).toBeVisible();
+    await expect(lifted(page)).toHaveCount(0);
+    expect(await counts(page, [COVER_LIFTS, COVER_LETS_GO])).toEqual([1, 1]);
+  });
+
   test("lets go of the cover once a book is slow to open", async ({ page }) => {
     const open = holdTheOpening();
     await notePlayedMotions(page);
@@ -355,6 +374,39 @@ test.describe("a book left for its cover", { tag: "@native" }, () => {
       true,
     );
     expect(await counts(page, [PAGE_RETURNS])).toEqual([1]);
+  });
+
+  test("shrinks its page into a cover far down a long series", async ({
+    page,
+  }) => {
+    await notePlayedMotions(page, { held: true });
+    await page.goto(`/series/${sampleSeriesId(LONG_SERIES_NUMBER)}`);
+    const volume = volumeCover(
+      page,
+      `/read/${sampleBookId(LONG_SERIES_NUMBER, VOLUME_FAR_DOWN)}`,
+    );
+    await expect(async () => {
+      await page.getByRole("main").evaluate((main) => {
+        main.scrollBy(0, main.clientHeight / 2);
+      });
+      await expect(volume).toBeInViewport({ timeout: 100 });
+    }).toPass();
+    await volume.evaluate((link) => {
+      link.scrollIntoView({ block: "center" });
+    });
+    await drawn(volume.locator("img[data-cover-art]"));
+    await volume.click();
+    await expectOpen(page);
+
+    await page.goBack();
+    await expect(volume).toBeInViewport();
+
+    expect(await counts(page, [PAGE_RETURNS])).toEqual([1]);
+    await finishHeldMotions(page, PAGE_RETURNS);
+    const [landed, cover] = [await boxOf(returning(page)), await boxOf(volume)];
+    expect(
+      Math.abs(landed.y + landed.height / 2 - cover.y - cover.height / 2),
+    ).toBeLessThan(SAME_PLACE_PX);
   });
 
   test("takes a tap at once while the page still shrinks", async ({ page }) => {

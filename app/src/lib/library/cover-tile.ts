@@ -85,7 +85,7 @@ export const LINUX_PICKED_COVER = {
   mark: "border-accent bg-accent text-on-accent",
 } as const;
 
-const NO_PICKED_RING_ON_PHONES = `${PICKED_COVER_RING} max-medium:outline-0`;
+const NO_RING_IN_FRAMES = `${PICKED_COVER_RING} frames-picks:outline-0`;
 
 const BADGE_PLACEMENT =
   "absolute inset-s-badge-inset inset-bs-badge-inset flex items-center justify-center text-caption medium:inset-s-badge-inset-wide medium:inset-bs-badge-inset-wide large:inset-s-sm large:inset-bs-sm";
@@ -95,7 +95,7 @@ const COUNT_BADGE_ON_COVER = `${BADGE_PLACEMENT} ring-1 ring-background forced-c
 const BADGE_GEOMETRY = `${COUNT_BADGE_ON_COVER} px-badge-inline min-block-xl min-inline-xl`;
 
 export const ANDROID_PICKED_CAPTION =
-  "max-medium:in-aria-checked:px-sm max-medium:in-aria-checked:text-native-on-cover-accent";
+  "frames-picks:in-aria-checked:px-sm frames-picks:in-aria-checked:text-native-on-cover-accent";
 
 const ANDROID_TILE_TITLE = `max-medium:text-native-tile-title/native-tile-title! max-medium:font-native-tile-title! max-medium:tracking-native-tile-title! ${ANDROID_PICKED_CAPTION}`;
 
@@ -107,7 +107,7 @@ const ANDROID_GRID =
 
 const ANDROID_TILE_META = `max-medium:mbs-xs max-medium:text-native-tile-meta/native-tile-meta max-medium:font-native-tile-meta max-medium:tracking-native-tile-meta ${ANDROID_PICKED_CAPTION}`;
 
-const ANDROID_PRESS_LAYER = `${RIPPLE_OVER} max-medium:active:after:transition-none max-medium:after:pointer-events-none max-medium:after:absolute max-medium:after:-inset-xs max-medium:after:rounded-native-cover max-medium:after:transition-control max-medium:active:after:bg-native-row-pressed max-medium:aria-checked:after:inset-x-none max-medium:aria-checked:after:inset-bs-[var(--picked-room,0px)] max-medium:aria-checked:after:inset-be-[var(--picked-below,0px)] max-medium:aria-checked:after:rounded-native-picked-tile`;
+const ANDROID_PRESS_LAYER = `${RIPPLE_OVER} max-medium:active:after:transition-none max-medium:after:pointer-events-none max-medium:after:absolute max-medium:after:-inset-xs max-medium:after:rounded-native-cover max-medium:after:transition-control max-medium:not-data-press-ended:active:after:bg-native-row-pressed max-medium:aria-checked:after:inset-x-none max-medium:aria-checked:after:inset-bs-[var(--picked-room,0px)] max-medium:aria-checked:after:inset-be-[var(--picked-below,0px)] max-medium:aria-checked:after:rounded-native-picked-tile`;
 
 const ANDROID_FRAME_ON_COVER = "max-medium:[--picked-below:var(--spacing-2xs)]";
 
@@ -120,7 +120,14 @@ const NATIVE_COUNT_BADGE = `${BADGE_GEOMETRY} max-medium:rounded-full max-medium
 
 const ANDROID_COUNT_BADGE = `${NATIVE_COUNT_BADGE} max-medium:z-over-ripple max-medium:block-native-cover-badge max-medium:inset-s-xs max-medium:inset-bs-xs max-medium:px-xs max-medium:text-native-cover-count/native-count-badge max-medium:tracking-native-cover-count`;
 
-const LINUX_BADGE = `${COUNT_BADGE_ON_COVER} border border-transparent px-sm py-2xs`;
+const LINUX_BADGE =
+  "absolute inset-s-read-mark-inset inset-bs-read-mark-inset flex items-center justify-center px-badge-inline text-caption ring-1 ring-background min-block-xl min-inline-xl forced-colors:outline";
+
+const LINUX_TAGS =
+  "linux:medium:inset-e-read-mark-inset linux:medium:inset-bs-read-mark-inset linux:large:inset-e-read-mark-inset linux:large:inset-bs-read-mark-inset linux:gap-xs";
+
+const LINUX_LANGUAGE_BADGE =
+  "flex items-center justify-center rounded-full bg-chip text-caption font-medium text-on-chip min-block-xl min-inline-xl medium:px-badge-inline medium:py-none";
 
 const SHEET =
   "absolute rounded-t-cover border border-b-0 border-cover-edge block-cover-sheet";
@@ -222,10 +229,12 @@ const NATIVE_TILE = {
 
 const ANDROID_COVER = `${NATIVE_TILE.cover} max-medium:border-0 max-medium:has-[>[data-slot=cover-dim]>img:not([data-failed])]:bg-background`;
 
-export const ANDROID_PICKED_COVER = `${NO_PICKED_RING_ON_PHONES} max-medium:bg-chip/76 max-medium:has-[>img:not([data-failed])]:bg-transparent max-medium:[&>img]:bg-chip max-medium:[&>img[data-failed]]:invisible max-medium:*:not-data-[slot=badge]:opacity-76 max-medium:mx-2xs max-medium:mbs-2xs`;
+export const ANDROID_PICKED_COVER = `${NO_RING_IN_FRAMES} frames-picks:bg-chip/76 frames-picks:has-[>img:not([data-failed])]:bg-transparent frames-picks:[&>img]:bg-chip frames-picks:[&>img[data-failed]]:invisible frames-picks:*:not-data-[slot=badge]:not-data-[slot=stand-in]:opacity-76 frames-picks:mx-2xs frames-picks:mbs-2xs`;
 
-export const ANDROID_PICKED_TILE =
-  "max-medium:relative max-medium:isolate max-medium:aria-checked:grow max-medium:aria-checked:pbe-xs max-medium:aria-checked:before:absolute max-medium:aria-checked:before:inset-x-none max-medium:aria-checked:before:inset-bs-[var(--picked-room,0px)] max-medium:aria-checked:before:inset-be-[var(--picked-below,0px)] max-medium:aria-checked:before:z-behind max-medium:aria-checked:before:rounded-native-picked-tile max-medium:aria-checked:before:bg-native-cover-accent";
+const ANDROID_PICKED_PROGRESS =
+  "frames-picks:aria-checked:[--native-color-progress-fill:var(--native-color-on-cover-accent)] frames-picks:aria-checked:[--native-color-progress-rest:color-mix(in_oklab,var(--native-color-on-cover-accent)_30%,transparent)]";
+
+export const ANDROID_PICKED_TILE = `${ANDROID_PICKED_PROGRESS} frames-picks:relative frames-picks:isolate frames-picks:aria-checked:grow frames-picks:aria-checked:pbe-xs frames-picks:aria-checked:before:absolute frames-picks:aria-checked:before:inset-x-none frames-picks:aria-checked:before:inset-bs-[var(--picked-room,0px)] frames-picks:aria-checked:before:inset-be-[var(--picked-below,0px)] frames-picks:aria-checked:before:z-behind frames-picks:aria-checked:before:rounded-native-picked-tile frames-picks:aria-checked:before:bg-native-cover-accent`;
 
 const NATIVE_DOWNLOADED =
   "max-medium:block-native-downloaded-mark max-medium:inline-native-downloaded-mark";
@@ -323,7 +332,7 @@ const MACOS_NOT_CONNECTED: NotConnectedLook = {
 const LINUX_NOT_CONNECTED: NotConnectedLook = {
   dim: "opacity-45",
   dimsOnlyCover: true,
-  mark: "inline-flex items-center gap-xs rounded-sm bg-background px-badge-inline py-2xs text-caption font-semibold whitespace-nowrap text-foreground",
+  mark: "inline-flex items-center gap-xs rounded-full bg-background px-sm py-2xs text-caption font-semibold whitespace-nowrap text-foreground",
   place:
     "absolute inset-s-read-mark-inset inset-e-read-mark-inset inset-be-read-mark-inset",
   books: "",
@@ -384,6 +393,9 @@ const COVER_TILE_LOOKS = {
     markOn: LINUX_PICKED_COVER.mark,
     stack: LINUX_STACK,
     unread: LINUX_BADGE,
+    tags: LINUX_TAGS,
+    badge: LINUX_LANGUAGE_BADGE,
+    downloaded: "bg-foreground text-background block-xl inline-xl",
     notConnected: LINUX_NOT_CONNECTED,
   },
   macos: { ...MACOS_TILE, notConnected: MACOS_NOT_CONNECTED },

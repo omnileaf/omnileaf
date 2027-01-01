@@ -1709,6 +1709,20 @@
       }
     }
   ],
+  "stand_in_series_missing_volumes": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦{formattedCount} ƀööķ íšñ’ţ íñ ţĥé ƒöļðéŕ.·················⟧",
+        "countPlural=other": "⟦{formattedCount} ƀööķš áŕéñ’ţ íñ ţĥé ƒöļðéŕ.··················⟧"
+      }
+    }
+  ],
   "stand_in_unnumbered_book": "⟦{series} · Ɓööķ······⟧",
   "stand_in_writer": "⟦Ŵŕíţéŕ {number}······⟧",
   "stand_in_artist": "⟦Áŕţíšţ {number}······⟧",
@@ -2406,6 +2420,20 @@
       }
     }
   ],
+  "series_missing_volumes": [
+    {
+      "declarations": [
+        "input count",
+        "input volumes",
+        "local countPlural = count: plural"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦Ṽöļûɱé {volumes} íšñ’ţ íñ ţĥé ƒöļðéŕ.···············⟧",
+        "countPlural=other": "⟦Ṽöļûɱéš {volumes} áŕéñ’ţ íñ ţĥé ƒöļðéŕ.················⟧"
+      }
+    }
+  ],
   "series_chapters_unnumbered": "⟦Öţĥéŕ çĥáþţéŕš······⟧",
   "series_chapters_note": "⟦Ţĥé çĥáþţéŕš áƒţéŕ ţĥé ļášţ ṽöļûɱé. Á çĥáþţéŕ ţĥáţ’š áļŕéáðý íñšíðé á ṽöļûɱé íš ŕéáð ţĥéŕé.·····································⟧",
   "series_chapters_note_after": [
@@ -2507,6 +2535,21 @@
       "match": {
         "pagesPlural=one": "⟦Ŕéáð ĵûšţ ñöŵ · {formattedPages} þáĝé···············⟧",
         "pagesPlural=other": "⟦Ŕéáð ĵûšţ ñöŵ · {formattedPages} þáĝéš················⟧"
+      }
+    }
+  ],
+  "series_book_date_and_pages": [
+    {
+      "declarations": [
+        "input date",
+        "input pages",
+        "local pagesPlural = pages: plural",
+        "local formattedPages = pages: number"
+      ],
+      "selectors": ["pagesPlural"],
+      "match": {
+        "pagesPlural=one": "⟦{date} · {formattedPages} þáĝé············⟧",
+        "pagesPlural=other": "⟦{date} · {formattedPages} þáĝéš·············⟧"
       }
     }
   ],

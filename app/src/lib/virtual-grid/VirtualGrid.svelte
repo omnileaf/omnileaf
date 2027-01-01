@@ -70,6 +70,7 @@
     drawnAs,
     holdsPlace = () => true,
     isHeld = () => false,
+    itemsBeforeMeasuring = 24,
   }: {
     items: readonly Item[];
     key: (item: Item) => string;
@@ -98,9 +99,10 @@
     holdsPlace?: (item: Item) => boolean;
     /** Whether something else keeps the page in place, so the grid leaves the scrolling to it. */
     isHeld?: () => boolean;
+    /** How many items are drawn at first, before the grid can tell which ones are on the screen. */
+    itemsBeforeMeasuring?: number | undefined;
   } = $props();
 
-  const ITEMS_BEFORE_MEASURING = 24;
   const NEAR_END_ROWS = 2;
   const SCREENS_LOADED_AHEAD = 4;
   const UNKNOWN_SIZE = -1;
@@ -248,7 +250,7 @@
     shownWith(keeping === undefined ? lead : LEAD_AT_REST),
   );
   const drawn: DrawnRange = $derived(
-    shown ?? { start: 0, end: Math.min(items.length, ITEMS_BEFORE_MEASURING) },
+    shown ?? { start: 0, end: Math.min(items.length, itemsBeforeMeasuring) },
   );
   const firstDrawn = $derived(drawn.start);
   const endDrawn = $derived(drawn.end);

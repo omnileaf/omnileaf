@@ -44,12 +44,12 @@ afterEach(() => {
   delete document.documentElement.dataset.theme;
 });
 
-test("rounds an alert to 10px and pads it 12px by 16px", async () => {
+test("rounds an alert to 18px and pads it 12px by 16px", async () => {
   const { alert } = await showAlert("linux", "plain");
 
   const style = getComputedStyle(alert);
 
-  expect(style.borderTopLeftRadius).toBe("10px");
+  expect(style.borderTopLeftRadius).toBe("18px");
   expect(style.padding).toBe("12px 16px");
 });
 

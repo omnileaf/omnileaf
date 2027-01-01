@@ -4,7 +4,7 @@ import { on } from "svelte/events";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { stillToRise } from "#lib/navigation/bar-trade.ts";
-import { EXPANDED_QUERY, MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
+import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
 import { currentPlatform } from "#lib/page/platform.ts";
 import { safeAreaInsets } from "#lib/page/safe-area.ts";
 
@@ -25,14 +25,67 @@ const rowPlaces = new Set<() => void>();
 
 const barPlaces = new Set<() => void>();
 
+const FOOT_ROOMS: readonly string[] = [
+  DOCKED_BAR_TOAST_ROOM,
+  NAVIGATION_TOAST_ROOM,
+];
+
+const footRooms = new Map<string, number>();
+
+const restOnFoot = new Set<HTMLElement>();
+
+function writeRoom(
+  { style }: HTMLElement,
+  property: string,
+  room: number | undefined,
+): void {
+  style.setProperty(property, room === undefined ? "" : `${String(room)}px`);
+}
+
+/** Tells an element the room the bars at the screen's foot take, as a property of the whole page would have every cover's style worked out again each time a bar comes or goes. */
+export const restsOnFootBars: Attachment<HTMLElement> = (element) => {
+  restOnFoot.add(element);
+  for (const [property, room] of footRooms) {
+    writeRoom(element, property, room);
+  }
+  return () => {
+    restOnFoot.delete(element);
+  };
+};
+
+function writeFootRoom(property: string, room: number | undefined): boolean {
+  if (footRooms.get(property) === room) {
+    return false;
+  }
+  if (room === undefined) {
+    footRooms.delete(property);
+  } else {
+    footRooms.set(property, room);
+  }
+  for (const element of restOnFoot) {
+    writeRoom(element, property, room);
+  }
+  return true;
+}
+
+function writePageRoom(property: string, room: number | undefined): boolean {
+  const page = document.documentElement;
+  const before = page.style.getPropertyValue(property);
+  if (before === (room === undefined ? "" : `${String(room)}px`)) {
+    return false;
+  }
+  writeRoom(page, property, room);
+  return true;
+}
+
 /** The toasts' own place follows these properties at once, with no resize or transition to tell of it. */
 function writeToastRoom(property: string, room: number | undefined): void {
-  const { style } = document.documentElement;
-  const next = room === undefined ? "" : `${String(room)}px`;
-  if (style.getPropertyValue(property) === next) {
+  const isWritten = FOOT_ROOMS.includes(property)
+    ? writeFootRoom(property, room)
+    : writePageRoom(property, room);
+  if (!isWritten) {
     return;
   }
-  style.setProperty(property, next);
   for (const measure of toastPlaces) {
     measure();
   }
@@ -85,10 +138,10 @@ function watchRoomBelow(
     const top = box.top - stillToRise(element);
     report(box.height === 0 ? 0 : Math.max(0, window.innerHeight - top));
   };
+  const stopWatchingRise = watchRise(element, measure);
   measure();
   const resizes = new ResizeObserver(measure);
   resizes.observe(element);
-  const stopWatchingRise = watchRise(element, measure);
   const stopListening = on(window, "resize", measure);
   const stopFollowingScroll = on(
     window,
@@ -116,12 +169,7 @@ function watchRoomBelow(
 }
 
 export function dockedBarRoom(): number {
-  const room = Number.parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue(
-      DOCKED_BAR_TOAST_ROOM,
-    ),
-  );
-  return Number.isFinite(room) ? Math.max(0, room) : 0;
+  return Math.max(0, footRooms.get(DOCKED_BAR_TOAST_ROOM) ?? 0);
 }
 
 /** Keeps whole pixels, as a bar at the end of a page rests on the room it makes there and would settle between two pixels with it. */
@@ -461,10 +509,9 @@ export const keepsToastsBelowTopBar: Attachment<HTMLElement> = holdsRoom(
 );
 
 function pageCardRoom(card: HTMLElement): number {
-  const spansWindow = !matchMedia(EXPANDED_QUERY).matches;
-  return spansWindow
-    ? window.innerHeight -
-        Math.max(card.getBoundingClientRect().top, noticeBlock())
+  const box = card.getBoundingClientRect();
+  return crossesNoticeColumn(box)
+    ? window.innerHeight - Math.max(box.top, noticeBlock())
     : 0;
 }
 

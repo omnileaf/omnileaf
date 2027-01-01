@@ -66,3 +66,25 @@ test("lays the count on the bar itself on a desktop, with no band behind its spa
     count === null ? undefined : getComputedStyle(count).backgroundColor,
   ).toBe("rgba(0, 0, 0, 0)");
 });
+
+test("lifts the bar off the books under it with a menu's ring and shadow on Linux", async () => {
+  followCorePlatform("linux");
+  await renderToolbar();
+  const menu = document.createElement("div");
+  menu.className = "shadow-menu";
+  document.body.append(menu);
+
+  const lift = getComputedStyle(menu).boxShadow;
+
+  expect(lift).not.toBe("none");
+  expect(getComputedStyle(toolbar()).boxShadow).toBe(lift);
+});
+
+test("rules the count off with a line as tall as a key cap on Linux", async () => {
+  followCorePlatform("linux");
+  await renderToolbar();
+
+  const rule = toolbar().querySelector(":scope > [aria-hidden=true]");
+
+  expect(rule?.getBoundingClientRect().height).toBe(20);
+});

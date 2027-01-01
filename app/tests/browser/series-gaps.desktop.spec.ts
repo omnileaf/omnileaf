@@ -25,6 +25,11 @@ async function openSeries(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
+async function findBook(page: Page, words: string): Promise<void> {
+  await page.getByRole("button", { name: "Find a book" }).click();
+  await page.getByRole("searchbox", { name: "Find a book" }).fill(words);
+}
+
 function kinds(page: Page) {
   return page.getByRole("tablist", { name: "Kinds of book" });
 }
@@ -169,7 +174,7 @@ test.describe("finding and sorting a series' volumes", () => {
     await openSeries(page);
     const covers = page.getByRole("list", { name: "Volumes" });
 
-    await page.getByRole("searchbox", { name: "Find a book" }).fill("7");
+    await findBook(page, "7");
 
     await expect(covers.getByRole("link")).toHaveText([
       /Volume 7\s*Unread$/,
@@ -181,7 +186,7 @@ test.describe("finding and sorting a series' volumes", () => {
   test("says when no volume matches", async ({ page }) => {
     await openSeries(page);
 
-    await page.getByRole("searchbox", { name: "Find a book" }).fill("Volume 9");
+    await findBook(page, "Volume 9");
 
     await expect(
       page.getByText("No book in this series matches “Volume 9”."),
@@ -267,7 +272,10 @@ test.describe("a series whose last volume is a decimal", () => {
 });
 
 test.describe("a series of one decimal volume", () => {
-  const shelf = new SectionShelf(volumes(2.5), [{ first: 1, last: 2 }]);
+  const shelf = new SectionShelf(
+    [...volumes(2.5), ...chapters(99)],
+    [{ first: 1, last: 2 }],
+  );
   test.use({ backend: shelf.backend() });
 
   test("holds the place of the volumes missing below it", async ({ page }) => {
@@ -303,11 +311,10 @@ test.describe("a series counted into double figures", () => {
     await openSeries(page);
 
     const tabs = await kinds(page).boundingBox();
-    const search = await page
-      .getByRole("searchbox", { name: "Find a book" })
-      .boundingBox();
-
-    expect(search?.y).toBeLessThan((tabs?.y ?? 0) + (tabs?.height ?? 0));
+    for (const name of ["Find a book", "Sort: In order"]) {
+      const icon = await page.getByRole("button", { name }).boundingBox();
+      expect(icon?.y).toBeLessThan((tabs?.y ?? 0) + (tabs?.height ?? 0));
+    }
   });
 });
 
@@ -315,11 +322,16 @@ test.describe("a series of volumes only", () => {
   const shelf = new SectionShelf(volumes(1, 2, 4), [{ first: 3, last: 3 }]);
   test.use({ backend: shelf.backend() });
 
-  test("shows its covers and gap without tabs", async ({ page }) => {
+  test("lists them in a table without tabs and names the missing volume over it", async ({
+    page,
+  }) => {
     await openSeries(page);
 
     await expect(
-      page.getByRole("img", { name: "Volume 3 is not in the folder" }),
+      page.getByRole("table", { name: "Books" }).getByRole("link"),
+    ).toHaveText(["Volume 1", "Volume 2", "Volume 4"]);
+    await expect(
+      page.getByText("Volume 3 isn’t in the folder.", { exact: true }),
     ).toBeVisible();
     await expect(kinds(page)).toHaveCount(0);
   });
@@ -331,7 +343,7 @@ test.describe("moving from one series to another like it", () => {
     localNumber: 2,
     title: "Sample Series 12",
   };
-  const shelf = new SectionShelf(volumes(1, 2, 3));
+  const shelf = new SectionShelf([...volumes(1, 2, 3), ...chapters(99)]);
   const backend = shelf.backend();
   test.use({
     backend: {
@@ -363,7 +375,7 @@ test.describe("moving from one series to another like it", () => {
     page,
   }) => {
     await openSeries(page);
-    await page.getByRole("searchbox", { name: "Find a book" }).fill("2");
+    await findBook(page, "2");
     await expect(
       page.getByRole("list", { name: "Volumes" }).getByRole("link"),
     ).toHaveCount(1);
@@ -378,7 +390,7 @@ test.describe("moving from one series to another like it", () => {
 
     await expect(
       page.getByRole("searchbox", { name: "Find a book" }),
-    ).toHaveValue("");
+    ).toHaveCount(0);
     await expect(
       page.getByRole("list", { name: "Volumes" }).getByRole("link"),
     ).toHaveCount(3);

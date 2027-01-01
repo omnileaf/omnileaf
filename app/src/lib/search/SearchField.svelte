@@ -6,6 +6,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
+  import { LINUX_FIELD } from "#lib/components/ui/input/linux-field.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
@@ -78,7 +79,7 @@
     if (platform === "android") {
       return android.isOn ? ANDROID_SEARCH_VIEW.field : ANDROID_WIDE_FIELD;
     }
-    return `flex-1 gap-sm rounded-search-field border-2 border-border bg-card px-md block-search-field min-inline-none focus-within:border-accent large:rounded-card large:ps-search-field-inline large:pe-md large:block-search-field-wide macos:in-toolbar:ms-auto macos:in-toolbar:flex-none macos:in-toolbar:rounded-input-group macos:in-toolbar:border macos:in-toolbar:border-input-group-edge macos:in-toolbar:bg-input-group macos:in-toolbar:shadow-raised macos:in-toolbar:block-shadcn-control macos:in-toolbar:inline-library-search-toolbar ${IOS_SEARCH.field}`;
+    return `flex-1 gap-sm rounded-search-field border-2 border-border bg-card px-md block-search-field min-inline-none focus-within:border-accent large:rounded-card large:ps-search-field-inline large:pe-md large:block-search-field-wide macos:in-toolbar:ms-auto macos:in-toolbar:flex-none macos:in-toolbar:rounded-input-group macos:in-toolbar:border macos:in-toolbar:border-input-group-edge macos:in-toolbar:bg-input-group macos:in-toolbar:shadow-raised macos:in-toolbar:block-shadcn-control macos:in-toolbar:inline-library-search-toolbar linux:border ${LINUX_FIELD} ${IOS_SEARCH.field}`;
   });
   const isMac = platform === "macos";
   const hasTokens = $derived(filterPlace === "token" && conditions.length > 0);
@@ -290,7 +291,7 @@
       {/snippet}
     </Tooltip>
   {/if}
-  {#if platform !== "android"}
+  {#if platform !== "android" && platform !== "ios"}
     <Kbd aria-hidden="true" class="hidden large:inline macos:in-toolbar:hidden">
       {m.search_escape_key()}
     </Kbd>

@@ -9,7 +9,7 @@
   import type { MissingFolderCardContent } from "./missing-folder-card.ts";
 
   const SECONDARY =
-    "rounded-full border border-warning-action-edge px-lg text-label font-medium min-block-touch-target desktop:rounded-toast-action desktop:px-sm desktop:text-caption desktop:block-auto desktop:min-block-xl";
+    "rounded-full border border-warning-action-edge px-lg text-label font-medium min-block-touch-target desktop:rounded-toast-action desktop:px-toast-action desktop:text-caption desktop:block-auto desktop:min-block-xl";
 
   let {
     noticeId,

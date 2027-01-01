@@ -24,7 +24,7 @@
 
   const ICON_SIZE = 16;
   const CARD =
-    "flex flex-col rounded-card border border-border bg-card px-xl py-2xs";
+    "flex flex-col rounded-card border border-border bg-card px-xl py-2xs linux:border-0 linux:shadow-card-rest";
   const CARD_HEADING = "pbs-lg text-small font-medium";
   const RULE_ICON_TINTS = {
     folder: "text-foreground",

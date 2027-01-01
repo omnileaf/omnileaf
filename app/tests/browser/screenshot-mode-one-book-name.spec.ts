@@ -28,10 +28,6 @@ const FILED_CHAPTER: ShelvedBook = {
 const MISSING_VOLUME = [{ first: 3, last: 3 }];
 const CHAPTER_COUNT = 14;
 
-const GAPPED = new SectionShelf(
-  [...volumes(1, 2), FILED_CHAPTER, ...volumes(5)],
-  MISSING_VOLUME,
-);
 const WITH_LOOSE_CHAPTERS = new SectionShelf(
   [...volumes(1, 2), FILED_CHAPTER, ...volumes(5), ...chapters(30, 31)],
   MISSING_VOLUME,
@@ -125,7 +121,7 @@ for (const platform of EVERY_PLATFORM) {
 }
 
 test.describe("a series' covers in Screenshot mode", () => {
-  test.use({ backend: GAPPED.backend() });
+  test.use({ backend: WITH_LOOSE_CHAPTERS.backend() });
 
   test("name every book Book, the missing one and a volume's chapter too", async ({
     page,

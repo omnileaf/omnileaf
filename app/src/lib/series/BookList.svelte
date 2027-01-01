@@ -12,7 +12,7 @@
   import { assertNever } from "#lib/assert-never.ts";
   import { LongPress } from "#lib/components/long-press.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { Card } from "#lib/components/ui/card/index.ts";
+  import { TallCard } from "#lib/components/ui/card/index.ts";
   import { WINDOWS_CARD_PLATE } from "#lib/page/plates.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { Item } from "#lib/components/ui/item/index.ts";
@@ -855,13 +855,16 @@
 />
 
 {#if phone === undefined}
-  <Card class={["overflow-hidden shadow-card-rest", WINDOWS_CARD_PLATE]}>
+  <TallCard
+    rows={books.length}
+    class={["overflow-hidden shadow-card-rest", WINDOWS_CARD_PLATE]}
+  >
     <VirtualGrid
       {...grid}
       class="grid-cols-1"
       itemClass="border-be border-border last:border-be-0 ios-grouped:border-ios-separator"
     />
-  </Card>
+  </TallCard>
 {:else}
   <div data-book-plate class={[phone.plate, !startsSection && phone.roomAbove]}>
     <VirtualGrid {...grid} class="row-rules grid-cols-1" />

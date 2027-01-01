@@ -41,7 +41,7 @@ const SEGMENT_LIT = "bg-hover";
 
 const SEGMENT_LOOK: QuickSettingLook = {
   button:
-    "-ms-px flex flex-auto items-center justify-center gap-icon-gap border border-border px-sm text-small font-medium whitespace-nowrap text-foreground transition-control first:ms-none first:rounded-s-shadcn-button last:rounded-e-shadcn-button min-block-touch-target hover:bg-hover large:flex-none large:px-md desktop:expanded:min-block-pointer-button",
+    "-ms-px flex flex-auto items-center justify-center gap-icon-gap border border-border px-sm text-small font-medium whitespace-nowrap text-foreground transition-control first:ms-none first:rounded-s-shadcn-button last:rounded-e-shadcn-button min-block-touch-target hover:bg-hover large:flex-none large:px-md desktop:expanded:min-block-pointer-button linux:border-field",
   toggle: "",
   toggleLabel: "",
   lit: SEGMENT_LIT,
@@ -58,7 +58,7 @@ const SEGMENT_LOOK: QuickSettingLook = {
   pill: "",
   words: "contents",
   group:
-    "flex flex-wrap items-stretch rounded-shadcn-control shadow-raised large:hidden",
+    "flex flex-wrap items-stretch rounded-shadcn-control shadow-raised linux:shadow-none large:hidden",
 };
 
 const CAPSULE_LIT = "bg-native-tab-pill";

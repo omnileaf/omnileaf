@@ -103,7 +103,7 @@ export class BookAcknowledgement {
     if (allowed === "still") {
       return undefined;
     }
-    const { duration, easing } = feedbackTiming(element, allowed);
+    const { duration, easing } = feedbackTiming(allowed);
     return duration === 0
       ? undefined
       : element.animate([{ backgroundColor: "transparent" }, {}], {

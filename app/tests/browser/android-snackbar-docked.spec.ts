@@ -119,13 +119,14 @@ async function barsWithoutRoom(page: Page): Promise<string[]> {
   await expect(page.locator("[data-leaving-bar]")).toHaveCount(0);
   await settle(page.locator("[data-picking-bar]"));
   return page.evaluate(() => {
+    const notices = document.querySelector("[data-notice-region]");
     const isPicking = document.querySelector("[data-picking-bar]") !== null;
     if (!isPicking) {
       return ["nothing is being picked"];
     }
     const reserved =
       Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue(
+        getComputedStyle(notices ?? document.body).getPropertyValue(
           "--docked-bar-toast-room",
         ),
       ) || 0;

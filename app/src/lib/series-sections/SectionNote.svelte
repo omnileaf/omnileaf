@@ -7,13 +7,17 @@
     section,
     series,
     usesStandIns,
+    hasGapTiles,
   }: {
     section: BookSection;
     series: NotedSeries;
     usesStandIns: boolean;
+    hasGapTiles: boolean;
   } = $props();
 
-  const note = $derived(sectionNote(section, series, usesStandIns));
+  const note = $derived(
+    sectionNote(section, series, usesStandIns, hasGapTiles),
+  );
 </script>
 
 {#if note !== undefined}

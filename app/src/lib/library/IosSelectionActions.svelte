@@ -50,13 +50,13 @@
   ]);
 </script>
 
-<Portal>
+<Portal to="main">
   <div
     role="group"
     {@attach reveal}
     aria-label={m.library_selection_toolbar()}
     class={[
-      "fixed inset-s-page-start inset-e-page-end inset-be-floating-gap z-tab-bar flex items-center",
+      "fixed inset-s-page-start inset-e-page-end inset-be-floating-gap z-tab-bar flex flex-wrap items-center gap-y-sm",
       SELECTION_REVEAL_LOOK,
       isSpread ? "justify-between" : "justify-center gap-md",
     ]}
@@ -76,7 +76,7 @@
       look="bar-button"
       iconOnly
       label={m.library_delete()}
-      class="text-foreground block-native-toolbar-button inline-native-toolbar-button"
+      class="text-danger block-native-toolbar-button inline-native-toolbar-button"
       onclick={onDelete}
     >
       <Trash size={ICON_SIZE} aria-hidden="true" />

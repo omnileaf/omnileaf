@@ -40,7 +40,8 @@
   const android = androidListLook();
   const isMacos = currentPlatform() === "macos";
   const isIos = currentPlatform() === "ios";
-  const CARD = "rounded-card border border-border bg-card";
+  const CARD =
+    "rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest";
   const plate = $derived(
     android.isOn ? "" : isMacos ? LIST_PLATE : isIos ? "" : CARD,
   );

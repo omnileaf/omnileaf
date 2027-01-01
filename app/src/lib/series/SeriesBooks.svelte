@@ -28,6 +28,7 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { marksPicking } from "#lib/page/page-marks.ts";
+  import { PickingWidth } from "#lib/page/picking-width.ts";
   import { type PhonePlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { searchedBookNames } from "#lib/series-sections/book-number-words.ts";
@@ -164,11 +165,14 @@
       ? "besideShown"
       : PHONE_SEARCH_PLACES[phonePlatform],
   );
-  const phone = $derived(
-    phonePlatform === undefined ? undefined : PHONE_PICKING[phonePlatform],
-  );
+  const pickingWidth = new PickingWidth();
+  const phone = $derived.by(() => {
+    const picksAs = phoneOf(platform, pickingWidth.current);
+    return picksAs === undefined ? undefined : PHONE_PICKING[picksAs];
+  });
   const phoneLook = $derived(phonePickingLook(platform));
-  const isPhonePicking = $derived(phone !== undefined && selection.isSelecting);
+  const isPicking = $derived(selection.isSelecting || selection.count > 0);
+  const picksWithBars = $derived(phone !== undefined && isPicking);
   const isPickingInFlow = $derived(
     selection.isSelecting && phone === undefined && platform !== "windows",
   );
@@ -178,11 +182,14 @@
     phonePlatform === "android" && controls.kind === "own",
   );
   const showsOwnHeading = $derived(
-    (controls.kind === "own" && !headsListingChoices) || isPickingInFlow,
+    (controls.kind !== "above" && !headsListingChoices) || isPickingInFlow,
+  );
+  const isHeadingUnseen = $derived(
+    platform === "linux" && isWide && !isPickingInFlow,
   );
   const topBarCountId = `${headingId}-picked`;
   const labelledBy = $derived.by(() => {
-    if (isPhonePicking) {
+    if (picksWithBars) {
       return topBarCountId;
     }
     return controls.kind === "above" && !isPickingInFlow
@@ -193,12 +200,13 @@
     new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium" }),
   );
   const search = $derived(
-    controls.kind === "above" ? controls.search : view.bookSearch,
+    controls.kind === "own" ? view.bookSearch : controls.search,
   );
   let isShownCrowded = $state(false);
   const shownBooks = $derived(
     booksMatching(books, searchedBookNames, search, getLocale()),
   );
+  const isNothingShown = $derived(isComplete && shownBooks.length === 0);
   const ids = $derived(shownBooks.map((book) => book.id));
   const pickedBooks = $derived(
     shownBooks.filter((book) => selection.has(book.id)),
@@ -212,8 +220,6 @@
   let topBar: HTMLElement | undefined = $state();
   let pickedCount: HTMLElement | null = $state(null);
   let selectAllBox: HTMLElement | null = $state(null);
-
-  const isPicking = $derived(selection.isSelecting || selection.count > 0);
 
   $effect(() => {
     const report = onPickedCount;
@@ -282,7 +288,7 @@
 
   $effect(() => {
     if (
-      isPhonePicking &&
+      picksWithBars &&
       phone?.endsWhenNonePicked === true &&
       selection.count === 0 &&
       !isPickingAll
@@ -318,7 +324,7 @@
       return;
     }
     selection.pickAll(ids);
-    if (!isPhonePicking) {
+    if (!picksWithBars) {
       outcome = { kind: "pickedAll", count: pickedBooks.length };
     }
   }
@@ -471,6 +477,10 @@
       controls.onSearch("");
       return;
     }
+    if (controls.kind === "beside") {
+      controls.onClearSearch();
+      return;
+    }
     view.bookSearch = "";
     if (searchPlace === "inPlaceOfShown") {
       view.isFindingBooks = false;
@@ -518,14 +528,15 @@
 
 <section
   bind:this={section}
-  {@attach selection.isSelecting && marksPicking}
+  {@attach (selection.isSelecting || picksWithBars) && marksPicking}
   aria-labelledby={labelledBy}
-  class="flex flex-col gap-sm"
+  class={["flex flex-col", platform === "linux" ? "gap-lg" : "gap-sm"]}
 >
   {#if showsOwnHeading}
     <div
       class={[
-        "flex items-center gap-sm min-block-series-back",
+        "flex items-center gap-sm",
+        isHeadingUnseen ? "sr-only" : "min-block-series-back",
         isPickingInFlow && STUCK_BAR,
       ]}
     >
@@ -582,7 +593,7 @@
       {/if}
     </div>
   {/if}
-  {#if isPhonePicking}
+  {#if picksWithBars}
     <PickingTopBar
       bind:element={topBar}
       bind:countElement={pickedCount}
@@ -630,10 +641,14 @@
       {searchPlace}
       bind:isSearching={view.isFindingBooks}
       head={headsListingChoices ? listingHead : undefined}
+      line={isWide ? shownHeading.title : ""}
       {hasShownChoices}
     />
+    {#if controls.note !== undefined}
+      <p class="text-small text-muted">{controls.note}</p>
+    {/if}
   {/if}
-  {#if isComplete && shownBooks.length === 0}
+  {#if isNothingShown}
     <NoShownBooks
       phone={emptyLook}
       {search}
@@ -648,40 +663,43 @@
     />
   {/if}
   {#if isWide}
-    <BookTable
-      bind:selectAllBox
-      hasContextMenu={platform === "linux"}
-      books={shownBooks}
-      {dates}
-      {orderedBy}
-      {isComplete}
-      {onNearEnd}
-      {selection}
-      {isPickingAll}
-      onPickAll={() => {
-        void pickAll();
-      }}
-      onClear={() => {
-        void end();
-      }}
-      onMark={(picked: BookId[], read: ReadMark) => {
-        void markBooks(picked, read);
-      }}
-      onBookmark={hasFileCommands
-        ? (picked: BookId[]) => {
-            void picks.bookmark(picked);
-          }
-        : undefined}
-      onShowInFolder={hasFileCommands ? onShowInFolder : undefined}
-      onDelete={isRowDeletable
-        ? (picked: BookId[]) => {
-            picks.askToRemove(picked);
-          }
-        : undefined}
-      {onNotConnected}
-      {onFindFolder}
-    />
-    {#if selection.count > 0 && platform !== "windows"}
+    {#if !(isNothingShown && platform === "linux")}
+      <BookTable
+        bind:selectAllBox
+        {justRead}
+        hasContextMenu={platform === "linux"}
+        books={shownBooks}
+        {dates}
+        {orderedBy}
+        {isComplete}
+        {onNearEnd}
+        {selection}
+        {isPickingAll}
+        onPickAll={() => {
+          void pickAll();
+        }}
+        onClear={() => {
+          void end();
+        }}
+        onMark={(picked: BookId[], read: ReadMark) => {
+          void markBooks(picked, read);
+        }}
+        onBookmark={hasFileCommands
+          ? (picked: BookId[]) => {
+              void picks.bookmark(picked);
+            }
+          : undefined}
+        onShowInFolder={hasFileCommands ? onShowInFolder : undefined}
+        onDelete={isRowDeletable
+          ? (picked: BookId[]) => {
+              picks.askToRemove(picked);
+            }
+          : undefined}
+        {onNotConnected}
+        {onFindFolder}
+      />
+    {/if}
+    {#if selection.count > 0 && platform !== "windows" && !picksWithBars}
       <SelectionBar
         bind:element={toolbar}
         count={pickedBooks.length}
@@ -742,18 +760,7 @@
       {onFindFolder}
       startsSection={controls.kind === "above" && !showsOwnHeading}
     />
-    {#if isPhonePicking}
-      <PickingToolbar
-        bind:element={toolbar}
-        picking={phoneLook}
-        count={pickedBooks.length}
-        onMark={(read: ReadMark) => {
-          void mark(read);
-        }}
-        bookmark={pickedBookmark}
-        onDelete={askToRemove}
-      />
-    {:else if isPickingInFlow && selection.count > 0}
+    {#if isPickingInFlow && selection.count > 0}
       <Card
         role="group"
         aria-label={m.series_selection_toolbar()}
@@ -794,7 +801,7 @@
           type="button"
           look="bar-icon"
           disabled={pickedBooks.length === 0}
-          class="flex-col text-caption font-semibold wrap-anywhere min-block-selection-action"
+          class="flex-col text-caption font-semibold wrap-anywhere min-block-selection-action ios:text-danger"
           onclick={askToRemove}
         >
           <Trash size={ACTION_ICON_SIZE} aria-hidden="true" />
@@ -802,6 +809,18 @@
         </Button>
       </Card>
     {/if}
+  {/if}
+  {#if picksWithBars}
+    <PickingToolbar
+      bind:element={toolbar}
+      picking={phoneLook}
+      count={pickedBooks.length}
+      onMark={(read: ReadMark) => {
+        void mark(read);
+      }}
+      bookmark={pickedBookmark}
+      onDelete={askToRemove}
+    />
   {/if}
   <RemoveFromLibraryDialog
     targets={picks.removing}

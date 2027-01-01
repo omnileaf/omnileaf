@@ -113,7 +113,7 @@
 >
   <div class={isOnPhone ? "stats-row" : "stats-thirds"}>
     {@render figure(time)}
-    <div class={isOnPhone ? "stats-short gap-lg" : undefined}>
+    <div class={isOnPhone ? "stats-short gap-lg" : "stats-two-thirds"}>
       {#each short as stat (stat.label)}
         {@render figure(stat)}
       {/each}

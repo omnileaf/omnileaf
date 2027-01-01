@@ -106,8 +106,10 @@
 
   const width = new WindowWidth();
   const android = androidListLook();
-  const isNative = $derived(phoneOf(platform, width.current) === "ios");
-  const warnsAboveFolders = $derived(isPhone(platform, width.current));
+  const isApple = $derived(platform === "ios");
+  const warnsAboveFolders = $derived(
+    isApple || isPhone(platform, width.current),
+  );
 
   const folders = new LibraryFolders(
     (after) => listFolders(after),
@@ -424,7 +426,7 @@
         removeEmptiedBooks(folder, emptied, asker);
       },
     })}
-    {#if isNative}
+    {#if isApple}
       <NativeEmptiedFolderCard {...card} />
     {:else}
       <EmptiedFolderCard
@@ -515,7 +517,7 @@
         "text-muted",
         android.isOn
           ? `${FLUSH_NOTE} after-worded-status:mbs-sm`
-          : isNative
+          : isApple
             ? "mbs-sm px-lg text-native-notice-body/native-notice-body"
             : "mbs-sm px-xs text-caption",
       ]}

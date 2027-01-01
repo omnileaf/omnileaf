@@ -46,7 +46,7 @@ const MANY_CATEGORIES = [
 const NARROW_DESKTOP = 900;
 const EDGE_TOLERANCE = 0.5;
 const TAB_TEXT_SIZE = "14px";
-const STRIP_INSET = 24;
+const STRIP_INSET = 32;
 const MORE_LABEL_INSET = 12;
 const MORE_CHEVRON_GAP = 8;
 const ANDROID_TOUCH_TARGET_PX = 48;
@@ -300,7 +300,7 @@ test.describe("with two categories", () => {
       await openLibrary(page);
     });
 
-    test("starts the tab strip 24px after the sidebar", async ({ page }) => {
+    test("starts the tab strip 32px after the sidebar", async ({ page }) => {
       const sidebar = await boxOf(
         page.getByRole("navigation", { name: "Main" }),
       );

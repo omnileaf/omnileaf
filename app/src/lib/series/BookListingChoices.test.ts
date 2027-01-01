@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 async function listingOn(
-  platform: "macos" | "linux",
+  platform: "macos",
   size: { width: number; height: number } = DESKTOP,
 ) {
   await page.viewport(size.width, size.height);
@@ -76,19 +76,6 @@ test("draws Sort as macOS's 24 point secondary button", async () => {
     height: 24,
     fill: resolvedColour("--color-native-button-secondary", "backgroundColor"),
   });
-});
-
-test("keeps Show as toggles and Sort as the outline button on Linux", async () => {
-  await listingOn("linux");
-
-  await expect
-    .element(page.getByRole("radiogroup", { name: "Show" }))
-    .not.toBeInTheDocument();
-  expect(
-    asElement(
-      page.getByRole("button", { name: /^Sort/ }).element(),
-    ).getBoundingClientRect().height,
-  ).toBeGreaterThan(24);
 });
 
 test("keeps the search reachable on a narrow macOS window", async () => {

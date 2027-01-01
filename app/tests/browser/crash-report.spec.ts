@@ -16,6 +16,7 @@ import {
   testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
+import { openWithReaderCode } from "./reader-code.ts";
 
 const SAVED_PANIC: CrashReportOffer = {
   details:
@@ -427,7 +428,7 @@ test.describe("when a page fails to open", () => {
   });
 
   test("offers the error that stopped it", async ({ page }) => {
-    await page.goto("/settings/about");
+    await openWithReaderCode(page, "/settings/about");
     await expect(
       page.getByRole("heading", { level: 1, name: "About" }),
     ).toBeVisible();

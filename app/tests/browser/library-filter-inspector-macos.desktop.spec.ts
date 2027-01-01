@@ -556,9 +556,19 @@ for (const platform of ["windows", "linux"] as const) {
       const panel = await openInspector(page);
 
       const chip = chipsOf(panel, "Format").getByRole("button").first();
-      expect(await drawn(chip, BORDERED_CHIP_PROPERTIES)).toEqual(
-        BORDERED_CHIP,
-      );
+      const look = await drawn(chip, BORDERED_CHIP_PROPERTIES);
+      const corner = look["border-top-left-radius"] ?? "";
+      if (platform === "linux") {
+        const { height } = await boxOf(chip);
+        expect(look).toEqual({
+          ...BORDERED_CHIP,
+          "background-color": await tokenColour(page, "--color-input-fill"),
+          "border-top-left-radius": corner,
+        });
+        expect(Number.parseFloat(corner)).toBeGreaterThanOrEqual(height / 2);
+      } else {
+        expect(look).toEqual(BORDERED_CHIP);
+      }
     });
 
     test("keeps the Sort by label beside its pop-up", async ({ page }) => {

@@ -133,7 +133,7 @@
 <InputGroup
   as="label"
   class={[
-    "hidden rounded-input-group inline-library-search focus-within:border-accent macos:shadow-raised windows:border-be-windows-stroke-strong linux:shadow-raised in-toolbar:inline-library-search-toolbar search-field:flex",
+    "hidden rounded-input-group inline-library-search focus-within:border-accent macos:shadow-raised windows:border-be-windows-stroke-strong in-toolbar:inline-library-search-toolbar search-field:flex",
     field.group,
   ]}
 >

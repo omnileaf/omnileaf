@@ -103,6 +103,15 @@ for (const look of LOOKS) {
   });
 }
 
+test("lays linux's checkbox flat", async () => {
+  document.documentElement.dataset.platform = "linux";
+  await render(Checkbox, { "aria-label": "Unticked" });
+
+  const box = page.getByRole("checkbox", { name: "Unticked" }).element();
+
+  expect(getComputedStyle(box).boxShadow).toBe("none");
+});
+
 test.each(["light", "dark"])(
   "outlines an unticked Android checkbox in the muted text colour and the others in the accent, theme %s",
   async (theme) => {
@@ -222,18 +231,16 @@ for (const [name, theme, contrast] of [
   });
 }
 
-for (const platform of ["windows", "linux"] as const) {
-  test(`keeps the raised shadow on the ${platform} box`, async () => {
-    document.documentElement.dataset.platform = platform;
-    await render(Checkbox, { "aria-label": "Unticked" });
+test("keeps the raised shadow on the windows box", async () => {
+  document.documentElement.dataset.platform = "windows";
+  await render(Checkbox, { "aria-label": "Unticked" });
 
-    const box = page.getByRole("checkbox", { name: "Unticked" }).element();
+  const box = page.getByRole("checkbox", { name: "Unticked" }).element();
 
-    expect(getComputedStyle(box).boxShadow).toContain(
-      resolvedShadow("var(--shadow-raised)"),
-    );
-  });
-}
+  expect(getComputedStyle(box).boxShadow).toContain(
+    resolvedShadow("var(--shadow-raised)"),
+  );
+});
 
 test("leaves the raised shadow off the macOS box", async () => {
   document.documentElement.dataset.platform = "macos";

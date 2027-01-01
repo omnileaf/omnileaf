@@ -219,7 +219,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
         const icons = row.locator("svg, [data-icon]");
 
         expect(box.width).toBeCloseTo(
-          platform === "ios" ? list.width : list.width - OUTLINES,
+          platform === "android" ? list.width - OUTLINES : list.width,
           0,
         );
         expect(box.height).toBeGreaterThanOrEqual(look.rowMin);

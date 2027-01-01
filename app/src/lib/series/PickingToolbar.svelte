@@ -11,6 +11,8 @@
     DOCKED_BAR_TOAST_ROOM,
     makesToastRoom,
   } from "#lib/notices/toast-room.ts";
+  import { takePhoneForm } from "#lib/page/breakpoints.ts";
+  import { spansItsPage } from "#lib/page/spans-its-page.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { BookmarkAction } from "./bookmark-toggle";
@@ -41,6 +43,7 @@
   } = $props();
 
   let toolbarHeight = $state(0);
+  const phoneForm = takePhoneForm();
   const motion = new AndroidMotion("navigation");
   const iconOnly = (label: string) =>
     picking.isIconOnly ? { iconOnly: true as const, label } : {};
@@ -97,7 +100,9 @@
     role="group"
     aria-label={m.series_selection_toolbar()}
     bind:offsetHeight={toolbarHeight}
+    {...phoneForm}
     class={picking.toolbar}
+    {@attach spansItsPage}
     {@attach picking.isDocked && makesToastRoom(DOCKED_BAR_TOAST_ROOM)}
     {@attach picking.isDocked && tradesWithTabBar(() => motion.allowed)}
   >

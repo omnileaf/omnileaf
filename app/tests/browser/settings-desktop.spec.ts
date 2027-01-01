@@ -14,7 +14,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 
-const POINTER_ROW_HEIGHT = 32;
+const POINTER_ROW_HEIGHT = 36;
 const SECTIONS_IN_ORDER = [
   "General",
   "Appearance",
@@ -163,7 +163,7 @@ test.describe("on a desktop", () => {
     ).toBeHidden();
   });
 
-  test("marks the open section in the sidebar's accent on 32px rows", async ({
+  test("marks the open section in the sidebar's accent on 36px rows", async ({
     page,
   }) => {
     test.skip(viewportOf(page).width < EXPANDED_MIN_WIDTH, "two panes only");

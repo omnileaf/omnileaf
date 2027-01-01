@@ -50,7 +50,7 @@
 </script>
 
 <div
-  class="rounded-card border border-border bg-card py-2xl ios:border-0 ios:bg-transparent ios:py-none android:max-medium:border-0 android:max-medium:bg-transparent android:max-medium:py-empty-block-android android:max-medium:inset-ring android:max-medium:inset-ring-border"
+  class="rounded-card border border-border bg-card py-2xl ios:border-0 ios:bg-transparent ios:py-none android:max-medium:border-0 android:max-medium:bg-transparent android:max-medium:py-empty-block-android android:max-medium:inset-ring android:max-medium:inset-ring-border linux:border-0 linux:shadow-card-rest"
 >
   <EmptyState
     icon={FolderSearch}

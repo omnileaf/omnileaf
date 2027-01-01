@@ -71,10 +71,16 @@ final class FolderAccessPlugin: Plugin {
 @MainActor
 final class FolderPicker: NSObject, UIDocumentPickerDelegate {
   private static var shown: FolderPicker?
+  private let picker: UIDocumentPickerViewController
   private let finish: (URL?) -> Void
 
-  private init(finish: @escaping (URL?) -> Void) {
+  private init(_ picker: UIDocumentPickerViewController, finish: @escaping (URL?) -> Void) {
+    self.picker = picker
     self.finish = finish
+    super.init()
+    Task {
+      await answerOnceLost()
+    }
   }
 
   static func show(from root: UIViewController, finish: @escaping (URL?) -> Void) -> Bool {
@@ -88,7 +94,7 @@ final class FolderPicker: NSObject, UIDocumentPickerDelegate {
     let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
     picker.allowsMultipleSelection = false
     picker.modalPresentationStyle = .fullScreen
-    let delegate = FolderPicker(finish: finish)
+    let delegate = FolderPicker(picker, finish: finish)
     picker.delegate = delegate
     shown = delegate
     presenter.present(picker, animated: true)
@@ -104,7 +110,21 @@ final class FolderPicker: NSObject, UIDocumentPickerDelegate {
     end(with: nil)
   }
 
+  /// UIKit can refuse to open the picker, and says nothing when something else closes it.
+  private func answerOnceLost() async {
+    var presence = PickerPresence()
+    while Self.shown === self {
+      try? await Task.sleep(for: PickerPresence.lookInterval)
+      if presence.isLost(isOnScreen: picker.presentingViewController != nil) {
+        end(with: nil)
+      }
+    }
+  }
+
   private func end(with picked: URL?) {
+    guard Self.shown === self else {
+      return
+    }
     Self.shown = nil
     finish(picked)
   }

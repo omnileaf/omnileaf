@@ -1,6 +1,7 @@
 import type { Attachment } from "svelte/attachments";
 
 import { durationMs } from "#lib/library/settle-row.ts";
+import { feedbackTiming } from "#lib/page/android-motion.svelte.ts";
 
 import { directionOf } from "./back-swipe";
 import type { ScreenArea, ScreenCopy } from "./previous-screens";
@@ -107,7 +108,7 @@ export class ScreenTransition {
 
   playAroundCover(screen: HTMLElement, step: ScreenStep): void {
     this.stop();
-    const timing = timingOf(getComputedStyle(screen), EFFECTS, EFFECTS_EASE);
+    const timing = feedbackTiming("moves");
     if (timing.duration > 0) {
       this.#arriving = screen.animate(framesAroundCover(step), timing);
     }

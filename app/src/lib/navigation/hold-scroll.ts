@@ -219,19 +219,22 @@ function broughtByReturn(screen: HTMLElement, { top }: ScrollPlace): number {
     : 0;
 }
 
-function scrollToPlace(screen: HTMLElement, place: ScrollPlace): void {
+function topOfPlace(screen: HTMLElement, place: ScrollPlace): number {
   const { anchor } = place;
-  if (anchor === undefined) {
-    screen.scrollTop = place.top;
-    return;
-  }
-  const link = anchorOf(screen, anchor, place.top + anchor.offset);
-  if (link === null) {
-    screen.scrollTop = place.top;
-    return;
-  }
-  screen.scrollTop =
-    contentTopOf(link, screen) - anchor.offset - broughtByReturn(screen, place);
+  const link =
+    anchor === undefined
+      ? null
+      : anchorOf(screen, anchor, place.top + anchor.offset);
+  return anchor === undefined || link === null
+    ? place.top
+    : contentTopOf(link, screen) -
+        anchor.offset -
+        broughtByReturn(screen, place);
+}
+
+/** How far a screen still has to scroll to a place its content does not reach down to yet. */
+export function leftToScroll(screen: HTMLElement, place: ScrollPlace): number {
+  return Math.max(0, topOfPlace(screen, place) - screen.scrollTop);
 }
 
 /** WebKit clamps the scroll position while a batch of DOM changes shrinks the content mid-task, and fires the scroll event only once the content has grown back. */
@@ -265,7 +268,7 @@ export function holdScrollPlace(
   screen.style.overflowAnchor = "none";
 
   function reachPlace(): void {
-    scrollToPlace(screen, place);
+    screen.scrollTop = topOfPlace(screen, place);
     placedAt = screen.scrollTop;
   }
 

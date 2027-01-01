@@ -317,7 +317,7 @@ test.describe("Library selection in the Linux action pill", () => {
       expect((await boxOf(button)).x).toBe(position.x);
       await expect(page.locator("html")).toHaveAttribute(
         "data-selection-reveals",
-        "2",
+        "1",
       );
     });
   });

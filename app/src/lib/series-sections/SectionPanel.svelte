@@ -113,7 +113,12 @@
 </script>
 
 {#if noted !== undefined}
-  <SectionNote section={noted} {series} {usesStandIns} />
+  <SectionNote
+    section={noted}
+    {series}
+    {usesStandIns}
+    hasGapTiles={view === "covers"}
+  />
 {/if}
 {#if view === "books"}
   {#if books !== undefined}

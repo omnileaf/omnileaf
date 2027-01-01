@@ -270,7 +270,7 @@ for (const platform of ["linux", "windows"] as const) {
       await expect(sheet.locator("svg, [data-icon]").first()).toBeVisible();
       await expect(
         sheet.getByRole("heading", { name: "Edit details" }),
-      ).toHaveCSS("font-weight", "700");
+      ).toHaveCSS("font-weight", platform === "linux" ? "600" : "700");
     });
   });
 }

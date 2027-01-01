@@ -26,7 +26,7 @@
 
 <section
   class={[
-    "mx-auto flex flex-col ios:medium:my-auto ios:medium:pbs-none ios:medium:pbe-empty-lift",
+    "mx-auto flex flex-col ios:medium:my-auto ios:medium:centred-below-top-tab-bar",
     look.section,
   ]}
 >

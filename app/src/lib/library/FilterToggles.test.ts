@@ -174,3 +174,25 @@ test("draws an unchosen chip's outline inside it, 16px either side of its name, 
     resolvedColour("--native-color-button-outline-edge", "color"),
   );
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`outlines linux's unchosen chip as a filled pill in ${theme}`, async () => {
+    await page.viewport(WIDE_WINDOW.width, WIDE_WINDOW.height);
+    document.documentElement.dataset.theme = theme;
+    followCorePlatform("linux");
+    await renderToggles([]);
+    const style = getComputedStyle(chip());
+
+    expect({
+      isPill:
+        Number.parseFloat(style.borderTopLeftRadius) >=
+        chip().getBoundingClientRect().height / 2,
+      edge: style.borderTopColor,
+      fill: style.backgroundColor,
+    }).toEqual({
+      isPill: true,
+      edge: resolvedColour("--input-border", "color"),
+      fill: resolvedColour("--color-input-fill", "backgroundColor"),
+    });
+  });
+}

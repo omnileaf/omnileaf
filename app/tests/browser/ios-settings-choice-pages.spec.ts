@@ -23,7 +23,6 @@ interface ChoicePage {
   readonly choices: readonly string[];
   readonly chosen: string;
   readonly next: string;
-  readonly isRowOnPhoneOnly?: boolean;
 }
 
 const CHOICE_PAGES: readonly ChoicePage[] = [
@@ -44,7 +43,6 @@ const CHOICE_PAGES: readonly ChoicePage[] = [
     ],
     chosen: "The tab used last",
     next: "Plan to read",
-    isRowOnPhoneOnly: true,
   },
   {
     name: "Reading mode",
@@ -101,22 +99,10 @@ test.describe("a setting's choice page", { tag: "@native" }, () => {
   test.use({ backend: sampleLibraryOn("ios") });
   testOnlyInItsWebview("ios");
 
-  for (const {
-    name,
-    from,
-    path,
-    choices,
-    chosen,
-    next,
-    isRowOnPhoneOnly = false,
-  } of CHOICE_PAGES) {
+  for (const { name, from, path, choices, chosen, next } of CHOICE_PAGES) {
     test(`opens ${name} from a row that says its value, and takes the choice at once`, async ({
       page,
     }) => {
-      test.skip(
-        isRowOnPhoneOnly && viewportOf(page).width >= MEDIUM_MIN_WIDTH,
-        "an iPad sets it in place",
-      );
       await page.goto(from.path);
       await expect(page.getByRole("combobox", { name })).toHaveCount(0);
       await valueRow(page, name, chosen).click();

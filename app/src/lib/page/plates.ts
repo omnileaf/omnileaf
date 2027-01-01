@@ -1,7 +1,7 @@
 export const GROUP_PLATE =
   "grouped:rounded-native-group grouped:border-transparent grouped:bg-native-group";
 
-export const PLATED_LIST = `divide-y divide-border overflow-hidden border border-border bg-card ${GROUP_PLATE} ios-grouped:row-rules ios-grouped:divide-y-0 ios-grouped:border-0`;
+export const PLATED_LIST = `divide-y divide-border overflow-hidden border border-border bg-card linux:border-0 linux:shadow-card-rest ${GROUP_PLATE} ios-grouped:row-rules ios-grouped:divide-y-0 ios-grouped:border-0`;
 
 /** Turns a list or a card a desktop draws in a thin line into an iPad's plate. */
 export const IPAD_PLATE =

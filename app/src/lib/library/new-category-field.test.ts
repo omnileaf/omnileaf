@@ -15,9 +15,27 @@ const DESKTOP_WINDOW = { width: 1280, height: 800 } as const;
 const PHONE_WINDOW = { width: 390, height: 844 } as const;
 
 const FIELD_COLOURS = [
-  { platform: "linux", edge: "--input-border", fill: "--input-fill" },
-  { platform: "ios", edge: "--input", fill: "transparent" },
-  { platform: "windows", edge: "--input", fill: "transparent" },
+  {
+    platform: "linux",
+    corner: "22px",
+    edge: "--input-border",
+    fill: "--input-fill",
+    lift: "0px 0px 0px 0px",
+  },
+  {
+    platform: "ios",
+    corner: "8px",
+    edge: "--input",
+    fill: "transparent",
+    lift: "0px 1px 2px 0px",
+  },
+  {
+    platform: "windows",
+    corner: "8px",
+    edge: "--input",
+    fill: "transparent",
+    lift: "0px 1px 2px 0px",
+  },
 ] as const;
 
 interface FieldSize {
@@ -37,7 +55,7 @@ afterEach(() => {
   delete document.documentElement.dataset.theme;
 });
 
-for (const { platform, edge, fill } of FIELD_COLOURS) {
+for (const { platform, corner, edge, fill, lift } of FIELD_COLOURS) {
   test(`draws the name field as the shadcn input on ${platform}`, async () => {
     await page.viewport(DESKTOP_WINDOW.width, DESKTOP_WINDOW.height);
     document.documentElement.dataset.platform = platform;
@@ -53,10 +71,10 @@ for (const { platform, edge, fill } of FIELD_COLOURS) {
       .element();
     const style = getComputedStyle(field);
 
-    expect(style.borderTopLeftRadius).toBe("8px");
+    expect(style.borderTopLeftRadius).toBe(corner);
     expect(style.borderTopColor).toBe(resolvedColour(edge, "color"));
     expect(style.backgroundColor).toBe(resolvedColour(fill, "backgroundColor"));
-    expect(style.boxShadow).toContain("0px 1px 2px 0px");
+    expect(style.boxShadow).toContain(lift);
   });
 }
 

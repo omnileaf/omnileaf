@@ -19,7 +19,7 @@ const TODAYS_LOOK: ProgressSliderLook = {
     "absolute inset-none my-auto overflow-hidden rounded-full bg-chip block-slider-track",
   fill: "absolute inset-y-none inset-s-none bg-accent reader-progress-fill",
   thumb:
-    "absolute inset-y-none reader-progress-thumb my-auto rounded-full border border-accent bg-background shadow-card-rest",
+    "absolute inset-y-none reader-progress-thumb my-auto rounded-full border border-accent bg-background shadow-card-rest linux:bg-slider-thumb linux:shadow-switch-knob linux:block-lg linux:[--reader-thumb:var(--spacing-xl)]",
 };
 
 const WINDOWS_LOOK: ProgressSliderLook = {

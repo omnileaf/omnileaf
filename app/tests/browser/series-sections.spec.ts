@@ -334,9 +334,9 @@ test.describe("a series with a read chapter", () => {
     test.skip(!isWide(page), "narrower windows keep one list");
     await openSeries(page);
     await kinds(page).getByRole("tab", { name: "Chapters" }).click();
+    await page.getByRole("button", { name: "Sort: In order" }).click();
     await page
-      .getByRole("group", { name: "Show" })
-      .getByRole("radio", { name: "Unread", exact: true })
+      .getByRole("menuitemradio", { name: "Unread", exact: true })
       .click();
     await expect(bookRows(page)).toHaveText([/Chapter 13\b/u]);
 
@@ -1444,6 +1444,7 @@ test.describe("a series' tabs on a desktop window", () => {
   }) => {
     await openSeries(page);
 
+    await page.getByRole("button", { name: "Find a book" }).click();
     await page.getByRole("searchbox", { name: "Find a book" }).fill("zzz");
 
     await expect(covers(page, "Volumes")).toHaveCount(0);

@@ -42,6 +42,7 @@
   import {
     holdScrollPlace,
     holdScrollTop,
+    leftToScroll,
     placeAmongRows,
     placeOf,
     type ScrollPlace,
@@ -380,6 +381,7 @@
     shownDepth = depth.level;
     swiped.arrived();
     androidBack.navigationArrived(swiped.element);
+    const waysBack = waysBackFromShownScreen();
     const fallback = fallbackTransition;
     fallbackTransition = undefined;
     if (swiped.element !== undefined) {
@@ -390,12 +392,12 @@
       }
     }
     if (leftReader && swiped.element !== undefined) {
-      settleInFromReader(swiped.element, from.params?.book);
+      settleInFromReader(swiped.element, from.params?.book, restored);
     }
     if (hasArrivedInShell) {
-      previousScreens.forgetAllBut(waysBackFromShownScreen());
+      previousScreens.forgetAllBut(waysBack);
     } else {
-      previousScreens.forgetAllButAsLeft(waysBackFromShownScreen());
+      previousScreens.forgetAllButAsLeft(waysBack);
     }
     hasArrivedInShell = true;
   });
@@ -404,10 +406,18 @@
   function settleInFromReader(
     main: HTMLElement,
     book: string | undefined,
+    place: ScrollPlace | undefined,
   ): void {
     const motion = motionBetweenScreens();
     readerVeil.lift(bookPresence.ground ?? DEFAULT_LOOK.background, motion);
-    if (coverMotion() === "allowed" && bookLift.shrinkInto(main, book)) {
+    if (
+      coverMotion() === "allowed" &&
+      bookLift.shrinkInto(
+        main,
+        book,
+        place === undefined ? 0 : leftToScroll(main, place),
+      )
+    ) {
       screenTransition.playAroundCover(main, "back");
     } else if (motion === "shared-axis") {
       screenTransition.play(main, "back", motion, undefined);

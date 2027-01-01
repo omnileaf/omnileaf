@@ -201,7 +201,9 @@
           />
         </div>
       {:else}
-        <div class="rounded-list border border-border bg-card">
+        <div
+          class="rounded-list border border-border bg-card linux:border-0 linux:shadow-card-rest"
+        >
           <a
             href={resolve("/(app)/settings/general/language")}
             class={[

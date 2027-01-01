@@ -12,8 +12,8 @@ import {
 } from "./fixtures.ts";
 import { appleUserAgentAt } from "./screen-checks.ts";
 
-const OPTION_HEIGHT = 40;
-const TRACK_HEIGHT = 44;
+const OPTION_HEIGHT = 28;
+const TRACK_HEIGHT = 36;
 const TAP_OVERHANG = 3;
 const CHOICE_GAP_PX = 8;
 /** From a heading, or a note, to the choice inside its plate. */
@@ -73,10 +73,10 @@ test("System follows the device as it changes", async ({ page }) => {
   );
 });
 
-const RAISED_SHADOW = /rgba\(0, 0, 0, 0\.05\) 0px 1px 2px 0px$/;
+const RAISED_RING = /oklch\([^)]+\) 0px 0px 0px 1px/;
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`raises the chosen option with a shadow in the ${colorScheme} theme`, async ({
+  test(`raises the chosen option with a ring in the ${colorScheme} theme`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme });
@@ -85,12 +85,12 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     await expect(page.getByRole("radio", { name: "System" })).toHaveCSS(
       "box-shadow",
-      RAISED_SHADOW,
+      RAISED_RING,
     );
   });
 }
 
-test("draws the light or dark options 40px tall in a 44px track", async ({
+test("draws the light or dark options 28px tall in a 36px track", async ({
   page,
 }) => {
   await chooseTheme(page, "System");

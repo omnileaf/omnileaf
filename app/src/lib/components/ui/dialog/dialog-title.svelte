@@ -15,7 +15,7 @@
 <DialogPrimitive.Title
   bind:ref
   {level}
-  class={cn("min-inline-none", className)}
+  class={cn("min-inline-none linux:font-semibold", className)}
   {...restProps}
 >
   {#snippet child({ props })}

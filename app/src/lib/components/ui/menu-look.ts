@@ -83,10 +83,19 @@ const WINDOWS_LOOK: MenuLook = {
   rule: "mx-native-menu-rule-inline my-native-menu-rule-block border-native-menu-rule",
 };
 
+const LINUX_LOOK: MenuLook = {
+  ...TODAYS_LOOK,
+  surface: "border-0",
+  item: "gap-menu-gap",
+  leadingIconInk: "[&>:is(svg,[data-icon]):first-child]:text-muted",
+  dangerItem: "data-highlighted:bg-danger-fill data-highlighted:text-on-danger",
+  rule: "my-menu-rule",
+};
+
 const MENU_LOOKS = {
   ios: IOS_LOOK,
   android: ANDROID_LOOK,
-  linux: TODAYS_LOOK,
+  linux: LINUX_LOOK,
   macos: TODAYS_LOOK,
   windows: WINDOWS_LOOK,
 } satisfies Record<Platform, MenuLook>;

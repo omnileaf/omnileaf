@@ -32,7 +32,7 @@
   bind:checked
   bind:indeterminate
   class={cn(
-    "flex shrink-0 items-center justify-center rounded-checkbox border border-control-edge bg-checkbox-off text-on-accent block-checkbox inline-checkbox focus-visible:focus-ring aria-checked:border-accent aria-checked:bg-accent android:border-2 windows:shadow-raised linux:shadow-raised",
+    "flex shrink-0 items-center justify-center rounded-checkbox border border-control-edge bg-checkbox-off text-on-accent block-checkbox inline-checkbox focus-visible:focus-ring aria-checked:border-accent aria-checked:bg-accent android:border-2 windows:shadow-raised",
     MACOS_CHECKBOX,
     !checked && !indeterminate && "android:border-muted",
     indeterminate &&

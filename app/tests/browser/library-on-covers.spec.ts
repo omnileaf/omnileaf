@@ -4,6 +4,7 @@ import {
   DEFAULT_LIBRARY_VIEW,
   type LibraryView,
   type OnCovers,
+  type Platform,
 } from "../../src/lib/ipc/bindings.ts";
 import type { ScreenSize } from "../../src/lib/library/library-view.ts";
 import { type FakeBackend, fakeProtocolRoute } from "./fake-backend.ts";
@@ -32,9 +33,14 @@ const SWITCHES = {
   showsContinueButton: "Continue reading button",
 } as const satisfies Record<keyof OnCovers, string>;
 
-const SWITCH_NAMES = (Object.keys(SWITCHES) as (keyof OnCovers)[]).filter(
-  (name) => name !== "showsVolumeAndChapterCounts",
-);
+/** The choices a platform offers, without the counts only Android draws and the downloads iPhone and iPad don't mark. */
+function switchNamesOn(platform: Platform | undefined): (keyof OnCovers)[] {
+  return (Object.keys(SWITCHES) as (keyof OnCovers)[]).filter(
+    (name) =>
+      name !== "showsVolumeAndChapterCounts" &&
+      (name !== "showsDownloaded" || platform !== "ios"),
+  );
+}
 
 const SWITCH_ROW_HEIGHT = {
   phone: 60,
@@ -43,9 +49,9 @@ const SWITCH_ROW_HEIGHT = {
 } as const satisfies Record<ScreenSize, number>;
 
 const BADGE_INSET = {
-  phone: 5,
-  tablet: 7,
-  desktop: 8,
+  phone: 6,
+  tablet: 6,
+  desktop: 6,
 } as const satisfies Record<ScreenSize, number>;
 
 const ANDROID_BADGE = {
@@ -56,10 +62,10 @@ const ANDROID_BADGE = {
 } as const;
 
 const LINUX_BADGE = {
-  height: 22,
-  minWidth: 0,
+  height: 24,
+  minWidth: 24,
   fontSize: "12px",
-  padding: ["2px", "8px", "2px", "8px"],
+  padding: ["0px", "6px", "0px", "6px"],
 } as const;
 
 const UNREAD_BADGES = { android: ANDROID_BADGE, linux: LINUX_BADGE } as const;
@@ -125,6 +131,7 @@ async function openWith(page: Page, view: Partial<LibraryView>) {
 test.describe("show on covers", () => {
   test("starts a new library with the unread count, downloaded and reading progress on", async ({
     page,
+    platform,
   }) => {
     await openWith(page, {});
 
@@ -133,7 +140,7 @@ test.describe("show on covers", () => {
     await expect(
       options.getByRole("group", { name: "Show on covers" }),
     ).toBeVisible();
-    for (const name of SWITCH_NAMES) {
+    for (const name of switchNamesOn(platform)) {
       const toggle = options.getByRole("switch", { name: SWITCHES[name] });
       await expect(toggle).toBeChecked({
         checked: DEFAULT_LIBRARY_VIEW.onCovers[name],
@@ -158,14 +165,32 @@ test.describe("show on covers", () => {
     ).toHaveCount(0);
   });
 
+  test("offers no choice of a downloaded mark on iPhone and iPad", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "iPhone and iPad draw no such mark");
+    await openWith(page, {});
+
+    const options = await openViewOptions(page);
+
+    await expect(
+      options.getByRole("switch", { name: SWITCHES.showsLanguage }),
+    ).toBeVisible();
+    await expect(
+      options.getByRole("switch", { name: SWITCHES.showsDownloaded }),
+    ).toHaveCount(0);
+  });
+
   test("gives each choice a row as tall as this size draws it", async ({
     page,
+    platform,
   }) => {
     const height = SWITCH_ROW_HEIGHT[screenSizeOf(page)];
     await openWith(page, {});
     const options = await openViewOptions(page);
 
-    for (const name of SWITCH_NAMES) {
+    for (const name of switchNamesOn(platform)) {
       const row = options.getByRole("switch", { name: SWITCHES[name] });
 
       expect((await boxOf(row)).height).toBe(height);
@@ -174,11 +199,12 @@ test.describe("show on covers", () => {
 
   test("stores each choice of what covers show on this device", async ({
     page,
+    platform,
   }) => {
     await openWith(page, {});
     const options = await openViewOptions(page);
 
-    for (const name of SWITCH_NAMES) {
+    for (const name of switchNamesOn(platform)) {
       await choose(options, SWITCHES[name]);
 
       await expect
@@ -277,7 +303,9 @@ test.describe("unread count", () => {
 
   test("marks a list row's cover with its downloads and shows how far it's read", async ({
     page,
+    platform,
   }) => {
+    test.skip(platform === "ios", "iPhone and iPad mark no downloads");
     await openWith(page, { display: "list" });
     const first = seriesNamed(page, FIRST_TITLE);
 
@@ -308,7 +336,9 @@ test.describe("unread count", () => {
 
   test("marks the language, then the downloaded chapters, in the cover's top end corner once shown", async ({
     page,
+    platform,
   }) => {
+    test.skip(platform === "ios", "iPhone and iPad mark no downloads");
     await openWith(page, {
       onCovers: {
         ...DEFAULT_LIBRARY_VIEW.onCovers,

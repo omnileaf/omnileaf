@@ -327,7 +327,7 @@ test("keeps Settings at the far end of the rail and the sidebar", async ({
 });
 
 for (const { platform, rowHeight, iconSize, icon: iconSelector } of [
-  { platform: "linux", rowHeight: 32, iconSize: 16, icon: "svg" },
+  { platform: "linux", rowHeight: 36, iconSize: 16, icon: "svg" },
   {
     platform: "android",
     rowHeight: 48,

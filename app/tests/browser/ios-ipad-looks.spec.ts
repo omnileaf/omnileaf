@@ -20,6 +20,9 @@ import { sidewaysOverflow } from "./sideways-overflow.ts";
 
 const IPAD = { ...DEFAULT_BACKEND, ...onPlatform("ios").backend };
 
+const ROOM_ABOVE_TITLE = 10;
+const CREATOR = "Author A";
+
 testOnlyInItsWebview("ios");
 
 test.beforeEach(({ page }) => {
@@ -32,6 +35,12 @@ async function titleGapUnderTabBar(page: Page, title: string): Promise<number> {
     boxOf(page.getByRole("heading", { level: 1, name: title })),
   ]);
   return heading.y - (bar.y + bar.height);
+}
+
+async function sizeOfTitle(page: Page, title: string): Promise<string> {
+  const heading = page.getByRole("heading", { level: 1, name: title });
+  await expect(heading).toBeVisible();
+  return heading.evaluate((shown) => getComputedStyle(shown).fontSize);
 }
 
 test.describe("a first page's title on an iPad", () => {
@@ -73,6 +82,62 @@ test.describe("a first page's title on an iPad", () => {
     expect(await titleGapUnderTabBar(page, "Settings")).toBeGreaterThanOrEqual(
       0,
     );
+  });
+});
+
+test.describe("the title of a page under the tab bar on an iPad", () => {
+  test.use({ backend: sampleLibraryOn("ios") });
+
+  for (const [title, path] of [
+    ["General", "/settings/general"],
+    ["Permissions", "/settings/privacy/permissions"],
+    [CREATOR, `/creator/${encodeURIComponent(CREATOR)}`],
+  ] as const) {
+    test(`is as large on ${title} as on the library, and keeps its room under the bar`, async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const size = await sizeOfTitle(page, "Library");
+
+      await page.goto(path);
+
+      expect(await sizeOfTitle(page, title)).toBe(size);
+      expect(await titleGapUnderTabBar(page, title)).toBeCloseTo(
+        ROOM_ABOVE_TITLE,
+        0,
+      );
+    });
+  }
+});
+
+test.describe("a settings page's first line on an iPad", () => {
+  test.use({ backend: sampleLibraryOn("ios") });
+
+  test("stands as far under Permissions as under Library tabs", async ({
+    page,
+  }) => {
+    const gaps: number[] = [];
+    for (const [title, path, line] of [
+      [
+        "Library tabs",
+        "/settings/library/tabs",
+        "Drag to reorder. Hiding a tab never removes a series.",
+      ],
+      [
+        "Permissions",
+        "/settings/privacy/permissions",
+        "Omnileaf asks only when a feature needs it.",
+      ],
+    ] as const) {
+      await page.goto(path);
+      const [heading, words] = await Promise.all([
+        boxOf(page.getByRole("heading", { level: 1, name: title })),
+        boxOf(page.locator("p", { hasText: line })),
+      ]);
+      gaps.push(words.y - (heading.y + heading.height));
+    }
+
+    expect(gaps[1]).toBeCloseTo(gaps[0] ?? Number.NaN, 0);
   });
 });
 

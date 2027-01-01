@@ -12,7 +12,6 @@
     type LibraryTab,
   } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { getLibraryReturn } from "#lib/library/library-return.ts";
   import {
@@ -40,7 +39,7 @@
     opensOnChoices,
     shownOpensOn,
   } from "#lib/library/opens-on-choices.ts";
-  import { GROUP_PLATE, IPAD_PLATE } from "#lib/page/plates.ts";
+  import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import {
     failureTitleOf,
@@ -62,7 +61,6 @@
   import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
 
   const android = androidListLook();
-  const ios = new IosPhone();
 
   const libraryReturn = getLibraryReturn();
   const notices = getNotices();
@@ -99,6 +97,7 @@
   );
   const isMac = currentPlatform() === "macos";
   const isAndroid = currentPlatform() === "android";
+  const isApple = currentPlatform() === "ios";
   const arranged = $derived(
     arrangedTabs(keptTabs, categories).map((tab) =>
       isMac && tab.id.kind === "all"
@@ -409,7 +408,7 @@
         onChoose={chooseOpensOn}
       />
     </section>
-  {:else if ios.isOn}
+  {:else if isApple}
     <div class={["mbs-lg flex flex-col overflow-hidden", GROUP_PLATE]}>
       <ValueLinkRow
         route="/(app)/settings/library/tabs/opens-on"
@@ -419,10 +418,7 @@
     </div>
   {:else}
     <section
-      class={[
-        "mbs-lg rounded-card border border-border bg-card p-md",
-        IPAD_PLATE,
-      ]}
+      class="mbs-lg rounded-card border border-border bg-card p-md linux:border-0 linux:shadow-card-rest"
     >
       <div
         class="flex flex-col gap-sm desktop:medium:grid desktop:medium:grid-cols-setting-grid desktop:medium:items-center desktop:medium:gap-x-md"

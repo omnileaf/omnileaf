@@ -6,6 +6,7 @@ import {
 } from "#lib/components/ui/tabs/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
+import { LINUX_SEGMENTS } from "#lib/page/linux-segments.ts";
 import { isPhone } from "#lib/page/platform.ts";
 import { GROUP_PLATE } from "#lib/page/plates.ts";
 
@@ -173,9 +174,19 @@ const IPAD_LOOK: CategoryTabsLook = {
   hasRoundMore: true,
 };
 
+const LINUX_LOOK: CategoryTabsLook = {
+  ...SHARED_LOOK,
+  row: "flex items-center gap-sm py-md",
+  strip: `grow-0 basis-auto ${LINUX_SEGMENTS.track}`,
+  tab: `room-for-semibold-label shrink-0 items-center justify-center whitespace-nowrap transition-control ${LINUX_SEGMENTS.segment} ${ROW_FOCUS_RING}`,
+  chosenTab: LINUX_SEGMENTS.chosen,
+  otherTab: LINUX_SEGMENTS.idle,
+};
+
 const WIDE_LOOKS: Partial<Record<Platform, CategoryTabsLook>> = {
   android: ANDROID_WIDE_LOOK,
   ios: IPAD_LOOK,
+  linux: LINUX_LOOK,
   windows: WINDOWS_LOOK,
 };
 

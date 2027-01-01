@@ -42,6 +42,7 @@ interface Lifted {
 }
 
 interface LeftPage {
+  readonly book: string;
   readonly page: HTMLImageElement;
   readonly box: Box;
 }
@@ -194,6 +195,11 @@ export class BookLift {
     return this.#lifted !== undefined;
   }
 
+  /** The book whose page waits to shrink into its cover on the next screen. */
+  get bookLeft(): string | undefined {
+    return this.#left?.book;
+  }
+
   /** Takes the cover a book is being opened from, which the reader then draws over its page until that is there. */
   open(screen: HTMLElement, navigation: OnNavigate): void {
     this.stop();
@@ -242,7 +248,7 @@ export class BookLift {
         layer.animate(moved(from, to), {
           id: COVER_LIFTS,
           fill: "backwards",
-          ...settleTiming(layer),
+          ...settleTiming(),
         }),
       );
       this.#waiting = setTimeout(() => {
@@ -276,7 +282,7 @@ export class BookLift {
       {
         id: COVER_LETS_GO,
         fill: "forwards",
-        ...feedbackTiming(layer, "moves"),
+        ...feedbackTiming("moves"),
       },
     );
     letsGo.onfinish = () => {
@@ -285,7 +291,7 @@ export class BookLift {
   }
 
   /** Notes the page a book is left on, when it can be seen whole and as it is. */
-  leave(reader: ParentNode): void {
+  leave(reader: ParentNode, book: string): void {
     this.stop();
     const pages = [
       ...reader.querySelectorAll<HTMLImageElement>(PAGE_ART),
@@ -303,11 +309,15 @@ export class BookLift {
     ) {
       return;
     }
-    this.#left = { page, box };
+    this.#left = { book, page, box };
   }
 
-  /** Shrinks the page just left into the book's cover on the screen gone back to, and says whether that cover is there to shrink into. */
-  shrinkInto(screen: HTMLElement, book: string | undefined): boolean {
+  /** Shrinks the page just left into the book's cover on the screen gone back to, which may still have some way to scroll, and says whether that cover is there to shrink into. */
+  shrinkInto(
+    screen: HTMLElement,
+    book: string | undefined,
+    leftToScroll = 0,
+  ): boolean {
     const left = this.#left;
     this.stop();
     if (left === undefined || book === undefined || left.page.isConnected) {
@@ -324,15 +334,15 @@ export class BookLift {
       width: box.width * scale,
       height: box.height * scale,
       left: cover.left + (cover.width - box.width * scale) / 2,
-      top: cover.top + (cover.height - box.height * scale) / 2,
+      top: cover.top - leftToScroll + (cover.height - box.height * scale) / 2,
     };
+    const settle = settleTiming();
+    const fade = feedbackTiming("moves");
     const layer = layerAt(box, pictureFrom(page));
     layer.dataset.returningPage = "";
     layer.classList.add("fixed", "z-dialog");
     document.body.append(layer);
     this.#returning = layer;
-    const settle = settleTiming(layer);
-    const fade = feedbackTiming(layer, "moves");
     layer.animate(moved(landing, box).toReversed(), {
       id: PAGE_RETURNS,
       fill: "forwards",

@@ -454,7 +454,7 @@
       ? "bg-transparent"
       : undefined}
     class={[
-      "inset-none mx-auto flex flex-col overflow-hidden rounded-dialog border border-border bg-card text-foreground fade-motion shadow-dialog block-fit max-inline-full android:rounded-android-xl android:border-0 android:bg-android-container-high",
+      "inset-none mx-auto flex flex-col overflow-hidden rounded-dialog border border-border bg-card text-foreground fade-motion shadow-dialog block-fit max-inline-full android:rounded-android-xl android:border-0 android:bg-android-container-high linux:rounded-panel linux:border-transparent linux:bg-dialog",
       isUpright
         ? "inset-bs-quick-open-top-upright inline-quick-open-upright max-block-quick-open-height-upright"
         : "inset-bs-quick-open-top inline-quick-open max-block-dialog-limit",

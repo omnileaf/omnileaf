@@ -159,6 +159,7 @@
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
   import EditDetailsDialog from "#lib/series/EditDetailsDialog.svelte";
   import type { EditedSeries } from "#lib/series/edited-series.ts";
+  import LinuxSelectionBar from "#lib/library/LinuxSelectionBar.svelte";
   import MacSelectionActions from "#lib/library/MacSelectionActions.svelte";
   import IosSelectionActions from "#lib/library/IosSelectionActions.svelte";
   import LibrarySelectionActions from "#lib/library/LibrarySelectionActions.svelte";
@@ -195,6 +196,7 @@
   import { keepFocusThrough } from "#lib/page/kept-focus.svelte.ts";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
+  import { PickingWidth } from "#lib/page/picking-width.ts";
   import {
     hasTopTabBar,
     isPhone,
@@ -301,6 +303,7 @@
   const continueReading = new ContinueBooks(keptSections.takeContinueRow());
   const pagerPlace = new PagerPlace();
   const tabMotion = new AndroidMotion("navigation");
+  const pickingMotion = new AndroidMotion("navigation", new PickingWidth());
   const tabArrival = new TabArrival();
   const coversMakeWay = new CoversMakeWay();
   const coversArrive = new CoversArrive(tabMotion, {
@@ -796,6 +799,7 @@
   const showsAttentionInBar = $derived(isIosPhone || androidPhone.isOn);
   const isIos = $derived(data.appInfo.platform === "ios");
   const isMac = $derived(data.appInfo.platform === "macos");
+  const isLinux = $derived(data.appInfo.platform === "linux");
   const docksFilter = $derived(
     (isMac ? fitsInspector.current : isExpanded) &&
       deviceKindOf(data.appInfo.platform) === "desktop",
@@ -875,6 +879,13 @@
       : filtersOn(chosenListing.filter, filterChoices.tagAliases, adultSeen),
   );
   const isListingFiltered = $derived(filtersCount > 0);
+  const isPickingOnAndroid = $derived(
+    data.appInfo.platform === "android" && selection.isSelecting,
+  );
+  /** Draws a tablet's covers up to the bar of picking, from beside them, as a margin of their own that changes has the browser lose their place. */
+  const drawsCoversUp = $derived(
+    isPickingOnAndroid && !androidPhone.isOn && !isListingFiltered,
+  );
   const coversGap = $derived(
     isListingFiltered ? COVERS_GAP_UNDER_FILTERS : COVERS_GAP,
   );
@@ -1078,7 +1089,7 @@
   const hasTabs = $derived(
     (hasBooks || (isLoadingOnPhone && areTabsSettled)) && tabsShown,
   );
-  const offersTabs = $derived(hasTabs && !selection.isSelecting);
+  const offersTabs = $derived(hasTabs && (!selection.isSelecting || isLinux));
   const isPickingOnIosPhone = $derived(isIosPhone && selection.isSelecting);
   let hasFingerLeft = $state(false);
   let coversArea = $state<HTMLElement>();
@@ -1550,7 +1561,11 @@
     if (isSelecting !== wasSelecting) {
       wasSelecting = isSelecting;
       untrack(() => {
-        coversMakeWay.after(pagerPlace.track, tabMotion.allowed, !isSelecting);
+        coversMakeWay.after(
+          pagerPlace.track,
+          pickingMotion.allowed,
+          !isSelecting,
+        );
       });
     }
   });
@@ -2009,7 +2024,7 @@
 {/snippet}
 
 {#snippet activeFilters()}
-  {#if hasBooks && chosenListing !== undefined && isListingFiltered && !isDocked && (!selection.isSelecting || keepsHeadRoom)}
+  {#if hasBooks && chosenListing !== undefined && isListingFiltered && !isDocked && (!selection.isSelecting || keepsHeadRoom || isLinux)}
     <ActiveFilters
       listing={chosenListing}
       {tagName}
@@ -2241,12 +2256,12 @@
       {@render libraryHeading()}
     </div>
   {/if}
-{:else if selection.isSelecting && !isMac}
+{:else if selection.isSelecting && !isMac && !isLinux}
   {@render pickingHeader()}
 {:else}
   {@render libraryHeading()}
 {/if}
-{#if offersUpdateCheck(data.appInfo) && updateCheck.shownRelease !== undefined && hasBooks && !selection.isSelecting}
+{#if offersUpdateCheck(data.appInfo) && updateCheck.shownRelease !== undefined && hasBooks && (!selection.isSelecting || isLinux)}
   <UpdateBanner
     checking={updateCheck}
     release={updateCheck.shownRelease}
@@ -2264,6 +2279,7 @@
   class={[
     keepsHeadRoom && "opacity-38",
     showsCategoryRow && "ios:max-medium:-mbe-lg",
+    drawsCoversUp && "-mbe-sm",
     "desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end",
     pinnedRow !== undefined && [
       ANDROID_PINNED_HEAD.row,
@@ -2303,6 +2319,7 @@
   <div
     bind:this={coversArea}
     {@attach offersTabs &&
+      !selection.isSelecting &&
       swipesBetweenTabs({
         onHold: () => {
           tabArrival.stop();
@@ -2533,7 +2550,7 @@
             {/if}
           </div>
         </div>
-        {#if emptyCause === undefined && selection.isSelecting && (selection.count > 0 || androidPhone.isOn) && !commandsOnTop && !isMac}
+        {#if emptyCause === undefined && selection.isSelecting && (selection.count > 0 || isPickingOnAndroid) && !commandsOnTop && !isMac && !isLinux}
           {#if isIos}
             <IosSelectionActions
               {keepsLabels}
@@ -2549,20 +2566,33 @@
             <LibrarySelectionActions
               count={selection.count}
               reveal={revealSelectionActions}
-              isPill={docksFilter}
               {keepsLabels}
               onLabels={labelPicked}
               onMarkRead={markPickedRead}
               onDelete={() => {
                 removal.ask(seriesTargets(selection.picked));
               }}
-              onCancel={() => {
-                selection.end();
-              }}
             />
           {/if}
         {/if}
       {/if}
+    {/if}
+    {#if isLinux && selection.isSelecting && !isEmpty}
+      <LinuxSelectionBar
+        count={selection.count}
+        total={seriesCount.count ?? selection.count}
+        reveal={revealSelectionActions}
+        {keepsLabels}
+        onSelectAll={() => {
+          void wholeTab.selectAll();
+        }}
+        onLabels={labelPicked}
+        onMarkRead={markPickedRead}
+        onDelete={() => {
+          removal.ask(seriesTargets(selection.picked));
+        }}
+        onCancel={endSelecting}
+      />
     {/if}
   </div>
   {#if isDocked && chosenListing !== undefined}

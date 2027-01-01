@@ -68,7 +68,7 @@
         android.isOn
           ? `${FLUSH_BLEED} py-md ps-native-row-start pe-native-row-end min-block-native-row-two`
           : [
-              "gap-md rounded-card border border-border bg-card px-lg py-md",
+              "gap-md rounded-card border border-border bg-card px-lg py-md linux:border-0 linux:shadow-card-rest",
               CARD_PLATE,
             ],
       ]}

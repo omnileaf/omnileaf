@@ -139,7 +139,7 @@
     </Button>
   </div>
 {:else}
-  <div class="flex gap-sm">
+  <div class="flex gap-sm ios:flex-wrap">
     {#if onLabel !== undefined}
       <Button
         type="button"

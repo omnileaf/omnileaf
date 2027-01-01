@@ -14,7 +14,7 @@ export interface ToastLook {
 }
 
 const WARNING_ACTION =
-  "bg-on-warning px-lg text-label font-medium text-warning-soft min-block-touch-target desktop:rounded-toast-action desktop:px-sm desktop:text-caption desktop:min-block-xl";
+  "bg-on-warning px-lg text-label font-medium text-warning-soft min-block-touch-target desktop:rounded-toast-action desktop:px-toast-action desktop:text-caption desktop:min-block-xl";
 
 const TODAYS_LOOK: ToastLook = {
   card: "",
@@ -72,7 +72,7 @@ const TOAST_LOOKS = {
     card: `${NATIVE_LOOK.card} max-medium:backdrop-blur-glass max-medium:backdrop-saturate-180`,
   },
   android: ANDROID_LOOK,
-  linux: TODAYS_LOOK,
+  linux: { ...TODAYS_LOOK, card: "linux:p-lg" },
   macos: TODAYS_LOOK,
   windows: { ...TODAYS_LOOK, putsWarningActionUnderWords: false },
 } satisfies Record<Platform, ToastLook>;

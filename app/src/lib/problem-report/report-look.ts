@@ -19,16 +19,16 @@ export interface ReportLook {
   readonly send: ReportButton;
 }
 
-const PLATED_CARD = `rounded-card border border-border bg-card px-lg py-field-card-block ${CARD_PLATE}`;
+const PLATED_CARD = `rounded-card border border-border bg-card px-lg py-field-card-block ${CARD_PLATE} linux:border-0 linux:shadow-card-rest`;
 
 const TODAYS_LOOK: ReportLook = {
   card: PLATED_CARD,
   field:
-    "flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button focus:border-accent aria-invalid:border-danger touch:text-body touch:block-touch-target",
+    "flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised linux:shadow-none block-pointer-button focus:border-accent aria-invalid:border-danger touch:text-body touch:block-touch-target",
   send: {
     look: "primary",
     class:
-      "flex items-center justify-center gap-sm rounded-shadcn-button px-lg text-body font-medium min-block-shadcn-button expanded:self-start macos:shadow-raised linux:shadow-raised desktop:px-md desktop:text-label",
+      "flex items-center justify-center gap-sm rounded-shadcn-button px-lg text-body font-medium min-block-shadcn-button expanded:self-start macos:shadow-raised desktop:px-md desktop:text-label",
   },
 };
 

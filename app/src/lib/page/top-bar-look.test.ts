@@ -266,15 +266,12 @@ test("keeps today's regular weight page title on an Android tablet", async () =>
   expect(getComputedStyle(heading()).fontWeight).toBe("400");
 });
 
-test("keeps today's settings page title on an iPad", async () => {
+test("draws a settings page's title as the large title on an iPad", async () => {
   await page.viewport(TABLET.width, TABLET.height);
   onPlatformInLight("ios");
   await render(SectionHeading, { title: "About" });
 
-  const classes = heading().className;
-
-  expect(classes).toContain("text-page-title");
-  expect(classes).not.toContain("native");
+  expect(heading().className).toContain(NATIVE_TOP_BAR.largeTitle);
 });
 
 test("draws the series bar's chips as the native circles on an iPad", async () => {

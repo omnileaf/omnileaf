@@ -279,7 +279,7 @@ test("ends selecting from its close button, and leaves every series as it was", 
   await startSelecting(page, 0);
 
   await page
-    .getByRole("button", { name: /^(Cancel selecting|Done)$/ })
+    .getByRole("button", { name: /^(Cancel selecting|Done)/ })
     .first()
     .click();
 

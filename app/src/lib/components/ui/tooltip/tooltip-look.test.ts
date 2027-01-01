@@ -98,6 +98,29 @@ for (const look of LOOKS) {
   });
 }
 
+test("rounds Linux's tooltip to 18px in medium type, its key without a ring", async () => {
+  document.documentElement.dataset.platform = "linux";
+  document.documentElement.dataset.theme = "light";
+  const screen = await render(TooltipHarness, {
+    label: "Rescan",
+    keys: ["Del"],
+    onclick: () => undefined,
+  });
+  await userEvent.hover(
+    screen.getByRole("button", { name: "Rescan Sample Comics" }),
+  );
+  const label = page.getByText("Rescan", { exact: true });
+  await expect.element(label).toBeVisible();
+  const card = label.element().closest("[data-tooltip-content]");
+  const chip = card?.querySelector("kbd");
+
+  expect(card && getComputedStyle(card).borderTopLeftRadius).toBe("18px");
+  expect(card && getComputedStyle(card).fontWeight).toBe("500");
+  expect(chip && getComputedStyle(chip).boxShadow).not.toMatch(
+    / 0px 0px 0px 1px/,
+  );
+});
+
 const WINDOWS_TOOLTIPS = {
   light: {
     fill: "rgba(252, 252, 252, 0.85)",

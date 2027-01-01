@@ -5,6 +5,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
+  import { LINUX_FIELD } from "#lib/components/ui/input/linux-field.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
@@ -50,7 +51,7 @@
           "gap-sm px-md text-muted",
           look === "bar"
             ? "rounded-search-field bg-well block-touch-target"
-            : "rounded-control border border-field bg-card block-pointer-button focus-within:border-accent",
+            : `rounded-control border border-field bg-card block-pointer-button focus-within:border-accent ${LINUX_FIELD}`,
           isIosBar && ["text-foreground", IOS_SEARCH.field],
         ],
     className,

@@ -38,6 +38,7 @@
     SHOWN_OPTIONS,
   } from "./book-listing";
   import BookSearchBar from "./BookSearchBar.svelte";
+  import BooksTools from "./BooksTools.svelte";
 
   interface PhoneTools {
     readonly variant: ButtonVariant;
@@ -103,6 +104,7 @@
     searchPlace,
     isSearching = $bindable(false),
     head,
+    line = "",
     hasShownChoices = true,
   }: {
     phone: PhonePlatform | undefined;
@@ -114,6 +116,8 @@
     searchPlace: SearchPlace;
     isSearching?: boolean;
     head?: Snippet | undefined;
+    /** What the list holds, where the row has room for it in place of the choices. */
+    line?: string;
     hasShownChoices?: boolean;
   } = $props();
 
@@ -331,7 +335,39 @@
   </DropdownMenu>
 {/snippet}
 
-{#if head !== undefined && phonePlatform !== undefined && phone !== undefined}
+{#snippet shownToggles()}
+  <ToggleGroup
+    aria-label={m.series_show()}
+    class="max-expanded:flex-1"
+    bind:value={() => listing.shown, chooseShown}
+  >
+    {#each SHOWN_OPTIONS as shown (shown)}
+      <ToggleGroupItem
+        value={shown}
+        data-label={SHOWN_LABELS[shown]()}
+        class="max-expanded:grow"
+      >
+        {SHOWN_LABELS[shown]()}
+      </ToggleGroupItem>
+    {/each}
+  </ToggleGroup>
+{/snippet}
+
+{#if platform === "linux"}
+  <BooksTools
+    direction={listing.direction}
+    {onChoose}
+    {search}
+    {onSearch}
+    bind:isFinding={isSearching}
+  >
+    {#if hasShownChoices}
+      {@render shownToggles()}
+    {:else}
+      <p class="text-small text-muted">{line}</p>
+    {/if}
+  </BooksTools>
+{:else if head !== undefined && phonePlatform !== undefined && phone !== undefined}
   <div class="flex flex-col gap-md">
     <div class="flex items-center gap-sm min-block-native-target">
       {@render head()}
@@ -414,21 +450,7 @@
       {/if}
     {:else}
       {#if hasShownChoices}
-        <ToggleGroup
-          aria-label={m.series_show()}
-          class="max-expanded:flex-1"
-          bind:value={() => listing.shown, chooseShown}
-        >
-          {#each SHOWN_OPTIONS as shown (shown)}
-            <ToggleGroupItem
-              value={shown}
-              data-label={SHOWN_LABELS[shown]()}
-              class="max-expanded:grow"
-            >
-              {SHOWN_LABELS[shown]()}
-            </ToggleGroupItem>
-          {/each}
-        </ToggleGroup>
+        {@render shownToggles()}
       {/if}
       {#if !isWide}
         <Tooltip
