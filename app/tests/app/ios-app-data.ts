@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { capability } from "./app-under-test.ts";
 import { runExplained } from "./explained-command.ts";
 import { createSampleLibrary } from "./sample-library.ts";
+import type { Session } from "./webdriver.ts";
 
 const SIMCTL_TIMEOUT_MS = 30_000;
 const RELAUNCH_TIMEOUT_MS = 60_000;
+const LIBRARY_TIMEOUT_MS = 30_000;
 const CLIPBOARD_BYTES = 32 * 1024 * 1024;
 const PNG_ON_THE_CLIPBOARD = `ObjC.import("AppKit");
 const png = $.NSPasteboard.generalPasteboard.dataForType("public.png");
@@ -31,6 +33,34 @@ export async function relaunchOnSimulator(): Promise<void> {
   );
 }
 
+/** Starts the app again and goes back from the page it restores to the library. */
+export async function relaunchIntoTheLibrary(session: Session): Promise<void> {
+  await session.relaunchApp(relaunchOnSimulator);
+  await session.pollOnPage(
+    async () =>
+      (await session.run(
+        `if (location.pathname !== "/") { history.back(); } return location.pathname === "/";`,
+      )) === true
+        ? true
+        : undefined,
+    LIBRARY_TIMEOUT_MS,
+    "the library",
+  );
+}
+
+export async function stopOnSimulator(): Promise<void> {
+  await runExplained(
+    "xcrun",
+    [
+      "simctl",
+      "terminate",
+      capability("appium:udid"),
+      capability("appium:bundleId"),
+    ],
+    { timeout: SIMCTL_TIMEOUT_MS },
+  );
+}
+
 export async function appContainer(): Promise<string> {
   const stdout = await runExplained(
     "xcrun",
@@ -44,6 +74,16 @@ export async function appContainer(): Promise<string> {
     { timeout: SIMCTL_TIMEOUT_MS },
   );
   return stdout.trim();
+}
+
+/** Where the app keeps its library and settings, which no one sees in the Files app. */
+export async function ownDataFolder(): Promise<string> {
+  return join(
+    await appContainer(),
+    "Library",
+    "Application Support",
+    capability("appium:bundleId"),
+  );
 }
 
 export async function onMyIphoneOmnileaf(): Promise<string> {
