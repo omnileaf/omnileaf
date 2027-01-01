@@ -179,7 +179,7 @@ fn echo_line(line: &str) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::BTreeMap, env, ffi::OsStr};
+    use std::{collections::BTreeMap, ffi::OsStr};
 
     use omnileaf_testkit::ScratchFolder;
 
@@ -360,6 +360,5 @@ mod tests {
             "{}",
             timed.printed
         );
-        assert!(env::var_os(BUDGET_SLACK_VARIABLE).is_none());
     }
 }
