@@ -1,4 +1,7 @@
 import type { Attachment } from "svelte/attachments";
+import { on } from "svelte/events";
+
+import { TYPED_FIELDS } from "./typed-fields";
 
 interface Viewport extends EventTarget {
   readonly height: number;
@@ -37,32 +40,41 @@ export function followKeyboard(
   };
 }
 
-/** Undoes WebKit's scroll of the whole page for a field under the keyboard, which takes the top of the page off the screen, where the field is lifted over the keyboard instead. */
-export function keepPageInView(viewport: Viewport): () => void {
-  const scrollBack = (): void => {
-    if (viewport.offsetTop > 0) {
-      window.scrollTo(0, 0);
+/** Scrolls the field being typed in over the keyboard within whatever holds it, as the keyboard opens or grows and as one goes on to another field. */
+export function showWhatIsTyped(
+  viewport: Viewport,
+  root: HTMLElement,
+): () => void {
+  const show = (): void => {
+    const field = document.activeElement;
+    if (
+      viewport.height < root.clientHeight &&
+      field?.matches(TYPED_FIELDS) === true
+    ) {
+      field.scrollIntoView({ block: "nearest" });
     }
   };
-  scrollBack();
-  viewport.addEventListener("resize", scrollBack);
-  viewport.addEventListener("scroll", scrollBack);
+  viewport.addEventListener("resize", show);
+  const stopFollowingFocus = on(document, "focusin", show);
   return () => {
-    viewport.removeEventListener("resize", scrollBack);
-    viewport.removeEventListener("scroll", scrollBack);
+    viewport.removeEventListener("resize", show);
+    stopFollowingFocus();
   };
 }
 
-/** Lifts what rests on the foot of the page over the keyboard and keeps the rest of the page where it is. */
+/** Lifts what rests on the foot of the page over the keyboard and keeps the field being typed in within sight, for a page whose web view does not scroll for it. */
 export function restsOnKeyboard(
   viewport: Viewport,
   root: HTMLElement,
 ): () => void {
-  const stopFollowing = followKeyboard(viewport, root);
-  const stopKeeping = keepPageInView(viewport);
+  const stops = [
+    followKeyboard(viewport, root),
+    showWhatIsTyped(viewport, root),
+  ];
   return () => {
-    stopFollowing();
-    stopKeeping();
+    for (const stop of stops) {
+      stop();
+    }
   };
 }
 

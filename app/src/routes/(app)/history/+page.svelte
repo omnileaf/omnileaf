@@ -77,7 +77,6 @@
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { keepsRound } from "#lib/components/ui/button/round-button.ts";
   import { TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
-  import { restsOnKeyboard } from "#lib/page/keyboard-inset.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
@@ -503,13 +502,6 @@
       ? bottomSearch.hold({ backLabel: m.history_back, close: stopSearching })
       : undefined,
   );
-
-  $effect(() => {
-    const visual = window.visualViewport;
-    return ios.isOn && isSearching && visual !== null
-      ? restsOnKeyboard(visual, document.documentElement)
-      : undefined;
-  });
 
   /** The books closed on the way back may not be saved yet, and would be listed as they were before. */
   async function catchUp(): Promise<void> {

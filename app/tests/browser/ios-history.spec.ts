@@ -337,29 +337,24 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
       expect(await accessibilityViolations(page)).toEqual([]);
     });
 
-    for (const [how, scrolled] of [
-      ["over the foot of the page", 0],
-      ["with the page back where WebKit scrolled it up from", 336],
-    ] as const) {
-      test(`lifts the field and the History circle 12 above the on-screen keyboard, ${how}`, async ({
-        page,
-      }) => {
-        const KEYBOARD = 336;
-        const height = page.viewportSize()?.height ?? 0;
-        await expect(searchField(page)).toBeVisible();
+    test("lifts the field and the History circle 12 above the on-screen keyboard", async ({
+      page,
+    }) => {
+      const KEYBOARD = 336;
+      const height = page.viewportSize()?.height ?? 0;
+      await expect(searchField(page)).toBeVisible();
 
-        await showKeyboard(page, KEYBOARD, scrolled);
+      await showKeyboard(page, KEYBOARD);
 
-        const field = await boxOf(searchField(page).locator(".."));
-        const circle = await boxOf(
-          page.getByRole("navigation", { name: "Main" }),
-        );
-        expect([
-          height - (field.y + field.height),
-          height - (circle.y + circle.height),
-        ]).toEqual([KEYBOARD + 12, KEYBOARD + 12]);
-      });
-    }
+      const field = await boxOf(searchField(page).locator(".."));
+      const circle = await boxOf(
+        page.getByRole("navigation", { name: "Main" }),
+      );
+      expect([
+        height - (field.y + field.height),
+        height - (circle.y + circle.height),
+      ]).toEqual([KEYBOARD + 12, KEYBOARD + 12]);
+    });
 
     test("finds what is typed, and closes from the History circle", async ({
       page,

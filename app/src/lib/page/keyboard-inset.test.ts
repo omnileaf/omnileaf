@@ -1,8 +1,8 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   followKeyboard,
-  keepPageInView,
+  showWhatIsTyped,
   whenKeyboardOpens,
 } from "./keyboard-inset";
 
@@ -97,23 +97,52 @@ test.each([
   stop();
 });
 
-test("scrolls back a page WebKit scrolled up for the keyboard, and leaves it to WebKit once stopped", () => {
-  const scrollTo = vi.spyOn(window, "scrollTo").mockReturnValue();
-  const viewport = new FakeViewport(874);
-  const stop = keepPageInView(viewport);
-  const asked = [scrollTo.mock.calls.length];
+describe("the field being typed in", () => {
+  let field: HTMLInputElement;
+  const scrolled = vi.fn();
 
-  viewport.moveTo(539, 335);
-  asked.push(scrollTo.mock.calls.length);
-  viewport.moveTo(539, 0);
-  asked.push(scrollTo.mock.calls.length);
-  stop();
-  viewport.moveTo(539, 335);
-  asked.push(scrollTo.mock.calls.length);
+  beforeEach(() => {
+    field = document.createElement("input");
+    field.scrollIntoView = scrolled;
+    document.body.append(field);
+  });
 
-  expect(asked).toEqual([0, 1, 1, 1]);
-  expect(scrollTo).toHaveBeenCalledWith(0, 0);
-  scrollTo.mockRestore();
+  afterEach(() => {
+    field.remove();
+    scrolled.mockReset();
+  });
+
+  test("comes into sight as the keyboard opens and as it gets the focus over an open one", () => {
+    const viewport = new FakeViewport(root.clientHeight);
+    const stop = showWhatIsTyped(viewport, root);
+    field.focus();
+    const asked = [scrolled.mock.calls.length];
+
+    viewport.moveTo(root.clientHeight - 335, 0);
+    asked.push(scrolled.mock.calls.length);
+    field.blur();
+    field.focus();
+    asked.push(scrolled.mock.calls.length);
+    viewport.moveTo(root.clientHeight, 0);
+    asked.push(scrolled.mock.calls.length);
+    stop();
+    viewport.moveTo(root.clientHeight - 335, 0);
+    asked.push(scrolled.mock.calls.length);
+
+    expect(asked).toEqual([0, 1, 2, 2, 2]);
+    expect(scrolled).toHaveBeenCalledWith({ block: "nearest" });
+  });
+
+  test("stays where it is when it takes no words", () => {
+    field.type = "checkbox";
+    const viewport = new FakeViewport(root.clientHeight - 335);
+    const stop = showWhatIsTyped(viewport, root);
+
+    field.focus();
+    stop();
+
+    expect(scrolled).not.toHaveBeenCalled();
+  });
 });
 
 test("leaves the inset alone while the keyboard stays where it was", () => {

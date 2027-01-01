@@ -809,7 +809,33 @@ test.describe("an iPhone on its side", { tag: "@native" }, () => {
     });
   });
 
-  for (const size of [UPRIGHT, ...IPADS]) {
+  test("lifts Jump to page over the keyboard upright, and leaves the page and a notice where they are", async ({
+    page,
+  }) => {
+    await page.setViewportSize(UPRIGHT);
+    await keepNotices(page);
+    await openPaged(page, { [RESUME_NOTICE_KEY]: "on" });
+    const notice = page.locator("[data-sonner-toast]");
+    await expect(notice).toBeVisible();
+    const dialog = await openJump(page);
+    await settle(dialog);
+    await settle(notice);
+    const still = [notice, page.locator("[data-reader-preview]")];
+    const before = await Promise.all(still.map((part) => boxOf(part)));
+
+    await showKeyboard(page, KEYBOARD);
+
+    for (const part of [
+      dialog.getByRole("textbox", { name: "Page number" }),
+      dialog.getByRole("button", { name: "Cancel" }),
+      dialog.getByRole("button", { name: "Jump", exact: true }),
+    ]) {
+      await expectAboveKeyboard(part);
+    }
+    expect(await Promise.all(still.map((part) => boxOf(part)))).toEqual(before);
+  });
+
+  for (const size of IPADS) {
     test(`moves nothing for the keyboard under Jump to page at ${named(size)}`, async ({
       page,
     }) => {

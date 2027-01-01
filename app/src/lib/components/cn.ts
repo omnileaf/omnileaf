@@ -1013,6 +1013,7 @@ export const TOKEN_THEME = {
     "sheet-icon-inset",
     "sheet-inline",
     "sheet-note",
+    "sheet-over-keyboard",
     "sheet-row",
     "sheet-row-ios",
     "sheet-slider",

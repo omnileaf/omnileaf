@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-/** Covers the foot of the page as an iPhone's keyboard does, which leaves the page its height; WebKit may have scrolled that foot back into view, by as much as `scrolled`, until the page scrolls itself back. */
+/** Covers the foot of the page as an iPhone's keyboard does, which leaves the page its height; WebKit may have scrolled that foot back into view, by as much as `scrolled`. */
 export async function showKeyboard(
   page: Page,
   covered: number,
@@ -13,16 +13,20 @@ export async function showKeyboard(
         throw new Error("no visual viewport to show the keyboard in");
       }
       Object.defineProperty(visual, "height", {
+        configurable: true,
         value: document.documentElement.clientHeight - height,
       });
-      let offsetTop = top;
-      Object.defineProperty(visual, "offsetTop", { get: () => offsetTop });
-      window.scrollTo = () => {
-        offsetTop = 0;
-        visual.dispatchEvent(new Event("scroll"));
-      };
+      Object.defineProperty(visual, "offsetTop", {
+        configurable: true,
+        value: top,
+      });
       visual.dispatchEvent(new Event("resize"));
     },
     { height: covered, top: scrolled },
   );
+}
+
+/** Takes the keyboard away again. */
+export function hideKeyboard(page: Page): Promise<void> {
+  return showKeyboard(page, 0);
 }

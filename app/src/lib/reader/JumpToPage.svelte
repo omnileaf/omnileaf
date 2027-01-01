@@ -15,10 +15,7 @@
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { keepOwnForm, WindowWidth } from "#lib/page/breakpoints.ts";
   import { keepsFieldWhole } from "#lib/page/field-room.ts";
-  import {
-    followKeyboard,
-    showsFieldOverKeyboard,
-  } from "#lib/page/keyboard-inset.ts";
+  import { showsFieldOverKeyboard } from "#lib/page/keyboard-inset.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -112,14 +109,6 @@
   function keepFieldFocused(event: MouseEvent): void {
     event.preventDefault();
   }
-
-  function followsKeyboard(): (() => void) | undefined {
-    const viewport = window.visualViewport;
-    return isOpen && viewport !== null && isApple
-      ? followKeyboard(viewport, document.documentElement)
-      : undefined;
-  }
-  $effect(followsKeyboard);
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
