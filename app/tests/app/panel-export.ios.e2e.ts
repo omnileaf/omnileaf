@@ -56,8 +56,8 @@ const MENU = xpath("//*[@role='menu']");
 const inDialog = (name: string): Locator =>
   xpath(`//*[@role='dialog']//button[normalize-space()='${name}']`);
 const REVIEW_CROP = inDialog("Review crop");
-const SAVE = inDialog("Save");
-const SHARE = inDialog("Share");
+const SAVE = inDialog("Save image");
+const SHARE = inDialog("Share image");
 
 const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "strip", "zones.edges", "zones.lShape", "zones.kindle", "zones.sides"]) {
   localStorage.setItem("omnileaf.readerGuide." + key, "seen");
