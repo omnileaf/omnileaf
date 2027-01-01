@@ -1098,6 +1098,18 @@ jobs:
           path: app/test-results/
           retention-days: 7
 
+  android-gate:
+    name: android
+    needs: android
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pass only when every part passed, or none were needed
+        env:
+          RESULT: ${{ needs.android.result }}
+        run: test "$RESULT" = success || test "$RESULT" = skipped
+
   ios:
     name: ios
     needs: changes
