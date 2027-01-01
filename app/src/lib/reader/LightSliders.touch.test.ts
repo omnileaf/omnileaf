@@ -30,12 +30,7 @@ const PAST_SLOP_PX = 20;
 const onChange = vi.fn<(light: ReaderLight) => void>();
 
 interface Touch {
-  readonly type:
-    | "pointerdown"
-    | "pointermove"
-    | "pointerup"
-    | "pointercancel"
-    | "lostpointercapture";
+  readonly type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel";
   readonly across?: number;
   readonly down?: number;
   readonly pointerId?: number;
@@ -171,11 +166,7 @@ for (const { name, platform, width, height } of SCREENS) {
   test(`takes the next tap once a sheet has taken a finger from it on ${name}`, async () => {
     await open();
 
-    touch(
-      { type: "pointerdown" },
-      { type: "pointermove", down: PAST_SLOP_PX },
-      { type: "lostpointercapture", down: PAST_SLOP_PX },
-    );
+    touch({ type: "pointerdown" }, { type: "pointermove", down: PAST_SLOP_PX });
     liftElsewhere("touch");
     expect(onChange).not.toHaveBeenCalled();
     touch(

@@ -53,6 +53,9 @@ const PULLED_SHEETS = [
 ] as const;
 const PULL_PX = 50;
 const PULLED_AT = 0.5;
+/** Far enough for the sheet to take the finger, too short for the browser to start a scroll of its own. */
+const TAKEN_PX = 11;
+const ASIDE_PX = 3;
 const NEXT_TOUCHES = [
   {
     does: "a tap",
@@ -236,6 +239,29 @@ for (const { name, platform, viewport, backend, ...sheet } of PULLED_SHEETS) {
         "touches from DevTools",
       );
       test.use({ platform, viewport, backend });
+
+      test("leaves the value alone when the pull turns sideways", async ({
+        page,
+      }) => {
+        const opened = await sheet.open(page);
+        await settle(opened);
+        const slider = opened.getByRole("slider", { name: sheet.slider });
+        const value = await sliderValue(slider);
+
+        const finger = await devToolsFinger(
+          page,
+          await spotOn(slider, PULLED_AT),
+          { steps: 1 },
+        );
+        await finger.to(ASIDE_PX);
+        await finger.to(ASIDE_PX, TAKEN_PX);
+        await finger.to(SLIDE_PX, TAKEN_PX);
+        const turned = await sliderValue(slider);
+        await finger.release();
+
+        expect(turned).toBe(value);
+        expect(await sliderValue(slider)).toBe(value);
+      });
 
       for (const { does, act } of NEXT_TOUCHES) {
         test(`leaves the value alone and the slider ready for ${does}`, async ({

@@ -40,7 +40,6 @@ export class TouchSlide {
     const stops = [
       on(slider, "pointerdown", this.#land),
       on(slider, "pointermove", this.#move),
-      on(slider, "lostpointercapture", this.#lose),
     ];
     return () => {
       this.#leave();
