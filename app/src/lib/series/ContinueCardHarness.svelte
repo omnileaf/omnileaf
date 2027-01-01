@@ -17,11 +17,13 @@
     onFind = () => undefined,
     place = "pageOfPages",
     cover = { kind: "none" },
+    isWide = false,
   }: {
     overview: SeriesOverview;
     onFind?: (book: SeriesBook) => void;
     place?: ContinuePlace;
     cover?: ShownCover;
+    isWide?: boolean;
   } = $props();
 
   setSmartFeatures(new SmartFeatures(undefined));
@@ -32,7 +34,7 @@
   words={SERIES_CONTINUE_WORDS}
   {cover}
   coverUrl={() => ""}
-  isWide={false}
+  {isWide}
   {onFind}
   {place}
 />

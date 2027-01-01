@@ -10,6 +10,7 @@ export const TOKEN_THEME = {
     "brand",
     "callout",
     "caption",
+    "card-title",
     "code",
     "count",
     "cover-mark",
