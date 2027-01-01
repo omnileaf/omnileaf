@@ -1,6 +1,8 @@
 <script lang="ts">
   import { RefreshCw } from "@lucide/svelte";
 
+  import type { ClassValue } from "svelte/elements";
+
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { LibraryFolder } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -17,8 +19,13 @@
     folder,
     rescans,
     usesStandIns,
-  }: { folder: LibraryFolder; rescans: Rescans; usesStandIns: boolean } =
-    $props();
+    class: className,
+  }: {
+    folder: LibraryFolder;
+    rescans: Rescans;
+    usesStandIns: boolean;
+    class?: ClassValue;
+  } = $props();
 
   const android = androidListLook();
   const spins = $derived(rescans.isRescanning(folder));
@@ -30,7 +37,7 @@
   })}
   tooltip={m.library_rescan_folder()}
   disabled={rescans.isBusy}
-  class={["ios:max-medium:text-accent", FOLDER_ACTION]}
+  class={["ios:max-medium:text-accent", FOLDER_ACTION, className]}
   onclick={() => {
     void rescans.rescan(folder);
   }}

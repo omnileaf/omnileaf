@@ -33,6 +33,7 @@
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingsGround from "#lib/settings/SettingsGround.svelte";
   import SettingSelect from "#lib/settings/SettingSelect.svelte";
+  import { CARD_HEADING, ROWS_CARD } from "#lib/settings/setting-row-look.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
   import ValueLinkRow from "#lib/settings/ValueLinkRow.svelte";
 
@@ -46,14 +47,14 @@
   ];
   const AFTER_AN_HOUR = "hour";
   const NEVER = "never";
-  const ROW_ICON_SIZE = 18;
+  const ROW_ICON_SIZE = currentPlatform() === "linux" ? 16 : 18;
   const ANDROID_ROW_ICON_SIZE = 24;
   const ANDROID_MAIN_SWITCH =
     "my-sm rounded-android-xl bg-native-accent-soft ps-xl pe-lg py-md **:text-on-accent-soft";
   const ANDROID_MAIN_SWITCH_TITLE =
     "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title";
   const CARD = [
-    "flex flex-col overflow-hidden rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest",
+    "flex flex-col overflow-hidden rounded-card border border-border bg-card linux:border-0 linux:py-setting-card linux:shadow-card-rest",
     GROUP_PLATE,
   ];
   const FLAT_CARD = "flex flex-col";
@@ -143,7 +144,7 @@
           ? FLUSH_NOTE
           : isIos
             ? IOS_NOTE
-            : "text-detail text-muted"}
+            : "text-detail text-muted linux:text-small"}
       >
         {m.screenshot_mode_intro()}
       </p>
@@ -152,7 +153,7 @@
           ? FLAT_CARD
           : isIos
             ? IOS_PLATE
-            : [CARD, "divide-y divide-border"]}
+            : [ROWS_CARD, GROUP_PLATE]}
       >
         <SettingSwitch
           bleeds={!android.isOn}
@@ -224,27 +225,28 @@
         aria-labelledby={quicklyId}
         class={android.isOn ? FLUSH_LIST : CARD}
       >
-        <h2
-          id={quicklyId}
-          class={android.isOn
-            ? androidHeading
-            : "px-lg pbs-md pbe-xs text-small font-semibold"}
-        >
+        <h2 id={quicklyId} class={android.isOn ? androidHeading : CARD_HEADING}>
           {m.screenshot_mode_quickly()}
         </h2>
         {#if hasKeyboard}
-          <div class="flex flex-wrap items-center gap-md px-lg pbs-xs pbe-md">
+          <div
+            class="flex flex-wrap items-center gap-md px-lg pbs-xs pbe-md linux:px-xl linux:py-md"
+          >
             <span
               aria-hidden="true"
-              class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile"
+              class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile linux:bg-chip"
             >
               <Keyboard size={ROW_ICON_SIZE} />
             </span>
-            <span class="flex grow flex-col gap-2xs min-inline-none">
-              <span class="font-semibold desktop:text-callout">
+            <span
+              class="flex grow flex-col gap-2xs min-inline-none linux:gap-xs"
+            >
+              <span
+                class="font-semibold linux:font-medium desktop:text-callout linux:desktop:text-small"
+              >
                 {m.screenshot_mode_shortcut()}
               </span>
-              <span class="text-detail text-muted">
+              <span class="text-detail text-muted linux:text-small">
                 {m.screenshot_mode_shortcut_help()}
               </span>
             </span>
@@ -265,17 +267,23 @@
             </Button>
           </div>
           <div
-            class="flex items-center gap-md border-bs border-border px-lg py-md"
+            class="flex items-center gap-md border-bs border-border px-lg py-md linux:px-xl"
           >
             <span
               aria-hidden="true"
-              class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile"
+              class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile linux:bg-chip"
             >
               <AppWindow size={ROW_ICON_SIZE} />
             </span>
-            <span class="flex flex-1 flex-col gap-2xs min-inline-none">
-              <span class="font-semibold desktop:text-callout">{trayName}</span>
-              <span class="text-detail text-muted">
+            <span
+              class="flex flex-1 flex-col gap-2xs min-inline-none linux:gap-xs"
+            >
+              <span
+                class="font-semibold linux:font-medium desktop:text-callout linux:desktop:text-small"
+              >
+                {trayName}
+              </span>
+              <span class="text-detail text-muted linux:text-small">
                 {m.screenshot_mode_tray_help()}
               </span>
             </span>

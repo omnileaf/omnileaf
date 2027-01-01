@@ -116,8 +116,19 @@ test("sets Smart features in the same type as the cards above it", async ({
 
 test("stretches the tap zones across their card", async ({ page }) => {
   await page.goto("/settings/reading");
-  const card = await boxOf(page.getByRole("region", { name: "Tap zones" }));
-  const zones = await boxOf(page.getByRole("combobox", { name: "Tap zones" }));
+  const inside = await page
+    .getByRole("region", { name: "Tap zones" })
+    .evaluate((card) => {
+      const { paddingInlineStart, paddingInlineEnd } = getComputedStyle(card);
+      return (
+        card.clientWidth -
+        Number.parseFloat(paddingInlineStart) -
+        Number.parseFloat(paddingInlineEnd)
+      );
+    });
+  const zones = await boxOf(
+    page.getByRole("radiogroup", { name: "Tap zones" }),
+  );
 
-  expect(zones.width).toBeGreaterThan(card.width * 0.9);
+  expect(zones.width).toBeGreaterThan(inside * 0.99);
 });

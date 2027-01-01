@@ -84,6 +84,29 @@ test("shows the value it is given and takes the one picked from the list", async
   await expect.element(field).toHaveValue("week");
 });
 
+test.each(["linux", "android"] as const)(
+  "marks a choice written in another language with it on %s",
+  async (platform) => {
+    followCorePlatform(platform);
+    await render(NativeSelectHarness);
+    const field = page.getByRole("combobox", { name: "Rescan folders" });
+    if (platform === "android") {
+      await field.click();
+    }
+
+    const words = [...document.querySelectorAll("option, [role=option]")].map(
+      (option) => option.querySelector("span") ?? option,
+    );
+
+    expect(
+      words.map((one) => [one.textContent.trim(), one.getAttribute("lang")]),
+    ).toEqual([
+      ["Every day", null],
+      ["Every week", "en-GB"],
+    ]);
+  },
+);
+
 test("opens the app's own menu on Android and takes the choice picked there", async () => {
   followCorePlatform("android");
   await render(NativeSelectHarness);

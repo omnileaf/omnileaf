@@ -39,7 +39,7 @@
   const ANDROID_ROW =
     "flex items-center gap-native-row-gap py-native-row-block ps-native-row-start min-block-native-row-two";
   const TILE =
-    "flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile";
+    "flex shrink-0 items-center justify-center rounded-tile border border-border bg-card linux:bg-chip block-entry-tile inline-entry-tile";
   const PHONE_ROW_BUTTON =
     "native-target rounded-full text-muted block-native-button inline-native-button hover:bg-hover active:bg-pressed";
   const ROW_BUTTON =

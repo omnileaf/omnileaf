@@ -20,6 +20,7 @@
   import { IOS_PLATE } from "#lib/settings/ios-group-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import { getLibraryReturn } from "#lib/library/library-return.ts";
+  import { ROWS_CARD } from "#lib/settings/setting-row-look.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   import type { PageProps } from "./$types";
@@ -40,10 +41,10 @@
   const android = androidListLook();
   const isMacos = currentPlatform() === "macos";
   const isIos = currentPlatform() === "ios";
-  const CARD =
-    "rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest";
+  const isLinux = currentPlatform() === "linux";
+  const CARD = "rounded-card border border-border bg-card";
   const plate = $derived(
-    android.isOn ? "" : isMacos ? LIST_PLATE : isIos ? "" : CARD,
+    android.isOn || isIos || isLinux ? "" : isMacos ? LIST_PLATE : CARD,
   );
   const onPointer = $derived(isPointer(data.appInfo.platform));
 
@@ -64,7 +65,7 @@
     >
       <div class="flex flex-col gap-sm ios:gap-xl macos:gap-lg">
         <p
-          class="text-footnote text-muted ios:px-lg android:text-native-row-subtitle macos:text-native-button/native-button"
+          class="text-footnote text-muted ios:px-lg android:text-native-row-subtitle macos:text-native-button/native-button linux:text-small"
         >
           {m.adult_content_intro()}
         </p>
@@ -79,7 +80,13 @@
       <div
         data-settings-group
         role={android.isOn ? "list" : undefined}
-        class={android.isOn ? FLUSH_LIST : isIos ? IOS_PLATE : undefined}
+        class={android.isOn
+          ? FLUSH_LIST
+          : isIos
+            ? IOS_PLATE
+            : isLinux
+              ? ROWS_CARD
+              : undefined}
       >
         <div
           role={android.isOn ? "listitem" : undefined}

@@ -353,7 +353,11 @@
   <div
     class="mbs-pane-gap flex flex-col gap-sm ios:max-medium:mbs-sm android:mbs-none android:gap-none"
   >
-    <p class={android.isOn ? FLUSH_NOTE : "text-footnote text-muted ios:px-lg"}>
+    <p
+      class={android.isOn
+        ? FLUSH_NOTE
+        : "text-footnote text-muted ios:px-lg linux:text-small"}
+    >
       {#if isMac}
         {m.library_tabs_intro_mac()}
       {:else}
@@ -418,7 +422,7 @@
     </div>
   {:else}
     <section
-      class="mbs-lg rounded-card border border-border bg-card p-md linux:border-0 linux:shadow-card-rest"
+      class="mbs-lg rounded-card border border-border bg-card p-md linux:mbs-pane-gap linux:border-0 linux:px-xl linux:py-lg linux:shadow-card-rest"
     >
       <div
         class="flex flex-col gap-sm desktop:medium:grid desktop:medium:grid-cols-setting-grid desktop:medium:items-center desktop:medium:gap-x-md"

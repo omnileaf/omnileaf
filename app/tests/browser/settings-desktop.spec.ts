@@ -290,7 +290,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
 const ANDROID_LIST_GAP = 0;
 
 for (const { platform, gap } of [
-  { platform: "linux", gap: 20 },
+  { platform: "linux", gap: 24 },
   { platform: "android", gap: 24 },
 ] as const) {
   test.describe(`on ${platform}`, () => {

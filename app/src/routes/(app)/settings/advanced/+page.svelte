@@ -17,6 +17,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import { getScheduledRescansSetting } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
   import { FLUSH_LIST_HEADING } from "#lib/settings/android-flush-look.ts";
+  import { CARD_HEADING, ROWS_CARD } from "#lib/settings/setting-row-look.ts";
   import IosGroup from "#lib/settings/IosGroup.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingsGround from "#lib/settings/SettingsGround.svelte";
@@ -57,6 +58,7 @@
   const navigationHeadingId = `${undoHeadingId}-navigation`;
   const android = androidListLook();
   const isIos = currentPlatform() === "ios";
+  const isLinux = currentPlatform() === "linux";
   const androidPhone = new AndroidPhone();
   const isCheckingFolders = $derived(
     scheduledRescans.isOnFor(data.appInfo.platform),
@@ -174,22 +176,19 @@
         data-settings-group
         aria-labelledby={undoHeadingId}
         class={[
-          "flex flex-col rounded-card border border-border bg-card android:border-0 linux:border-0 linux:shadow-card-rest",
-          !android.isOn && "divide-y divide-border overflow-hidden",
+          android.isOn ? "flex flex-col rounded-card bg-card" : ROWS_CARD,
           GROUP_PLATE,
         ]}
       >
         <h2
           id={undoHeadingId}
-          class={android.isOn
-            ? FLUSH_LIST_HEADING
-            : "px-lg pbs-md pbe-xs text-small font-semibold"}
+          class={android.isOn ? FLUSH_LIST_HEADING : CARD_HEADING}
         >
           {m.advanced_undo()}
         </h2>
         {@render undoRows()}
       </section>
-      {#if !android.isOn}
+      {#if !android.isOn && !isLinux}
         {@render folderCheck(
           "rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest",
         )}

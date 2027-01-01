@@ -18,6 +18,7 @@
   import { IOS_NOTE, IOS_PLATE } from "#lib/settings/ios-group-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingsGround from "#lib/settings/SettingsGround.svelte";
+  import { ROWS_CARD } from "#lib/settings/setting-row-look.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   import type { PageProps } from "./$types";
@@ -100,7 +101,10 @@
     <div
       class={isIos
         ? IOS_PLATE
-        : "flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-card android:divide-y-0 android:overflow-visible android:border-0 android:bg-transparent linux:border-0 linux:shadow-card-rest"}
+        : [
+            ROWS_CARD,
+            "android:divide-y-0 android:overflow-visible android:border-0 android:bg-transparent",
+          ]}
     >
       {#each groups as { group, label, description } (group)}
         <SettingSwitch

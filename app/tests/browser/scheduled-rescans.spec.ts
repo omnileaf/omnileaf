@@ -28,10 +28,10 @@ function scheduledRescansSwitch(page: Page) {
 }
 
 function checksFromLibrarySettings(platform: Platform): boolean {
-  return platform === "android";
+  return platform === "android" || platform === "linux";
 }
 
-for (const platform of ["ios", "android", "linux"] as const) {
+for (const platform of ["ios", "android", "linux", "windows"] as const) {
   test.describe(`on ${platform}`, () => {
     testOnlyInItsWebview(platform);
     const told: boolean[] = [];
@@ -63,7 +63,7 @@ for (const platform of ["ios", "android", "linux"] as const) {
     }) => {
       test.skip(
         checksFromLibrarySettings(platform),
-        "Android checks folders from Settings › Library",
+        "Android and Linux check folders from Settings › Library",
       );
       await page.goto("/settings/advanced");
 
@@ -81,7 +81,7 @@ for (const platform of ["ios", "android", "linux"] as const) {
     }) => {
       test.skip(
         checksFromLibrarySettings(platform),
-        "Android checks folders from Settings › Library",
+        "Android and Linux check folders from Settings › Library",
       );
       await page.goto("/settings/advanced");
       const wasOn = IS_ON_BY_DEFAULT[platform];
@@ -104,7 +104,7 @@ for (const platform of ["ios", "android", "linux"] as const) {
     test("spans the pane in a row tall enough to touch", async ({ page }) => {
       test.skip(
         checksFromLibrarySettings(platform),
-        "Android checks folders from Settings › Library",
+        "Android and Linux check folders from Settings › Library",
       );
       await page.goto("/settings/advanced");
       const checks = scheduledRescansSwitch(page);
@@ -118,6 +118,22 @@ for (const platform of ["ios", "android", "linux"] as const) {
       expect(row.x).toBeCloseTo(pane.x, 0);
       expect(row.width).toBeCloseTo(pane.width, 0);
       expect(row.height).toBeGreaterThanOrEqual(TOUCH_TARGET);
+    });
+
+    test("offers the checks under the folders, and keeps the choice", async ({
+      page,
+    }) => {
+      test.skip(platform !== "linux", "Linux chooses them from a list");
+      await page.goto("/settings/library");
+      const checks = page.getByRole("combobox", { name: "Rescan folders" });
+      await expect(checks).toHaveValue("everyDay");
+
+      await checks.selectOption("off");
+
+      await expect.poll(() => told.at(-1)).toBe(false);
+      await page.reload();
+      await expect(checks).toHaveValue("off");
+      await expect.poll(() => told.at(-1)).toBe(false);
     });
   });
 }

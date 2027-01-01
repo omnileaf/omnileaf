@@ -8,7 +8,7 @@
   aria-label="Rescan folders"
   choices={[
     { value: "day", label: "Every day" },
-    { value: "week", label: "Every week" },
+    { value: "week", label: "Every week", lang: "en-GB" },
   ]}
   {value}
   onChoose={(picked: string) => {

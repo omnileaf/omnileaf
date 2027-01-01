@@ -34,7 +34,7 @@
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import EmptiedFolderCard from "./EmptiedFolderCard.svelte";
   import FolderReadingOrderDialog from "./FolderReadingOrderDialog.svelte";
-  import { FOLDER_ACTION } from "./folder-action-look";
+  import { FOLDER_ACTION, LINUX_FOLDER_ACTION } from "./folder-action-look";
   import { folderLocation } from "./folder-location";
   import { folderOrderOffers } from "#lib/library/folder-order-offers.ts";
   import { FolderAdding } from "./folder-adding.svelte";
@@ -106,6 +106,7 @@
 
   const width = new WindowWidth();
   const android = androidListLook();
+  const isLinux = $derived(platform === "linux");
   const isApple = $derived(platform === "ios");
   const warnsAboveFolders = $derived(
     isApple || isPhone(platform, width.current),
@@ -473,7 +474,7 @@
   <RowActionButton
     label={m.folder_order_action({ name: folderTitle(shown) })}
     tooltip={m.folder_order_title()}
-    class={["ios:max-medium:text-accent", FOLDER_ACTION]}
+    class={["ios:max-medium:text-accent", FOLDER_ACTION, LINUX_FOLDER_ACTION]}
     onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
       readingOrderAsker = event.currentTarget;
       editingReadingOrder = folder;
@@ -485,7 +486,7 @@
       <ArrowDownUp size={ACTION_ICON_SIZE} aria-hidden="true" />
     {/if}
   </RowActionButton>
-  {@render rescanButton(folder)}
+  <RescanButton {folder} {rescans} {usesStandIns} class={LINUX_FOLDER_ACTION} />
 {/snippet}
 
 {#if editingReadingOrder !== undefined}
@@ -519,7 +520,9 @@
           ? `${FLUSH_NOTE} after-worded-status:mbs-sm`
           : isApple
             ? "mbs-sm px-lg text-native-notice-body/native-notice-body"
-            : "mbs-sm px-xs text-caption",
+            : isLinux
+              ? "text-small"
+              : "mbs-sm px-xs text-caption",
       ]}
     >
       {homeHint()}

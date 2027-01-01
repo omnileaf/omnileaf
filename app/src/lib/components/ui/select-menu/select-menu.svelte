@@ -172,7 +172,10 @@
                     optionClass,
                   )}
                 >
-                  <span class={["flex-1", look.dropDownName]}>
+                  <span
+                    lang={choice.lang}
+                    class={["flex-1", look.dropDownName]}
+                  >
                     {choice.label}
                   </span>
                   <Check

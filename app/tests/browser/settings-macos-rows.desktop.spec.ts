@@ -365,8 +365,8 @@ const WIDE_LOOK = {
 };
 const LINUX_LOOK = {
   ...WIDE_LOOK,
-  cardBorder: "0px",
-  padding: "10px 16px",
+  padding: "10px 24px",
+  weight: "500",
 };
 const IPAD_LOOK = {
   cardBorder: "0px",
@@ -386,6 +386,10 @@ for (const [name, platform, viewport, look] of [
     test("keeps the Language card and the Time format radio buttons", async ({
       page,
     }) => {
+      test.skip(
+        platform === "linux",
+        "Linux lists the languages and the time formats in their rows",
+      );
       await page.goto("/settings/general");
 
       await expect(

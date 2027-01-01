@@ -114,7 +114,9 @@
       <p
         class={[
           "text-muted select-text",
-          look === "android" ? "text-native-row-subtitle" : "text-footnote",
+          look === "android"
+            ? "text-native-row-subtitle"
+            : "text-footnote linux:text-small",
         ]}
       >
         {versionLine}
@@ -198,7 +200,7 @@
         "text-center text-muted",
         look === "android"
           ? "pbs-sm text-native-row-subtitle"
-          : "px-md text-footnote ios-grouped:px-lg",
+          : "px-md text-footnote linux:text-small ios-grouped:px-lg",
       ]}
     >
       {m.about_licence()}

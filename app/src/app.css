@@ -204,6 +204,7 @@
 }
 @custom-variant closed (&[data-state="closed"]);
 @custom-variant status-empty (&:has(> [role="status"]:empty));
+@custom-variant status-holding (&:has(> [role="status"] *));
 @custom-variant status-worded (&:has(> [role="status"] > p));
 @custom-variant after-worded-status (:has(> [role="status"] > p) + &);
 @custom-variant ios-grouped (&:where([data-platform="ios"] [data-ground="grouped"] *));
@@ -692,6 +693,7 @@
   --spacing-permission-reason: 9rem;
   --spacing-setting-grid-row: 3.5rem;
   --spacing-setting-grid-pad: 0.625rem;
+  --spacing-setting-card: 0.375rem;
   --spacing-setting-control: 14.25rem;
   --spacing-phone-row: 3.5rem;
   --spacing-list-row: 0.875rem;
@@ -2112,6 +2114,16 @@
   @variant macos {
     --spacing-pane: 1.5rem;
   }
+
+  @variant linux {
+    --spacing-pane-gap: 1.5rem;
+    --spacing-pane-app-icon: 4rem;
+
+    @variant large {
+      --spacing-pane: 2rem;
+      --container-section: 46.5rem;
+    }
+  }
 }
 
 :root {
@@ -2774,6 +2786,22 @@
       var(--native-spacing-row-rule-start) +
         var(--native-spacing-row-rule-indent)
     );
+  }
+}
+
+/* Draws the lines between a Linux card's setting rows, as long as the rows' words. */
+@utility setting-rules {
+  & > * + [data-setting-row]:not(h2 + *) {
+    position: relative;
+  }
+
+  & > * + [data-setting-row]:not(h2 + *)::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: var(--spacing-xl);
+    block-size: 1px;
+    background: var(--border);
   }
 }
 

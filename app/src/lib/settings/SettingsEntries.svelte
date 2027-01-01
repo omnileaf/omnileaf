@@ -53,7 +53,7 @@
     readonly bleeds?: boolean;
   } = $props();
 
-  const ICON_SIZE = 18;
+  const ICON_SIZE = currentPlatform() === "linux" ? 16 : 18;
   const CHEVRON_SIZE = 18;
 
   const android = androidListLook();
@@ -93,7 +93,7 @@
           class={[
             "group flex items-center gap-md py-xs ps-lg pe-md transition-control min-block-phone-row hover:bg-hover active:bg-pressed",
             "touch:medium:py-none touch:medium:ps-list-row touch:medium:min-block-touch-target",
-            "desktop:py-md desktop:ps-list-row desktop:min-block-settings-row",
+            "linux:pe-lg desktop:py-md desktop:ps-list-row desktop:min-block-settings-row",
             IOS_ROW,
             IOS_PRESSED_ROW,
             entry.summary !== undefined && !isValue && IOS_TWO_LINE_ROW,
@@ -103,7 +103,7 @@
             icon={entry.icon}
             iconName={entry.iconName}
             size={ICON_SIZE}
-            tile="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile"
+            tile="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card linux:bg-chip block-entry-tile inline-entry-tile"
           />
           <span
             class={[

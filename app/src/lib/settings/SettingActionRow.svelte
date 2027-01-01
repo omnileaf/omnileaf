@@ -59,6 +59,7 @@
 </script>
 
 <button
+  data-setting-row
   bind:this={ref}
   type="button"
   {disabled}

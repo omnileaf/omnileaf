@@ -85,9 +85,9 @@ test("shows the home folder and the linked folders in Settings > Library", async
 }) => {
   await page.goto("/settings/library");
 
-  await expect(page.getByRole("region", { name: "Home folder" })).toContainText(
-    "Home folder /data/Omnileaf",
-  );
+  const home = page.getByRole("region", { name: "Home folder" });
+  await expect(home.getByRole("heading")).toHaveText("Home folder");
+  await expect(home.locator("code")).toHaveText("/data/Omnileaf");
   await expect(
     page.getByRole("region", { name: "Folders" }).getByRole("listitem"),
   ).toHaveText(["Sample Comics /media/Sample Comics"]);
@@ -354,20 +354,12 @@ test.describe("in a narrow window", () => {
   }) => {
     await page.goto("/settings/library");
     const home = page.getByRole("region", { name: "Home folder" });
-    const path = await home.getByText("/data/Omnileaf").boundingBox();
-    const change = await home
-      .getByRole("button", { name: "Change" })
-      .boundingBox();
-    const rescan = await home
-      .getByRole("button", { name: /^Rescan / })
-      .boundingBox();
+    await expect(home.locator("code")).toHaveText("/data/Omnileaf");
+    const title = await boxOf(home.getByRole("heading"));
 
-    expect(path).not.toBeNull();
-    expect(change).not.toBeNull();
-    expect(rescan).not.toBeNull();
-    if (path !== null && change !== null && rescan !== null) {
-      expect(change.y).toBeGreaterThanOrEqual(path.y + path.height);
-      expect(rescan.y).toBeGreaterThanOrEqual(path.y + path.height);
+    for (const name of ["Change", /^Rescan /]) {
+      const button = await boxOf(home.getByRole("button", { name }));
+      expect(button.y).toBeGreaterThanOrEqual(title.y + title.height);
     }
   });
 });

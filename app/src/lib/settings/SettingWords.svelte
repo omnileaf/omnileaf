@@ -10,13 +10,18 @@
 
   import { IOS_WRAPPING_WORDS } from "./ios-group-look.ts";
 
+  import {
+    LINUX_SETTING_LINE,
+    LINUX_SETTING_NAME,
+  } from "./setting-row-look.ts";
+
   export type WordsLook = "todays" | "android" | "grouped";
 
   const WORDS_LOOKS = {
     todays: {
-      words: `flex flex-1 flex-col gap-2xs min-inline-none ios-grouped:gap-none ${IOS_WRAPPING_WORDS}`,
-      label: `font-medium expanded:font-semibold ${IOS_ROW_TITLE_TYPE}`,
-      description: `text-muted text-detail ${IOS_ROW_SUBTITLE_TYPE}`,
+      words: `flex flex-1 flex-col gap-2xs min-inline-none linux:gap-xs ios-grouped:gap-none ${IOS_WRAPPING_WORDS}`,
+      label: `font-medium expanded:font-semibold ${LINUX_SETTING_NAME} ${IOS_ROW_TITLE_TYPE}`,
+      description: `text-muted text-detail ${LINUX_SETTING_LINE} ${IOS_ROW_SUBTITLE_TYPE}`,
     },
     android: {
       words: "flex flex-1 flex-col max-inline-full",

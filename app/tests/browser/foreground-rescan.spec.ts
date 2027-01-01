@@ -55,10 +55,13 @@ async function settleCommands(page: Page): Promise<void> {
   await expect.poll(() => calls.schedules.length).toBeGreaterThan(told);
 }
 
-async function openAfterTheLaunchRescan(page: Page): Promise<void> {
-  await page.goto("/settings/advanced");
+async function openAfterTheLaunchRescan(
+  page: Page,
+  section: "Advanced" | "Library" = "Advanced",
+): Promise<void> {
+  await page.goto(`/settings/${section.toLowerCase()}`);
   await expect(
-    page.getByRole("heading", { level: 1, name: "Advanced" }),
+    page.getByRole("heading", { level: 1, name: section }),
   ).toBeVisible();
   await expect.poll(() => calls.rescans).toBe(1);
 }
@@ -77,14 +80,21 @@ for (const platform of ["ios", "android", "linux"] as const) {
     test(`${RESCANS_ON_RETURN[platform] ? "rescans every folder again" : "leaves the folders alone"} when the app comes back to the screen`, async ({
       page,
     }) => {
-      await openAfterTheLaunchRescan(page);
+      await openAfterTheLaunchRescan(
+        page,
+        platform === "linux" ? "Library" : "Advanced",
+      );
 
       await leaveAndComeBack(page);
 
       if (RESCANS_ON_RETURN[platform]) {
         await expect.poll(() => calls.rescans).toBe(2);
       } else {
-        await settleCommands(page);
+        const told = calls.schedules.length;
+        await page
+          .getByRole("combobox", { name: "Rescan folders" })
+          .selectOption("off");
+        await expect.poll(() => calls.schedules.length).toBeGreaterThan(told);
         expect(calls.rescans).toBe(1);
       }
     });

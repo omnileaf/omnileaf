@@ -51,6 +51,9 @@
   const BAR =
     "hidden items-center gap-sm desktop:two-pane:-mx-pane desktop:two-pane:-mbs-page-top desktop:two-pane:flex";
   const TODAYS_BAR = `${BAR} border-be border-border desktop:two-pane:mbe-xl desktop:two-pane:px-pane desktop:two-pane:min-block-toolbar`;
+  /** Linux's trail reaches further to both sides than the page's words under it. */
+  const LINUX_TRAIL =
+    "linux:desktop:two-pane:*:first:ms-[calc(var(--spacing-lg)-var(--spacing-pane))] linux:desktop:two-pane:*:last:me-[calc(var(--spacing-lg)-var(--spacing-pane))]";
   const TITLE_BAR = `${BAR} bg-native-top-bar-scrolled shadow-native-titlebar-rule desktop:two-pane:pe-pane desktop:two-pane:ps-native-titlebar-start desktop:two-pane:min-block-native-titlebar`;
 
   const TODAYS_TITLE =
@@ -98,7 +101,7 @@
   );
 </script>
 
-<div class={hasTitleBar ? TITLE_BAR : TODAYS_BAR}>
+<div class={hasTitleBar ? TITLE_BAR : [TODAYS_BAR, LINUX_TRAIL]}>
   {#if isNested}
     <Tooltip label={backLabel}>
       {#snippet child({ props })}

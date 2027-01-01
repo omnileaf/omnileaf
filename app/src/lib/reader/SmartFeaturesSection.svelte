@@ -24,6 +24,9 @@
   import {
     DISABLED_ICON,
     DISABLED_ROW,
+    LINUX_GROUP_HEADING,
+    LINUX_SETTING_LINE,
+    LINUX_SETTING_NAME,
     TINTED,
   } from "#lib/settings/setting-row-look.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
@@ -81,11 +84,11 @@
       description: `text-caption text-muted ${IOS_SHEET_NOTE}`,
     },
     regular: {
-      section: "gap-sm",
-      heading: "font-semibold",
+      section: "gap-sm linux:gap-none",
+      heading: `font-semibold ${LINUX_GROUP_HEADING}`,
       rows: "divide-y divide-border",
-      label: `font-medium expanded:font-semibold ${IOS_ROW_TITLE_TYPE}`,
-      description: `text-detail text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
+      label: `font-medium expanded:font-semibold ${LINUX_SETTING_NAME} ${IOS_ROW_TITLE_TYPE}`,
+      description: `text-detail text-muted ${LINUX_SETTING_LINE} ${IOS_ROW_SUBTITLE_TYPE}`,
     },
     flat: {
       section: "",
@@ -107,6 +110,7 @@
     small: TODAYS_SWITCH_ROW,
     regular: {
       ...TODAYS_SWITCH_ROW,
+      words: `${TODAYS_SWITCH_ROW.words} linux:gap-xs`,
       label: LOOKS.regular.label,
       line: LOOKS.regular.description,
     },

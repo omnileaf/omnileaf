@@ -40,7 +40,8 @@
     ImportProgress,
     PendingImport,
   } from "./followed-imports.svelte.ts";
-  import { FOLDER_ACTION } from "./folder-action-look";
+  import { FOLDER_ACTION, LINUX_FOLDER_ACTION } from "./folder-action-look";
+  import { CARD_HEADING } from "#lib/settings/setting-row-look.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { folderLocation } from "./folder-location";
   import { folderTitle, type ShownFolder } from "./folder-title";
@@ -380,7 +381,7 @@
   <RowActionButton
     label={m.library_remove_folder_label({ name })}
     tooltip={m.library_remove_folder()}
-    class={FOLDER_ACTION}
+    class={[FOLDER_ACTION, !android.isOn && isInCard && LINUX_FOLDER_ACTION]}
     onclick={() => {
       removeWithUndo(folder);
     }}
@@ -499,7 +500,7 @@
   {#if isInCard && folders.list.kind === "loaded" && shownFolders.length === 0 && !hasPending}
     <p
       class={[
-        "px-lg pbe-xs",
+        "px-lg pbe-xs linux:px-xl",
         android.isOn ? "text-native-row-subtitle text-muted" : "text-body",
       ]}
     >
@@ -529,7 +530,7 @@
         />
       </div>
     {:else}
-      <div class="px-lg pbs-sm pbe-md">
+      <div class="px-lg pbs-sm pbe-md linux:px-xl">
         <AddFolderButton
           bind:element={addButton}
           {adding}
@@ -556,7 +557,7 @@
         : isHeadedAbove
           ? IOS_GROUP
           : [
-              "flex flex-col overflow-hidden rounded-card border border-border bg-card linux:border-0 linux:shadow-card-rest",
+              "flex flex-col overflow-hidden rounded-card border border-border bg-card linux:border-0 linux:py-setting-card linux:shadow-card-rest",
               GROUP_PLATE,
             ]
       : isInPlate
@@ -572,7 +573,7 @@
           ? FLUSH_HEADING
           : isHeadedAbove
             ? IOS_GROUP_HEADING
-            : "px-lg pbs-md pbe-xs text-small font-semibold"
+            : CARD_HEADING
         : "sr-only"}
     >
       {m.library_settings_folders()}
@@ -626,7 +627,11 @@
       {usesStandIns}
       focusAfter={() => (addButton ?? foldersHeading)?.focus()}
     />
-    <div class={isInCard ? "mbs-sm android:status-empty:mbs-none" : "contents"}>
+    <div
+      class={isInCard
+        ? "mbs-sm linux:mbs-none android:status-empty:mbs-none linux:status-holding:mbs-sm"
+        : "contents"}
+    >
       <FolderNotice
         {adding}
         {usesStandIns}

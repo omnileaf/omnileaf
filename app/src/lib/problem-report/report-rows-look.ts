@@ -10,7 +10,7 @@ export type ReportRowsLook = "flush" | "card";
 export const TILE_ICON_SIZE = 16;
 
 export const ICON_TILE =
-  "flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile";
+  "flex shrink-0 items-center justify-center rounded-tile border border-border bg-card linux:bg-chip block-entry-tile inline-entry-tile";
 
 export const REPORT_LISTS = {
   flush: FLUSH_LIST,

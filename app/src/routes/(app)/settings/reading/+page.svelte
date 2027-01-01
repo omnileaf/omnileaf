@@ -32,6 +32,7 @@
     type SwipeAction,
     swipeChoicesOn,
   } from "#lib/series/swipe-actions.svelte.ts";
+  import LongStripSpeedRow from "#lib/reader/LongStripSpeedRow.svelte";
   import SmartFeaturesSection from "#lib/reader/SmartFeaturesSection.svelte";
   import TapGuideReplay from "#lib/reader/TapGuideReplay.svelte";
   import TapGuideSwitch from "#lib/reader/TapGuideSwitch.svelte";
@@ -50,6 +51,8 @@
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
   import {
     CARD_SWITCH,
+    LINUX_GROUP_HEADING,
+    LINUX_SETTING_NAME,
     SETTING_CARD,
     SWITCH_CARD,
   } from "#lib/settings/setting-row-look.ts";
@@ -77,6 +80,8 @@
   const width = new WindowWidth();
   const android = androidListLook();
   const isIos = currentPlatform() === "ios";
+  const isLinux = currentPlatform() === "linux";
+  const GROUP_TITLE = `font-semibold ${LINUX_GROUP_HEADING}`;
   const cardRow = $derived(android.isOn || isIos ? "" : CARD_SWITCH);
   const isAndroid = currentPlatform() === "android";
   const isOnPhone = $derived(isPhone(currentPlatform(), width.current));
@@ -240,7 +245,7 @@
           ? FLUSH_NOTE
           : isIos
             ? IOS_NOTE
-            : "text-detail text-muted"}
+            : "text-detail text-muted linux:text-small"}
       >
         {m.reading_defaults_intro()}
       </p>
@@ -273,9 +278,13 @@
         </IosGroup>
       {:else}
         <section
-          class="flex flex-col gap-sm rounded-card border border-border bg-card p-list-row expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md linux:border-0 linux:shadow-card-rest"
+          class="flex flex-col gap-sm rounded-card border border-border bg-card p-list-row expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md linux:border-0 linux:px-xl linux:py-lg linux:shadow-card-rest"
         >
-          <label id="{modeId}-label" for={modeId} class="font-semibold">
+          <label
+            id="{modeId}-label"
+            for={modeId}
+            class={["font-semibold", LINUX_SETTING_NAME]}
+          >
             {m.reading_mode_new_series()}
           </label>
           <NativeSelect
@@ -287,7 +296,10 @@
             choices={newSeriesChoices}
             onChoose={chooseNewSeriesMode}
           />
-          <p id="{modeId}-help" class="col-span-full text-footnote text-muted">
+          <p
+            id="{modeId}-help"
+            class="col-span-full text-footnote text-muted linux:text-small"
+          >
             {m.reading_mode_new_series_help()}
           </p>
         </section>
@@ -310,10 +322,13 @@
       </IosGroup>
     {:else}
       <section aria-labelledby={tapZonesId} class={SWITCH_CARD}>
-        <h2 id={tapZonesId} class="font-semibold">{m.reader_tap_zones()}</h2>
+        <h2 id={tapZonesId} class={GROUP_TITLE}>{m.reader_tap_zones()}</h2>
         <TapZoneSettings settings={defaults} labelledBy={tapZonesId} />
         {@render guideRows()}
         {@render switches()}
+        {#if isLinux}
+          <LongStripSpeedRow settings={defaults} />
+        {/if}
       </section>
     {/if}
     {#if android.isOn}
@@ -360,7 +375,7 @@
       </IosGroup>
     {:else}
       <section aria-labelledby={endId} class={SWITCH_CARD}>
-        <h2 id={endId} class="font-semibold">{m.reader_end_of_book()}</h2>
+        <h2 id={endId} class={GROUP_TITLE}>{m.reader_end_of_book()}</h2>
         {@render skipSwitch()}
       </section>
     {/if}
@@ -386,7 +401,7 @@
       </IosGroup>
     {:else}
       <section aria-labelledby={swipesId} class={SWITCH_CARD}>
-        <h2 id={swipesId} class="font-semibold">{m.reading_swipes()}</h2>
+        <h2 id={swipesId} class={GROUP_TITLE}>{m.reading_swipes()}</h2>
         <p id="{swipesId}-hint" class="text-footnote text-muted">
           {m.reading_swipes_help()}
         </p>

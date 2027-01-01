@@ -101,7 +101,7 @@
                   {:else}
                     <ItemMedia
                       class={[
-                        "rounded-tile bg-accent-soft text-accent block-tile inline-tile ios:rounded-settings-chip-ios ios:text-reader-white ios:block-settings-chip-ios ios:inline-settings-chip-ios android:rounded-full android:bg-accent-soft android:text-accent android:block-settings-chip android:inline-settings-chip desktop:text-foreground",
+                        "rounded-tile bg-accent-soft text-accent block-tile inline-tile ios:rounded-settings-chip-ios ios:text-reader-white ios:block-settings-chip-ios ios:inline-settings-chip-ios android:rounded-full android:bg-accent-soft android:text-accent android:block-settings-chip android:inline-settings-chip desktop:text-foreground linux:desktop:bg-accent/12 linux:desktop:text-accent",
                         IOS_CHIPS[section.chip],
                       ]}
                     >
