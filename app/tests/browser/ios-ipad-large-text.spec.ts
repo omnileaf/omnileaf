@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import {
+  boxOf,
   expect,
   LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
@@ -133,6 +134,38 @@ for (const [device, viewport] of Object.entries({ ...UPRIGHT, ...WINDOWS })) {
       );
 
       expect(new Set(tops).size).toBe(1);
+    });
+  });
+}
+
+for (const [device, viewport] of Object.entries(WINDOWS)) {
+  test.describe(`${device} with the largest text`, () => {
+    test.use({ viewport, screen: viewport });
+
+    test("keeps the name over the list of settings whole", async ({ page }) => {
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await page.goto("/settings/general");
+      const name = page
+        .getByRole("main")
+        .locator("p", { hasText: /^Settings$/u });
+      await expect(name).toBeVisible();
+
+      expect(await isCut(name)).toBe(false);
+    });
+
+    test("keeps Back clear of the tab bar on a page inside a section", async ({
+      page,
+    }) => {
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await page.goto("/settings/library/tabs");
+      const [back, bar] = await Promise.all([
+        boxOf(page.getByRole("link", { name: "Back to Library" })),
+        boxOf(page.getByRole("navigation", { name: "Main" })),
+      ]);
+
+      expect(back.x + back.width <= bar.x || back.y >= bar.y + bar.height).toBe(
+        true,
+      );
     });
   });
 }

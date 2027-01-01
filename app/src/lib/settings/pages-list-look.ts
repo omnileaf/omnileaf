@@ -47,7 +47,7 @@ const LINUX_LOOK: PagesListLook = {
 
 const IPAD_LOOK: PagesListLook = {
   ...TODAYS_LOOK,
-  caption: `mbs-top-tab-bar-row mbe-xs px-md ${NATIVE_TOP_BAR.largeTitle}`,
+  caption: `mbs-top-tab-bar-row mbe-xs px-md wrap-anywhere ${NATIVE_TOP_BAR.largeTitle}`,
   problems: "",
 };
 

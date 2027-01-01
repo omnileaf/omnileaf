@@ -1583,6 +1583,9 @@
     --spacing-section-search: calc(12.5rem * var(--shown-text-scale));
     --spacing-section-search-narrowest: calc(9rem * var(--shown-text-scale));
     --container-segmented-touch: calc(30rem * var(--shown-text-scale));
+    --spacing-settings-list-widest: calc(
+      17rem * min(var(--shown-text-scale), 1.25)
+    );
   }
 
   @variant macos {
