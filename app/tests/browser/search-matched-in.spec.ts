@@ -170,7 +170,7 @@ test.describe(
 );
 
 const LONG_CHAPTER_TITLE =
-  "Harbour Gate at Night, or How the Keeper of the Last Lantern Learned to Wait for the Morning Tide";
+  "Harbour Gate at Night, or How the Keeper of the Last Lantern Learned to Wait for the Morning Tide and to Sleep Through the Sound of Every Ship That Came Home Before It";
 const FOUND_BY_CHAPTER: Wire<FoundSeries>[] = [
   {
     series: { ...FIRST, bookCount: 8, volumeCount: 8 },
