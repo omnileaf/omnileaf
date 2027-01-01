@@ -435,9 +435,10 @@
       return;
     }
     const settle = flight.kind === "cut" ? land : launch;
-    const isCaughtMidway =
-      flight.kind === "slide" && flight.start === "inMotion";
-    if (isTargetReady || isCaughtMidway || flight.isLetGo) {
+    const slidesOnAtOnce =
+      flight.kind === "slide" &&
+      (flight.start === "inMotion" || flight.isLetGo);
+    if (isTargetReady || slidesOnAtOnce) {
       untrack(settle);
       return;
     }

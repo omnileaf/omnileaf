@@ -617,6 +617,37 @@ async function expectSwipeToGoOnAtOnce(
   await expect(loadingSaid(page)).toHaveText([`Loading page ${String(to)}`]);
 }
 
+test(
+  "keeps a page on screen after quick swipes past pages that are all still on their way",
+  { tag: "@native" },
+  async ({ page }) => {
+    const swipes = 3;
+    await openBookOnAPausedClock(
+      page,
+      { pageTurn: "slide" },
+      {
+        pageArrives: (index) =>
+          index >= 14 && index < 14 + swipes
+            ? new Promise(() => undefined)
+            : Promise.resolve(),
+      },
+    );
+    await slowSlides(page);
+
+    for (let swiped = 0; swiped < swipes; swiped += 1) {
+      await dragBy(page, -DRAG_PX);
+      await page.mouse.up();
+    }
+
+    await page.clock.runFor(LONGEST_DECODE_WAIT_MS - 1);
+    await expect(anyPage(page, 14)).toBeInViewport();
+    await expect(anyPage(page, 14)).toBeVisible();
+    await page.clock.runFor(1);
+    await expect(anyPage(page, 14)).not.toBeInViewport();
+    await expectOnPage(page, 14 + swipes);
+  },
+);
+
 const DRAGS = [
   { turn: "next", to: 15, drag: -DRAG_PX, side: RIGHT },
   { turn: "previous", to: 13, drag: DRAG_PX, side: LEFT },
