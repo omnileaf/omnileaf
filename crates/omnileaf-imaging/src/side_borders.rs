@@ -55,11 +55,15 @@ struct PixelBorders {
 
 pub fn measure_side_borders(page: &[u8]) -> Result<PageSideBorders, ImagingError> {
     let source = Source::probe(page)?;
-    let resolution = match source.format {
-        ImageFormat::Jpeg => Resolution::JpegBlocks,
-        ImageFormat::Png | ImageFormat::Webp => Resolution::Full,
+    let decoded = source.decode(match source.format {
+        ImageFormat::Jpeg => SMALLEST_DECODE,
+        ImageFormat::Png | ImageFormat::Webp => source.size,
+    })?;
+    let resolution = if decoded.size == source.size {
+        Resolution::Full
+    } else {
+        Resolution::JpegBlocks
     };
-    let decoded = source.decode(resolution.decoded_at_least(source.size))?;
     let damaged = || ImagingError::Damaged {
         format: source.format,
     };
@@ -134,13 +138,6 @@ impl CellBorders {
 }
 
 impl Resolution {
-    fn decoded_at_least(self, page: Size) -> Size {
-        match self {
-            Self::Full => page,
-            Self::JpegBlocks => SMALLEST_DECODE,
-        }
-    }
-
     const fn decoded_cell_edge(self) -> usize {
         match self {
             Self::Full => CELL_EDGE,
