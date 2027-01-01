@@ -932,6 +932,8 @@
     isOriginalFit && (paged?.canPanAcross() ?? false),
   );
   const isPinched = $derived(isZoomedIn(viewportScale));
+  /** Whether the browser's pinch began on a framed page, whose frame it then leaves alone. */
+  let isFramePinched = $state(false);
   const isPagePanning = $derived(isPinched || zoom > 1);
   /** A touch browser's pinch carries the bars off the glass with everything else, and only the ends of a strip bring them back. */
   const hasBarsOffTheGlass = $derived(isPinched && !isPointer(platform));
@@ -1165,7 +1167,7 @@
     showsGuidance ? book.pages[turner.shown]?.path : undefined,
   );
   const canFramePage = $derived(
-    !isPagePanning &&
+    (!isPagePanning || (isFramePinched && zoom <= 1)) &&
       !isSliderHeld &&
       look.fit === "screen" &&
       crop === "whole" &&
@@ -2719,13 +2721,13 @@
       !isWaitingForSplitImage &&
       !isFramed,
   );
-  /** Android's browser pinch enlarges whatever lies over a page too, even a sheet still closing, so it is locked away unless a strip or a framed page needs it with nothing open over it, and a page it unframed keeps it until it is let go. */
+  /** Android's browser pinch enlarges whatever lies over a page too, even a sheet still closing, so it is locked away unless a strip or a framed page needs it with nothing open over it. */
   const takesBrowserPinch = $derived(
     platform !== "android" ||
       (!isOffPages &&
         !controls.isHeld &&
         !isSpeedOpen &&
-        (isStripShown || isFramed || (isPinched && showsGuidance))),
+        (isStripShown || isFramed)),
   );
 
   $effect(() => {
@@ -3355,6 +3357,9 @@
   onMount(() => {
     const viewport = window.visualViewport;
     const followScale = (): void => {
+      if (!isPinched) {
+        isFramePinched = isFramed;
+      }
       viewportScale = viewport?.scale ?? viewportScale;
     };
     followScale();
