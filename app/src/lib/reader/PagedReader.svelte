@@ -3273,7 +3273,7 @@
   onNavigate(({ to, complete, shallow }) => {
     if (!shallow) {
       if (platform === "android" && canShrinkAway() && readerScreen !== null) {
-        bookLift.leave(readerScreen);
+        bookLift.leave(readerScreen, book.id);
       }
       readerReturns.bookLeft(
         book.id,

@@ -2065,3 +2065,34 @@ test.each([
       .not.toBeInTheDocument();
   },
 );
+
+test("draws only as many items at first as it is told to, and all the screen holds before they are seen", async () => {
+  const target = document.createElement("div");
+  document.body.append(target);
+  const grid = mount(VirtualGrid<Sample>, {
+    target,
+    props: {
+      items: samples(TEN_THOUSAND),
+      key: (sample: Sample) => sample.id,
+      label: LABEL,
+      isComplete: true,
+      cell,
+      class: "grid-cols-4 gap-lg",
+      itemsBeforeMeasuring: COLUMNS,
+    },
+  });
+  onTestFinished(async () => {
+    await unmount(grid);
+    target.remove();
+  });
+  flushSync();
+  const drawnAtFirst = target.querySelectorAll("li").length;
+
+  await settled();
+
+  const bottoms = [...target.querySelectorAll("li")].map(
+    (item) => item.getBoundingClientRect().bottom,
+  );
+  expect(drawnAtFirst).toBe(COLUMNS);
+  expect(Math.max(...bottoms)).toBeGreaterThanOrEqual(window.innerHeight);
+});

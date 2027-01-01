@@ -42,6 +42,7 @@ interface Lifted {
 }
 
 interface LeftPage {
+  readonly book: string;
   readonly page: HTMLImageElement;
   readonly box: Box;
 }
@@ -194,6 +195,11 @@ export class BookLift {
     return this.#lifted !== undefined;
   }
 
+  /** The book whose page waits to shrink into its cover on the next screen. */
+  get bookLeft(): string | undefined {
+    return this.#left?.book;
+  }
+
   /** Takes the cover a book is being opened from, which the reader then draws over its page until that is there. */
   open(screen: HTMLElement, navigation: OnNavigate): void {
     this.stop();
@@ -285,7 +291,7 @@ export class BookLift {
   }
 
   /** Notes the page a book is left on, when it can be seen whole and as it is. */
-  leave(reader: ParentNode): void {
+  leave(reader: ParentNode, book: string): void {
     this.stop();
     const pages = [
       ...reader.querySelectorAll<HTMLImageElement>(PAGE_ART),
@@ -303,7 +309,7 @@ export class BookLift {
     ) {
       return;
     }
-    this.#left = { page, box };
+    this.#left = { book, page, box };
   }
 
   /** Shrinks the page just left into the book's cover on the screen gone back to, which may still have some way to scroll, and says whether that cover is there to shrink into. */
