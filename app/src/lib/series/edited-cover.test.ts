@@ -129,26 +129,30 @@ test("goes back to the cover before any picture once the picture is gone, and of
   ]);
 });
 
-test("goes back to the cover before any placed one once a placed page is gone", async () => {
-  const { cover, editing, show } = editedCover({ hasChosenCover: true });
-  cover.useOriginal();
-  for (const path of ["pages/1", "pages/2"]) {
-    const source = {
-      kind: "page",
-      path: path as CoverPage["path"],
-      startsAt: "left",
-    } as const;
-    await cover.change.set(placedCover(source, SIZE, WHOLE));
-  }
+test.each([
+  { refused: "pageGone", said: "Couldn’t change the cover. Try again." },
+  { refused: "pageUnsupported", said: "This page can’t be used as a cover." },
+] as const)(
+  "goes back to the cover before any placed one after $refused",
+  async ({ refused, said }) => {
+    const { cover, editing, show } = editedCover({ hasChosenCover: true });
+    cover.useOriginal();
+    for (const path of ["pages/1", "pages/2"]) {
+      const source = {
+        kind: "page",
+        path: path as CoverPage["path"],
+        startsAt: "left",
+      } as const;
+      await cover.change.set(placedCover(source, SIZE, WHOLE));
+    }
 
-  cover.pageGone();
+    cover[refused]();
 
-  expect(editing.draft.cover).toBe("original");
-  expect(editing.draft.title).toBe("The Harbour Gate");
-  expect(show.mock.calls.map(([{ title }]) => title)).toEqual([
-    "Couldn’t change the cover. Try again.",
-  ]);
-});
+    expect(editing.draft.cover).toBe("original");
+    expect(editing.draft.title).toBe("The Harbour Gate");
+    expect(show.mock.calls.map(([{ title }]) => title)).toEqual([said]);
+  },
+);
 
 test("lets go of every picture picked once the details are closed", async () => {
   const { cover, forgotten } = editedCover();

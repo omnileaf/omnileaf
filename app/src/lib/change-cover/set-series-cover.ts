@@ -16,6 +16,8 @@ function outcomeOf(refusal: IpcErrorCode): CoverOutcome {
       return "pictureGone";
     case "coverPageGone":
       return "pageGone";
+    case "coverPageUnsupported":
+      return "pageUnsupported";
     default:
       return "failed";
   }

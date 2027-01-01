@@ -44,6 +44,8 @@ export type DetailsSaved =
   | { readonly kind: "pictureGone" }
   /** The book of the page placed as the cover is another than it was. */
   | { readonly kind: "pageGone" }
+  /** No cover can be made of the kind of picture the page placed is. */
+  | { readonly kind: "pageUnsupported" }
   | { readonly kind: "saved" }
   | { readonly kind: "savedEarlierDraft" };
 
@@ -118,6 +120,9 @@ export async function saveDetails(
     }
     if (refusal === "coverPageGone") {
       return { kind: "pageGone" };
+    }
+    if (refusal === "coverPageUnsupported") {
+      return { kind: "pageUnsupported" };
     }
     return {
       kind: "failed",

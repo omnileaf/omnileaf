@@ -175,6 +175,8 @@
       cover.pictureGone();
     } else if (saved.kind === "pageGone") {
       cover.pageGone();
+    } else if (saved.kind === "pageUnsupported") {
+      cover.pageUnsupported();
     } else if (saved.kind === "failed") {
       sayFailure(saved.said, sent);
     } else if (sent !== editing) {

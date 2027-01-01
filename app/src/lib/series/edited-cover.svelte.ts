@@ -43,7 +43,7 @@ export class EditedCover {
   readonly #offerUndo: (offer: UndoOffer) => void;
   /** The cover to go back to when a picture placed over it is let go. */
   #beforePictures: DraftCover;
-  /** The cover to go back to when the book of a page placed over it changed. */
+  /** The cover to go back to when a page placed over it can't be kept. */
   #beforePlaced: DraftCover;
   #pictures: readonly PickedPicturePath[] = [];
   /** The cover of the series' own files, once it is known. */
@@ -131,8 +131,12 @@ export class EditedCover {
 
   /** Goes back to the cover there was before any was placed, as the page placed is no longer in its book. */
   pageGone(): void {
-    this.#draw(this.#beforePlaced);
-    noticeFailure(this.#notices, m.cover_change_failed(), MAY_LAPSE);
+    this.#leavePlaced(m.cover_change_failed());
+  }
+
+  /** Goes back to the cover there was before any was placed, as no cover can be made of the page placed. */
+  pageUnsupported(): void {
+    this.#leavePlaced(m.cover_page_unsupported());
   }
 
   /** Lets go of every picture picked, once the details are closed. */
@@ -160,6 +164,11 @@ export class EditedCover {
       }
     }
     this.#draw(cover);
+  }
+
+  #leavePlaced(said: string): void {
+    this.#draw(this.#beforePlaced);
+    noticeFailure(this.#notices, said, MAY_LAPSE);
   }
 
   #draw(cover: DraftCover): void {

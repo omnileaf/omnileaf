@@ -340,6 +340,27 @@ test("leaves a page placed from elsewhere once it is gone", async () => {
   expect(show).toHaveBeenCalledOnce();
 });
 
+test("goes back to the pages from one no cover can be made of, and says so", async () => {
+  const coverPages = vi
+    .fn<FakeBackend["coverPages"]>()
+    .mockReturnValue({ kind: "listed", pages: [PAGE], readingDirection: null });
+  const { change, show } = started(
+    { coverPages },
+    { outcome: "pageUnsupported" },
+  );
+  await change.chooseBook();
+  await change.choosePage(book(1));
+  change.placePage("pages/1" as PagePath);
+
+  await change.set(placing(change));
+
+  expect(kinds(change)).toEqual(["sheet", "books", "pages"]);
+  expect(coverPages).toHaveBeenCalledOnce();
+  expect(show.mock.calls.map(([{ title }]) => title)).toEqual([
+    "This page can’t be used as a cover.",
+  ]);
+});
+
 test("puts the original back at once from the sheet", async () => {
   const { change, set } = started();
 
@@ -349,24 +370,31 @@ test("puts the original back at once from the sheet", async () => {
   expect(kinds(change)).toEqual([]);
 });
 
-test("says so when a book's pages can't be read, and stays on the books", async () => {
-  const { change, show } = started({
-    coverPages: () => {
-      throw new CommandFailure({
-        code: "internal",
-        message: "the book could not be read",
-      });
-    },
-  });
-  await change.chooseBook();
+test.each([
+  { code: "bookUnreadable", said: "This book couldn’t be opened" },
+  {
+    code: "bookTookTooLong",
+    said: "Couldn’t open this book. Try again later.",
+  },
+  { code: "coverPageGone", said: "Couldn’t open this book. Try again later." },
+  { code: "internal", said: "Couldn’t open this book. Try again later." },
+] as const)(
+  "stays on the books when a book's pages can't be listed for $code",
+  async ({ code, said }) => {
+    const { change, show } = started({
+      coverPages: () => {
+        throw new CommandFailure({ code, message: "not listed" });
+      },
+    });
+    await change.chooseBook();
 
-  await change.choosePage(book(1));
+    await change.choosePage(book(1));
 
-  expect(kinds(change)).toEqual(["sheet", "books"]);
-  expect(show.mock.calls.map(([{ title }]) => title)).toEqual([
-    "This book couldn’t be opened",
-  ]);
-});
+    expect(kinds(change)).toEqual(["sheet", "books"]);
+    expect([...change.away]).toEqual([]);
+    expect(show.mock.calls.map(([{ title }]) => title)).toEqual([said]);
+  },
+);
 
 test("goes back to the pages from one that doesn't show, and says so", async () => {
   const { change, show } = started();

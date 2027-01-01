@@ -515,6 +515,30 @@ test.describe(
       await expect.poll(() => isUncovered(notice)).toBe(true);
     });
 
+    test("goes back to the pages from one no cover can be made of", async ({
+      context,
+    }) => {
+      const { page } = await openCoverPhone(context, () => ({
+        changeSeriesCover: () => {
+          throw new CommandFailure({
+            code: "coverPageUnsupported",
+            message: "no cover can be drawn from that kind of page",
+          });
+        },
+      }));
+      const placer = await placePage(page, 3);
+
+      await placer.getByRole("button", { name: "Set cover" }).tap();
+
+      const pages = coverPage(page, "Choose a page");
+      await expect(
+        pages.getByRole("button", { name: "Page 1", exact: true }),
+      ).toBeVisible();
+      const notice = page.getByText("This page can’t be used as a cover.");
+      await expect(notice).toBeVisible();
+      await expect.poll(() => isUncovered(notice)).toBe(true);
+    });
+
     test("closes once its series is no longer shown", async ({ context }) => {
       const shown = { isGone: false };
       const { page } = await openCoverPhone(context, (backend) => ({

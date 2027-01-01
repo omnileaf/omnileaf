@@ -156,6 +156,7 @@ test("asks for the original cover once an edited one is taken back", async () =>
 test.each([
   { code: "pickedPictureGone", kind: "pictureGone" },
   { code: "coverPageGone", kind: "pageGone" },
+  { code: "coverPageUnsupported", kind: "pageUnsupported" },
 ])("tells $code from every other refusal", async ({ code, kind }) => {
   save.mockRejectedValueOnce({ code, message: "gone" });
   const details = withCover(PLACED);

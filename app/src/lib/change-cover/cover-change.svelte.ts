@@ -1,3 +1,4 @@
+import { isCoreFailure } from "#lib/errors/core-failure.ts";
 import { reportFailure } from "#lib/errors/report-failure.ts";
 import {
   commands,
@@ -38,7 +39,8 @@ export interface CoverSeries {
   readonly direction: ReadingDirection;
 }
 
-export type CoverOutcome = "set" | "pictureGone" | "pageGone" | "failed";
+export type CoverOutcome =
+  "set" | "pictureGone" | "pageGone" | "pageUnsupported" | "failed";
 
 /** Sets the cover placed, or the files' own again. */
 export type SetCover = (
@@ -148,9 +150,17 @@ export class CoverChange {
     this.steps = before;
     if (listed?.status === "ok") {
       this.away = [...this.away, book.id];
-    } else {
-      noticeFailure(this.#notices, m.reader_unreadable(), MAY_LAPSE);
+      return;
     }
+    const isDamaged =
+      listed?.status === "error" &&
+      isCoreFailure(listed.error) &&
+      listed.error.code === "bookUnreadable";
+    noticeFailure(
+      this.#notices,
+      isDamaged ? m.reader_unreadable() : m.reader_failed(),
+      MAY_LAPSE,
+    );
   }
 
   /** A wide page starts on the side its book is read from, else on the one its series is. */
@@ -242,6 +252,10 @@ export class CoverChange {
         return;
       case "pageGone":
         await this.#choosePageAgain();
+        return;
+      case "pageUnsupported":
+        this.goBack();
+        noticeFailure(this.#notices, m.cover_page_unsupported(), MAY_LAPSE);
         return;
       case "failed":
         this.hasFailed = true;
