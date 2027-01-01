@@ -18,6 +18,7 @@ import {
   framesPassed,
   MEDIUM_MIN_WIDTH,
   onPlatform,
+  settle,
   sidewaysOverflow,
   targetOf,
   test,
@@ -1800,6 +1801,7 @@ test.describe("on Android", () => {
     });
     await openSeries(page);
     await pickBooks(page, 4);
+    await settle(selectedBooks(page));
     const barTop = (await boxOf(selectedBooks(page))).y;
 
     const all = shown(page, "All");
