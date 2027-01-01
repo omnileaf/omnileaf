@@ -42,7 +42,7 @@ enum ShowStyleError: LocalizedError {
   }
 }
 
-@MainActor private var pageInPlace: NSKeyValueObservation?
+@MainActor private var pageInPlace: [NSKeyValueObservation] = []
 
 final class SystemBarsPlugin: Plugin {
   private let boldText = MainActor.assumeIsolated {
@@ -128,18 +128,35 @@ private func fillScreen(_ webview: WKWebView) {
   webview.frame = frame
 }
 
-/// WebKit scrolls the whole page up for a field under an iPhone's keyboard, which takes the page's top off the screen, where the page lifts the field over the keyboard itself.
+/// WebKit scrolls the whole page up for a field under an iPhone's keyboard, which takes the page's top off the screen, where the page lifts the field over the keyboard itself, so the page moves no further than what it holds.
 @MainActor
-private func keepPageInPlace(_ scrollView: UIScrollView) -> NSKeyValueObservation? {
+private func keepPageInPlace(_ scrollView: UIScrollView) -> [NSKeyValueObservation] {
   guard UIDevice.current.userInterfaceIdiom == .phone else {
-    return nil
+    return []
   }
-  return scrollView.observe(\.contentOffset) { scrollView, _ in
-    MainActor.assumeIsolated {
-      if scrollView.contentOffset != .zero {
-        scrollView.contentOffset = .zero
-      }
-    }
+  return [
+    scrollView.observe(\.contentOffset) { scrollView, _ in
+      MainActor.assumeIsolated { putBackInPlace(scrollView) }
+    },
+    scrollView.observe(\.contentSize) { scrollView, _ in
+      MainActor.assumeIsolated { putBackInPlace(scrollView) }
+    },
+  ]
+}
+
+/// A scroll view rounds its offset to the screen's own pixels, so less than this is no move to put back.
+private let leastMove = 0.5
+
+@MainActor
+private func putBackInPlace(_ scrollView: UIScrollView) {
+  let room = CGSize(
+    width: max(0, scrollView.contentSize.width - scrollView.bounds.width),
+    height: max(0, scrollView.contentSize.height - scrollView.bounds.height))
+  let offset = scrollView.contentOffset
+  let inPlace = CGPoint(
+    x: min(max(0, offset.x), room.width), y: min(max(0, offset.y), room.height))
+  if abs(offset.x - inPlace.x) > leastMove || abs(offset.y - inPlace.y) > leastMove {
+    scrollView.contentOffset = inPlace
   }
 }
 

@@ -9,10 +9,17 @@ import {
 class FakeViewport extends EventTarget {
   height: number;
   offsetTop = 0;
+  scale = 1;
 
   constructor(height: number) {
     super();
     this.height = height;
+  }
+
+  pinchTo(scale: number): void {
+    this.scale = scale;
+    this.height = root.clientHeight / scale;
+    this.dispatchEvent(new Event("resize"));
   }
 
   moveTo(height: number, offsetTop: number): void {
@@ -61,6 +68,31 @@ test("names the keyboard's height, and how much of it the page's foot is still u
     { inset: "0px", height: "0px" },
     { inset: "", height: "" },
   ]);
+});
+
+test.each([
+  { zoom: "twice its size", scale: 2 },
+  { zoom: "a hair over its size, where a pinch out may end", scale: 1.005 },
+])("takes no keyboard for a page pinched to $zoom", ({ scale }) => {
+  const viewport = new FakeViewport(root.clientHeight);
+  const stop = followKeyboard(viewport, root);
+
+  viewport.pinchTo(scale);
+
+  expect(sizes()).toEqual({ inset: "0px", height: "0px" });
+  stop();
+});
+
+test("measures the keyboard again once a page is back at its size under it", () => {
+  const viewport = new FakeViewport(root.clientHeight);
+  const stop = followKeyboard(viewport, root);
+  viewport.pinchTo(2);
+
+  viewport.scale = 1;
+  viewport.moveTo(root.clientHeight - 335, 0);
+
+  expect(sizes()).toEqual({ inset: "335px", height: "335px" });
+  stop();
 });
 
 test.each([
@@ -131,6 +163,17 @@ describe("the field being typed in", () => {
 
     expect(asked).toEqual([0, 1, 2, 2, 2]);
     expect(scrolled).toHaveBeenCalledWith({ block: "nearest" });
+  });
+
+  test("stays where it is on a page zoomed in by two fingers", () => {
+    const viewport = new FakeViewport(root.clientHeight);
+    const stop = showWhatIsTyped(viewport, root);
+    field.focus();
+
+    viewport.pinchTo(2);
+    stop();
+
+    expect(scrolled).not.toHaveBeenCalled();
   });
 
   test("stays where it is when it takes no words", () => {
