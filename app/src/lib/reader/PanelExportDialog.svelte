@@ -16,6 +16,7 @@
     type PanelExportOutcome,
     type PanelPreview,
   } from "#lib/ipc/bindings.ts";
+  import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import { getSnackbarRoom, marksActionRow } from "#lib/notices/toast-room.ts";
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
@@ -148,6 +149,7 @@
   );
 
   $effect(() => guardLeaving(() => isOpen && stage.kind === "review"));
+  $effect(() => (isOpen ? takeBackWithinScreen(goBack) : undefined));
 
   onDestroy(() => {
     isGone = true;

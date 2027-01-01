@@ -1,21 +1,25 @@
 import type { Page } from "@playwright/test";
 
+import { BackSwipes, moved, started } from "./back-swipe.ts";
 import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
   LARGEST_TEXT_SCALE,
   setTextScale,
+  settle,
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import {
+  cropDialog,
   croppingBackend,
   deliveryButton,
   expectCropReached,
   openMore,
   openReview,
   refusingBackend,
+  reviewDialog,
 } from "./panel-export.ts";
 import {
   BOOK_ID,
@@ -31,14 +35,29 @@ const DEVICES = {
   "iPad upright": { width: 834, height: 1194 },
   "iPad on its side": { width: 1194, height: 834 },
 };
+const PAST_HALFWAY = 0.7;
+const backSwipes = new BackSwipes();
 const ON_IOS = {
   ...readerBackend(DEFAULT_BACKEND),
   appInfo: () => fakeAppInfo("ios"),
+  watchBackSwipes: backSwipes.watch,
 };
 
 testOnlyInItsWebview("ios");
 
 test.use({ platform: "ios", hasTouch: true, isMobile: true });
+
+test.beforeEach(() => {
+  backSwipes.forget();
+});
+
+async function swipeBack(): Promise<void> {
+  await backSwipes.send(started(), moved(PAST_HALFWAY), {
+    kind: "released",
+    progress: PAST_HALFWAY,
+    velocity: 0,
+  });
+}
 
 async function openReader(page: Page): Promise<void> {
   await page.addInitScript((home) => {
@@ -83,6 +102,26 @@ for (const [device, viewport] of Object.entries(DEVICES)) {
 
       await expect(deliveryButton(review, "Save")).toBeEnabled();
       await expect(deliveryButton(review, "Share")).toBeEnabled();
+    });
+
+    test("leaves the review for the area and the area for the book with a swipe from the edge", async ({
+      page,
+    }) => {
+      test.skip(
+        device !== "iPhone",
+        "only an iPhone's reader follows a swipe from the edge",
+      );
+      await openReader(page);
+      await settle(await openReview(page));
+
+      await swipeBack();
+      await expect(cropDialog(page)).toBeVisible();
+      await expect(reviewDialog(page)).toHaveCount(0);
+      await settle(cropDialog(page));
+      await swipeBack();
+
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}`));
     });
 
     for (const scale of [1, LARGEST_TEXT_SCALE]) {
