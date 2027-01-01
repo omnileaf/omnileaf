@@ -77,12 +77,13 @@ test.describe("the room for Edited on Android", { tag: "@native" }, () => {
         for (const { name, fileLine, headings } of FIELDS) {
           test(`keeps ${name} in place as Edited comes and goes, in ${text}`, async ({
             page,
+            browserName,
             isMobile,
           }) => {
             const isAndroids = text === "Android's largest font";
             test.skip(
-              isAndroids && !isMobile,
-              "a desktop browser never zooms type alone",
+              isAndroids && (browserName !== "chromium" || !isMobile),
+              "only a mobile Chromium zooms type alone",
             );
             if (text === "the app's largest text") {
               await setTextScale(page, LARGEST_TEXT_SCALE);
