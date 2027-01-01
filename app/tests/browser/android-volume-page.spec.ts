@@ -12,6 +12,7 @@ import {
   expect,
   framesPassed,
   LARGEST_TEXT_SCALE,
+  selectByLongPress,
   setTextScale,
   settle,
   sidewaysOverflow,
@@ -785,6 +786,20 @@ test.describe(
       await expect(
         volumeTiles(page).first().locator("[data-read-mark]"),
       ).toHaveCount(1);
+    });
+
+    test("keeps the tick of a read volume while picking", async ({ page }) => {
+      await page.goto(`/series/${SERIES}`);
+      const tiles = page
+        .getByRole("list", { name: "Volumes" })
+        .getByRole("listitem");
+      const ticks = tiles.first().locator("[data-read-mark]");
+      await expect(ticks).toHaveCount(1);
+
+      await selectByLongPress(page, tiles.nth(1));
+
+      await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+      await expect(ticks).toBeVisible();
     });
 
     test("draws a bar under a volume in progress, filled to its chapters read, across the tile", async ({

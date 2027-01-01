@@ -32,7 +32,6 @@
     look,
     selection,
     marksPicks,
-    keepsReadMark,
     picksSettle,
     showsNew,
     showsPages = false,
@@ -46,8 +45,6 @@
     look: SectionTileLook;
     selection: Selection<PickKey> | undefined;
     marksPicks: boolean;
-    /** Whether a read book keeps its tick while covers are being picked. */
-    keepsReadMark: boolean;
     picksSettle: PicksSettle<PickKey>;
     showsNew: boolean;
     showsPages?: boolean;
@@ -105,7 +102,7 @@
           onClass={look.markOn}
           offClass={look.markOff}
         />
-      {:else if book.reading.state === "read" && (!isSelecting || keepsReadMark)}
+      {:else if book.reading.state === "read"}
         <span
           {@attach acknowledgement?.words(book.id)}
           data-read-mark

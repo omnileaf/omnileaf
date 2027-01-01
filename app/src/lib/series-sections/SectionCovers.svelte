@@ -64,7 +64,6 @@
   const framesPicks = $derived(
     phoneOf(platform, pickingWidth.current) === "android",
   );
-  const keepsReadMark = $derived(framesPicks && !isAndroidPhone);
   /** A screenful, and as far as the cover of the book just left, which its page shrinks into. */
   const drawnAtFirst = $derived(
     isAndroidPhone
@@ -114,7 +113,6 @@
       {look}
       {selection}
       marksPicks={!framesPicks}
-      {keepsReadMark}
       {picksSettle}
       order={pickOrder}
     />
@@ -127,7 +125,6 @@
       isStandIn={usesStandIns}
       {selection}
       marksPicks={!framesPicks}
-      {keepsReadMark}
       {picksSettle}
       order={pickOrder}
     />

@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   type Box,
@@ -24,14 +25,40 @@ import { SERIES_ID } from "./series-shelf.ts";
 
 const UPRIGHT = { width: 800, height: 1280 };
 const SIDEWAYS = { width: 1280, height: 800 };
+const UPRIGHT_PHONE = { width: 412, height: 915 };
+const SIDEWAYS_PHONE = { width: 915, height: 412 };
+const SMALL_SIDEWAYS_PHONE = { width: 640, height: 320 };
+const PHONE_BAR = 64;
+const SIDEWAYS_TABLET_BAR = 56;
 const FORMS = [
-  { held: "upright", viewport: UPRIGHT, bar: 64, turned: SIDEWAYS },
-  { held: "on its side", viewport: SIDEWAYS, bar: 56, turned: UPRIGHT },
+  {
+    device: "tablet upright",
+    viewport: UPRIGHT,
+    bar: PHONE_BAR,
+    turned: { viewport: SIDEWAYS, bar: SIDEWAYS_TABLET_BAR },
+    hasTable: false,
+  },
+  {
+    device: "tablet on its side",
+    viewport: SIDEWAYS,
+    bar: SIDEWAYS_TABLET_BAR,
+    turned: { viewport: UPRIGHT, bar: PHONE_BAR },
+    hasTable: true,
+  },
+  {
+    device: "phone on its side",
+    viewport: SIDEWAYS_PHONE,
+    bar: PHONE_BAR,
+    turned: { viewport: UPRIGHT_PHONE, bar: PHONE_BAR },
+    hasTable: true,
+  },
 ] as const;
 const THEMES = ["light", "dark"] as const;
 const STATUS_BAR = 24;
 const SYSTEM_BAR = 24;
 const ACTION_ROW = 64;
+const ACTION_GAP = 4;
+const BAR_END = 16;
 const TOUCH_TARGET = 48;
 const COVERS_UNDER_BAR = 8;
 const MANY = 40;
@@ -48,8 +75,17 @@ const upTo = (count: number) =>
 
 let shelf = new SectionShelf([]);
 
+const SHELF_BACKEND: FakeBackend = {
+  ...DEFAULT_BACKEND,
+  seriesOverview: (id) => shelf.backend().seriesOverview(id),
+  seriesBooks: (id, listing, after) =>
+    shelf.backend().seriesBooks(id, listing, after),
+  markBooksUndoable: (books, mark) =>
+    shelf.backend().markBooksUndoable(books, mark),
+};
+
 test.beforeEach(async ({ page, platform, isMobile }) => {
-  test.skip(platform !== "android" || !isMobile, "Android tablets");
+  test.skip(platform !== "android" || !isMobile, "Android held by hand");
   shelf = new SectionShelf(volumes(...upTo(MANY)));
   await page.addInitScript(
     ([top, bottom]) => {
@@ -62,6 +98,19 @@ test.beforeEach(async ({ page, platform, isMobile }) => {
     [STATUS_BAR, SYSTEM_BAR] as const,
   );
 });
+
+const LIBRARY_BACKEND: FakeBackend = {
+  ...DEFAULT_BACKEND,
+  librarySeries: pagedSeries(() => LIBRARY),
+  librarySeriesCount: () => LIBRARY.length,
+  seriesLabels: () => ({
+    keepsLabels: true,
+    categories: [],
+    tags: [],
+    suggestedTags: [],
+  }),
+  markSeriesRead: () => null,
+};
 
 function end({ x, width }: Box): number {
   return x + width;
@@ -99,6 +148,12 @@ function cross(page: Page): Locator {
   });
 }
 
+async function openLibrary(page: Page): Promise<void> {
+  await page.goto("/");
+  await expect(cover(page, 0)).toBeVisible();
+  await settle(page.locator("body"));
+}
+
 function covers(page: Page): Locator {
   return page.getByRole("list", { name: /^(?:Volumes|Series)$/u });
 }
@@ -120,6 +175,12 @@ async function scrollBy(page: Page, amount: number): Promise<void> {
 async function openSeries(page: Page): Promise<void> {
   await page.goto("/");
   await page.goto(`/series/${SERIES_ID}`);
+  await settle(page.locator("body"));
+  if ((await boxOf(covers(page))).y > viewportOf(page).height / 2) {
+    await covers(page).evaluate((list) => {
+      list.scrollIntoView({ block: "center" });
+    });
+  }
   await expect(covers(page).getByRole("listitem").first()).toBeVisible();
   await settle(page.locator("body"));
 }
@@ -139,22 +200,22 @@ async function expectBarsBesideNavigation(
   page: Page,
   height: number,
 ): Promise<void> {
-  const [beside, top, foot] = await Promise.all([
-    boxOf(navigation(page)),
+  const { width, height: windowHeight } = viewportOf(page);
+  const [start, top, foot] = await Promise.all([
+    width === UPRIGHT_PHONE.width ? 0 : boxOf(navigation(page)).then(end),
     boxOf(topBar(page)),
     boxOf(actions(page)),
   ]);
-  const { width, height: windowHeight } = viewportOf(page);
   expect(top).toEqual({
-    x: end(beside),
+    x: start,
     y: 0,
-    width: width - end(beside),
+    width: width - start,
     height: height + STATUS_BAR,
   });
   expect(foot).toEqual({
-    x: end(beside),
+    x: start,
     y: windowHeight - ACTION_ROW - SYSTEM_BAR,
-    width: width - end(beside),
+    width: width - start,
     height: ACTION_ROW + SYSTEM_BAR,
   });
 }
@@ -195,21 +256,33 @@ async function expectActions(
   );
 }
 
-for (const { held, viewport, bar, turned } of FORMS) {
+/** Opens a series with its first books read, picks others, and looks for every tick. */
+async function expectTicksKept(page: Page): Promise<void> {
+  shelf = new SectionShelf(
+    volumes(...upTo(MANY)).map((book, index) =>
+      index < READ ? { ...book, reading: { state: "read" } } : book,
+    ),
+  );
+  await openSeries(page);
+  const ticks = covers(page).locator("[data-read-mark]");
+  await expect(ticks).toHaveCount(READ);
+
+  await pickCovers(page);
+
+  await expect(ticks).toHaveCount(READ);
+  for (let at = 0; at < READ; at += 1) {
+    await expect(cover(page, at).locator("[data-read-mark]")).toBeVisible();
+  }
+}
+
+for (const { device, viewport, bar, turned, hasTable } of FORMS) {
   test.describe(
-    `picking a series' covers on an Android tablet ${held}`,
+    `picking a series' covers on an Android ${device}`,
     { tag: "@native" },
     () => {
       test.use({
         viewport,
-        backend: {
-          ...DEFAULT_BACKEND,
-          seriesOverview: (id) => shelf.backend().seriesOverview(id),
-          seriesBooks: (id, listing, after) =>
-            shelf.backend().seriesBooks(id, listing, after),
-          markBooksUndoable: (books, mark) =>
-            shelf.backend().markBooksUndoable(books, mark),
-        },
+        backend: SHELF_BACKEND,
       });
 
       test("puts the phone's two bars beside the main tabs, with no boxes on the covers", async ({
@@ -234,23 +307,7 @@ for (const { held, viewport, bar, turned } of FORMS) {
       test("keeps the ticks of the read books while picking", async ({
         page,
       }) => {
-        shelf = new SectionShelf(
-          volumes(...upTo(MANY)).map((book, index) =>
-            index < READ ? { ...book, reading: { state: "read" } } : book,
-          ),
-        );
-        await openSeries(page);
-        const ticks = covers(page).locator("[data-read-mark]");
-        await expect(ticks).toHaveCount(READ);
-
-        await pickCovers(page);
-
-        await expect(ticks).toHaveCount(READ);
-        for (const at of upTo(READ).map((position) => position - 1)) {
-          await expect(
-            cover(page, at).locator("[data-read-mark]"),
-          ).toBeVisible();
-        }
+        await expectTicksKept(page);
       });
 
       test("puts the cross where Back stood, which can't be reached meanwhile", async ({
@@ -301,17 +358,16 @@ for (const { held, viewport, bar, turned } of FORMS) {
         expect(await scrollPlace(page)).toBe(scrolled);
       });
 
-      test("keeps the picks and fits both bars once the tablet is turned", async ({
+      test("keeps the picks and fits both bars once the device is turned", async ({
         page,
       }) => {
         await openSeries(page);
         await pickCovers(page);
 
-        await page.setViewportSize(turned);
+        await page.setViewportSize(turned.viewport);
 
-        const other = FORMS.find((form) => form.held !== held)?.bar ?? 0;
         await expect(async () => {
-          await expectBarsBesideNavigation(page, other);
+          await expectBarsBesideNavigation(page, turned.bar);
         }).toPass();
         await expect(topBar(page).getByText(COUNT)).toBeVisible();
         await expect(
@@ -454,11 +510,18 @@ for (const { held, viewport, bar, turned } of FORMS) {
         await page.goto("/");
         await page.goto(`/series/${SERIES_ID}`);
         const books = page.locator("[data-place-rows]");
+        await page
+          .getByRole("heading", { name: `${String(MANY)} chapters` })
+          .evaluate((heading) => {
+            heading.scrollIntoView({ block: "start" });
+          });
         const name = books.getByText("Chapter 5", { exact: true });
         await expect(name).toBeVisible();
         const stood = await boxOf(name);
 
-        if (held === "upright") {
+        if (hasTable) {
+          await books.getByRole("checkbox", { name: /Chapter 4$/u }).click();
+        } else {
           await selectByLongPress(
             page,
             books
@@ -466,8 +529,6 @@ for (const { held, viewport, bar, turned } of FORMS) {
               .filter({ hasText: "Chapter 4" })
               .first(),
           );
-        } else {
-          await books.getByRole("checkbox", { name: /Chapter 4$/u }).click();
         }
 
         await expect(topBar(page).getByText("1 selected")).toBeVisible();
@@ -479,6 +540,34 @@ for (const { held, viewport, bar, turned } of FORMS) {
     },
   );
 }
+
+test.describe(
+  "picking a series' covers on an upright Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ viewport: UPRIGHT_PHONE, backend: SHELF_BACKEND });
+
+    test("keeps the ticks of the read books while picking", async ({
+      page,
+    }) => {
+      await expectTicksKept(page);
+    });
+
+    test("keeps the picks and both bars once the phone is on its side", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await pickCovers(page);
+
+      await page.setViewportSize(SIDEWAYS_PHONE);
+
+      await expect(async () => {
+        await expectBarsBesideNavigation(page, PHONE_BAR);
+      }).toPass();
+      await expect(topBar(page).getByText(COUNT)).toBeVisible();
+    });
+  },
+);
 
 test.describe(
   "picking a series' covers on an Android tablet on its side",
@@ -519,30 +608,34 @@ test.describe(
 );
 
 test.describe(
+  "picking series in the Library on an Android phone on its side",
+  { tag: "@native" },
+  () => {
+    for (const viewport of [SIDEWAYS_PHONE, SMALL_SIDEWAYS_PHONE]) {
+      test.describe(`${String(viewport.width)}px wide`, () => {
+        test.use({ viewport, backend: LIBRARY_BACKEND });
+
+        test("docks the two bars at the page's own edges", async ({ page }) => {
+          await openLibrary(page);
+
+          await pickCovers(page);
+
+          await expectBarsBesideNavigation(page, PHONE_BAR);
+          await expectActions(page, SERIES_ACTIONS);
+        });
+      });
+    }
+  },
+);
+
+test.describe(
   "picking series in the Library on an Android tablet on its side",
   { tag: "@native" },
   () => {
     test.use({
       viewport: SIDEWAYS,
-      backend: {
-        ...DEFAULT_BACKEND,
-        librarySeries: pagedSeries(() => LIBRARY),
-        librarySeriesCount: () => LIBRARY.length,
-        seriesLabels: () => ({
-          keepsLabels: true,
-          categories: [],
-          tags: [],
-          suggestedTags: [],
-        }),
-        markSeriesRead: () => null,
-      },
+      backend: LIBRARY_BACKEND,
     });
-
-    async function openLibrary(page: Page): Promise<void> {
-      await page.goto("/");
-      await expect(cover(page, 0)).toBeVisible();
-      await settle(page.locator("body"));
-    }
 
     test("puts the phone's two bars over the whole page beside the sidebar", async ({
       page,
@@ -570,6 +663,27 @@ test.describe(
       ]) {
         await expect(gone).toHaveCount(0);
       }
+    });
+
+    test("spreads the actions evenly, 16px in from both ends", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+
+      await pickCovers(page);
+
+      const foot = await boxOf(actions(page));
+      const [first, second, last] = await Promise.all(
+        SERIES_ACTIONS.map((name) =>
+          boxOf(actions(page).getByRole("button", { name })),
+        ),
+      );
+      if (first === undefined || second === undefined || last === undefined) {
+        throw new Error("The bar has fewer than three actions.");
+      }
+      const between = second.x - end(first) - ACTION_GAP;
+      expect(first.x - foot.x).toBeCloseTo(BAR_END + between, 0);
+      expect(end(foot) - end(last)).toBeCloseTo(BAR_END + between, 0);
     });
 
     test("starts the covers 8px under the bar, the first row whole", async ({
