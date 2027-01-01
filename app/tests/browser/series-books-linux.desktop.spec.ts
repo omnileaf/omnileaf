@@ -26,6 +26,7 @@ const MOST_ROWS_DRAWN = 100;
 const ROWS_IN_SIGHT = 5;
 const REACHES = 4;
 const SLACK_PX = 1;
+const OVER_RELATED = 32;
 
 test.use({ platform: "linux" });
 
@@ -203,6 +204,45 @@ test.describe("a series' table of books", () => {
       expect(await accessibilityViolations(page)).toEqual([]);
     });
   }
+});
+
+test.describe("a series beside others like it", () => {
+  const backend = new FakeShelf([
+    { state: "read" },
+    { state: "notStarted" },
+  ]).backend();
+  test.use({
+    backend: {
+      ...backend,
+      seriesOverview: async (id) => ({
+        ...(await backend.seriesOverview(id)),
+        related: [
+          {
+            id: "0190a3e4-0000-8000-8000-0000000000b1",
+            localNumber: 2,
+            title: "Sample Series 07",
+            cover: null,
+            bookCount: 3,
+            readCount: 0,
+            reason: { kind: "sameWriter" },
+            isAdult: false,
+          },
+        ],
+      }),
+    },
+  });
+
+  test("stands the others 32px under its books", async ({ page }) => {
+    await openBooks(page);
+    const others = page.getByRole("heading", { name: "Also in your library" });
+    await others.scrollIntoViewIfNeeded();
+
+    const books = await boxOf(table(page));
+    const heading = await boxOf(others);
+
+    const gap = heading.y - (books.y + books.height);
+    expect(Math.abs(gap - OVER_RELATED)).toBeLessThanOrEqual(SLACK_PX);
+  });
 });
 
 test.describe("a series' books with the largest text", () => {
