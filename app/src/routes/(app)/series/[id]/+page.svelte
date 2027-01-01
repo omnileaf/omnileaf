@@ -924,13 +924,13 @@
   {:else if shown === undefined}
     <SeriesSkeleton />
   {:else if shown.kind === "missing" && tryAgainOnIos !== undefined && phone === undefined}
-    <h1 tabindex="-1" class="sr-only">{m.library_title()}</h1>
     <div class="flex flex-1 flex-col">
       <EmptyState
         icon={FolderSearch}
         iosIcon="folder-search"
         title={m.series_not_found()}
         body={m.series_not_found_body()}
+        headingLevel={1}
       >
         <a
           href={resolve("/(app)")}

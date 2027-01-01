@@ -118,6 +118,19 @@ for (const { name, backend, path, title, action, fill } of PAGES) {
   });
 }
 
+test.describe("a series that isn't in the library, read aloud", () => {
+  test.use({ backend: { ...IPAD, seriesOverview: gone } });
+
+  test("names its own page in the main heading on an iPad", async ({
+    page,
+  }) => {
+    await page.goto(`/series/${SERIES_ID}`);
+    await expect(
+      page.getByRole("main").getByRole("heading", { level: 1 }),
+    ).toHaveText("This series isn’t in your library");
+  });
+});
+
 test.describe("an address that leads nowhere", () => {
   test.use({ backend: IPAD });
 
