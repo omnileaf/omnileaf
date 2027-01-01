@@ -744,26 +744,14 @@ function seriesSortAndFilterButton(
     : undefined;
 }
 
-/** Whether a screen checks picked books, which a narrow Windows window still gives two bars, one of them wider than the page. */
-function checksPickedBooks(page: Page, platform: Platform): boolean {
-  return platform !== "windows" || !isNarrow(page);
-}
-
 function isNarrow(page: Page): boolean {
   return (page.viewportSize()?.width ?? 0) < EXPANDED_MIN_WIDTH;
 }
 
-/** Picks the sample series' first book: a row of a table on Windows, a row from its menu in any other narrow desktop window, and a cover elsewhere. */
+/** Picks the sample series' first book: a row from its menu in a narrow desktop window, a row of a table in a wider one on Windows, and a cover elsewhere. */
 async function pickFirstBook(page: Page, platform: Platform): Promise<void> {
   const main = page.getByRole("main");
-  if (platform === "windows") {
-    await main
-      .getByRole("checkbox", { name: english.series_select_all })
-      .scrollIntoViewIfNeeded();
-    await main.getByRole("row").nth(1).getByRole("checkbox").press("Space");
-    return;
-  }
-  if (isNarrow(page) && (platform === "macos" || platform === "linux")) {
+  if (isNarrow(page) && platform !== "android" && platform !== "ios") {
     await main
       .getByRole("list", { name: english.series_books_list })
       .getByRole("button")
@@ -775,6 +763,13 @@ async function pickFirstBook(page: Page, platform: Platform): Promise<void> {
         page.getByRole("button", { name: english.series_select, exact: true }),
       )
       .click();
+    return;
+  }
+  if (platform === "windows") {
+    await main
+      .getByRole("checkbox", { name: english.series_select_all })
+      .scrollIntoViewIfNeeded();
+    await main.getByRole("row").nth(1).getByRole("checkbox").press("Space");
     return;
   }
   const covers = main.getByRole("list", {
@@ -981,16 +976,12 @@ export const SCREENS: readonly Screen[] = [
   ),
   {
     ...sampleScreen("series with a book picked", `/series/${SAMPLE_SERIES}`, [
-      (page, platform) =>
-        checksPickedBooks(page, platform)
-          ? page.getByRole("group", { name: english.series_selection_toolbar })
-          : undefined,
+      (page) =>
+        page.getByRole("group", { name: english.series_selection_toolbar }),
     ]),
     open: async (page, platform) => {
       await page.goto(`/series/${SAMPLE_SERIES}`);
-      if (checksPickedBooks(page, platform)) {
-        await pickFirstBook(page, platform);
-      }
+      await pickFirstBook(page, platform);
     },
   },
   withMenuOpen(
