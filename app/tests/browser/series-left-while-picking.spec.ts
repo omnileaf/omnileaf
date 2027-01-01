@@ -11,6 +11,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { followInApp } from "./follow-in-app.ts";
+import { pickIpadRow } from "./ipad-series-rows.ts";
 import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -32,16 +33,18 @@ test.beforeEach(() => {
   marking = Promise.withResolvers<undefined>();
 });
 
+async function failOnceReleased(): Promise<never> {
+  await marking.promise;
+  throw new CommandFailure({
+    code: "internal",
+    message: "something went wrong inside the app",
+  });
+}
+
 test.use({
   backend: {
     ...new SectionShelf([...volumes(1, 2, 3), ...chapters(99)]).backend(),
-    markBooksUndoable: async () => {
-      await marking.promise;
-      throw new CommandFailure({
-        code: "internal",
-        message: "something went wrong inside the app",
-      });
-    },
+    markBooksUndoable: failOnceReleased,
   },
 });
 
@@ -57,11 +60,32 @@ function covers(page: Page): Locator {
   return page.getByRole("list", { name: "Volumes" });
 }
 
-async function pickACover(page: Page): Promise<void> {
+async function openSeries(page: Page): Promise<void> {
   await page.goto("/");
   await expect(heading(page, "Library")).toBeVisible();
   await followInApp(page, `/series/${SERIES_ID}`);
   await expect(heading(page, SERIES_TITLE)).toBeVisible();
+}
+
+async function expectFailureSaidElsewhere(page: Page): Promise<void> {
+  await page
+    .getByRole("group", { name: "Selected books" })
+    .getByRole("button", { name: "Mark read", exact: true })
+    .click();
+
+  await followInApp(page, "/browse");
+  await expect(heading(page, "Browse")).toBeVisible();
+  marking.resolve(undefined);
+
+  await expect(
+    page
+      .getByRole("region", { name: /^Notifications/u })
+      .getByText("Couldn’t mark those books. Try again.", { exact: true }),
+  ).toBeVisible();
+}
+
+async function pickACover(page: Page): Promise<void> {
+  await openSeries(page);
   await covers(page).scrollIntoViewIfNeeded();
   await selectByLongPress(page, covers(page).getByRole("listitem").first());
   await expect(
@@ -130,20 +154,7 @@ function leavesFromEverywhere(): void {
     page,
   }) => {
     await pickACover(page);
-    await page
-      .getByRole("group", { name: "Selected books" })
-      .getByRole("button", { name: "Mark read", exact: true })
-      .click();
-
-    await followInApp(page, "/browse");
-    await expect(heading(page, "Browse")).toBeVisible();
-    marking.resolve(undefined);
-
-    await expect(
-      page
-        .getByRole("region", { name: /^Notifications/u })
-        .getByText("Couldn’t mark those books. Try again.", { exact: true }),
-    ).toBeVisible();
+    await expectFailureSaidElsewhere(page);
   });
 
   test("goes to the library from the link back to it", async ({
@@ -183,3 +194,24 @@ for (const { shape, viewport } of TABLETS) {
     },
   );
 }
+
+test.describe("a list of chapters left on an iPad", { tag: "@native" }, () => {
+  test.use({
+    viewport: TABLETS[0].viewport,
+    backend: {
+      ...new SectionShelf(chapters(1, 2, 3)).backend(),
+      markBooksUndoable: failOnceReleased,
+    },
+  });
+
+  test("says in a notice that Mark read failed after another page was opened", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "iPads only");
+    await openSeries(page);
+    await pickIpadRow(page, "Chapter 1");
+
+    await expectFailureSaidElsewhere(page);
+  });
+});
