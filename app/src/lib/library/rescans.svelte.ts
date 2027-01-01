@@ -42,6 +42,22 @@ type Rescanning = Extract<ScanTask, { kind: "rescanning" }>;
 
 const NOT_STARTED: ScanStep = { kind: "finding", found: 0 };
 
+/** What a finished check found goes unsaid once its folder is removed, even while the removal can still be undone. */
+export function reportedStatus(
+  status: RescanStatus,
+  folders: FolderList,
+  isBeingRemoved: (folder: LibraryFolder["id"]) => boolean,
+): RescanStatus {
+  if (status.kind !== "finished" && status.kind !== "failed") {
+    return status;
+  }
+  const { id } = status.folder;
+  const isGone =
+    isBeingRemoved(id) ||
+    (folders.kind === "loaded" && folderWithId(folders, id) === undefined);
+  return isGone ? { kind: "idle" } : status;
+}
+
 export class Rescans implements FolderScanFollower {
   status: RescanStatus = $state({ kind: "idle" });
 

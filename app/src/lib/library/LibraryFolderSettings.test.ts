@@ -660,6 +660,45 @@ test("brings the folder back when its removal is undone", async () => {
   expect(removed).toEqual([]);
 });
 
+test("stops saying a folder is up to date once it is removed, and says it again when that is undone", async () => {
+  serveFolders([HOME, COMICS, MANGA]);
+  const pending = new PendingRescan();
+  const { folders, toasts } = await renderSettings({
+    rescanFolder: pending.rescanFolder,
+  });
+  await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
+  pending.finish({ kind: "rescanned", ...NO_CHANGES });
+  const report = folders.getByText("Sample Comics is up to date.");
+  await expect.element(report).toBeVisible();
+
+  await folders.getByRole("button", { name: "Remove Sample Comics" }).click();
+
+  await expect.element(report).not.toBeInTheDocument();
+  await toasts.getByRole("button", { name: "Undo" }).click();
+  await expect.element(report).toBeVisible();
+});
+
+test("says nothing of a folder that has left the library", async () => {
+  const library = [HOME, COMICS, MANGA];
+  serveFolders(library);
+  const { removeFolder, removed } = removingFrom(library);
+  const pending = new PendingRescan();
+  const { folders, notices } = await renderSettings({
+    removeFolder,
+    rescanFolder: pending.rescanFolder,
+  });
+  await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
+  pending.finish({ kind: "rescanned", ...NO_CHANGES });
+  const report = folders.getByText("Sample Comics is up to date.");
+  await expect.element(report).toBeVisible();
+  await folders.getByRole("button", { name: "Remove Sample Comics" }).click();
+
+  notices.offerUndo({ title: "A later change", undo: () => undefined });
+
+  await expect.poll(() => removed).toEqual([COMICS.id]);
+  await expect.element(report).not.toBeInTheDocument();
+});
+
 async function removeComicsThenManga(folders: Locator): Promise<void> {
   const removeManga = folders.getByRole("button", {
     name: "Remove Sample Manga",

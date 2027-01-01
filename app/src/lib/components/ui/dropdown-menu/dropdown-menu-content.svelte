@@ -19,6 +19,7 @@
   import { menuLook } from "../menu-look.ts";
   import { ignoresRestingMouse } from "../menu-resting-mouse.ts";
   import { takesTapsUnderReveal } from "../menu-reveal-taps.ts";
+  import { MenuTouch } from "../menu-touch.ts";
   import MenuShield from "../MenuShield.svelte";
   import { openerOf, watchForOpener } from "./menu-opener.ts";
 
@@ -56,6 +57,7 @@
     return stopWatching;
   });
   let openerBehindShield: HTMLElement | null = null;
+  const touch = new MenuTouch();
 
   function interactOutside(event: PointerEvent): void {
     onInteractOutside?.(event);
@@ -70,7 +72,11 @@
   }
 
   function closeAutoFocus(event: Event): void {
-    const opener = openerBehindShield;
+    const opener =
+      openerBehindShield ??
+      (touch.isLast && openerId !== undefined
+        ? document.getElementById(openerId)
+        : null);
     openerBehindShield = null;
     onCloseAutoFocus?.(event);
     if (event.defaultPrevented || opener === null) {
@@ -79,7 +85,10 @@
     const { activeElement, body } = opener.ownerDocument;
     if (activeElement === body || ref?.contains(activeElement)) {
       event.preventDefault();
-      opener.focus({ preventScroll: true });
+      opener.focus({
+        preventScroll: true,
+        ...(touch.isLast ? { focusVisible: false } : {}),
+      });
     }
   }
 
@@ -107,6 +116,7 @@
     {@attach takesTapsUnderReveal}
     {@attach leavesFocusOnceClosed}
     {@attach ignoresRestingMouse}
+    {@attach touch.watches}
     sideOffset={OPENER_GAP_PX}
     collisionPadding={gapInsideSafeArea(screenEdgeGap, safeArea)}
     preventScroll={locksPageScroll}

@@ -470,7 +470,9 @@
     class={cn(
       "fixed inset-none z-dialog mbs-auto flex flex-col overflow-hidden rounded-ss-bottom-sheet rounded-se-bottom-sheet bg-bottom-sheet ps-safe-start pe-safe-end text-foreground block-fit inline-full max-block-full desktop:border-bs desktop:border-border",
       motion.offScreen,
-      isAndroidPhone && !readerSheet && "mx-auto max-inline-android-sheet",
+      platform === "android" &&
+        !readerSheet &&
+        "mx-auto max-inline-android-sheet",
       readerSheet ? "touch-auto" : "touch-none",
       look.surface,
       readerSheet && "android:max-medium:pbs-none",

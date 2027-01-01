@@ -54,7 +54,7 @@ const MACOS_LOOK: PagesListLook = {
 const ANDROID_LOOK: PagesListLook = {
   ...TODAYS_LOOK,
   sidebar:
-    "hidden shrink-0 flex-col pbs-page-top pbe-xl two-pane:flex two-pane:inline-android-settings-list",
+    "sticky inset-bs-none hidden shrink-0 flex-col self-start overflow-y-auto pbs-page-top pbe-xl max-block-dvh two-pane:flex two-pane:inline-android-settings-list",
   caption: "px-xl text-page-title tracking-normal",
   problems: "px-md pbs-xs",
   nav: "flex flex-col px-md py-sm",
