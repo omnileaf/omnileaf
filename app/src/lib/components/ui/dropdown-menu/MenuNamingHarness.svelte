@@ -12,12 +12,13 @@
     opener,
     menuLabel,
     wiresOpenerLate = false,
+    isOpen = $bindable(false),
   }: {
     opener: string;
     menuLabel?: string | undefined;
     wiresOpenerLate?: boolean;
+    isOpen?: boolean;
   } = $props();
-  let isOpen = $state<boolean>(false);
   let isOpenerWired = $state(false);
 
   $effect(() => {

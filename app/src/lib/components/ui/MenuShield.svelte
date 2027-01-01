@@ -8,6 +8,9 @@
   let { safeArea = $bindable(NO_INSETS) }: { safeArea?: ScreenEdges } =
     $props();
 
+  const BEFORE_OPEN_MENU =
+    ':has(+ [data-bits-floating-content-wrapper] > [data-state="open"])';
+
   let pointerId = $state<number>();
 
   function consume(event: Event): void {
@@ -57,7 +60,7 @@
         left: Number.parseFloat(style.paddingLeft),
       };
     };
-    if (currentPlatform() === "android") {
+    if (currentPlatform() === "android" && !shield.matches(BEFORE_OPEN_MENU)) {
       afterNextPaint(report);
     } else {
       report();
