@@ -31,6 +31,7 @@ import { dispatchTaps, type Point, twoFingersOn } from "./touch-finger.ts";
 
 const CLOSE_GAP = 12;
 const OPEN_GAP = 150;
+const HALF_OPEN_GAP = 120;
 const LARGER = 1.5;
 const LOCKED = { "maximum-scale": "1", "user-scalable": "no" };
 const PINCHED = 2;
@@ -57,6 +58,15 @@ async function openPages(page: Page): Promise<void> {
   await servePages(page);
   await page.goto(`/read/${BOOK_ID}`);
   await waitForTheBook(page);
+}
+
+async function guideThePanels(page: Page): Promise<void> {
+  await pressControl(page.getByRole("button", { name: READER_MORE }));
+  const more = page.locator("[role=dialog], [role=menu]");
+  await settle(more.first());
+  await page.getByText("Guided panels", { exact: true }).click();
+  await expect(more).toHaveCount(0);
+  await expect(page.getByText("Panel 1 of 2").first()).toBeVisible();
 }
 
 /** Where the first page is laid out, whatever the browser's pinch makes of it. */
@@ -265,12 +275,7 @@ test.describe("a guided panel under two fingers", { tag: "@native" }, () => {
     browserName,
   }) => {
     await openPages(page);
-    await pressControl(page.getByRole("button", { name: READER_MORE }));
-    const more = page.locator("[role=dialog], [role=menu]");
-    await settle(more.first());
-    await page.getByText("Guided panels", { exact: true }).click();
-    await expect(more).toHaveCount(0);
-    await expect(page.getByText("Panel 1 of 2").first()).toBeVisible();
+    await guideThePanels(page);
     const framed = await laidOut(page);
 
     await pinchTheStrip(page, browserName);
@@ -428,30 +433,68 @@ test.describe("the browser's pinch in the reader", { tag: "@native" }, () => {
   test.describe("with motion", () => {
     test.use({ reducedMotion: "no-preference" });
 
-    test("leaves the screen alone under Reading settings still closing over a strip", async ({
+    const STILL_CLOSING = [
+      {
+        name: "Reading settings",
+        open: (page: Page) => pressControl(settingsButton(page), "tap"),
+      },
+    ] as const;
+
+    for (const { name, open } of STILL_CLOSING) {
+      test(`leaves the screen alone until ${name} has left a strip`, async ({
+        page,
+      }) => {
+        await openStrip(page);
+        const session = await page.context().newCDPSession(page);
+        await session.send("Animation.enable");
+        await open(page);
+        const sheet = page.getByRole("dialog", { name });
+        await settle(sheet);
+        await session.send("Animation.setPlaybackRate", {
+          playbackRate: SLOWED,
+        });
+        await page.keyboard.press("Escape");
+        await expect(sheet).toHaveAttribute("data-state", "closed");
+
+        await pinchAt(page, { x: 40, y: 160 });
+
+        await expect(sheet).toHaveAttribute("data-state", "closed");
+        expect(await viewportSettings(page)).toMatchObject(LOCKED);
+        expect(await scaleOf(page)).toBe(1);
+
+        await session.send("Animation.setPlaybackRate", { playbackRate: 1 });
+        await expect(sheet).toHaveCount(0);
+        await framesPassed(page);
+        await pinchMiddle(page);
+
+        expect(await scaleOf(page)).toBeGreaterThan(LARGER);
+      });
+    }
+
+    test("leaves the screen alone under Auto scroll speed", async ({
       page,
     }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "omnileaf.readerSettings.all",
+          JSON.stringify({ autoScrollSpeed: "set" }),
+        );
+      });
       await openStrip(page);
-      const session = await page.context().newCDPSession(page);
-      await session.send("Animation.enable");
-      await pressControl(settingsButton(page), "tap");
-      const sheet = page.getByRole("dialog", { name: "Reading settings" });
+      await pressControl(
+        page.getByRole("button", { name: "Start auto scroll" }),
+        "tap",
+      );
+      await page.getByRole("button", { name: /^Auto scroll speed, / }).tap();
+      const sheet = page.getByRole("dialog", { name: "Auto scroll speed" });
       await settle(sheet);
-      await session.send("Animation.setPlaybackRate", { playbackRate: SLOWED });
-      await page.keyboard.press("Escape");
-      await expect(sheet).toHaveAttribute("data-state", "closed");
 
+      await pinchOn(sheet);
       await pinchAt(page, { x: 40, y: 160 });
 
-      await expect(sheet).toHaveAttribute("data-state", "closed");
+      await expect(sheet).toBeVisible();
+      expect(await viewportSettings(page)).toMatchObject(LOCKED);
       expect(await scaleOf(page)).toBe(1);
-
-      await session.send("Animation.setPlaybackRate", { playbackRate: 1 });
-      await expect(sheet).toHaveCount(0);
-      await framesPassed(page);
-      await pinchMiddle(page);
-
-      expect(await scaleOf(page)).toBeGreaterThan(LARGER);
     });
   });
 
@@ -498,6 +541,31 @@ test.describe("the browser's pinch in the reader", { tag: "@native" }, () => {
       await expect.poll(() => scaleOf(page)).toBe(1);
       await pinchMiddle(page);
 
+      expect(await scaleOf(page)).toBe(1);
+    });
+
+    test("shows the crash report at its own size when it comes under two fingers still spreading", async ({
+      page,
+    }) => {
+      await openStrip(page);
+      const fingers = await twoFingersOn(
+        page,
+        await onTheGlass(page, 0.5),
+        CLOSE_GAP,
+      );
+      await fingers.spreadTo(HALF_OPEN_GAP);
+      expect(await scaleOf(page)).toBeGreaterThan(LARGER);
+
+      await page.evaluate(() => {
+        reportError(new Error("The strip lost its place"));
+      });
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+      await expect.poll(() => scaleOf(page)).toBe(1);
+      await fingers.spreadTo(OPEN_GAP);
+
+      expect(await scaleOf(page)).toBe(1);
+      await fingers.release();
+      await framesPassed(page);
       expect(await scaleOf(page)).toBe(1);
     });
   });
