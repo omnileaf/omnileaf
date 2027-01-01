@@ -137,8 +137,10 @@
     isPhoneOnItsSide ? "android" : phoneOf(platform, width.current),
   );
   const isAndroidPhone = $derived(phone === "android");
-  const isIphoneOnItsSide = $derived(phone === "ios" && isTurnedPhone("ios"));
-  let wasIphoneOnItsSide = untrack(() => isIphoneOnItsSide);
+  const phoneOnItsSide = $derived(
+    phone !== undefined && isTurnedPhone(phone) ? phone : undefined,
+  );
+  let lastOnItsSide = untrack(() => phoneOnItsSide);
   const readerSheet = $derived(
     readerStops === true && (phone === "android" || phone === "ios"),
   );
@@ -163,14 +165,14 @@
           readerViewport.height,
           readerHeader,
           readerBodyMinimum,
-          isIphoneOnItsSide,
+          phoneOnItsSide,
         ),
   );
 
   /** A phone turned under a finger leaves the drag's height behind in the other form's measure. */
   function endDragOnTurn(): void {
-    if (wasIphoneOnItsSide !== isIphoneOnItsSide) {
-      wasIphoneOnItsSide = isIphoneOnItsSide;
+    if (lastOnItsSide !== phoneOnItsSide) {
+      lastOnItsSide = phoneOnItsSide;
       readerDrag.cancelled();
     }
   }
