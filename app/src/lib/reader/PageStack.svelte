@@ -63,6 +63,7 @@
   import BuiltAfterTheTurn from "#lib/reader/BuiltAfterTheTurn.svelte";
   import PageLoading from "#lib/reader/PageLoading.svelte";
   import {
+    LONGEST_TURN_WAIT_MS,
     showWhenSlow,
     SPINNER_DELAY_MS,
   } from "#lib/reader/show-when-slow.ts";
@@ -105,7 +106,6 @@
   const NEIGHBOUR_TURNS = 1;
   /** How long a page may take before a spinner says it's on its way, so a quick one never flashes one. */
   const RESTING_ZOOM = 1;
-  const LONGEST_DECODE_WAIT_MS = 250;
   const LONGEST_START_WAIT_MS = 100;
   const SLOW_PAGE_ON_GROUND_MS = 250;
   const LONGEST_SLIDE_SPREADS = 2;
@@ -205,6 +205,7 @@
     readonly from: number;
     readonly kind: "slide" | "cut";
     readonly start: SlideStart;
+    readonly isLetGo: boolean;
     readonly isFlying: boolean;
     readonly settle: SlideSettle;
     readonly overshoot: number;
@@ -435,14 +436,12 @@
     const settle = flight.kind === "cut" ? land : launch;
     const isCaughtMidway =
       flight.kind === "slide" && flight.start === "inMotion";
-    if (isTargetReady || isCaughtMidway) {
+    const goesOnFromFinger = flight.isLetGo && awaitsWhatEdgeStandsFor;
+    if (isTargetReady || isCaughtMidway || goesOnFromFinger) {
       untrack(settle);
       return;
     }
-    const waiting = setTimeout(
-      settle,
-      awaitsWhatEdgeStandsFor ? SPINNER_DELAY_MS : LONGEST_DECODE_WAIT_MS,
-    );
+    const waiting = setTimeout(settle, LONGEST_TURN_WAIT_MS);
     return () => {
       clearTimeout(waiting);
     };
@@ -896,6 +895,7 @@
         kind:
           Math.abs(from) < LONGEST_SLIDE_SPREADS * spaceWidth ? "slide" : "cut",
         start,
+        isLetGo,
         isFlying: false,
         settle: flightSettle,
         carried,
@@ -1910,7 +1910,7 @@
     const waiting = setTimeout(() => {
       drawn = undefined;
       isSlow = true;
-    }, LONGEST_DECODE_WAIT_MS);
+    }, LONGEST_TURN_WAIT_MS);
     return () => {
       clearTimeout(waiting);
     };

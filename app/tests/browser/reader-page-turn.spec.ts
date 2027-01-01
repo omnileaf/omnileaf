@@ -327,6 +327,27 @@ async function slowSlides(page: Page): Promise<void> {
   });
 }
 
+async function countSlidesOf(
+  page: Page,
+  selector: string,
+): Promise<() => Promise<number>> {
+  const slides = await page.evaluateHandle((wanted) => {
+    const counted = { count: 0 };
+    const { animate } = Element.prototype as {
+      animate: (
+        this: Element,
+        ...motion: Parameters<Element["animate"]>
+      ) => Animation;
+    };
+    Element.prototype.animate = function counting(...motion) {
+      counted.count += this.querySelector(wanted) === null ? 0 : 1;
+      return animate.apply(this, motion);
+    };
+    return counted;
+  }, selector);
+  return () => slides.evaluate(({ count }) => count);
+}
+
 function slidesUnderWay(page: Page): Promise<number> {
   return page.evaluate(
     () =>
@@ -1541,6 +1562,7 @@ const DIRECTIONS = [
 ] as const;
 
 const LONGEST_DECODE_WAIT_MS = 250;
+const SPINNER_DELAY_MS = 100;
 const STEADY_TURN_MS = 200;
 const QUICK_TURNS = 5;
 const QUICK_TURN_GAP_MS = 60;
@@ -2297,7 +2319,20 @@ test.describe("turning between books", () => {
     await onTheLastPage(page, look);
     await page.keyboard.press("ArrowRight");
     await expect(upNext(page)).toBeVisible();
-    await finishSlides(page);
+    const { x } = await pageArea(page);
+    await expect
+      .poll(async () => {
+        await finishSlides(page);
+        return Math.abs((await leftOf(page.locator(UP_NEXT))) - x);
+      })
+      .toBeLessThan(CLOSE_PX);
+  }
+
+  async function onUpNextOnAPausedClock(page: Page): Promise<void> {
+    await page.clock.install();
+    await onUpNext(page, { pageTurn: "slide" });
+    await pauseTheClock(page);
+    await slowSlides(page);
   }
 
   async function onTheFirstPage(page: Page, look: object): Promise<void> {
@@ -2630,6 +2665,65 @@ test.describe("turning between books", () => {
     await expect(upNext(page)).toBeVisible();
     await framesPassed(page);
     await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`));
+  });
+
+  test("waits as long as for a page before a ready next book that opens late slides in, and says so only once that moves", async ({
+    page,
+  }) => {
+    nextBookOpened = new Promise(() => undefined);
+    await onUpNextOnAPausedClock(page);
+    const words = page.locator(`${BOOK_LOADING} p`);
+
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator(BOOK_LOADING)).toBeAttached();
+    await page.clock.runFor(LONGEST_DECODE_WAIT_MS - 1);
+    expect(await slidesUnderWay(page)).toBe(0);
+    await page.clock.runFor(1);
+
+    await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+    await page.clock.runFor(SPINNER_DELAY_MS - 1);
+    await expect(words).toBeHidden();
+    await page.clock.runFor(1);
+    await expect(words).toBeVisible();
+  });
+
+  test("goes on at once from where a swipe let go of it, though the next book opens late", async ({
+    page,
+  }) => {
+    nextBookOpened = new Promise(() => undefined);
+    await onUpNextOnAPausedClock(page);
+    await dragBy(page, -DRAG_PX);
+    const held = await leftOf(page.locator(BOOK_LOADING));
+
+    await page.mouse.up();
+
+    await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
+    expect(await leftOf(page.locator(BOOK_LOADING))).toBeLessThanOrEqual(held);
+    await expect(page.locator(`${BOOK_LOADING} p`)).toBeHidden();
+  });
+
+  test("slides only the first page of a ready next book in when that opens within the wait", async ({
+    page,
+  }) => {
+    const opening = Promise.withResolvers<undefined>();
+    nextBookOpened = opening.promise;
+    await onUpNextOnAPausedClock(page);
+    const loadingSlides = await countSlidesOf(page, BOOK_LOADING);
+
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator(BOOK_LOADING)).toBeAttached();
+    await page.clock.runFor(LONGEST_DECODE_WAIT_MS - 1);
+    opening.resolve(undefined);
+    await expect(page.locator(BOOK_LOADING)).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(1);
+        return slidesUnderWay(page);
+      })
+      .toBeGreaterThan(0);
+
+    expect(await loadingSlides()).toBe(0);
+    await expect(shownPage(page, 1)).toBeVisible();
   });
 
   test("goes back to the series though the next book opens while the series is still being read", async ({

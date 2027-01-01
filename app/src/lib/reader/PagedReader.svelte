@@ -97,6 +97,7 @@
   import PageLoading from "#lib/reader/PageLoading.svelte";
   import { nextBookGeneration } from "#lib/reader/next-book-generation.ts";
   import {
+    LONGEST_TURN_WAIT_MS,
     showWhenSlow,
     SPINNER_DELAY_MS,
   } from "#lib/reader/show-when-slow.ts";
@@ -2053,7 +2054,8 @@
 
   /** Building the next book's reader holds the screen still, so a turn that has held long enough is seen to move first. */
   export async function letTurnStart(): Promise<void> {
-    const hasHeldLongEnough = performance.now() - leftAt >= SPINNER_DELAY_MS;
+    const hasHeldLongEnough =
+      performance.now() - leftAt >= LONGEST_TURN_WAIT_MS;
     if (hasHeldLongEnough && isSettling && !document.hidden) {
       await paged?.startHeldTurn();
     }
@@ -3748,14 +3750,14 @@
   {@render upNext(isCurrent)}
 {/snippet}
 
-{#snippet bookLoading(view: EdgeView, label: string)}
+{#snippet bookLoading(view: EdgeView, label: string, saidAfterMs: number)}
   <div
     data-book-loading
     aria-hidden="true"
     class="flex flex-col items-center justify-center px-xl text-center block-full inline-full"
   >
     {#if view.isOnScreen}
-      <div {@attach showWhenSlow}>
+      <div {@attach (words: HTMLElement) => showWhenSlow(words, saidAfterMs)}>
         <PageLoading {label} surface={look.background} />
       </div>
     {/if}
@@ -3763,7 +3765,7 @@
 {/snippet}
 
 {#snippet previousBookLoading(view: EdgeView)}
-  {@render bookLoading(view, previousLoading)}
+  {@render bookLoading(view, previousLoading, SPINNER_DELAY_MS)}
 {/snippet}
 
 {#snippet nextBookLoading({ isCurrent, isOnScreen }: EdgeView)}
@@ -3773,6 +3775,9 @@
       isOnScreen: isOnScreen && (leaving === "next" || !isNextBookReady),
     },
     nextLoading,
+    isNextBookReady
+      ? LONGEST_TURN_WAIT_MS + SPINNER_DELAY_MS
+      : SPINNER_DELAY_MS,
   )}
 {/snippet}
 
