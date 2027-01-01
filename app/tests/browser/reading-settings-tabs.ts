@@ -37,11 +37,7 @@ export async function isOnAndroidTablet(page: Page): Promise<boolean> {
 
 async function sortsIntoTabs(page: Page): Promise<boolean> {
   const platform = await platformShown(page);
-  return (
-    platform === "ios" ||
-    (platform === "android" &&
-      (isTabletSized(page) || viewportOf(page).width < MEDIUM_MIN_WIDTH))
-  );
+  return platform === "android" || platform === "ios";
 }
 
 /** Opens the tab that holds a row in the Reading settings of a phone or a tablet, which every other window shows as one list without tabs. */

@@ -126,7 +126,9 @@ test.describe(
           await expect(lightSwitch(page)).toBeInViewport({ ratio: 1 });
           await lightSwitch(page).tap();
           await expect(lightSwitch(page)).toBeChecked();
-          await warmth(page).scrollIntoViewIfNeeded();
+          await warmth(page).evaluate((slider) => {
+            slider.scrollIntoView({ block: "center" });
+          });
 
           await expect(warmth(page)).toBeInViewport({ ratio: 1 });
           const panel = await boxOf(settings(page));

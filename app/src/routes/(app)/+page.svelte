@@ -362,7 +362,7 @@
     returnedTo?.filterChoices ?? NO_FILTER_CHOICES,
   );
   let folders = $state<readonly LibraryFolder[]>(returnedTo?.folders ?? []);
-  holdPhoneForm("android");
+  holdPhoneForm("uprightAndroidTablet");
   const androidPhone = new AndroidPhone();
   const groupBy = $derived<LibraryGrouping>(
     view.reading.kind === "read"

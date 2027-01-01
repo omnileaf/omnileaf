@@ -1,12 +1,18 @@
 import { on } from "svelte/events";
 
 import { touchResponse } from "#lib/haptics/touch-response.ts";
+import type { PhonePlatform } from "#lib/page/platform.ts";
 
 import { dragStartFrom } from "./drag.ts";
 
-const STOP_SHARES = [0.3, 0.54, 0.74] as const;
-/** A phone on its side is too low for a sheet of half its height to show more than a row. */
-const STOP_SHARES_ON_ITS_SIDE = [0.54, 0.86, 0.86] as const;
+export const STOP_SHARES = [0.3, 0.54, 0.74] as const;
+/** A phone on its side is too low for a sheet of half its height to show more than a row, so an iPhone's opens high and an Android phone's leaves some of the page in view until it is pulled up. */
+export const STOP_SHARES_ON_ITS_SIDE = {
+  android: [0.54, 0.54, 0.86],
+  ios: [0.54, 0.86, 0.86],
+} as const satisfies Record<PhonePlatform, readonly number[]>;
+/** An iPad has the room to show most of a tab at once and still a strip of the page. */
+export const STOP_SHARES_ON_A_TABLET = [0.3, 0.55, 0.92] as const;
 const MEDIUM_STOP = 1;
 const DISMISS_BELOW_LOW_SHARE = 0.08;
 
@@ -20,9 +26,8 @@ export function readerSheetSizes(
   viewport: number,
   header: number,
   minimumBody: number,
-  isOnItsSide = false,
+  shares: readonly [number, number, number] = STOP_SHARES,
 ): ReaderSheetSizes {
-  const shares = isOnItsSide ? STOP_SHARES_ON_ITS_SIDE : STOP_SHARES;
   const floor = Math.min(viewport, header + minimumBody);
   const stops = shares.map((share) => Math.max(floor, viewport * share));
   return {

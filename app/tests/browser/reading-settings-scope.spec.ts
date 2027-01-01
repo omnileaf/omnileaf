@@ -154,7 +154,7 @@ test.describe(
       const portrait = viewportOf(page);
       await page.setViewportSize(LANDSCAPE);
       const panel = await openSettings(page);
-      await expect(applyTo(panel).showing("All series")).toBeVisible();
+      await applyTo(panel).choose("All series");
       await chooseBackground(panel, "White");
 
       await page.setViewportSize(portrait);

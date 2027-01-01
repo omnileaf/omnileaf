@@ -47,6 +47,12 @@ export const IPAD_SIDE_PANEL = `absolute inset-e-reader-edge inset-bs-reader-set
 export const READER_SIDE_PANEL =
   "absolute inset-e-none inset-bs-reader-side-panel-top inset-be-none flex flex-col border-s border-border bg-native-sheet pe-safe-end text-foreground inline-reader-side-panel keyboard-shown:inset-bs-safe-top";
 
+/** The same panel on a phone on its side, whose bars hide while it is open. */
+export const READER_FULL_HEIGHT_SIDE_PANEL = cn(
+  READER_SIDE_PANEL,
+  "inset-bs-none pbs-safe-top keyboard-shown:inset-bs-none",
+);
+
 export const READER_BUTTON =
   "relative flex shrink-0 items-center justify-center rounded-shadcn-control text-foreground transition-control block-reader-dense inline-reader-dense hover:bg-hover active:bg-pressed desktop:expanded:block-pointer-button desktop:expanded:inline-pointer-button android:before:absolute android:before:block-touch-target android:before:inline-touch-target";
 

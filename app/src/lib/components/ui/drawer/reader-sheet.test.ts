@@ -14,7 +14,7 @@ import "../../../../app.css";
 import { followTouches } from "#lib/haptics/touch-response.ts";
 import type { TouchFeedback } from "#lib/ipc/bindings.ts";
 import { installFakeIpc, removeFakeIpc } from "#lib/ipc/fake-ipc.ts";
-import { pagesInPhoneForm } from "#lib/page/breakpoints.ts";
+import { pagesInPhoneForm, pagesInTurnedForm } from "#lib/page/breakpoints.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import DrawerHarness from "./DrawerHarness.svelte";
@@ -318,6 +318,27 @@ test.each([
   },
 );
 
+test("an Android phone turned on its side keeps some of the page over the sheet until it is pulled up", async () => {
+  const reader = Symbol("reader");
+  pagesInTurnedForm.add(reader);
+  onTestFinished(() => {
+    pagesInTurnedForm.delete(reader);
+  });
+  const width = 844;
+  const turnedHeight = 390;
+  const onReaderHeight = vi.fn<(height: number) => void>();
+  await render(DrawerHarness, { readerStops: true, onReaderHeight });
+  const height = () => onReaderHeight.mock.lastCall?.[0];
+  await expect.poll(height).toBeCloseTo(medium, 0);
+
+  await page.viewport(width, turnedHeight);
+  await expect.poll(height).toBeCloseTo(turnedHeight * 0.54, 0);
+  await page.getByRole("button", { name: "Expand", exact: true }).click();
+  await expect.poll(height).toBeCloseTo(turnedHeight * 0.86, 0);
+  await page.getByRole("button", { name: "Collapse", exact: true }).click();
+  await expect.poll(height).toBeCloseTo(turnedHeight * 0.54, 0);
+});
+
 test("reports where the sheet rests when its place still read as on the way in the frame its move ended", async () => {
   const sheet = document.createElement("div");
   document.body.append(sheet);
@@ -333,4 +354,51 @@ test("reports where the sheet rests when its place still read as on the way in t
   sheet.dispatchEvent(new TransitionEvent("transitionend"));
 
   await expect.poll(() => report.mock.lastCall?.[0]).toBeCloseTo(medium, 0);
+});
+
+const IPAD = { width: 834, height: 1194 };
+const IPAD_SHEET_WIDTH = 640;
+
+test("stands an iPad's reader sheet in the middle of the bottom edge with half the page above it", async () => {
+  followCorePlatform("ios");
+  await page.viewport(IPAD.width, IPAD.height);
+  const onReaderHeight = vi.fn<(height: number) => void>();
+  await render(DrawerHarness, { readerStops: true, onReaderHeight });
+  const height = () => onReaderHeight.mock.lastCall?.[0];
+
+  await expect.poll(height).toBeCloseTo(IPAD.height * 0.55, 0);
+  const box = page
+    .getByRole("dialog", { name: "Volume 3" })
+    .element()
+    .getBoundingClientRect();
+  expect(box.width).toBe(IPAD_SHEET_WIDTH);
+  expect(box.left + box.width / 2).toBeCloseTo(IPAD.width / 2, 0);
+  expect(box.bottom).toBeCloseTo(IPAD.height, 0);
+});
+
+test("pulls an iPad's reader sheet up to nearly the full height", async () => {
+  followCorePlatform("ios");
+  await page.viewport(IPAD.width, IPAD.height);
+  const onReaderHeight = vi.fn<(height: number) => void>();
+  await render(DrawerHarness, { readerStops: true, onReaderHeight });
+  const height = () => onReaderHeight.mock.lastCall?.[0];
+  const header = page.getByText("Mark read").element();
+  vi.spyOn(header, "setPointerCapture").mockImplementation(() => undefined);
+  await expect.poll(height).toBeCloseTo(IPAD.height * 0.55, 0);
+
+  drag(header, 600, 100);
+
+  await expect.poll(height).toBeCloseTo(IPAD.height * 0.92, 0);
+});
+
+test("dims nothing behind an iPad's reader sheet, so the page being set stays clear", async () => {
+  followCorePlatform("ios");
+  await page.viewport(IPAD.width, IPAD.height);
+  await render(DrawerHarness, { readerStops: true, backdrop: "clear" });
+  const scrim = document.querySelector("[data-dialog-overlay]");
+
+  expect(scrim).not.toBeNull();
+  expect(getComputedStyle(scrim ?? document.body).backgroundColor).toBe(
+    "rgba(0, 0, 0, 0)",
+  );
 });

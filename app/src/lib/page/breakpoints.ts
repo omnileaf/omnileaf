@@ -59,6 +59,9 @@ export const pagesInPhoneForm = new SvelteSet<symbol>();
 /** The pages open now that an Android tablet held upright draws in the phone's form. */
 export const pagesInUprightForm = new SvelteSet<symbol>();
 
+/** The pages open now that an Android phone draws in its upright form when it is held on its side. */
+export const pagesInTurnedForm = new SvelteSet<symbol>();
+
 const isUprightTablet = new MediaQuery(UPRIGHT_ANDROID_TABLET_QUERY);
 
 let tallWindow: TallWindow | undefined;
@@ -82,7 +85,12 @@ export function keepsPhoneForm(): boolean {
         isPhoneOnItsSide("ios")
       );
     case "android":
-      return pagesInUprightForm.size > 0 && isAndroidTabletUpright();
+      return (
+        (pagesInUprightForm.size > 0 && isAndroidTabletUpright()) ||
+        (pagesInTurnedForm.size > 0 &&
+          isMedium.current &&
+          hasPhoneScreen.current)
+      );
     case "linux":
     case "macos":
     case "windows":

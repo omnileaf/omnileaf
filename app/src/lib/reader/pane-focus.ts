@@ -39,6 +39,8 @@ export function isPressedWithoutTouch(event: MouseEvent): boolean {
 
 export interface PaneFocus {
   readonly takesFocus: boolean;
+  /** Whether the button went out of sight with its bar, which taking the focus would bring back over the page. */
+  readonly isTriggerAway?: boolean;
   readonly focusWithoutTrigger: () => void;
 }
 
@@ -55,8 +57,9 @@ export function returnsFocusFrom(
       if (!isFocusLost()) {
         return;
       }
-      if (drawnTrigger(pane) === undefined) {
-        focus().focusWithoutTrigger();
+      const { isTriggerAway, focusWithoutTrigger } = focus();
+      if (isTriggerAway === true || drawnTrigger(pane) === undefined) {
+        focusWithoutTrigger();
       } else {
         focusPaneTrigger(pane);
       }

@@ -154,7 +154,7 @@ for (const { name, upright, turned } of [
         for (const screen of [turned, upright]) {
           await page.setViewportSize(screen);
           const list =
-            platform === "ios"
+            platform === "ios" || platform === "android"
               ? page.getByRole("dialog", { name: "Jump to a book" })
               : jumpList(page);
           await expect(list).toBeVisible();

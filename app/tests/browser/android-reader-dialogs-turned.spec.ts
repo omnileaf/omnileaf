@@ -72,6 +72,8 @@ const LOWEST_CROPS = [
   { width: 320, height: 568 },
 ] as const;
 const SCALES = [1, LARGEST_TEXT_SCALE] as const;
+/** A lower window, for its text, keeps the quick settings in Reading settings alone. */
+const LEAST_FOR_QUICK_SETTINGS = 340;
 /** How much of the window under the top bar the page to crop takes, where half of it would leave the page beside unused room. */
 const PICTURE_SHARE = 0.75;
 
@@ -105,6 +107,19 @@ async function openReader(page: Page): Promise<void> {
     await page.keyboard.press("m");
   }
   await settle(more);
+}
+
+async function expectLightInReadingSettings(page: Page): Promise<void> {
+  await pressControl(button(page, "Reading settings"));
+  const settings = page
+    .getByRole("dialog", { name: "Reading settings" })
+    .or(page.getByRole("complementary", { name: "Reading settings" }));
+  await expect(settings).toBeVisible();
+  for (const name of ["Brightness", "Warmth"]) {
+    const slider = settings.getByRole("slider", { name });
+    await slider.scrollIntoViewIfNeeded();
+    await expect(slider).toBeInViewport({ ratio: 1 });
+  }
 }
 
 async function expectWholeOnScreen(
@@ -241,10 +256,16 @@ test.describe("an Android phone's reader", { tag: "@native" }, () => {
           test("the light's panel stays on the screen and scrolls to both sliders", async ({
             page,
           }) => {
+            const quickSettings = page.getByRole("group", {
+              name: "Quick settings",
+            });
+            if (sideways.height < LEAST_FOR_QUICK_SETTINGS * scale) {
+              await expect(quickSettings).toHaveCount(0);
+              await expectLightInReadingSettings(page);
+              return;
+            }
             await pressControl(
-              page
-                .getByRole("group", { name: "Quick settings" })
-                .getByRole("button", { name: "Light" }),
+              quickSettings.getByRole("button", { name: "Light" }),
             );
             const panel = page.getByRole("dialog", { name: /^Light/u });
             await settle(panel);

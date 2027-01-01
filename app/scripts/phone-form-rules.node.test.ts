@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -147,40 +148,83 @@ test("refuses a stylesheet cut off in the middle of a rule", () => {
   expect(() => thriftyStyles(".a{x:1", {})).toThrow("find the end of a block");
 });
 
-test("knows every page that holds the phone's form", () => {
-  const holding = globSync("src/routes/**/*.svelte").flatMap((file) => {
-    const [, platform] =
-      /holdPhoneForm\("(android|ios)"\)/u.exec(readFileSync(file, "utf8")) ??
-      [];
-    return platform === undefined ? [] : [{ platform, page: `/${file}` }];
-  });
+/** The platform of every device `holdPhoneForm` takes, so a new one has to say which list its pages belong in. */
+const PLATFORM_OF_DEVICE: Readonly<
+  Record<string, keyof typeof PAGES_IN_PHONE_FORM>
+> = {
+  iphone: "ios",
+  uprightAndroidTablet: "android",
+  turnedAndroidPhone: "android",
+};
+const LISTS = Object.entries(PAGES_IN_PHONE_FORM).map(([platform, pages]) => ({
+  platform: platform as keyof typeof PAGES_IN_PHONE_FORM,
+  pages,
+}));
 
-  expect(holding.length).toBeGreaterThan(0);
-  for (const { platform, page } of holding) {
-    expect(
-      Object.entries(PAGES_IN_PHONE_FORM).find(
-        ([name]) => name === platform,
-      )?.[1],
-    ).toContain(page);
+function holdersIn(pattern: string) {
+  return globSync(pattern).flatMap((file) =>
+    [
+      ...readFileSync(file, "utf8").matchAll(/\bholdPhoneForm\("?(.*?)"?\)/gu),
+    ].map(([, device = ""]) => {
+      const platform = PLATFORM_OF_DEVICE[device];
+      if (platform === undefined) {
+        throw new Error(`name the platform of "${device}", held by ${file}`);
+      }
+      return { file, platform };
+    }),
+  );
+}
+
+/** Finds the file an import of the app's own code names, as the build's resolver does. */
+function resolveOwn(name: string, importer: string): string | undefined {
+  const path = name.startsWith("#lib/")
+    ? join(process.cwd(), "src/lib", name.slice("#lib/".length))
+    : join(dirname(importer), name);
+  return [path, `${path}.ts`, join(path, "index.ts")].find(
+    (file) => statSync(file, { throwIfNoEntry: false })?.isFile() === true,
+  );
+}
+
+test("knows every page that holds the phone's form", () => {
+  const holding = holdersIn("src/routes/**/*.svelte");
+
+  expect(new Set(holding.map(({ platform }) => platform))).toEqual(
+    new Set(["android", "ios"]),
+  );
+  for (const { platform, file } of holding) {
+    expect(PAGES_IN_PHONE_FORM[platform]).toContain(`/${file}`);
   }
 });
 
 test("knows every page inside a layout that holds the phone's form, which no import leads to", () => {
-  const holding = globSync("src/routes/**/+layout.svelte").flatMap((file) => {
-    const [, platform] =
-      /holdPhoneForm\("(android|ios)"\)/u.exec(readFileSync(file, "utf8")) ??
-      [];
-    return platform === "android" || platform === "ios"
-      ? [{ platform, folder: dirname(file) } as const]
-      : [];
-  });
+  const holding = holdersIn("src/routes/**/+layout.svelte");
 
   expect(holding.length).toBeGreaterThan(0);
-  for (const { platform, folder } of holding) {
+  for (const { platform, file } of holding) {
     expect(PAGES_IN_PHONE_FORM[platform]).toEqual(
       expect.arrayContaining(
-        globSync(`${folder}/**/+page.svelte`).map((page) => `/${page}`),
+        globSync(`${dirname(file)}/**/+page.svelte`).map((page) => `/${page}`),
       ),
     );
   }
 });
+
+test.each(LISTS)(
+  "leads from a page it knows on $platform to every other part that holds the phone's form there",
+  async ({ platform, pages }) => {
+    const sources = await sourcesOf(
+      platform,
+      pages.map((page) => join(process.cwd(), page)),
+      (name, importer) => Promise.resolve(resolveOwn(name, importer)),
+    );
+
+    for (const page of pages) {
+      expect(sources).toContain(readFileSync(page.slice(1), "utf8"));
+    }
+    const missed = holdersIn("src/lib/**/*.svelte")
+      .filter((holder) => holder.platform === platform)
+      .map(({ file }) => file)
+      .filter((file) => !sources.includes(readFileSync(file, "utf8")));
+    expect(missed).toEqual([]);
+  },
+);

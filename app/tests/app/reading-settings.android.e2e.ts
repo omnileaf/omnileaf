@@ -55,13 +55,13 @@ const WIDE_SETTINGS = "aside [data-reader-settings]";
 const WIDE_SETTINGS_OPEN = `return document.querySelector("${WIDE_SETTINGS}") !== null;`;
 const WIDE_SETTINGS_GONE = `return document.querySelector("${WIDE_SETTINGS}") === null;`;
 const OPEN_READING_SHEET = `${SHEET}[data-state=open] [data-reader-settings]`;
-const CHECKED_LANDSCAPE =
-  "[data-reader-orientation] [role=radio][data-value=landscape][aria-checked=true]";
+const ORIENTATION_CHOICE = "[data-reader-orientation] [role=combobox]";
 const LANDSCAPE_SETTINGS = `
 if (innerWidth <= innerHeight) return null;
 const expanded = matchMedia(${JSON.stringify(EXPANDED_QUERY)}).matches;
 const panel = expanded ? ${JSON.stringify(WIDE_SETTINGS)} : ${JSON.stringify(OPEN_READING_SHEET)};
-if (document.querySelector(panel + " " + ${JSON.stringify(CHECKED_LANDSCAPE)}) === null) return null;
+const choice = document.querySelector(panel + " " + ${JSON.stringify(ORIENTATION_CHOICE)});
+if (choice?.textContent.trim() !== "Landscape") return null;
 return expanded ? "wide" : "sheet";`;
 const PHONE_PORTRAIT = "return innerHeight > innerWidth;";
 const PAGE_NUMBER = `return document.querySelector("[role=slider][aria-label=Page]")?.getAttribute("aria-valuenow") ?? null;`;

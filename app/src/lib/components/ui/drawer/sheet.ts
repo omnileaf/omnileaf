@@ -79,6 +79,17 @@ const ANDROID_PHONE_ON_ITS_SIDE_LOOK: SheetLook = {
   },
 };
 
+/** An iPad's sheet over the page it sets, as wide as the reader's slider and in the middle of the bottom edge. */
+export const IPAD_READER_SHEET_LOOK: SheetLook = {
+  scrim: "bg-native-scrim",
+  surface:
+    "mx-auto rounded-ss-native-sheet rounded-se-native-sheet max-inline-reader-dock",
+  handle: "",
+  heights: { fit: "", medium: "", large: "" },
+  backdrops: { dimmed: "", clear: "bg-transparent" },
+  grounds: { plain: "bg-native-sheet", grouped: GROUPED_SHEET_GROUND },
+};
+
 const SHEET_LOOKS = {
   ios: NATIVE_LOOK,
   android: NATIVE_LOOK,

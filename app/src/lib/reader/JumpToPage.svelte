@@ -13,7 +13,7 @@
   } from "#lib/components/ui/outlined-field/index.ts";
   import { marksAndroidPhoneActionRow } from "#lib/notices/toast-room.ts";
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { keepOwnForm, WindowWidth } from "#lib/page/breakpoints.ts";
   import { keepsFieldWhole } from "#lib/page/field-room.ts";
   import {
     followKeyboard,
@@ -56,6 +56,7 @@
   const phone = new AndroidPhoneEitherWay();
   const width = new WindowWidth();
   const isOnIpad = $derived(isApple && width.current !== "compact");
+  keepOwnForm();
   const look = $derived(jumpToPageLook(platform, phone, isOnIpad));
   let input: HTMLInputElement | null = $state(null);
   let content: HTMLElement | null = $state(null);

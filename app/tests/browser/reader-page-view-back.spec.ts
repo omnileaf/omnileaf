@@ -16,6 +16,7 @@ const READER = `/read/${sampleBookId(4, 3)}`;
 const NEXT_READER = `/read/${sampleBookId(4, 4)}`;
 const PORTRAIT = { width: 412, height: 892 };
 const PHONE_SIDEWAYS = { width: 952, height: 426 };
+const TABLET_SIDEWAYS = { width: 1280, height: 800 };
 const SCREENS = [
   { name: "an upright phone", screen: PORTRAIT },
   { name: "a phone on its side", screen: PHONE_SIDEWAYS },
@@ -290,7 +291,7 @@ test.describe(
     test("closes settings beside the page before a view left and chosen again under them", async ({
       page,
     }) => {
-      await openTheBookOn(page, PHONE_SIDEWAYS);
+      await openTheBookOn(page, TABLET_SIDEWAYS);
       await choose(page, "Guided panels");
       const settings = await openSettings(page);
       await pickFromMore(page, "Full page");
@@ -302,7 +303,7 @@ test.describe(
     test("closes settings beside the page before a view chosen after them", async ({
       page,
     }) => {
-      await openTheBookOn(page, PHONE_SIDEWAYS);
+      await openTheBookOn(page, TABLET_SIDEWAYS);
       const settings = await openSettings(page);
       await pickFromMore(page, "Guided panels");
 

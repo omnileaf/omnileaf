@@ -150,7 +150,6 @@ const STATUS_STRIP_SAMPLE = {
   height: ANDROID_STATUS_INSET,
 };
 const HEADER_FRAMES = [0.25, 0.75];
-const FLOATING_BAR_GUTTER_X = 64;
 const PHONE_ON_ITS_SIDE = { width: 844, height: 390 };
 const TABLET_SIZES = [
   { width: 700, height: 768 },
@@ -163,11 +162,8 @@ function androidStatusHandoff(page: Page): Locator {
   return page.locator("[data-android-status-bar-handoff]");
 }
 
-async function statusStrip(
-  page: Page,
-  sample = STATUS_STRIP_SAMPLE,
-): Promise<number[][]> {
-  const strip = await screenshotPixels(page, sample, "allow");
+async function statusStrip(page: Page): Promise<number[][]> {
+  const strip = await screenshotPixels(page, STATUS_STRIP_SAMPLE, "allow");
   return HEADER_FRAMES.map((share) =>
     pixelAt(strip, 0, Math.floor(strip.height * share)),
   );
@@ -201,21 +197,17 @@ async function pauseHeaderTransition(
   expect(moving).toBe(true);
 }
 
-async function statusDuringHeaderTransition(
-  page: Page,
-  sample = STATUS_STRIP_SAMPLE,
-  frames = HEADER_FRAMES,
-): Promise<number[][][]> {
+async function statusDuringHeaderTransition(page: Page): Promise<number[][][]> {
   const header = page.locator("main > header");
   const samples = [];
-  for (const share of frames) {
+  for (const share of HEADER_FRAMES) {
     await header.evaluate((element, position) => {
       for (const animation of element.getAnimations({ subtree: true })) {
         const duration = Number(animation.effect?.getTiming().duration ?? 0);
         animation.currentTime = duration * position;
       }
     }, share);
-    samples.push(await statusStrip(page, sample));
+    samples.push(await statusStrip(page));
   }
   await header.evaluate((element) => {
     for (const animation of element.getAnimations({ subtree: true })) {
@@ -366,6 +358,7 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
 
   for (const { device, viewport } of [
     { device: "phone", viewport: undefined },
+    { device: "phone on its side", viewport: PHONE_ON_ITS_SIDE },
     ...TABLET_SIZES.map((viewport) => ({
       device: `${String(viewport.width)}x${String(viewport.height)} tablet`,
       viewport,
@@ -418,56 +411,6 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
       });
     }
   }
-
-  test("keeps the bottom of the status inset clear while the floating bar of a phone on its side moves", async ({
-    page,
-  }) => {
-    const frames = [0.25, 0.5, 0.75];
-    const bottomRow = {
-      x: FLOATING_BAR_GUTTER_X,
-      y: ANDROID_STATUS_INSET - 1,
-      width: 1,
-      height: 1,
-    };
-    await page.setViewportSize(PHONE_ON_ITS_SIDE);
-    await page.emulateMedia({
-      colorScheme: "dark",
-      reducedMotion: "no-preference",
-    });
-    await page.addInitScript(() => {
-      localStorage.setItem(
-        "omnileaf.readerSettings.all",
-        JSON.stringify({ background: "white" }),
-      );
-    });
-    await page.goto(`/read/${BOOK_ID}`);
-    const header = page.locator("main > header");
-    await expect(header).toHaveCSS("opacity", "1");
-    await expect.poll(lastReportedStatusTheme).toBe("light");
-    await expect(androidStatusHandoff(page)).toHaveCount(0);
-    const white = await pixelOf(page, "white");
-    const headerBox = await header.boundingBox();
-    if (headerBox === null) {
-      throw new Error("the reader header is missing");
-    }
-    const shadowRow = {
-      ...bottomRow,
-      y: Math.ceil(headerBox.y + headerBox.height),
-    };
-    expect(await statusStrip(page, shadowRow)).not.toEqual([white, white]);
-
-    await pauseHeaderTransition(page, "Hide the controls");
-    const hiding = await statusDuringHeaderTransition(page, bottomRow, frames);
-    await pauseHeaderTransition(page, "Show the controls");
-    const showing = await statusDuringHeaderTransition(page, bottomRow, frames);
-
-    const clearFrames = frames.map(() => [white, white]);
-    expect({ hiding, showing }).toEqual({
-      hiding: clearFrames,
-      showing: clearFrames,
-    });
-    await expect.poll(lastReportedStatusTheme).toBe("light");
-  });
 
   test("protects the status row while Android takes a new icon style", async ({
     page,

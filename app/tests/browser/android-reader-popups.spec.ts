@@ -323,7 +323,7 @@ for (const sideways of PHONES_ON_THEIR_SIDE) {
         expect(Math.round(box.x + box.width - (rule.x + rule.width))).toBe(
           MENU_RULE_INSET,
         );
-        expect(Math.round(box.width)).not.toBe(MENU_WIDTH);
+        expect(Math.round(box.width)).toBe(MENU_WIDTH);
       });
     },
   );

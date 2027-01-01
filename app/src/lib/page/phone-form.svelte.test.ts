@@ -9,6 +9,7 @@ import {
   isPhoneOnItsSide,
   keepsPhoneForm,
   pagesInPhoneForm,
+  pagesInTurnedForm,
   pagesInUprightForm,
   WindowWidth,
 } from "./breakpoints";
@@ -37,6 +38,7 @@ beforeEach(() => {
 
 afterEach(() => {
   pagesInPhoneForm.clear();
+  pagesInTurnedForm.clear();
   pagesInUprightForm.clear();
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.phoneForm;
@@ -144,6 +146,26 @@ test.each([
   "answers $isHeld for a page held for both platforms, on $platform at $width by $height",
   async ({ platform, width, height, isHeld }) => {
     pagesInUprightForm.add(LIBRARY);
+    followCorePlatform(platform);
+    await resizeTo(width, height);
+
+    expect(keepsPhoneForm()).toBe(isHeld);
+  },
+);
+
+test.each([
+  { platform: "android", width: 640, height: 320, isHeld: true },
+  { platform: "android", width: 915, height: 412, isHeld: true },
+  { platform: "android", width: 412, height: 915, isHeld: false },
+  { platform: "android", width: 800, height: 1280, isHeld: false },
+  { platform: "android", width: 1280, height: 800, isHeld: false },
+  { platform: "ios", width: 844, height: 390, isHeld: false },
+  { platform: "windows", width: 915, height: 412, isHeld: false },
+] as const)(
+  "answers $isHeld for a page a turned phone holds, on $platform at $width by $height",
+  async ({ platform, width, height, isHeld }) => {
+    pagesInPhoneForm.clear();
+    pagesInTurnedForm.add(READER);
     followCorePlatform(platform);
     await resizeTo(width, height);
 

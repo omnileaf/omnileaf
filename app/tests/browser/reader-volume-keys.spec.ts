@@ -62,6 +62,20 @@ const VOLUME_KEYS_AND_SCREEN_ROWS =
 const VOLUME_KEYS_HELP =
   "Only in the reader; everywhere else they change the volume.";
 const COLOR_SCHEMES = ["light", "dark"] as const;
+const WINDOWS = [
+  { held: "an upright phone", viewport: { width: 390, height: 844 } },
+  { held: "a phone on its side", viewport: { width: 800, height: 360 } },
+  { held: "a wide phone on its side", viewport: { width: 844, height: 390 } },
+  { held: "a tablet", viewport: { width: 1280, height: 800 } },
+] as const;
+const CONTROLS_ROWS = [
+  "Apply to",
+  "Controls",
+  "Tap zones",
+  "Page turn",
+  VOLUME_KEYS_ROW,
+  "Keep the screen on",
+];
 const HELD_REPEATS = 5;
 
 const calls: VolumeKeyCall[] = [];
@@ -306,22 +320,24 @@ test.describe("on Android", () => {
     await expect(row).not.toBeChecked();
   });
 
-  test("lists the volume keys row last in Screen where there are no tabs", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 844, height: 390 });
-    await openBookWith(page, {});
-    const panel = await openSettings(page);
+  for (const { held, viewport } of WINDOWS) {
+    test(`lists the volume keys row last of the rows that turn pages on ${held}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await openBookWith(page, {});
+      const panel = await openSettings(page);
 
-    const rows = panel
-      .getByRole("region", { name: "Screen" })
-      .getByRole("switch");
+      const rows = panel
+        .getByRole("tabpanel", { name: "Controls" })
+        .locator("[role=combobox], [role=switch]");
 
-    await expect(rows).toHaveCount(4);
-    await expect(rows.nth(1)).toHaveAccessibleName(/^Crop white borders/);
-    await expect(rows.nth(2)).toHaveAccessibleName("Show page count");
-    await expect(rows.last()).toHaveAccessibleName(VOLUME_KEYS_ROW);
-  });
+      await expect(rows).toHaveCount(CONTROLS_ROWS.length);
+      for (const [index, name] of CONTROLS_ROWS.entries()) {
+        await expect(rows.nth(index)).toHaveAccessibleName(name);
+      }
+    });
+  }
 
   for (const colorScheme of COLOR_SCHEMES) {
     test(`Reading settings with the volume keys row have no accessibility violations in the ${colorScheme} theme`, async ({

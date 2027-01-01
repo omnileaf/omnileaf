@@ -832,13 +832,15 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
     });
   }
 
-  test("keeps its own reader on a phone held on its side", async ({ page }) => {
+  test("gives a phone held on its side the phone's settings, which hide its bars", async ({
+    page,
+  }) => {
     await page.setViewportSize(PHONE_ON_ITS_SIDE);
     await openReader(page);
     await pressControl(page.getByRole("button", { name: "Reading settings" }));
 
     await expect(settings(page)).toBeVisible();
-    await expect(settings(page).getByRole("tab")).toHaveCount(0);
+    await expect(page.locator("main > header")).toHaveCSS("opacity", "0");
     await expect(lightSwitch(page)).toHaveCount(0);
   });
 });

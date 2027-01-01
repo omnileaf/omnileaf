@@ -116,7 +116,7 @@
 
   let { children, data }: LayoutProps = $props();
 
-  holdPhoneForm("ios");
+  holdPhoneForm("iphone");
 
   const language = getLanguageSetting();
   const LIBRARY_ROUTE = "/(app)";

@@ -17,6 +17,7 @@ import { usesCommandBar } from "./windows-reader-bar.ts";
 
 export class ReaderChrome {
   readonly #width = new WindowWidth();
+  readonly #ownWidth = new WindowWidth({ isOwn: true });
   readonly #isAndroidTablet = new MediaQuery(ANDROID_TABLET_QUERY);
 
   constructor(readonly platform: Platform) {}
@@ -89,9 +90,22 @@ export class ReaderChrome {
     return usesCommandBar(this.platform);
   }
 
+  /** Whether open settings are the panel an Android tablet stands beside the page, which a phone on its side has too once it is wide enough. */
+  get hasSidePanel(): boolean {
+    return (
+      this.platform === "android" &&
+      (this.isOnAndroidTablet || this.#ownWidth.current === "expanded")
+    );
+  }
+
+  /** Whether that panel is a phone's, which takes the window's whole height because the phone's bars hide while its settings are open. */
+  get hasFullHeightSidePanel(): boolean {
+    return this.hasSidePanel && !this.isOnAndroidTablet;
+  }
+
   get usesSettingsDrawer(): boolean {
     return (
-      !this.isOnAndroidTablet && this.width !== "expanded" && !this.isCommandBar
+      !this.hasSidePanel && this.width !== "expanded" && !this.isCommandBar
     );
   }
 

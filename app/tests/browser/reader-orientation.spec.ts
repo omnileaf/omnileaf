@@ -249,17 +249,23 @@ test.describe("reader orientation on Android", () => {
     await expect(pending).toBeAttached();
     await expect(pending).toBeEmpty();
     await expect(orientation.control).toHaveAccessibleDescription(
-      "Your device may override this preference.",
+      "Until you leave the reader. Your device may override it.",
     );
 
     await system.focus();
-    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
     await expect(orientation.showing("Portrait")).toBeFocused();
     await expect(pending).toHaveText("Requesting orientation…");
     portrait.resolve(null);
     await expect(pending).toBeEmpty();
 
-    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
     await expect(system).toBeFocused();
     await expect(system).toBeVisible();
     await expect
