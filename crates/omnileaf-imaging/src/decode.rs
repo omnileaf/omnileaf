@@ -2,6 +2,7 @@ use std::{
     error::Error,
     io::Cursor,
     iter,
+    ops::RangeInclusive,
     panic::{self, AssertUnwindSafe},
 };
 
@@ -25,6 +26,12 @@ const RGB_BYTES_PER_PIXEL: u64 = 3;
 const COEFFICIENT_BYTES: u64 = 2;
 /// Each sample of a lossless JPEG is held as a difference of 32 bits and a result of 16 until the whole image is read, which is more than its pixels take afterwards.
 const LOSSLESS_SAMPLE_BYTES: u64 = 6;
+/// The samples of a lossless JPEG in any other precision than eight bits are held four times over while the decoder puts them together, in 16 bits each.
+const DEEP_LOSSLESS_SAMPLE_BYTES: u64 = 8;
+/// The one precision the decoder hands back a byte a sample for.
+const BYTE_PRECISION: u8 = 8;
+/// The precisions a lossless JPEG can have.
+const LOSSLESS_PRECISIONS: RangeInclusive<u8> = 2..=16;
 /// The widest block a JPEG pads its samples to, which its coefficients take room for.
 const MAX_JPEG_MCU_EDGE: u64 = 32;
 const JPEG_BLOCK_EDGE: u64 = 8;
@@ -150,7 +157,7 @@ impl<'bytes> Source<'bytes> {
         })
     }
 
-    /// A JPEG decodes at the smallest of its built-in DCT scales still `at_least` as large in one direction, or in full when asked for all of it, since one a pixel wide is that wide at every scale; other formats always decode in full.
+    /// A JPEG decodes at the smallest of its built-in DCT scales still `at_least` as large in one direction, or in full when asked for all of it, since one a pixel wide is that wide at every scale; a lossless JPEG, which has no such scales, and other formats always decode in full.
     pub(crate) fn decode(&self, at_least: Size) -> Result<Decoded, ImagingError> {
         let Self {
             bytes,
@@ -216,29 +223,32 @@ fn decode_jpeg(bytes: &[u8], source: Size, at_least: Size) -> Result<Decoded, Im
         format: ImageFormat::Jpeg,
     };
     let mut decoder = jpeg_decoder::Decoder::new(bytes);
-    let scaled = if at_least.covers(source) {
-        decoder.read_info().map_err(failed)?;
-        source
-    } else {
-        let (width, height) = decoder
-            .scale(clamped(at_least.width), clamped(at_least.height))
-            .map_err(failed)?;
-        Size {
-            width: u32::from(width),
-            height: u32::from(height),
-        }
-    };
+    decoder.read_info().map_err(failed)?;
     let info = decoder.info().ok_or_else(damaged)?;
-    let needed = jpeg_decode_bytes(source, scaled, info);
-    ensure_within_budget(source, needed)?;
-    decoder.set_max_decoding_buffer_size(usize::try_from(needed).unwrap_or(usize::MAX));
-    let pixels = decoder.decode().map_err(failed)?;
+    let pixels = if info.coding_process == CodingProcess::Lossless {
+        lossless_jpeg_samples(bytes, source, &mut decoder)?
+    } else {
+        let scaled = if at_least.covers(source) {
+            source
+        } else {
+            let (width, height) = decoder
+                .scale(clamped(at_least.width), clamped(at_least.height))
+                .map_err(failed)?;
+            Size {
+                width: u32::from(width),
+                height: u32::from(height),
+            }
+        };
+        let needed = jpeg_decode_bytes(source, scaled, info);
+        ensure_within_budget(source, needed)?;
+        decoder.set_max_decoding_buffer_size(usize::try_from(needed).unwrap_or(usize::MAX));
+        decoder.decode().map_err(failed)?
+    };
     let info = decoder.info().ok_or_else(damaged)?;
     let rgb = match info.pixel_format {
         PixelFormat::RGB24 => pixels,
-        PixelFormat::L8 => grey_to_rgb(&pixels),
+        PixelFormat::L8 | PixelFormat::L16 => grey_to_rgb(&pixels),
         PixelFormat::CMYK32 => cmyk_to_rgb(&pixels),
-        PixelFormat::L16 => return Err(ImagingError::Unsupported),
     };
     Ok(Decoded {
         size: Size {
@@ -250,6 +260,60 @@ fn decode_jpeg(bytes: &[u8], source: Size, at_least: Size) -> Result<Decoded, Im
     })
 }
 
+/// The samples of a whole lossless JPEG in eight bits each, since the decoder cuts one it is told to shrink and hands back 16 bits in the machine's own order for any other precision.
+fn lossless_jpeg_samples(
+    bytes: &[u8],
+    size: Size,
+    decoder: &mut jpeg_decoder::Decoder<&[u8]>,
+) -> Result<Vec<u8>, ImagingError> {
+    let damaged = || ImagingError::Damaged {
+        format: ImageFormat::Jpeg,
+    };
+    let info = decoder.info().ok_or_else(damaged)?;
+    let precision = jpeg_frame(bytes).ok_or_else(damaged)?.precision;
+    let samples = size.pixels().saturating_mul(channels(info.pixel_format));
+    let sample_bytes = if precision == BYTE_PRECISION {
+        LOSSLESS_SAMPLE_BYTES
+    } else {
+        DEEP_LOSSLESS_SAMPLE_BYTES
+    };
+    ensure_within_budget(size, samples.saturating_mul(sample_bytes))?;
+    let stored = decoder
+        .decode()
+        .map_err(|error| undecodable(ImageFormat::Jpeg)(error.into()))?;
+    in_eight_bits(stored, precision)
+        .filter(|eight_bit| as_u64(eight_bit.len()) == samples)
+        .ok_or_else(damaged)
+}
+
+fn in_eight_bits(samples: Vec<u8>, precision: u8) -> Option<Vec<u8>> {
+    if precision == BYTE_PRECISION {
+        return Some(samples);
+    }
+    if !LOSSLESS_PRECISIONS.contains(&precision) {
+        return None;
+    }
+    let brightest = (1_u32 << precision) - 1;
+    let (deep, _) = samples.as_chunks::<2>();
+    Some(
+        deep.iter()
+            .map(|sample| {
+                let level = u32::from(u16::from_ne_bytes(*sample));
+                let rounded = (level * u32::from(u8::MAX) + brightest / 2) / brightest;
+                u8::try_from(rounded).unwrap_or(u8::MAX)
+            })
+            .collect(),
+    )
+}
+
+const fn channels(format: PixelFormat) -> u64 {
+    match format {
+        PixelFormat::L8 | PixelFormat::L16 => 1,
+        PixelFormat::RGB24 => 3,
+        PixelFormat::CMYK32 => 4,
+    }
+}
+
 /// The pixels at full size in as many channels as the file holds, except that ink becomes RGB.
 fn jpeg_pixels(bytes: &[u8], size: Size) -> Result<Pixels, ImagingError> {
     let failed = |error: jpeg_decoder::Error| undecodable(ImageFormat::Jpeg)(error.into());
@@ -259,39 +323,36 @@ fn jpeg_pixels(bytes: &[u8], size: Size) -> Result<Pixels, ImagingError> {
     let mut decoder = jpeg_decoder::Decoder::new(bytes);
     decoder.read_info().map_err(failed)?;
     let info = decoder.info().ok_or_else(damaged)?;
-    let planes = jpeg_frame(bytes)
-        .and_then(|frame| frame.plane_samples())
-        .ok_or_else(damaged)?;
-    let interleaved = match info.pixel_format {
-        PixelFormat::L8 => 0,
-        PixelFormat::RGB24 | PixelFormat::CMYK32 => as_u64(info.pixel_format.pixel_bytes()),
-        PixelFormat::L16 => return Err(ImagingError::Unsupported),
-    };
-    let held = planes.saturating_mul(held_sample_bytes(info.coding_process));
-    let needed = match info.coding_process {
-        CodingProcess::Lossless => size
-            .pixels()
-            .saturating_mul(as_u64(info.pixel_format.pixel_bytes()))
-            .saturating_mul(LOSSLESS_SAMPLE_BYTES),
-        CodingProcess::DctSequential | CodingProcess::DctProgressive => size
+    let samples = if info.coding_process == CodingProcess::Lossless {
+        lossless_jpeg_samples(bytes, size, &mut decoder)?
+    } else {
+        let planes = jpeg_frame(bytes)
+            .and_then(|frame| frame.plane_samples())
+            .ok_or_else(damaged)?;
+        let interleaved = match channels(info.pixel_format) {
+            1 => 0,
+            channels => channels,
+        };
+        let held = planes.saturating_mul(held_sample_bytes(info.coding_process));
+        let needed = size
             .pixels()
             .saturating_mul(interleaved)
             .saturating_add(planes)
-            .saturating_add(held),
+            .saturating_add(held);
+        if needed > MAX_DECODED_BYTES
+            && info.pixel_format == PixelFormat::RGB24
+            && jpeg_first_scan(bytes).is_some_and(|scan| scan.needs_no_planes(bytes))
+        {
+            return jpeg_pixels_without_planes(bytes, size, held);
+        }
+        ensure_within_budget(size, needed)?;
+        decoder.decode().map_err(failed)?
     };
-    if needed > MAX_DECODED_BYTES
-        && info.pixel_format == PixelFormat::RGB24
-        && jpeg_first_scan(bytes).is_some_and(|scan| scan.needs_no_planes(bytes))
-    {
-        return jpeg_pixels_without_planes(bytes, size, held);
-    }
-    ensure_within_budget(size, needed)?;
-    let samples = decoder.decode().map_err(failed)?;
     drop(decoder);
     let (layout, samples) = match info.pixel_format {
-        PixelFormat::L8 => (Layout::Grey, samples),
+        PixelFormat::L8 | PixelFormat::L16 => (Layout::Grey, samples),
         PixelFormat::CMYK32 => (Layout::Rgb, cmyk_to_rgb(&samples)),
-        PixelFormat::RGB24 | PixelFormat::L16 => (Layout::Rgb, samples),
+        PixelFormat::RGB24 => (Layout::Rgb, samples),
     };
     Ok(Pixels {
         size,
@@ -300,12 +361,11 @@ fn jpeg_pixels(bytes: &[u8], size: Size) -> Result<Pixels, ImagingError> {
     })
 }
 
-/// How many bytes the decoder holds of each sample until the whole image is read, beside the finished one.
+/// How many bytes the decoder holds of each sample of a JPEG with DCT scales until the whole image is read, beside the finished one.
 const fn held_sample_bytes(process: CodingProcess) -> u64 {
     match process {
-        CodingProcess::DctSequential => 0,
         CodingProcess::DctProgressive => COEFFICIENT_BYTES,
-        CodingProcess::Lossless => LOSSLESS_SAMPLE_BYTES,
+        CodingProcess::DctSequential | CodingProcess::Lossless => 0,
     }
 }
 
@@ -529,6 +589,8 @@ fn jpeg_orientation(bytes: &[u8]) -> Option<Orientation> {
 /// What a frame header tells of an image and of how its colours are stored.
 #[derive(Debug, PartialEq, Eq)]
 struct JpegFrame {
+    /// How many bits each sample has.
+    precision: u8,
     size: Size,
     is_progressive: bool,
     /// How many blocks each colour has in a unit, across and down.
@@ -537,9 +599,11 @@ struct JpegFrame {
 
 impl JpegFrame {
     fn read(marker: u8, header: &[u8]) -> Option<Self> {
-        let (&[_, high, low, wide, narrow, count], components) = header.split_first_chunk::<6>()?;
+        let (&[precision, high, low, wide, narrow, count], components) =
+            header.split_first_chunk::<6>()?;
         let (components, _) = components.get(..usize::from(count) * 3)?.as_chunks::<3>();
         Some(Self {
+            precision,
             size: Size {
                 width: u16::from_be_bytes([wide, narrow]).into(),
                 height: u16::from_be_bytes([high, low]).into(),
