@@ -166,6 +166,33 @@ impl TrialOutcome {
         self.trial.budget.allows(self.fastest())
     }
 
+    /// Prints the reading, which is what CI compares with main's, and stops a test that takes only this one when it is over its budget.
+    ///
+    /// # Panics
+    ///
+    /// When the fastest pass is over the budget.
+    #[track_caller]
+    #[expect(
+        clippy::print_stderr,
+        reason = "the log shows each platform's margin under the budget on every run"
+    )]
+    pub fn hold_to_budget(&self) {
+        eprintln!("{self}");
+        assert!(self.is_within_budget(), "{self}");
+    }
+
+    /// Prints the reading of one case of many, and gives the line back when it is over its budget, for the test to fail on once every case is timed.
+    #[must_use]
+    #[expect(
+        clippy::print_stderr,
+        reason = "the log shows each platform's margin under the budget on every run"
+    )]
+    pub fn over_budget(&self, case: impl Display) -> Option<String> {
+        let line = format!("{case}: {self}");
+        eprintln!("{line}");
+        (!self.is_within_budget()).then_some(line)
+    }
+
     fn write_pass(&self, formatter: &mut Formatter<'_>, timings: &[Duration]) -> fmt::Result {
         if self.trial.sampling == Sampling::Once {
             return write!(formatter, "{:?}", at(timings, Statistic::Slowest));

@@ -18,10 +18,6 @@ const PAGE_BYTES: usize = 512 * 1024;
 const RUNS: usize = 5;
 const BUDGET: Duration = Duration::from_millis(300);
 
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 async fn first_page_within_budget(format: RarFormat, measured: &'static str, name: &str) {
     let trial = SpeedTrial {
         measured,
@@ -54,8 +50,7 @@ async fn first_page_within_budget(format: RarFormat, measured: &'static str, nam
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }
 
 #[tokio::test]

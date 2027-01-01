@@ -23,10 +23,6 @@ fn scan_like_page(index: u32) -> Vec<u8> {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn shows_the_first_page_of_a_100_page_solid_cb7_within_300_ms() {
     let trial = SpeedTrial {
@@ -55,6 +51,5 @@ async fn shows_the_first_page_of_a_100_page_solid_cb7_within_300_ms() {
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }

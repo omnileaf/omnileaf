@@ -58,10 +58,6 @@ fn generated_tree() -> RootLocator {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured time so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn scans_a_first_library_of_1_000_books_within_3_s() {
     let trial = SpeedTrial {
@@ -93,8 +89,7 @@ async fn scans_a_first_library_of_1_000_books_within_3_s() {
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }
 
 #[tokio::test]
@@ -110,10 +105,6 @@ async fn rescans_an_unchanged_library_once_10_000_panels_were_saved_within_300_m
     rescan_unchanged(measured, SAVED_PANELS).await;
 }
 
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured time so each platform's margin under the budget shows on every run"
-)]
 async fn rescan_unchanged(measured: &'static str, saved_panels: u64) {
     let trial = SpeedTrial {
         measured,
@@ -164,15 +155,10 @@ async fn rescan_unchanged(measured: &'static str, saved_panels: u64) {
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured time so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn rescans_1_000_books_with_300_removed_but_still_on_disk_within_300_ms() {
     let trial = SpeedTrial {
@@ -226,8 +212,7 @@ async fn rescans_1_000_books_with_300_removed_but_still_on_disk_within_300_ms() 
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }
 
 #[tokio::test]
@@ -265,16 +250,12 @@ async fn scans_1_000_books_with_5_ms_opens_within_2_5_s() {
         )
         .await;
 
-    eprintln!("{outcome}; {}", tree.open_costs());
-    assert!(outcome.is_within_budget(), "{outcome}");
+    eprintln!("{}", tree.open_costs());
+    outcome.hold_to_budget();
 }
 
 /// Its books hold small stored PNG pages, so it times the work of telling copies apart, not decoding large compressed pages.
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured time so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn scans_1_000_files_holding_148_different_books_within_6_s() {
     let trial = SpeedTrial {
@@ -314,6 +295,5 @@ async fn scans_1_000_files_holding_148_different_books_within_6_s() {
         )
         .await;
 
-    eprintln!("{outcome}");
-    assert!(outcome.is_within_budget(), "{outcome}");
+    outcome.hold_to_budget();
 }

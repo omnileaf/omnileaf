@@ -172,10 +172,6 @@ async fn stores_the_copies_folder_as_the_app_stores_a_folder() {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn reads_each_sorted_and_filtered_page_of_10_000_series_within_2_ms_at_p95() {
     let trial = trial_of("a sorted and filtered page of 100 from 10,000 series");
@@ -202,10 +198,7 @@ async fn reads_each_sorted_and_filtered_page_of_10_000_series_within_2_ms_at_p95
                     },
                 )
                 .await;
-            eprintln!("{listing:?}: {outcome}");
-            if !outcome.is_within_budget() {
-                over_budget.push(format!("{listing:?}: {outcome}"));
-            }
+            over_budget.extend(outcome.over_budget(format_args!("{listing:?}")));
         }
     }
 
@@ -213,10 +206,6 @@ async fn reads_each_sorted_and_filtered_page_of_10_000_series_within_2_ms_at_p95
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn places_the_last_series_in_each_order_among_10_000_through_each_filter_within_10_ms_at_p95()
 {
@@ -236,10 +225,7 @@ async fn places_the_last_series_in_each_order_among_10_000_through_each_filter_w
                     async |()| place(&database, listing.clone(), last).await,
                 )
                 .await;
-            eprintln!("{listing:?}: {outcome}");
-            if !outcome.is_within_budget() {
-                over_budget.push(format!("{listing:?}: {outcome}"));
-            }
+            over_budget.extend(outcome.over_budget(format_args!("{listing:?}")));
         }
     }
 
@@ -247,10 +233,6 @@ async fn places_the_last_series_in_each_order_among_10_000_through_each_filter_w
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn reads_each_sorted_page_and_the_ids_of_10_000_series_in_or_beside_a_missing_folder_within_2_ms_at_p95()
  {
@@ -284,10 +266,7 @@ async fn reads_each_sorted_page_and_the_ids_of_10_000_series_in_or_beside_a_miss
                 },
             )
             .await;
-        eprintln!("{listing:?}: {outcome}");
-        if !outcome.is_within_budget() {
-            over_budget.push(format!("{listing:?}: {outcome}"));
-        }
+        over_budget.extend(outcome.over_budget(format_args!("{listing:?}")));
     }
 
     store_every_book(&database).await;
@@ -305,12 +284,9 @@ async fn reads_each_sorted_page_and_the_ids_of_10_000_series_in_or_beside_a_miss
                 async |()| read_ids(&database, SeriesSection::All, SeriesFilter::NONE).await,
             )
             .await;
-        eprintln!("ids shown while missing {shows_while_missing}: {outcome}");
-        if !outcome.is_within_budget() {
-            over_budget.push(format!(
-                "ids shown while missing {shows_while_missing}: {outcome}"
-            ));
-        }
+        over_budget.extend(outcome.over_budget(format_args!(
+            "ids shown while missing {shows_while_missing}"
+        )));
     }
 
     assert_eq!(over_budget, Vec::<String>::new());
@@ -364,10 +340,6 @@ async fn lose_copies_folder(database: &Database) -> RootId {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn reads_each_page_and_count_of_a_tag_on_a_tenth_or_a_fifth_of_10_000_series_within_4_ms_at_p95()
  {
@@ -391,10 +363,7 @@ async fn reads_each_page_and_count_of_a_tag_on_a_tenth_or_a_fifth_of_10_000_seri
                     },
                 )
                 .await;
-            eprintln!("{listing:?}: {outcome}");
-            if !outcome.is_within_budget() {
-                over_budget.push(format!("{listing:?}: {outcome}"));
-            }
+            over_budget.extend(outcome.over_budget(format_args!("{listing:?}")));
         }
     }
     for filter in crowded_tags() {
@@ -404,20 +373,13 @@ async fn reads_each_page_and_count_of_a_tag_on_a_tenth_or_a_fifth_of_10_000_seri
                 async |()| count(&database, filter.clone()).await,
             )
             .await;
-        eprintln!("{filter:?}: {outcome}");
-        if !outcome.is_within_budget() {
-            over_budget.push(format!("{filter:?}: {outcome}"));
-        }
+        over_budget.extend(outcome.over_budget(format_args!("{filter:?}")));
     }
 
     assert_eq!(over_budget, Vec::<String>::new());
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn reads_each_page_and_count_of_the_series_with_few_pages_left_on_a_tenth_of_10_000_series_within_2_ms_at_p95()
  {
@@ -439,10 +401,7 @@ async fn reads_each_page_and_count_of_the_series_with_few_pages_left_on_a_tenth_
                     },
                 )
                 .await;
-            eprintln!("{listing:?}: {outcome}");
-            if !outcome.is_within_budget() {
-                over_budget.push(format!("{listing:?}: {outcome}"));
-            }
+            over_budget.extend(outcome.over_budget(format_args!("{listing:?}")));
         }
     }
     for filter in brief_reads() {
@@ -452,20 +411,13 @@ async fn reads_each_page_and_count_of_the_series_with_few_pages_left_on_a_tenth_
                 async |()| count(&database, filter.clone()).await,
             )
             .await;
-        eprintln!("{filter:?}: {outcome}");
-        if !outcome.is_within_budget() {
-            over_budget.push(format!("{filter:?}: {outcome}"));
-        }
+        over_budget.extend(outcome.over_budget(format_args!("{filter:?}")));
     }
 
     assert_eq!(over_budget, Vec::<String>::new());
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn counts_the_series_a_missing_folder_of_10_000_hides_within_500_us_at_p95() {
     let trial = trial_within(
@@ -501,20 +453,13 @@ async fn counts_the_series_a_missing_folder_of_10_000_hides_within_500_us_at_p95
                 },
             )
             .await;
-        eprintln!("{:?}: {outcome}", root.id);
-        if !outcome.is_within_budget() {
-            over_budget.push(format!("{:?}: {outcome}", root.id));
-        }
+        over_budget.extend(outcome.over_budget(format_args!("{:?}", root.id)));
     }
 
     assert_eq!(over_budget, Vec::<String>::new());
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn counts_and_reads_the_ids_of_the_filtered_series_of_10_000_within_2_ms_at_p95() {
     let trial = trial_of("a filtered count of 10,000 series");
@@ -531,30 +476,20 @@ async fn counts_and_reads_the_ids_of_the_filtered_series_of_10_000_within_2_ms_a
                 async |()| count(&database, filter.clone()).await,
             )
             .await;
-        eprintln!("{filter:?}: {outcome}");
-        if !outcome.is_within_budget() {
-            over_budget.push(format!("{filter:?}: {outcome}"));
-        }
+        over_budget.extend(outcome.over_budget(format_args!("{filter:?}")));
         let outcome = ids_trial
             .run(
                 async |_| (),
                 async |()| read_ids(&database, SeriesSection::All, filter.clone()).await,
             )
             .await;
-        eprintln!("ids {filter:?}: {outcome}");
-        if !outcome.is_within_budget() {
-            over_budget.push(format!("ids {filter:?}: {outcome}"));
-        }
+        over_budget.extend(outcome.over_budget(format_args!("ids {filter:?}")));
     }
 
     assert_eq!(over_budget, Vec::<String>::new());
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn reads_each_page_count_and_ids_of_a_category_of_a_hundredth_or_a_tenth_of_10_000_series_within_4_ms_at_p95()
  {
@@ -595,10 +530,7 @@ async fn reads_each_page_count_and_ids_of_a_category_of_a_hundredth_or_a_tenth_o
                         },
                     )
                     .await;
-                eprintln!("{category} {listing:?}: {outcome}");
-                if !outcome.is_within_budget() {
-                    over_budget.push(format!("{category} {listing:?}: {outcome}"));
-                }
+                over_budget.extend(outcome.over_budget(format_args!("{category} {listing:?}")));
             }
         }
         let filter = SeriesFilter::NONE.with_unread(Inclusion::Only);
@@ -608,10 +540,7 @@ async fn reads_each_page_count_and_ids_of_a_category_of_a_hundredth_or_a_tenth_o
                 async |()| count_category(&database, category, filter.clone()).await,
             )
             .await;
-        eprintln!("{category} count: {outcome}");
-        if !outcome.is_within_budget() {
-            over_budget.push(format!("{category} count: {outcome}"));
-        }
+        over_budget.extend(outcome.over_budget(format_args!("{category} count")));
         for filter in [
             SeriesFilter::NONE,
             SeriesFilter::NONE.with_unread(Inclusion::Only),
@@ -625,10 +554,7 @@ async fn reads_each_page_count_and_ids_of_a_category_of_a_hundredth_or_a_tenth_o
                     },
                 )
                 .await;
-            eprintln!("{category} ids {filter:?}: {outcome}");
-            if !outcome.is_within_budget() {
-                over_budget.push(format!("{category} ids {filter:?}: {outcome}"));
-            }
+            over_budget.extend(outcome.over_budget(format_args!("{category} ids {filter:?}")));
         }
     }
 
@@ -667,10 +593,6 @@ impl Categorised {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn reads_each_page_and_count_of_the_series_in_no_category_with_a_tenth_five_sixths_or_all_but_a_hundredth_of_10_000_in_one_within_4_ms_at_p95()
  {
@@ -701,10 +623,8 @@ async fn reads_each_page_and_count_of_the_series_in_no_category_with_a_tenth_fiv
                         },
                     )
                     .await;
-                eprintln!("{categorised:?} {listing:?}: {outcome}");
-                if !outcome.is_within_budget() {
-                    over_budget.push(format!("{categorised:?} {listing:?}: {outcome}"));
-                }
+                over_budget
+                    .extend(outcome.over_budget(format_args!("{categorised:?} {listing:?}")));
             }
         }
         let filter = SeriesFilter::NONE.with_unread(Inclusion::Only);
@@ -714,10 +634,7 @@ async fn reads_each_page_and_count_of_the_series_in_no_category_with_a_tenth_fiv
                 async |()| count_categoryless(&database, filter.clone()).await,
             )
             .await;
-        eprintln!("{categorised:?} count: {outcome}");
-        if !outcome.is_within_budget() {
-            over_budget.push(format!("{categorised:?} count: {outcome}"));
-        }
+        over_budget.extend(outcome.over_budget(format_args!("{categorised:?} count")));
     }
 
     assert_eq!(over_budget, Vec::<String>::new());
@@ -822,10 +739,6 @@ const EVERY_TWENTIETH_REMAINDER: u32 = 0;
 const UNSTARTED_QUICK_REMAINDER: u32 = 7;
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn reads_each_page_of_500_smart_matches_among_9_000_unstarted_series_within_2_ms_at_p95() {
     let trial =
@@ -846,10 +759,7 @@ async fn reads_each_page_of_500_smart_matches_among_9_000_unstarted_series_withi
                     },
                 )
                 .await;
-            eprintln!("{listing:?}: {outcome}");
-            if !outcome.is_within_budget() {
-                over_budget.push(format!("{listing:?}: {outcome}"));
-            }
+            over_budget.extend(outcome.over_budget(format_args!("{listing:?}")));
         }
     }
 
@@ -887,10 +797,6 @@ async fn reads_each_page_and_count_of_500_quick_reads_among_9_000_long_unstarted
     assert_within_budget(&trial, &database, QUICK_READS).await;
 }
 
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 async fn assert_within_budget(trial: &SpeedTrial, database: &Database, filter: SeriesFilter) {
     let mut over_budget = Vec::new();
     for sort in SORTS {
@@ -906,10 +812,7 @@ async fn assert_within_budget(trial: &SpeedTrial, database: &Database, filter: S
                 },
             )
             .await;
-        eprintln!("{listing:?}: {outcome}");
-        if !outcome.is_within_budget() {
-            over_budget.push(format!("{listing:?}: {outcome}"));
-        }
+        over_budget.extend(outcome.over_budget(format_args!("{listing:?}")));
     }
     let outcome = trial
         .run(
@@ -917,10 +820,7 @@ async fn assert_within_budget(trial: &SpeedTrial, database: &Database, filter: S
             async |()| count(database, filter.clone()).await,
         )
         .await;
-    eprintln!("{filter:?}: {outcome}");
-    if !outcome.is_within_budget() {
-        over_budget.push(format!("{filter:?}: {outcome}"));
-    }
+    over_budget.extend(outcome.over_budget(format_args!("{filter:?}")));
 
     assert_eq!(over_budget, Vec::<String>::new());
 }
@@ -1191,10 +1091,6 @@ async fn read_page(
 }
 
 #[tokio::test]
-#[expect(
-    clippy::print_stderr,
-    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
-)]
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn reads_10_000_series_in_one_page_within_100_ms_at_p95() {
     let trial = trial_within("one page of 10,000 series", WHOLE_LIBRARY_BUDGET);
@@ -1212,10 +1108,7 @@ async fn reads_10_000_series_in_one_page_within_100_ms_at_p95() {
                 },
             )
             .await;
-        eprintln!("{sort:?}: {outcome}");
-        if !outcome.is_within_budget() {
-            over_budget.push(format!("{sort:?}: {outcome}"));
-        }
+        over_budget.extend(outcome.over_budget(format_args!("{sort:?}")));
     }
 
     assert_eq!(over_budget, Vec::<String>::new());
