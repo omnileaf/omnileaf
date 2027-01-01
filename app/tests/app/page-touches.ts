@@ -74,3 +74,32 @@ export async function tapThePage(
     ]);
   });
 }
+
+/** Puts a finger down in one place, draws it to another and lifts it there once it rests. */
+export async function dragOnThePage(
+  session: Session,
+  from: Place,
+  to: Place,
+): Promise<void> {
+  await session.inNativeContext(async () => {
+    const view = await (await session.waitFor(WEB_VIEW)).rect();
+    const moveTo = (
+      { across, down }: Place,
+      duration: number,
+    ): PointerAction => ({
+      type: "pointerMove",
+      duration,
+      x: Math.round(view.x + view.width * across),
+      y: Math.round(view.y + view.height * down),
+    });
+    await session.perform([
+      finger([
+        moveTo(from, 0),
+        { type: "pointerDown", button: 0 },
+        moveTo(to, SPREAD_MS),
+        { type: "pause", duration: REST_MS },
+        { type: "pointerUp", button: 0 },
+      ]),
+    ]);
+  });
+}
