@@ -214,6 +214,20 @@ test.describe("a book opened from its cover", { tag: "@native" }, () => {
     });
   }
 
+  test("grows its cover until a long strip is there", async ({ page }) => {
+    await keep(page, {
+      [`omnileaf.readingDirection.${SAMPLE_SERIES}`]: "longStrip",
+    });
+    await notePlayedMotions(page);
+    await openSeries(page);
+
+    await CONTINUE.link(page).click();
+
+    await expect(page.locator("[data-strip] img").first()).toBeVisible();
+    await expect(lifted(page)).toHaveCount(0);
+    expect(await counts(page, [COVER_LIFTS, COVER_LETS_GO])).toEqual([1, 1]);
+  });
+
   test("lets go of the cover once a book is slow to open", async ({ page }) => {
     const open = holdTheOpening();
     await notePlayedMotions(page);
