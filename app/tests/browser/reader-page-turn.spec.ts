@@ -310,7 +310,10 @@ function cellsOfTheTurn(
 async function holdSlidesAt(page: Page, share: number): Promise<void> {
   await expect.poll(() => slidesUnderWay(page)).toBeGreaterThan(0);
   await page.evaluate((held) => {
-    for (const animation of document.getAnimations()) {
+    const timed = document
+      .getAnimations()
+      .filter(({ timeline }) => timeline === document.timeline);
+    for (const animation of timed) {
       animation.pause();
       const duration = Number(animation.effect?.getTiming().duration ?? 0);
       animation.currentTime = held * duration;
@@ -1224,6 +1227,85 @@ test("covers a neighbour that failed to load with the page colour as a burst of 
   expect(bare).toEqual([]);
 });
 
+test.describe(
+  "what a page that couldn't be shown says",
+  { tag: "@native" },
+  () => {
+    const FAILED_PAGE = 13;
+
+    function problemSaid(page: Page): Locator {
+      return page.getByText("This page couldn’t be shown.");
+    }
+
+    async function openBesideFailedPage(page: Page): Promise<void> {
+      await openBookWith(
+        page,
+        { pageTurn: "slide" },
+        { pageFails: (index) => index + 1 === FAILED_PAGE },
+      );
+    }
+
+    async function turnOntoFailedPage(page: Page): Promise<void> {
+      await page.keyboard.press("ArrowLeft");
+      await expectOnPage(page, FAILED_PAGE);
+      await finishSlides(page);
+      await expect(problemSaid(page)).toBeVisible();
+    }
+
+    test("moves with that page under a finger", async ({ page }) => {
+      await openBesideFailedPage(page);
+      await turnOntoFailedPage(page);
+      const start = await leftOf(problemSaid(page));
+
+      await dragBy(page, DRAG_PX);
+
+      expectNear(await leftOf(problemSaid(page)), start + DRAG_PX);
+      await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(
+        1,
+      );
+    });
+
+    test("slides away with that page, its buttons out of reach", async ({
+      page,
+    }) => {
+      await openBesideFailedPage(page);
+      await turnOntoFailedPage(page);
+      const words = await leftOf(problemSaid(page));
+      const artwork = await leftOf(anyPage(page, FAILED_PAGE));
+      await slowSlides(page);
+
+      await page.keyboard.press("ArrowLeft");
+      await expectOnPage(page, FAILED_PAGE - 1);
+      await holdSlidesAt(page, CAUGHT_AT);
+
+      await expect(problemSaid(page)).toBeVisible();
+      const moved = (await leftOf(anyPage(page, FAILED_PAGE))) - artwork;
+      expect(Math.abs(moved)).toBeGreaterThan(CLOSE_PX);
+      expectNear((await leftOf(problemSaid(page))) - words, moved);
+      await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(
+        0,
+      );
+    });
+
+    test("slides in with that page", async ({ page }) => {
+      await openBesideFailedPage(page);
+      await slowSlides(page);
+
+      await page.keyboard.press("ArrowLeft");
+      await expectOnPage(page, FAILED_PAGE);
+      await holdSlidesAt(page, CAUGHT_AT);
+      await expect(problemSaid(page)).toBeVisible();
+      const words = await leftOf(problemSaid(page));
+      const artwork = await leftOf(anyPage(page, FAILED_PAGE));
+      await finishSlides(page);
+
+      const moved = (await leftOf(anyPage(page, FAILED_PAGE))) - artwork;
+      expect(Math.abs(moved)).toBeGreaterThan(CLOSE_PX);
+      expectNear((await leftOf(problemSaid(page))) - words, moved);
+    });
+  },
+);
+
 test("shows a page that never decodes as one that couldn't be shown, covering it while it slides", async ({
   page,
 }) => {
@@ -1236,11 +1318,14 @@ test("shows a page that never decodes as one that couldn't be shown, covering it
   await framesPassed(page);
   await page.keyboard.press("ArrowLeft");
   await expectOnPage(page, 12);
-  await expect(page.getByText("This page couldn’t be shown.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "This page couldn’t be shown." }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 
   const bare = await stopRecordingBarePages(page);
   expect(bare).toEqual([]);
+  await expect(page.getByText("This page couldn’t be shown.")).toHaveCount(1);
 });
 
 function pageFailingFirst(failures: number): (index: number) => boolean {
