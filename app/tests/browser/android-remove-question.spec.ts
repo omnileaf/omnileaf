@@ -63,6 +63,9 @@ const PLACES: readonly Asked[] = [
     },
     ask: async (page) => {
       await page.goto(`/series/${SERIES_ID}`);
+      await page
+        .getByRole("list", { name: "Volumes" })
+        .scrollIntoViewIfNeeded();
       await selectByLongPress(page, itemOf(page, "Volumes"));
       await deletePicked(page, "Selected books");
     },
