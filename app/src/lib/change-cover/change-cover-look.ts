@@ -1,0 +1,33 @@
+export interface CoverPlacerLook {
+  readonly root: string;
+  readonly words: string;
+  readonly stage: string;
+  readonly frame: string;
+  readonly zoom: string;
+  readonly actions: string;
+}
+
+const UPRIGHT: CoverPlacerLook = {
+  root: "flex flex-1 flex-col",
+  words:
+    "flex-none px-lg text-center text-native-row-subtitle leading-native-row-subtitle tracking-native-row-subtitle text-muted",
+  stage: "mbs-md min-block-panel-least flex-1",
+  frame: "block-cover-frame",
+  zoom: "flex flex-none items-center gap-xs px-md pbs-sm",
+  actions:
+    "flex flex-none flex-col gap-xs px-lg pbs-md pbe-native-sheet-foot-bottom",
+};
+
+/** A window this low has more room beside the picture than above and below it, so the words and buttons stand there. */
+const ON_ITS_SIDE: CoverPlacerLook = {
+  root: "grid flex-1 grid-cols-[minmax(0,1fr)_var(--spacing-cover-side)] grid-rows-[auto_minmax(0,1fr)_auto]",
+  words: `${UPRIGHT.words} col-start-2 row-start-1`,
+  stage: "col-start-1 row-span-3 row-start-1 min-block-panel-least",
+  frame: "block-cover-frame-side",
+  zoom: `${UPRIGHT.zoom} col-start-2 row-start-2 self-center`,
+  actions: `${UPRIGHT.actions} col-start-2 row-start-3`,
+};
+
+export function coverPlacerLook(isOnItsSide: boolean): CoverPlacerLook {
+  return isOnItsSide ? ON_ITS_SIDE : UPRIGHT;
+}

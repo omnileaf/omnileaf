@@ -474,6 +474,11 @@
   --spacing-panel-actions: 31.375rem;
   --spacing-panel-side: 15rem;
   --spacing-panel-least: 10rem;
+  --spacing-cover-frame: min(100cqb - 3rem, (100cqi - 6rem) * 1.5);
+  --spacing-cover-frame-side: min(100cqb - 2rem, (100cqi - 2rem) * 1.5);
+  --spacing-cover-side: 20rem;
+  --spacing-detail-cover: 5rem;
+  --spacing-cover-page: 7rem;
   --spacing-panel-finished-inline: 0.875rem;
   --spacing-panel-page-top: max(var(--spacing-safe-top), var(--spacing-sm));
   --spacing-panel-page-foot: calc(
@@ -2970,6 +2975,13 @@
     inset-block: 0;
     inset-inline: calc((100% - var(--spacing-touch-target)) / 2);
   }
+}
+
+@utility grid-cols-cover-pages {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(var(--spacing-cover-page), 1fr)
+  );
 }
 
 @utility grid-cols-folding-bar-leading {
