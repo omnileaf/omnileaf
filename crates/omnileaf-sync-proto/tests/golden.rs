@@ -8,9 +8,9 @@ mod support;
 use std::fmt::Write;
 
 use omnileaf_sync_proto::{
-    BookId, BookmarkId, CategoryId, ContentDigest, FileDigest, Fingerprint, FingerprintKind,
-    FolderImage, Hlc, ImageEntry, NodeId, PageSample, PagesDigest, ProfileId, SeriesId, SourceId,
-    TagId, Value, norm,
+    BookId, BookmarkId, CategoryId, ChosenCover, ContentDigest, CoverPlacement, FileDigest,
+    Fingerprint, FingerprintKind, FolderImage, Hlc, ImageEntry, NodeId, PageSample, PagesDigest,
+    ProfileId, SeriesId, SourceId, TagId, Value, norm,
 };
 use serde::Deserialize;
 
@@ -357,6 +357,49 @@ fn register_values_match_the_golden_vectors() {
         assert_eq!(
             Value::from_cbor(&unhex(&vector.cbor)),
             Ok(value),
+            "{}",
+            vector.cbor
+        );
+    }
+}
+
+#[derive(Deserialize)]
+struct ChosenCoverVector {
+    #[serde(flatten)]
+    page: Option<PageInput>,
+    picture: String,
+    cbor: String,
+}
+
+#[derive(Deserialize)]
+struct PageInput {
+    book: String,
+    index: u32,
+    left: u32,
+    top: u32,
+    width: u32,
+}
+
+#[test]
+fn chosen_covers_match_the_golden_vectors() {
+    let vectors: Vec<ChosenCoverVector> = golden(include_str!("golden/chosen_covers.json"));
+
+    for vector in vectors {
+        let picture = vector.picture.parse().unwrap();
+        let cover = match vector.page {
+            Some(page) => ChosenCover::Page {
+                book: page.book.parse().unwrap(),
+                index: page.index,
+                placement: CoverPlacement::new(page.left, page.top, page.width).unwrap(),
+                picture,
+            },
+            None => ChosenCover::Picture(picture),
+        };
+
+        assert_eq!(hex(&Value::from(cover).to_cbor()), vector.cbor, "{cover:?}");
+        assert_eq!(
+            ChosenCover::read(&Value::from_cbor(&unhex(&vector.cbor)).unwrap()),
+            Some(cover),
             "{}",
             vector.cbor
         );
