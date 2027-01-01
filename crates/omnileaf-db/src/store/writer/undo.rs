@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use omnileaf_sync_proto::{
-    BookId, BookmarkId, CategoryId, MergeClass, ProfileId, Register, SeriesId, TagId, Value,
+    BookId, BookmarkId, CategoryId, MergeClass, PictureName, ProfileId, Register, SeriesId, TagId,
+    Value,
 };
 
 use super::{CategoryRename, Writer};
@@ -25,6 +26,8 @@ pub struct LibraryUndo {
     kind: UndoKind,
     /// The picture shown before the cover was changed, which the library let go of with the change.
     cover_before: Option<CoverPicture>,
+    /// The series whose cover was chosen again when its picture was not here, which was all the change brought.
+    picture_brought: Option<(SeriesId, PictureName)>,
 }
 
 #[derive(Clone)]
@@ -85,7 +88,20 @@ impl LibraryUndo {
 
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.fields.is_empty()
+        self.fields.is_empty() && self.picture_brought.is_none()
+    }
+}
+
+/// The picture a cover chosen brings to a series that showed none.
+fn brought_picture(
+    change: Option<&SeriesCoverChange>,
+    shown_before: Option<&CoverPicture>,
+) -> Option<PictureName> {
+    match change {
+        Some(SeriesCoverChange::Chosen(_, picture)) if shown_before.is_none() => {
+            Some(picture.name())
+        }
+        _ => None,
     }
 }
 
@@ -178,23 +194,28 @@ impl Writer<'_> {
         series: SeriesId,
         edits: SeriesEdits,
         fields: &[SeriesEditKey],
-        cover: Option<&SeriesCoverChange>,
+        cover_change: Option<&SeriesCoverChange>,
     ) -> Result<Option<LibraryUndo>, Error> {
         if !self.holds_series_books(series)? {
             return Ok(None);
         }
-        let cover_before = match cover {
+        let cover_before = match cover_change {
             Some(_) => series_cover::shown(self.connection, series)?,
             None => None,
         };
         let ((), written) = self.capture(|writer| {
             writer.edit_series_fields(series, edits, |key| fields.contains(&key))?;
-            cover.map_or(Ok(()), |change| writer.change_series_cover(series, change))
+            cover_change.map_or(Ok(()), |change| writer.change_series_cover(series, change))
         })?;
         let cover = Key::from(SeriesEditKey::Cover(series));
-        let cover_before = cover_before.filter(|_| written.contains_key(&cover));
+        let is_written = written.contains_key(&cover);
+        let picture_brought = match brought_picture(cover_change, cover_before.as_ref()) {
+            Some(name) if !is_written => Some((series, name)),
+            _ => None,
+        };
         Ok(Some(LibraryUndo {
-            cover_before,
+            cover_before: cover_before.filter(|_| is_written),
+            picture_brought,
             ..self.undo_with(written, UndoKind::SeriesDetails(series))
         }))
     }
@@ -270,6 +291,7 @@ impl Writer<'_> {
             fields,
             kind,
             cover_before: None,
+            picture_brought: None,
         }
     }
 
@@ -334,6 +356,12 @@ impl Writer<'_> {
                 return Ok(RestoredChange::Unavailable);
             }
         }
+        if let Some((series, name)) = undo.picture_brought
+            && !series_cover::shown(self.connection, series)?
+                .is_some_and(|shown| shown.name() == name)
+        {
+            return Ok(RestoredChange::Unavailable);
+        }
         if let Some(refused) = self.restore_conflict(&undo.kind)? {
             return Ok(refused);
         }
@@ -356,6 +384,9 @@ impl Writer<'_> {
         self.guarded(|writer| {
             if let Some(picture) = &undo.cover_before {
                 series_cover::keep(writer.connection, picture)?;
+            }
+            if let Some((_, name)) = undo.picture_brought {
+                series_cover::take_away(writer.connection, name)?;
             }
             undo.fields
                 .iter()

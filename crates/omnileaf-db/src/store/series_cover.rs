@@ -13,6 +13,8 @@ const KEPT: &str = "SELECT jpeg FROM series_cover_picture WHERE name = ?1";
 const IS_KEPT: &str = "SELECT EXISTS (SELECT 1 FROM series_cover_picture WHERE name = ?1)";
 const SHOWN: &str = "SELECT name, jpeg FROM series_cover_picture
     WHERE name = (SELECT picture FROM series_cover WHERE series_id = ?1)";
+const TAKE_AWAY: &str = "DELETE FROM series_cover_picture WHERE name = ?1";
+const SHOW_WITHOUT: &str = "UPDATE series SET chosen_cover = NULL WHERE chosen_cover = ?1";
 const FORGET_UNLESS_SHOWN: &str = "DELETE FROM series_cover_picture WHERE name = ?1
     AND NOT EXISTS (SELECT 1 FROM series_cover WHERE series_cover.picture = name)";
 const FORGET_ALL_NOT_SHOWN: &str = "DELETE FROM series_cover_picture
@@ -159,6 +161,16 @@ pub(crate) fn shown(
         })
         .optional()?;
     Ok(found.and_then(|(name, jpeg)| Some(CoverPicture { name: name?, jpeg })))
+}
+
+/// Takes a picture away from the covers that name it, as if it had not reached this library yet.
+pub(crate) fn take_away(connection: &Connection, name: PictureName) -> Result<(), Error> {
+    for statement in [SHOW_WITHOUT, TAKE_AWAY] {
+        connection
+            .prepare_cached(statement)?
+            .execute([name.as_bytes()])?;
+    }
+    Ok(())
 }
 
 pub(crate) fn forget_unless_shown(connection: &Connection, name: PictureName) -> Result<(), Error> {

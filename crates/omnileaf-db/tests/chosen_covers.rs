@@ -689,6 +689,46 @@ async fn undoing_a_change_puts_back_what_a_later_version_added_to_the_cover() {
 }
 
 #[tokio::test]
+async fn choosing_a_cover_whose_picture_was_not_here_shows_it_and_can_be_undone() {
+    let library = Library::open("cover-brought").await;
+    let cover = with_later_items(ChosenCover::Picture(name_of(b"cover")));
+    for series in &SERIES[..2] {
+        library.receive_at(series, cover.clone(), 1).await;
+    }
+    assert_eq!(library.shown().await, BTreeMap::new());
+
+    let undo = library.change(SERIES[0], chosen(b"cover")).await.unwrap();
+    let after_choosing = library.shown().await;
+    let outcome = library.undo(undo.clone()).await;
+
+    assert!(!undo.is_empty());
+    assert_eq!(
+        after_choosing,
+        showing([(SERIES[0], b"cover"), (SERIES[1], b"cover")])
+    );
+    assert_eq!(outcome, RestoredChange::Restored);
+    assert_eq!(library.shown().await, BTreeMap::new());
+    assert_eq!(library.kept().await, BTreeSet::new());
+    assert_eq!(
+        library.registers().await,
+        [cover.to_cbor(), cover.to_cbor()]
+    );
+    assert_eq!(library.undo(undo).await, RestoredChange::Unavailable);
+}
+
+#[tokio::test]
+async fn leaves_a_later_cover_alone_when_a_brought_picture_is_undone() {
+    let library = Library::open("cover-brought-overtaken").await;
+    let cover = Value::from(ChosenCover::Picture(name_of(b"cover")));
+    library.receive_at(SERIES[0], cover, 1).await;
+    let brought = library.change(SERIES[0], chosen(b"cover")).await.unwrap();
+    library.change(SERIES[0], chosen(b"later")).await.unwrap();
+
+    assert_eq!(library.undo(brought).await, RestoredChange::Unavailable);
+    assert_eq!(library.shown().await, showing([(SERIES[0], b"later")]));
+}
+
+#[tokio::test]
 async fn leaves_a_later_change_alone_when_an_earlier_one_is_undone() {
     let library = Library::open("chosen-cover-undo-late").await;
     library.choose(SERIES[0], b"first").await;
