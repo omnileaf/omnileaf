@@ -19,7 +19,7 @@ const IPAD: FakeBackend = { ...DEFAULT_BACKEND, ...onPlatform("ios").backend };
 const ICON = 41;
 const TITLE = "22px";
 const LARGE_BUTTON = 50;
-const CENTRE_TOLERANCE = 0.25;
+const CENTRE_TOLERANCE = 0.05;
 
 function failure(): never {
   throw new CommandFailure({
@@ -138,15 +138,29 @@ test.describe("an address that leads nowhere", () => {
     page,
   }) => {
     await page.goto("/sample/missing-page");
-    const problem = await boxOf(page.getByRole("main").locator("section"));
-    const { height } = viewportOf(page);
+    const section = page.getByRole("main").locator("section");
+    const problem = await boxOf(section);
+    const { width, height } = viewportOf(page);
+    const title = section.getByRole("heading", { level: 1 });
+    const icon = section.locator("svg").first();
+    const [glyph, words] = await Promise.all([boxOf(icon), boxOf(title)]);
+
+    expect(glyph.width).toBeCloseTo(ICON, 0);
+    expect(glyph.y + glyph.height).toBeLessThanOrEqual(words.y);
+    expect(glyph.x + glyph.width / 2).toBeCloseTo(width / 2, 0);
+    expect(words.x + words.width / 2).toBeCloseTo(width / 2, 0);
+    await expect(title).toHaveCSS("font-size", TITLE);
+    await expect(title).toHaveCSS("text-align", "center");
+    await expect(icon.locator("xpath=..")).toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)",
+    );
 
     await expect(
       page.getByRole("navigation", { name: "Main" }).getByRole("link"),
     ).toHaveCount(4);
-    expect(problem.y).toBeGreaterThan(height * CENTRE_TOLERANCE);
-    expect(problem.y + problem.height).toBeLessThan(
-      height * (1 - CENTRE_TOLERANCE),
+    expect(Math.abs(problem.y + problem.height / 2 - height / 2)).toBeLessThan(
+      height * CENTRE_TOLERANCE,
     );
     expect(
       (

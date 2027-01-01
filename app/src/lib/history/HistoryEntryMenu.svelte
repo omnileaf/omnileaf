@@ -163,7 +163,7 @@
     >
       {@render itemIcon(ios.isOn ? "trash" : "x", X)}
       <span class="flex-1">{m.history_remove()}</span>
-      {#if platform !== "android" && !ios.isOn}
+      {#if platform !== "android" && platform !== "ios"}
         <Kbd aria-hidden="true">{m.history_remove_shortcut()}</Kbd>
       {/if}
     </DropdownMenuItem>

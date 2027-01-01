@@ -195,10 +195,16 @@
   import { keepFocusThrough } from "#lib/page/kept-focus.svelte.ts";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
-  import { isPhone, isPointer, phoneOf } from "#lib/page/platform.ts";
+  import {
+    hasTopTabBar,
+    isPhone,
+    isPointer,
+    phoneOf,
+  } from "#lib/page/platform.ts";
   import { FoldingBar } from "#lib/page/folding-bar.svelte.ts";
   import {
     ANDROID_PINNED_HEAD,
+    IPAD_PINNED_HEAD,
     foldsBarActionsIntoMore,
     type PinnedRow,
   } from "#lib/page/top-bar.ts";
@@ -1147,13 +1153,17 @@
       ? seriesCountText({ count: seriesCount.count, ...countLine })
       : undefined,
   );
+  const isIpad = $derived(hasTopTabBar(data.appInfo.platform, width.current));
   const pinsHead = $derived(
-    androidPhone.isOn && (offersTabs || reservesTabRow),
+    androidPhone.isOn
+      ? offersTabs || reservesTabRow
+      : isIpad && !selection.isSelecting,
   );
+  const setsFiltersBelowHead = $derived(androidPhone.isOn || isIpad);
   const foldingBar = new FoldingBar();
   let isHeadUnderBar = $state(false);
   const pinnedRow = $derived.by<PinnedRow | undefined>(() => {
-    if (!pinsHead) {
+    if (!pinsHead || isIpad) {
       return undefined;
     }
     return isHeadUnderBar ? "joined" : "apart";
@@ -2117,6 +2127,7 @@
     {foldedCount}
     folding={foldingBar}
     {pinnedRow}
+    hidesListUnderBar
     attention={showsAttentionDot && !showsAttentionInBar
       ? attentionDot
       : undefined}
@@ -2242,7 +2253,7 @@
     class="mbe-sm android:max-medium:mbs-sm android:max-medium:mbe-none"
   />
 {/if}
-{#if pinsHead}
+{#if pinsHead && !isIpad}
   <div aria-hidden="true" {@attach watchHeadReachBar}></div>
 {/if}
 <div
@@ -2258,6 +2269,7 @@
       ANDROID_PINNED_HEAD.row,
       ANDROID_PINNED_HEAD.surface[pinnedRow],
     ],
+    pinsHead && isIpad && IPAD_PINNED_HEAD.row,
   ]}
   style:--folding-bar={pinsHead ? `${String(foldingBar.height)}px` : undefined}
 >
@@ -2270,11 +2282,11 @@
   {:else if reservesTabRow}
     <div aria-hidden="true" class={TAB_ROW_ROOM}></div>
   {/if}
-  {#if !androidPhone.isOn}
+  {#if !setsFiltersBelowHead}
     {@render activeFilters()}
   {/if}
 </div>
-{#if androidPhone.isOn}
+{#if setsFiltersBelowHead}
   {@render activeFilters()}
 {/if}
 <div

@@ -45,8 +45,11 @@ async function warningIconOn(
   return icon;
 }
 
-test("warns in orange on an iPhone in the dark theme", async () => {
-  const icon = await warningIconOn("ios", "dark", PHONE);
+test.each([
+  ["an iPhone", PHONE],
+  ["an iPad", TABLET],
+])("warns in orange on %s in the dark theme", async (_, viewport) => {
+  const icon = await warningIconOn("ios", "dark", viewport);
 
   expect(getComputedStyle(icon).color).toBe(ORANGE);
   expect(
@@ -56,16 +59,22 @@ test("warns in orange on an iPhone in the dark theme", async () => {
   ).toBeGreaterThanOrEqual(MIN_MARK_CONTRAST);
 });
 
-test("keeps the warning's dark brown on an iPhone in the light theme", async () => {
-  const icon = await warningIconOn("ios", "light", PHONE);
+test.each([
+  ["an iPhone", PHONE],
+  ["an iPad", TABLET],
+])(
+  "keeps the warning's dark brown on %s in the light theme",
+  async (_, viewport) => {
+    const icon = await warningIconOn("ios", "light", viewport);
 
-  expect(getComputedStyle(icon).color).toBe(
-    resolvedColour("--color-on-warning", "color"),
-  );
-});
+    expect(getComputedStyle(icon).color).toBe(
+      resolvedColour("--color-on-warning", "color"),
+    );
+  },
+);
 
 test.each<[string, Platform, typeof PHONE, string]>([
-  ["an iPad", "ios", TABLET, "--color-warning-strong"],
+  ["an Android tablet", "android", TABLET, "--color-muted"],
   ["an Android phone", "android", PHONE, "--color-muted"],
 ])(
   "keeps the icon's colour on %s in the dark theme",

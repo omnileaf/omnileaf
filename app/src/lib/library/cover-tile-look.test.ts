@@ -508,7 +508,7 @@ test("keeps an iPad's cover and count badge, with a round mark", async () => {
   ]).toEqual(["6px", 24, 20, 22, "999px"]);
 });
 
-test("keeps a list row's marks as they were on an iPad", async () => {
+test("gives a list row's downloaded mark the covers' blur on an iPad, at its own size", async () => {
   document.documentElement.dataset.theme = "light";
   followCorePlatform("ios");
   await page.viewport(TABLET.width, TABLET.height);
@@ -524,7 +524,7 @@ test("keeps a list row's marks as they were on an iPad", async () => {
     ...markLook,
     downloaded.getBoundingClientRect().height,
     styleOf(downloaded).backdropFilter,
-  ]).toEqual([22, "6px", 22, "none"]);
+  ]).toEqual([22, "6px", 22, "blur(24px)"]);
 });
 
 test("sets Android's count pill in 11px type with 4px sides and the cover title in 14px type and the book count in 12px type", async () => {

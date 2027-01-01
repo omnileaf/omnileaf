@@ -2,8 +2,9 @@
   import type { LucideIcon } from "@lucide/svelte";
   import type { Snippet } from "svelte";
 
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
-  import { problemLook } from "#lib/page/problem-look.ts";
+  import { problemScreenLook } from "#lib/page/problem-look.ts";
 
   let {
     icon: Icon,
@@ -19,23 +20,21 @@
     actions: Snippet;
   } = $props();
 
-  const look = problemLook(currentPlatform());
+  const width = new WindowWidth();
+  const look = $derived(problemScreenLook(currentPlatform(), width.current));
 </script>
 
 <section
   class={[
-    "mx-auto flex flex-col items-start ios:medium:my-auto ios:medium:pbs-none ios:medium:pbe-empty-lift",
+    "mx-auto flex flex-col ios:medium:my-auto ios:medium:pbs-none ios:medium:pbe-empty-lift",
     look.section,
   ]}
 >
-  <div class="flex flex-wrap items-center gap-md max-inline-full">
+  <div class={["flex items-center max-inline-full", look.head]}>
     <span class={["flex shrink-0 items-center justify-center", look.icon]}>
       <Icon aria-hidden="true" size={look.iconSize} class={look.glyph} />
     </span>
-    <h1
-      tabindex="-1"
-      class={["flex-1 wrap-break-word max-inline-full", look.title]}
-    >
+    <h1 tabindex="-1" class={["wrap-break-word max-inline-full", look.title]}>
       {title}
     </h1>
   </div>

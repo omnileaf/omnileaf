@@ -4,7 +4,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import DeviceWording from "#lib/page/DeviceWording.svelte";
   import { onEveryDevice, type WordingByDevice } from "#lib/page/wording.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -22,7 +22,7 @@
   const platform = currentPlatform();
   const look = $derived(welcomeStepLook(platform, width.current));
   const usesPlatformIcons = $derived(
-    look.usesMaterialIcons || phoneOf(platform, width.current) === "ios",
+    look.usesMaterialIcons || platform === "ios",
   );
 
   let {

@@ -7,7 +7,7 @@
 
   import { usesSetupPages } from "./setup-pages.ts";
   import {
-    iosPhoneVariantOf,
+    iosVariantOf,
     setupVariantOf,
     stepButtonClass,
     type StepButtonKind,
@@ -56,16 +56,16 @@
   >
     {@render children()}
   </Button>
-{:else if iosPhone.isOn}
+{:else if platform === "ios"}
   <Button
     bind:ref
     type="button"
-    variant={iosPhoneVariantOf(kind)}
+    variant={iosVariantOf(kind)}
     size="large"
     {disabled}
     isBusy={isWorking}
     aria-disabled={isBusy || isWorking || undefined}
-    class="inline-full"
+    class={iosPhone.isOn ? "inline-full" : ""}
     onclick={click}
   >
     {@render children()}

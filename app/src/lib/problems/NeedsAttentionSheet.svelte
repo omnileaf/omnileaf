@@ -15,6 +15,7 @@
   import { SheetBar } from "#lib/components/ui/drawer/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
+  import { IPAD_SHEET } from "#lib/page/plates.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -29,6 +30,8 @@
     "inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-card px-sheet-inline py-sheet-inline text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
 
   const ANDROID_WIDE_PANEL = cn(ANDROID_SHEET_DIALOG, "gap-lg pbe-lg");
+  const IPAD_PANEL = `${IPAD_SHEET} gap-lg px-sheet-inline py-sheet-inline block-fit inline-dialog max-block-dialog-limit`;
+  const GROUPED = { "data-ground": "grouped" } as const;
 
   let {
     attention,
@@ -42,6 +45,7 @@
 
   const isWindows = currentPlatform() === "windows";
   const isAndroid = currentPlatform() === "android";
+  const isIos = currentPlatform() === "ios";
   const look = isWindows ? alertLook("windows") : TODAYS_ALERT_LOOK;
   const iosPhone = new IosPhone();
 
@@ -63,7 +67,10 @@
   <ModalContent
     wideClass={isAndroid
       ? ANDROID_WIDE_PANEL
-      : cn(isWindows ? CONTENT_DIALOG_PANEL : TODAYS_PANEL, look.surface)}
+      : cn(
+          isWindows ? CONTENT_DIALOG_PANEL : isIos ? IPAD_PANEL : TODAYS_PANEL,
+          look.surface,
+        )}
     phoneLook={isWindows ? "dialog" : "drawer"}
     phoneClass={isWindows
       ? cn(CONTENT_DIALOG_PANEL, look.surface)
@@ -72,8 +79,9 @@
         : "gap-lg px-sheet-inline pbs-sheet-gap pbe-sheet-bottom android:gap-lg android:px-none android:pbe-safe-bottom"}
     phoneGround={iosPhone.isOn ? "grouped" : "plain"}
     phoneOverlayClass={look.scrim}
-    wideOverlayClass={look.scrim}
+    wideOverlayClass={isIos ? "bg-native-scrim" : look.scrim}
     onDismiss={close}
+    {...isIos ? GROUPED : {}}
   >
     {#snippet children(view)}
       {#if iosPhone.isOn}

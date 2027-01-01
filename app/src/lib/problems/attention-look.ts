@@ -89,7 +89,7 @@ const ANDROID_LOOK: AttentionLook = {
   hasFoldedDot: false,
 };
 
-export const IPHONE_ATTENTION_LOOK: AttentionLook = {
+const IOS_LOOK: AttentionLook = {
   ...TODAYS_LOOK,
   list: `row-rules flex flex-col overflow-hidden ${GROUP_PLATE}`,
   row: "gap-native-row-gap ps-native-row-start pe-native-row-end py-native-row-block",
@@ -101,7 +101,7 @@ export const IPHONE_ATTENTION_LOOK: AttentionLook = {
 
 const ATTENTION_LOOKS = {
   android: ANDROID_LOOK,
-  ios: TODAYS_LOOK,
+  ios: IOS_LOOK,
   linux: TODAYS_LOOK,
   macos: TODAYS_LOOK,
   windows: WINDOWS_LOOK,

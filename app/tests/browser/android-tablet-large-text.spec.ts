@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import {
   sampleBookId,
@@ -14,6 +14,7 @@ import {
 } from "./fixtures.ts";
 import { markStripSeen, pressControl } from "./reader-book.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
+import { isCut, linesOf, overlappingLines } from "./text-lines.ts";
 
 const SIDEWAYS = { width: 1280, height: 800 };
 const SMALL_SIDEWAYS = { width: 1180, height: 740 };
@@ -38,35 +39,6 @@ async function openAt(page: Page, path: string, scale: number): Promise<void> {
   await page.goto("/");
   await page.goto(path);
   await setAndroidFontSize(page, scale);
-}
-
-/** Every piece of text in an element, line by line, as it is drawn. */
-function linesOf(
-  element: Locator,
-): Promise<{ left: number; right: number; top: number; bottom: number }[]> {
-  return element.evaluate((root) => {
-    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    const lines = [];
-    while (texts.nextNode() !== null) {
-      const text = texts.currentNode;
-      if (
-        text.textContent?.trim() === "" ||
-        text.parentElement?.closest(".sr-only") !== null
-      ) {
-        continue;
-      }
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      for (const { left, right, top, bottom } of range.getClientRects()) {
-        lines.push({ left, right, top, bottom });
-      }
-    }
-    return lines;
-  });
-}
-
-function isCut(element: Locator): Promise<boolean> {
-  return element.evaluate((shown) => shown.scrollWidth > shown.clientWidth);
 }
 
 test.describe(
@@ -97,18 +69,7 @@ test.describe(
               has: page.getByRole("link", { name: "Chapter 1", exact: true }),
             });
             await row.scrollIntoViewIfNeeded();
-            const lines = await linesOf(row);
-
-            for (const [index, line] of lines.entries()) {
-              for (const other of lines.slice(index + 1)) {
-                const isOver =
-                  line.left < other.right &&
-                  other.left < line.right &&
-                  line.top < other.bottom - 1 &&
-                  other.top < line.bottom - 1;
-                expect(isOver).toBe(false);
-              }
-            }
+            expect(await overlappingLines(row)).toEqual([]);
             expect(
               await isCut(
                 row.getByRole("link", { name: "Chapter 1", exact: true }),

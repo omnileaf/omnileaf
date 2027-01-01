@@ -224,6 +224,37 @@ test.describe("a page inside a section on an iPad", () => {
     );
   });
 
+  test.describe("held on its side", () => {
+    test.use({ viewport: { width: 1180, height: 820 } });
+
+    for (const [title, path] of [
+      ["Library", "/settings/library"],
+      ["General", "/settings/general"],
+      ["Tap zones", "/settings/reading/tap-zones"],
+    ] as const) {
+      test(`stands Settings and ${title} at one height under the tab bar`, async ({
+        page,
+      }) => {
+        await page.goto(path);
+        const heading = page.getByRole("heading", { level: 1, name: title });
+        const sections = page
+          .getByRole("paragraph")
+          .filter({ hasText: /^\s*Settings\s*$/ });
+        await expect(heading).toBeVisible();
+
+        const [bar, open, list] = await Promise.all([
+          boxOf(mainBar(page)),
+          boxOf(heading),
+          boxOf(sections),
+        ]);
+
+        expect(open.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+        expect(list.y).toBeCloseTo(open.y, 0);
+        expect(list.height).toBeCloseTo(open.height, 0);
+      });
+    }
+  });
+
   test("opens another section from the tab bar on a series", async ({
     page,
   }) => {
@@ -273,7 +304,10 @@ test.describe("scrolling the library on an iPad", () => {
 
     const titleBar = page.locator("[data-title-bar]");
     const folded = titleBar.getByText("Library", { exact: true });
-    await expect(titleBar).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(titleBar).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--color-background"),
+    );
     await expect(folded).toHaveCSS("opacity", "1");
     const [bar, title] = await Promise.all([
       boxOf(mainBar(page)),

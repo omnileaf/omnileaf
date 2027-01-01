@@ -7,6 +7,10 @@ export const PLATED_LIST = `divide-y divide-border overflow-hidden border border
 export const IPAD_PLATE =
   "ios-grouped:divide-ios-separator ios-grouped:rounded-native-group ios-grouped:border-transparent ios-grouped:bg-native-group";
 
+/** The box an iPad opens over a page: grey, with the plates lifted from it in both themes. */
+export const IPAD_SHEET =
+  "inset-none m-auto flex flex-col overflow-hidden rounded-native-sheet bg-native-grouped-sheet text-foreground fade-motion shadow-dialog max-inline-dialog-limit [--native-color-card:var(--native-color-sheet-group)] [--native-color-group:var(--native-color-sheet-group)]";
+
 export const CARD_PLATE =
   "grouped:rounded-native-card grouped:border-transparent grouped:bg-native-card ios-grouped:shadow-none";
 

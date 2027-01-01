@@ -21,6 +21,18 @@
     }
   }
 }
+/* An iPad held upright, or a window on one too narrow for two columns. */
+@custom-variant ipad-upright {
+  @variant ios {
+    @variant medium {
+      @variant max-expanded {
+        @variant portrait {
+          @slot;
+        }
+      }
+    }
+  }
+}
 @custom-variant two-pane {
   @variant expanded {
     @slot;
@@ -805,7 +817,9 @@
   --spacing-series-card-progress: 7.5rem;
   --spacing-series-crumb-title: 32.5rem;
   --spacing-series-cover: 7.5rem;
+  --spacing-series-cover-upright: 5.75rem;
   --spacing-series-cover-wide: 11.25rem;
+  --spacing-series-upright-gap: 1.25rem;
   --spacing-series-aside: 17.5rem;
   --spacing-book-menu: 12rem;
   --spacing-book-row-words: calc(6.75rem * var(--text-scale));
@@ -1091,6 +1105,10 @@
   --spacing-safe-end: var(--safe-area-right);
   --spacing-title-gap: 1rem;
   --spacing-page-top: calc(var(--spacing-safe-top) + var(--spacing-title-gap));
+  --spacing-folded-name: calc(
+    var(--native-text-bar-title) * var(--native-leading-bar-title) + 2 *
+      var(--spacing-xs)
+  );
   --spacing-series-bar-top: calc(var(--spacing-safe-top) + var(--spacing-sm));
   --spacing-series-bar-start: calc(
     var(--spacing-safe-start) + var(--spacing-sm)
@@ -1550,6 +1568,7 @@
     --spacing-checkbox: 1.375rem;
     --radius-checkbox: 9999px;
     --spacing-shadcn-button: var(--spacing-touch-target);
+    --spacing-series-search: calc(13.75rem * var(--shown-text-scale));
   }
 
   @variant macos {
@@ -2679,6 +2698,12 @@
   block-size: var(--native-spacing-top-tab-bar);
 }
 
+@utility mbs-top-tab-bar-row {
+  margin-block-start: calc(
+    var(--native-spacing-top-tab-bar) + var(--spacing-xs)
+  );
+}
+
 @utility rail-upright {
   --spacing-rail: calc(6rem + var(--spacing-safe-start));
   --rail-line: 0px;
@@ -3222,11 +3247,22 @@
     minmax(
       max(
         calc(var(--spacing-cover-fit) * var(--shown-text-scale)),
-        var(--covers-title-min, 0px)
+        var(--covers-title-min, 0px),
+        var(--covers-upright-min, 0px)
       ),
       1fr
     )
   );
+
+  @variant medium {
+    @variant ios {
+      @media (orientation: portrait) {
+        --covers-upright-min: calc(
+          (100% - 4 * var(--covers-gap, 0px)) / 5 - 1px
+        );
+      }
+    }
+  }
 }
 
 @utility grid-cols-covers-per-row {

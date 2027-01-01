@@ -2,6 +2,7 @@ import { cn } from "#lib/components/cn.ts";
 import type { AlertTone } from "#lib/components/ui/alert/index.ts";
 import {
   type ButtonLook,
+  type ButtonSize,
   type ButtonVariant,
   variantClasses,
 } from "#lib/components/ui/button/looks.ts";
@@ -13,13 +14,14 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 
 import { type ActionGroupLook, actionGroupLook } from "./action-group.ts";
 import type { WidthClass } from "./breakpoints.ts";
-import { phoneOf, type PhonePlatform } from "./platform.ts";
+import { hasTopTabBar, phoneOf, type PhonePlatform } from "./platform.ts";
 
 export const KIT_BUTTON_ICON_SIZE = 20;
 
 export interface ProblemButton {
   readonly look?: ButtonLook;
   readonly variant?: ButtonVariant;
+  readonly size?: ButtonSize;
   readonly class: string;
 }
 
@@ -35,6 +37,10 @@ export interface ProblemLook {
   readonly detail: string;
   readonly actions: string;
   readonly button: ProblemButton;
+}
+
+export interface ProblemScreenLook extends ProblemLook {
+  readonly head: string;
 }
 
 export interface BookProblemText {
@@ -109,11 +115,12 @@ const ANDROID_BOOK_PROBLEM_LOOK: BookProblemLook = {
   hasKitIcons: true,
 };
 
-export const EMPTY_TITLE_TYPE =
-  "text-iphone-empty/native-empty font-native-empty-title tracking-native-empty";
+const EMPTY_TITLE_WEIGHT = "font-native-empty-title tracking-native-empty";
+const EMPTY_BODY_WEIGHT = "font-native-empty-body tracking-native-empty";
 
-export const EMPTY_BODY_TYPE =
-  "text-iphone-empty/native-empty font-native-empty-body tracking-native-empty";
+export const EMPTY_TITLE_TYPE = `text-iphone-empty/native-empty ${EMPTY_TITLE_WEIGHT}`;
+
+export const EMPTY_BODY_TYPE = `text-iphone-empty/native-empty ${EMPTY_BODY_WEIGHT}`;
 
 const IPHONE_LOOK: BookProblemLook = {
   ...TODAYS_LOOK,
@@ -162,6 +169,19 @@ const ANDROID_LOOK: ProblemLook = {
   },
 };
 
+const IPAD_SCREEN_LOOK: ProblemScreenLook = {
+  ...TODAYS_LOOK,
+  section: "items-center gap-md px-xl text-center max-inline-problem",
+  head: "flex-col gap-md",
+  icon: "text-accent",
+  iconSize: 41,
+  glyph: "",
+  title: `text-native-empty/native-empty ${EMPTY_TITLE_WEIGHT}`,
+  body: `text-native-empty/native-empty ${EMPTY_BODY_WEIGHT} text-muted`,
+  actions: "",
+  button: { variant: "primary", size: "large", class: "" },
+};
+
 const PROBLEM_LOOKS = {
   android: ANDROID_LOOK,
   ios: TODAYS_LOOK,
@@ -177,6 +197,22 @@ const BOOK_PROBLEM_LOOKS: Readonly<Record<PhonePlatform, BookProblemLook>> = {
 
 export function problemLook(platform: Platform): ProblemLook {
   return PROBLEM_LOOKS[platform];
+}
+
+export function problemScreenLook(
+  platform: Platform,
+  width: WidthClass,
+): ProblemScreenLook {
+  if (hasTopTabBar(platform, width)) {
+    return IPAD_SCREEN_LOOK;
+  }
+  const look = problemLook(platform);
+  return {
+    ...look,
+    section: `items-start ${look.section}`,
+    head: "flex-wrap gap-md",
+    title: `flex-1 ${look.title}`,
+  };
 }
 
 export function bookProblemLook(

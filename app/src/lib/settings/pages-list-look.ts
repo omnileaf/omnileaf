@@ -33,7 +33,12 @@ const TODAYS_LOOK: PagesListLook = {
   page: "two-pane:max-inline-section android:settings-dividers",
 };
 
-const IPAD_LOOK: PagesListLook = { ...TODAYS_LOOK, problems: "" };
+const IPAD_LOOK: PagesListLook = {
+  ...TODAYS_LOOK,
+  caption:
+    "mbs-top-tab-bar-row mbe-xs px-md text-page-title font-bold tracking-tight",
+  problems: "",
+};
 
 const MACOS_LOOK: PagesListLook = {
   sidebar:

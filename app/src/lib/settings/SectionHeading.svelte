@@ -54,6 +54,7 @@
 
   const TODAYS_TITLE =
     "text-bar-title font-bold tracking-tight touch:medium:max-expanded:text-page-title";
+  const IPAD_TITLE = "text-page-title font-bold tracking-tight";
   const PHONE_TITLE = `${NATIVE_TOP_BAR.largeTitle} ios:ps-xs android:mbs-none`;
 
   const platform = currentPlatform();
@@ -169,12 +170,7 @@
   </header>
 {:else if isIpad}
   <header class="flex flex-col items-start">
-    <div
-      class={[
-        "block-top-tab-bar-row flex items-center",
-        !isNested && "two-pane:hidden",
-      ]}
-    >
+    <div class="block-top-tab-bar-row flex items-center">
       <a
         href={settingsHref(parent.route)}
         data-back-link
@@ -182,12 +178,13 @@
         class={cn(
           "flex items-center justify-center rounded-full",
           NATIVE_TOP_BAR.barButton,
+          !isNested && "two-pane:hidden",
         )}
       >
         <Icon name={backIcon(platform)} class="shrink-0 rtl:-scale-x-100" />
       </a>
     </div>
-    <h1 tabindex="-1" class={["mbs-xs wrap-anywhere", titleLook]}>
+    <h1 tabindex="-1" class={["mbs-xs wrap-anywhere", IPAD_TITLE]}>
       {title}
     </h1>
   </header>

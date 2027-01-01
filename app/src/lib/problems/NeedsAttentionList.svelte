@@ -4,11 +4,10 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { whenInView } from "#lib/paging/in-view.ts";
 
-  import { attentionLook, IPHONE_ATTENTION_LOOK } from "./attention-look.ts";
+  import { attentionLook } from "./attention-look.ts";
   import type { Problem } from "./needs-attention.svelte";
   import type { Glyph } from "#lib/page/glyph.ts";
 
@@ -65,10 +64,8 @@
       rowsAllowed += ROWS_AT_A_TIME;
     });
   }
-  const iosPhone = new IosPhone();
-  const look = $derived(
-    iosPhone.isOn ? IPHONE_ATTENTION_LOOK : attentionLook(currentPlatform()),
-  );
+  const isIos = currentPlatform() === "ios";
+  const look = attentionLook(currentPlatform());
 </script>
 
 {#snippet fixButton(
@@ -95,13 +92,13 @@
     {const wording = $derived(problemWording(problem, context))}
     {const titleId = $derived(`${listId}-${String(index)}`)}
     {const fixesBelow = $derived(
-      iosPhone.isOn || (isAndroid && wording.fixesBelow === true),
+      isIos || (isAndroid && wording.fixesBelow === true),
     )}
     <li
       {@attach drawMoreFrom(index)}
       class={[
         "flex",
-        fixesBelow && !iosPhone.isOn ? "items-start" : "items-center",
+        fixesBelow && !isIos ? "items-start" : "items-center",
         fixesBelow ? (look.rowWithFixBelow ?? look.row) : look.row,
         rowClass,
       ]}
@@ -111,7 +108,7 @@
         data-slot="item-media"
         class={["flex shrink-0", look.icon]}
       >
-        {#if isAndroid || iosPhone.isOn}
+        {#if isAndroid || isIos}
           <Icon name={wording.icon} size={PHONE_ICON_SIZE} />
         {:else}
           {const ProblemGlyph = $derived(GLYPHS[wording.icon])}

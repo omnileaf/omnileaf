@@ -13,23 +13,24 @@
   let {
     icon: Icon,
     androidIcon,
-    iosPhoneIcon,
+    iosIcon,
   }: {
     icon: LucideIcon;
     androidIcon?: IconName;
-    iosPhoneIcon?: IconName;
+    iosIcon?: IconName;
   } = $props();
 
   const isSetupPage = usesSetupPages(currentPlatform());
+  const isIos = currentPlatform() === "ios";
   const isAndroid = currentPlatform() === "android";
   const iosPhone = new IosPhone();
   const textScale = new TextScale();
 </script>
 
-{#if iosPhone.isOn && iosPhoneIcon !== undefined}
-  {#if !textScale.isLarge}
+{#if isIos && iosIcon !== undefined}
+  {#if !iosPhone.isOn || !textScale.isLarge}
     <KitIcon
-      name={iosPhoneIcon}
+      name={iosIcon}
       class="mbe-icon-gap text-accent block-step-glyph-phone inline-step-glyph-phone"
     />
   {/if}
