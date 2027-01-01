@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use omnileaf_sync_proto::{
-    ChosenCover, CoverPlacement, PICTURE_NAME_LENGTH, PictureName, SeriesId, Value,
+    ChosenCover, CoverPlacement, MergeClass, PICTURE_NAME_LENGTH, PictureName, Register, SeriesId,
+    Value,
 };
 
 use super::{
@@ -22,7 +23,12 @@ use super::{
 use crate::{
     Error,
     scratch::ScratchLibrary,
-    store::{CoverPicture, Store, cover_picture, series_cover},
+    store::{
+        CoverPicture, Store, cover_picture,
+        key::{Key, SeriesEditKey},
+        local::LocalReplica,
+        register, series_cover,
+    },
 };
 
 pub(super) const FIRST: &[u8] = include_bytes!(concat!(
@@ -482,11 +488,19 @@ async fn a_value_no_backup_can_hold_is_left_out_and_told_and_never_fails_it() {
     store
         .database()
         .write(move |transaction| {
-            transaction.execute(
-                "UPDATE sync_register SET value = ?2
-                 WHERE entity = 'series' AND field = 'cover' AND id = ?1",
-                rusqlite::params![series(3).as_bytes(), too_long.to_cbor()],
-            )?;
+            let mut local = LocalReplica::read(transaction)?;
+            let received = Register {
+                class: MergeClass::LastWriterWins,
+                stamp: local.stamp(0)?,
+                value: too_long.to_cbor(),
+            };
+            let address = Key::from(SeriesEditKey::Cover(series(3))).address(local.profile());
+            assert!(register::upsert(
+                transaction,
+                &address,
+                &received,
+                local.next_seq()
+            )?);
             Ok(())
         })
         .await
