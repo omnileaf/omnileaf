@@ -668,6 +668,27 @@ async fn undoing_the_first_change_shows_the_original_and_keeps_nothing() {
 }
 
 #[tokio::test]
+async fn undoing_a_change_puts_back_what_a_later_version_added_to_the_cover() {
+    let library = Library::open("cover-undo-added-to").await;
+    let added_to = with_later_items(ChosenCover::Picture(name_of(b"first")));
+    for (change, changed) in [
+        (chosen(b"second"), showing([(SERIES[0], b"second")])),
+        (SeriesCoverChange::Original, BTreeMap::new()),
+    ] {
+        library.choose(SERIES[0], b"first").await;
+        library.receive_at(SERIES[0], added_to.clone(), 1).await;
+
+        let undo = library.change(SERIES[0], change).await.unwrap();
+        assert_eq!(library.shown().await, changed);
+        library.undo(undo).await;
+
+        assert_eq!(library.registers().await, [added_to.to_cbor()]);
+        assert_eq!(library.shown().await, showing([(SERIES[0], b"first")]));
+        assert_eq!(library.kept().await, keeping([b"first"]));
+    }
+}
+
+#[tokio::test]
 async fn leaves_a_later_change_alone_when_an_earlier_one_is_undone() {
     let library = Library::open("chosen-cover-undo-late").await;
     library.choose(SERIES[0], b"first").await;
