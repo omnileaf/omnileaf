@@ -248,21 +248,28 @@ test.describe(
       page,
     }) => {
       await openLibrary(page);
-      const boxes = await Promise.all((await tiles(page).all()).map(boxOf));
-      const [first] = boxes;
-      const row = boxes.filter(({ y }) => y === first?.y);
+      const rowsOfTitles = () =>
+        tiles(page).evaluateAll((series) => {
+          const rows = new Map<number, { end: number; titles: number[] }>();
+          for (const one of series) {
+            const { top, bottom } = one.getBoundingClientRect();
+            const row = rows.get(top) ?? { end: bottom, titles: [] };
+            const title = one.querySelector("p")?.getBoundingClientRect().top;
+            row.end = Math.max(row.end, bottom);
+            row.titles.push(Math.round(title ?? Number.NaN));
+            rows.set(top, row);
+          }
+          return [...rows].map(([start, row]) => ({ start, ...row }));
+        });
+      await expect
+        .poll(async () => (await rowsOfTitles()).length)
+        .toBeGreaterThan(1);
 
-      const titles = await Promise.all(
-        row.map(async (_, at) =>
-          boxOf(tiles(page).nth(at).locator("p").first()),
-        ),
-      );
-      const below = boxes[row.length];
+      const [first, second] = await rowsOfTitles();
 
-      expect(new Set(titles.map(({ y }) => Math.round(y))).size).toBe(1);
-      expect(
-        (below?.y ?? 0) - Math.max(...row.map(({ y, height }) => y + height)),
-      ).toBeCloseTo(ROW_GAP, 0);
+      expect(new Set(first?.titles).size).toBe(1);
+      expect(first?.titles.length).toBeGreaterThan(1);
+      expect((second?.start ?? 0) - (first?.end ?? 0)).toBeCloseTo(ROW_GAP, 0);
     });
 
     test("says a cover's title first, then its volumes and what is unread", async ({
