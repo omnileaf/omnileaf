@@ -46,7 +46,7 @@ pub struct HistoryLeftOutShown {
     pub kept_from_ms: Option<i64>,
 }
 
-/// Chosen covers a backup had no room for, as the app may tell them.
+/// Chosen covers a backup left out, as the app may tell them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CoversLeftOutShown {

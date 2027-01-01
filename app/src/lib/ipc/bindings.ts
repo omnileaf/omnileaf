@@ -761,7 +761,7 @@ export type CoverPlacement = {
 	width: number,
 };
 
-/**  Chosen covers a backup had no room for, as the app may tell them. */
+/**  Chosen covers a backup left out, as the app may tell them. */
 export type CoversLeftOutShown = {
 	/**  How many series' covers, left out while 18+ series are hidden or Screenshot mode is on. */
 	series: number | null,
@@ -1631,7 +1631,7 @@ export type RestoreOutcome =
 { kind: "restored"; safetyCopy: SafetyCopyId | null; foldersToLink: FolderToLink[]; 
 /**  The oldest history the safety copy left out to stay within the format's limits, which Undo cannot bring back. */
 historyLeftOut: HistoryLeftOutShown | null; 
-/**  The chosen covers the safety copy had no room for, which Undo cannot bring back. */
+/**  The chosen covers the safety copy left out, which Undo cannot bring back. */
 coversLeftOut: CoversLeftOutShown | null } | { kind: "undone" } | { kind: "bookOpen" } | 
 /**  The handle was let go of: another backup was chosen, the page reloaded or it went untouched too long. */
 { kind: "expired" } | 

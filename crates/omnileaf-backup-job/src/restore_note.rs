@@ -45,7 +45,7 @@ pub enum Replacing {
         folders: Vec<FolderToLink>,
         /// What the safety copy leaves out, once it is made.
         history_left_out: Option<HistoryLeftOut>,
-        /// How many series' chosen covers the safety copy had no room for, once it is made.
+        /// How many series' chosen covers the safety copy left out, once it is made.
         #[serde(default)]
         covers_left_out: u32,
         /// The safety copies recorded before this restore, so any other is its own.

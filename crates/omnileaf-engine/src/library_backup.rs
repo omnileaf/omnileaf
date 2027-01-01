@@ -84,7 +84,7 @@ pub struct SafetyCopy {
     pub bytes: Vec<u8>,
     /// The oldest history the copy leaves out to stay within the format's limits.
     pub history_left_out: Option<HistoryLeftOut>,
-    /// How many series' chosen covers it had no room for.
+    /// How many series' chosen covers it left out.
     pub covers_left_out: u32,
 }
 

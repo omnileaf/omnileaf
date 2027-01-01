@@ -224,7 +224,7 @@ pub(crate) enum RestoreOutcome {
         folders_to_link: Vec<FolderToLink>,
         /// The oldest history the safety copy left out to stay within the format's limits, which Undo cannot bring back.
         history_left_out: Option<HistoryLeftOutShown>,
-        /// The chosen covers the safety copy had no room for, which Undo cannot bring back.
+        /// The chosen covers the safety copy left out, which Undo cannot bring back.
         covers_left_out: Option<CoversLeftOutShown>,
     },
     Undone,

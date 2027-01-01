@@ -153,7 +153,7 @@ export function coversLeftOutWords(left: CoversLeftOutShown): string {
     : m.backups_left_out_covers({ count: left.series });
 }
 
-/** What Undo of a restore can't bring back, as its safety copy had no room for it. */
+/** What Undo of a restore can't bring back, as its safety copy left it out. */
 export function undoLosesWords(left: {
   readonly historyLeftOut: HistoryLeftOutShown | null;
   readonly coversLeftOut: CoversLeftOutShown | null;
