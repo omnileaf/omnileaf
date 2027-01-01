@@ -24,6 +24,10 @@ pub enum ImagingError {
     },
     #[error("encode a {} by {} thumbnail, larger than a JPEG can hold", size.width, size.height)]
     TooLargeToEncode { size: Size },
+    #[error("cut a cover from outside its picture")]
+    CoverOutside,
+    #[error("encode a {} by {} cover in {most_bytes} bytes", size.width, size.height)]
+    CoverTooLarge { size: Size, most_bytes: usize },
     #[error("encode a JPEG")]
     Encode(#[source] jpeg_encoder::EncodingError),
     #[error("read the size of an image whose header runs past the bytes read")]

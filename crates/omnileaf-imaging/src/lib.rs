@@ -1,3 +1,4 @@
+mod cover;
 mod cut_page;
 mod decode;
 mod error;
@@ -14,6 +15,7 @@ mod thumbnail;
 mod transcode;
 mod white_borders;
 
+pub use cover::{CoverCut, UprightPicture, draw_cover, draw_upright};
 pub use error::ImagingError;
 pub use format::{ImageFormat, is_whole_jpeg};
 pub use page_format::PageFormat;
