@@ -3,13 +3,17 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 
+import { callCommand } from "./app-command.ts";
 import { openLibraryPage, useAppSession } from "./app-session.ts";
 import {
   copyNewBookInto,
   onMyIphoneOmnileaf,
   relaunchOnSimulator,
 } from "./ios-app-data.ts";
-import { tapWithFinger, tapWithFingerIfShown } from "./ios-finger-tap.ts";
+import {
+  scrollToAndTapWithFinger,
+  tapWithFingerIfShown,
+} from "./ios-finger-tap.ts";
 import {
   pollUntil,
   type Session,
@@ -129,10 +133,18 @@ async function openReadingSettings(): Promise<void> {
 }
 
 async function chooseOrientation(name: string): Promise<void> {
+  expect(
+    await callCommand<boolean>(appSession(), "screen_orientation_supported"),
+    "the app can hold the screen",
+  ).toBe(true);
   await openReadingSettings();
   await (await appSession().waitFor(CONTROLS_TAB)).click();
-  await tapWithFinger(appSession(), ORIENTATION, "the Orientation row");
-  await tapWithFinger(appSession(), orientationNamed(name), name);
+  await scrollToAndTapWithFinger(
+    appSession(),
+    ORIENTATION,
+    "the Orientation row",
+  );
+  await scrollToAndTapWithFinger(appSession(), orientationNamed(name), name);
 }
 
 test(
