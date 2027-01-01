@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import type { ReadingDirection } from "../../src/lib/ipc/bindings.ts";
+import { realDoubleTap } from "./double-tap.ts";
 import type { FakeBackend, FakeChannel } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
@@ -225,8 +226,7 @@ function expectSamePlace(found: Drawn, wanted: Drawn): void {
 
 async function doubleTap(page: Page, at: Point): Promise<void> {
   const scale = await page.evaluate(() => window.visualViewport?.scale ?? 1);
-  await page.touchscreen.tap(at.x / scale, at.y / scale);
-  await page.touchscreen.tap(at.x / scale, at.y / scale);
+  await realDoubleTap(page, { x: at.x / scale, y: at.y / scale });
 }
 
 async function pastDoubleTap(page: Page): Promise<void> {
