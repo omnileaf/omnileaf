@@ -20,7 +20,8 @@ const PICKED_ROUTE: &str = "picked";
 /// Changes whenever a picked picture is served differently.
 const PICKED_VERSION: &str = "v1";
 const HANDLE_LENGTH: usize = 16;
-const MAX_PICTURE_BYTES: u64 = 64 * MEBIBYTE as u64;
+/// The largest picture that can be picked for a cover.
+pub const MAX_PICKED_PICTURE_BYTES: u64 = 64 * MEBIBYTE as u64;
 /// How long a picked picture is held when nothing touches it, as long as a backup chosen for a restore.
 const KEPT_FOR: Duration = Duration::from_mins(10);
 
@@ -146,12 +147,12 @@ impl ResourceRouter {
 fn read_whole(picture: impl Read) -> Result<Vec<u8>, SeriesCoverError> {
     let mut bytes = Vec::new();
     picture
-        .take(MAX_PICTURE_BYTES + 1)
+        .take(MAX_PICKED_PICTURE_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(SeriesCoverError::PictureUnread)?;
-    if bytes.len() as u64 > MAX_PICTURE_BYTES {
+    if bytes.len() as u64 > MAX_PICKED_PICTURE_BYTES {
         return Err(SeriesCoverError::PictureTooLarge {
-            max: MAX_PICTURE_BYTES,
+            max: MAX_PICKED_PICTURE_BYTES,
         });
     }
     Ok(bytes)

@@ -234,7 +234,9 @@ pub use page_path::{MalformedPagePath, PageCrop, PagePath};
 pub use page_thumbnail_path::{MalformedPageThumbnailPath, PageThumbnailPath};
 pub use pages::OpenBookError;
 pub use panel_file_name::PLAIN_PANEL_FILE_NAME;
-pub use picked_picture::{MalformedPickedPicturePath, PickedPicture, PickedPicturePath};
+pub use picked_picture::{
+    MAX_PICKED_PICTURE_BYTES, MalformedPickedPicturePath, PickedPicture, PickedPicturePath,
+};
 pub use problem_report::{ProblemReport, ProblemReportPreview};
 pub use project_link::ProjectLink;
 pub use reading_progress::{ReadingArrival, ReadingSaved};

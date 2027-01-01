@@ -61,7 +61,7 @@ async fn opened(app: &AppHandle<Wry>, uri: String) -> Result<io::Result<StoredFi
     let copies = app
         .try_state::<HandedDocumentCopies>()
         .ok_or_else(|| IpcError::internal(&io::Error::from(io::ErrorKind::NotFound)))?
-        .folder();
+        .of_pictures();
     tauri::async_runtime::spawn_blocking(move || {
         let document = access.open_handed_document(&DocumentUri::parse(uri)?, copies)?;
         let (storage, path) = document.into_storage();

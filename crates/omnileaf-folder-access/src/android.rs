@@ -1,4 +1,4 @@
-use std::{fmt, fs::File, io, path::PathBuf};
+use std::{fmt, fs::File, io};
 
 use omnileaf_engine::{AndroidTree, RootLocator, TreeStanding, TreeUri};
 use tauri::{
@@ -7,7 +7,8 @@ use tauri::{
 };
 
 use crate::{
-    Document, DocumentId, DocumentUri, Documents, FolderToWrite, HandedDocument, PersistedGrant,
+    Document, DocumentId, DocumentUri, Documents, FolderToWrite, HandedCopies, HandedDocument,
+    PersistedGrant,
     descriptor::OpenedDocument,
     direct_calls::ask,
     handed_messages::{HandedReply, HandedRequest},
@@ -99,7 +100,7 @@ impl<R: Runtime> FolderAccess<R> {
     pub fn open_handed_document(
         &self,
         uri: &DocumentUri,
-        copies: PathBuf,
+        copies: HandedCopies,
     ) -> io::Result<HandedDocument> {
         let reply: HandedReply = self
             .0
