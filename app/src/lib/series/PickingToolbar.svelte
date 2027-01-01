@@ -91,7 +91,7 @@
   ]);
 </script>
 
-<Portal>
+<Portal to="main">
   <div
     bind:this={element}
     role="group"
@@ -119,13 +119,11 @@
       {/each}
     </div>
   </div>
-</Portal>
-{#if picking.isDocked}
-  <Portal to="main">
+  {#if picking.isDocked}
     <div
       aria-hidden="true"
       class="shrink-0"
       style:block-size="{toolbarHeight}px"
     ></div>
-  </Portal>
-{/if}
+  {/if}
+</Portal>
