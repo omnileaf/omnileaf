@@ -1,6 +1,7 @@
 import FileHandOver
 import Foundation
 import UIKit
+import UniformTypeIdentifiers
 
 @MainActor
 final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
@@ -109,6 +110,7 @@ final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
 }
 
 /// The share sheet names an activity only once one was chosen.
+/// Copy gets the picture itself, since the clipboard outlives the file and could no longer read it.
 @MainActor
 final class OfferedFile: NSObject, @preconcurrency UIActivityItemSource {
   private let file: URL
@@ -129,6 +131,13 @@ final class OfferedFile: NSObject, @preconcurrency UIActivityItemSource {
     if activityType != nil {
       chosen()
     }
-    return file
+    return activityType == .copyToPasteboard ? try? Data(contentsOf: file) : file
+  }
+
+  func activityViewController(
+    _ controller: UIActivityViewController,
+    dataTypeIdentifierForActivityType activityType: UIActivity.ActivityType?
+  ) -> String {
+    UTType.png.identifier
   }
 }
