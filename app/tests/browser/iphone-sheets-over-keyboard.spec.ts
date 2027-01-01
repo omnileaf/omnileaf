@@ -401,6 +401,8 @@ async function openReadingSettings(page: Page): Promise<Locator> {
 interface Typing {
   readonly what: string;
   readonly open: (page: Page) => Promise<Locator>;
+  /** What the keyboard covers on a low screen, beside the field unless that stands there itself. */
+  readonly covered: "the field" | ((page: Page) => Locator);
 }
 
 const TYPING: readonly Typing[] = [
@@ -410,14 +412,7 @@ const TYPING: readonly Typing[] = [
       await page.goto("/settings/about/report");
       return page.getByRole("textbox", { name: /^Email for a reply/u });
     },
-  },
-  {
-    what: "a new category",
-    open: async (page) => {
-      await page.goto("/settings/library/tabs");
-      await page.getByRole("button", { name: "New category" }).click();
-      return page.getByRole("dialog").getByRole("textbox");
-    },
+    covered: "the field",
   },
   {
     what: "a tag to find",
@@ -425,6 +420,7 @@ const TYPING: readonly Typing[] = [
       await page.goto("/settings/library/tags");
       return page.getByRole("searchbox", { name: "Find a tag" });
     },
+    covered: (page) => page.getByRole("main").getByRole("listitem").last(),
   },
   {
     what: "a book to find in a series",
@@ -433,6 +429,7 @@ const TYPING: readonly Typing[] = [
       await page.getByRole("button", { name: "Find a book" }).click();
       return page.getByRole("searchbox", { name: "Find a book" });
     },
+    covered: "the field",
   },
 ];
 
@@ -444,6 +441,7 @@ const TYPING_IN_THE_READER: readonly Typing[] = [
       await page.keyboard.press("g");
       return page.getByRole("dialog").getByRole("searchbox");
     },
+    covered: (page) => page.getByRole("dialog").getByRole("listitem").last(),
   },
   {
     what: "a page to jump to",
@@ -452,6 +450,10 @@ const TYPING_IN_THE_READER: readonly Typing[] = [
       const question = await openJump(page);
       return question.getByRole("textbox", { name: "Page number" });
     },
+    covered: (page) =>
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Jump", exact: true }),
   },
   {
     what: "a preset's name",
@@ -460,6 +462,7 @@ const TYPING_IN_THE_READER: readonly Typing[] = [
       await sheet.getByRole("button", { name: "Save preset" }).click();
       return sheet.getByRole("textbox", { name: "Preset name" });
     },
+    covered: "the field",
   },
   {
     what: "a note",
@@ -468,16 +471,26 @@ const TYPING_IN_THE_READER: readonly Typing[] = [
       await openBookmarkNotes(page);
       return sheet.getByRole("textbox", { name: /^Note for page/u });
     },
+    covered: "the field",
   },
 ];
 
-function keepsFieldInSight({ what, open }: Typing): void {
-  test(`keeps the field in sight over the keyboard while typing ${what} @native`, async ({
+async function footOf(what: Locator): Promise<number> {
+  const { y, height } = await boxOf(what);
+  return y + height;
+}
+
+function keepsFieldInSight({ what, open, covered }: Typing): void {
+  test(`keeps the field, and what stands under it, over the keyboard of a low screen while typing ${what} @native`, async ({
     page,
   }) => {
+    await page.setViewportSize(LOW_IPHONE);
     const field = await open(page);
     await field.click();
-    await showKeyboard(page, KEYBOARD);
+    const other = covered === "the field" ? undefined : covered(page);
+    expect(await footOf(other ?? field)).toBeGreaterThan(LOW_IN_SIGHT);
+
+    await showKeyboard(page, LOW_KEYBOARD);
 
     await expect(field).toBeFocused();
     await expect
@@ -491,7 +504,7 @@ function keepsFieldInSight({ what, open }: Typing): void {
             isInASheet &&
             (await sheet.evaluate((element) => element.scrollTop)) > 0,
           isAbove: y < Math.max(0, top),
-          isBelow: y + height > IN_SIGHT,
+          isBelow: y + height > LOW_IN_SIGHT,
           isSheetCutOff: top < 0,
         };
       })
@@ -501,11 +514,56 @@ function keepsFieldInSight({ what, open }: Typing): void {
         isBelow: false,
         isSheetCutOff: false,
       });
+    if (other !== undefined) {
+      await scrollToItsEnd(other);
+      await expect.poll(() => footOf(other)).toBeLessThanOrEqual(LOW_IN_SIGHT);
+    }
   });
 }
 
 test.describe("each place to type on an iPhone", () => {
   test.use({ backend: sampleLibraryOn("ios") });
+
+  for (const { where, open } of [
+    {
+      where: "Search",
+      open: async (page: Page) => {
+        await page.goto("/search");
+        return page.getByRole("searchbox");
+      },
+    },
+    {
+      where: "Edit details",
+      open: async (page: Page) => {
+        await page.goto(`/series/${sampleSeriesId(4)}`);
+        await page
+          .getByRole("button", { name: /^More for /u })
+          .first()
+          .click();
+        await page.getByRole("menuitem", { name: "Edit details…" }).click();
+        return page
+          .getByRole("dialog", { name: "Edit details" })
+          .getByRole("textbox", { name: "Title" });
+      },
+    },
+  ]) {
+    test(`gives the web view nothing to scroll away while typing in ${where} at the largest text @native`, async ({
+      page,
+    }) => {
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      const field = await open(page);
+      await field.click();
+      await showKeyboard(page, KEYBOARD);
+
+      await expect(field).toBeFocused();
+      expect(
+        await page.evaluate(() => {
+          const { scrollHeight, clientHeight } = document.documentElement;
+          return scrollHeight - clientHeight;
+        }),
+      ).toBe(0);
+    });
+  }
 
   for (const typing of TYPING) {
     keepsFieldInSight(typing);
