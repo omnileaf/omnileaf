@@ -63,6 +63,7 @@ function touch(...events: readonly Touch[]): void {
         cancelable: true,
         pointerId,
         pointerType,
+        isPrimary: true,
         clientX: x + width * FAR_ALONG + across,
         clientY: y + height / 2 + down,
       }),
@@ -175,9 +176,23 @@ for (const { name, platform, width, height } of SCREENS) {
       { type: "pointerdown" },
       { type: "pointermove", down: PAST_SLOP_PX },
       { type: "lostpointercapture", down: PAST_SLOP_PX },
+      { type: "pointermove", across: -PAST_SLOP_PX, down: PAST_SLOP_PX },
     );
     liftElsewhere("touch");
     expect(onChange).not.toHaveBeenCalled();
+    touch(
+      { type: "pointerdown", pointerId: 8 },
+      { type: "pointerup", pointerId: 8 },
+    );
+
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(lastBrightness()).toBeCloseTo(FAR_VALUE, -1);
+  });
+
+  test(`takes the next tap after a touch whose end was never heard on ${name}`, async () => {
+    await open();
+
+    touch({ type: "pointerdown" }, { type: "pointermove", down: PAST_SLOP_PX });
     touch(
       { type: "pointerdown", pointerId: 8 },
       { type: "pointerup", pointerId: 8 },

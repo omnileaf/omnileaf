@@ -1,7 +1,7 @@
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 
-import { TOUCH_SLOP_PX } from "../touch-slop.ts";
+import { dragStartFrom } from "../drawer/drag.ts";
 
 type Going = "undecided" | "sideways" | "elsewhere";
 
@@ -40,7 +40,6 @@ export class TouchSlide {
     const stops = [
       on(slider, "pointerdown", this.#land),
       on(slider, "pointermove", this.#move),
-      on(slider, "lostpointercapture", this.#lose),
     ];
     return () => {
       this.#leave();
@@ -51,9 +50,10 @@ export class TouchSlide {
   };
 
   readonly #land = (event: PointerEvent): void => {
-    if (event.pointerType !== "touch" || this.#touch !== undefined) {
+    if (event.pointerType !== "touch" || this.#isSecondFinger(event)) {
       return;
     }
+    this.#leave();
     this.#touch = {
       pointerId: event.pointerId,
       x: event.clientX,
@@ -63,6 +63,11 @@ export class TouchSlide {
     };
     this.#stopsHearing = this.#hearEndings();
   };
+
+  /** A primary touch lands only when no other finger is down, so an earlier touch whose end was never heard is over. */
+  #isSecondFinger(event: PointerEvent): boolean {
+    return this.#touch !== undefined && !event.isPrimary;
+  }
 
   /** A sheet that takes the pointer capture for its own drag also takes the end of the touch, so the window hears it wherever it lands. */
   #hearEndings(): () => void {
@@ -83,15 +88,16 @@ export class TouchSlide {
     this.#stopsHearing = undefined;
   }
 
+  /** A sheet around the slider decides the same way, so one finger never moves both. */
   readonly #move = (event: PointerEvent): void => {
     const touch = this.#touch;
     if (touch?.pointerId !== event.pointerId || touch.going !== "undecided") {
       return;
     }
-    const across = Math.abs(event.clientX - touch.x);
-    const along = Math.abs(event.clientY - touch.y);
-    if (Math.max(across, along) > TOUCH_SLOP_PX) {
-      touch.going = across > along ? "sideways" : "elsewhere";
+    const travel = { x: event.clientX - touch.x, y: event.clientY - touch.y };
+    const sheetStart = dragStartFrom(travel, event.pointerType);
+    if (sheetStart !== "undecided") {
+      touch.going = sheetStart === "dragging" ? "elsewhere" : "sideways";
     }
   };
 
