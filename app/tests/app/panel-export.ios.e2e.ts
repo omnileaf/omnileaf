@@ -4,8 +4,16 @@ import { basename, join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 
 import { openLibraryPage, useAppSession } from "./app-session.ts";
+import { type FinishedTest, hasFailed } from "./failed-screen.ts";
+import {
+  LEFT_OPEN_TIMEOUT_MS,
+  PICKER_TIMEOUT_MS,
+  warmUpFilesPicker,
+} from "./files-picker.ts";
 import {
   appContainer,
+  clearClipboard,
+  copiedPng,
   copyNewBookInto,
   onMyDeviceFolder,
   onMyIphoneOmnileaf,
@@ -13,14 +21,22 @@ import {
 } from "./ios-app-data.ts";
 import {
   cancelInFiles,
+  closeAnySystemSheet,
   closeShareSheet,
+  copyFromShareSheet,
   filesAsksForAPlace,
   filesCloses,
   saveInFiles,
   shareSheetCloses,
   shareSheetOpens,
 } from "./ios-system-sheets.ts";
-import { type Locator, pollUntil, xpath } from "./webdriver.ts";
+import {
+  type Locator,
+  pollUntil,
+  type Session,
+  untilScriptAnswers,
+  xpath,
+} from "./webdriver.ts";
 
 const SCAN_TIMEOUT_MS = 60_000;
 const SYSTEM_TIMEOUT_MS = 30_000;
@@ -47,6 +63,11 @@ const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "st
   localStorage.setItem("omnileaf.readerGuide." + key, "seen");
 }
 return true;`;
+/** Only a hand-over that is still under way answers busy. */
+const NOTHING_IS_HANDED_OVER = `return window.__TAURI_INTERNALS__.invoke("share_panel_export", { token: "" }).then((outcome) => outcome !== "busy");`;
+const LEAVE_THE_READER = `const isReading = location.pathname.startsWith("/read/");
+if (isReading) { history.back(); }
+return !isReading;`;
 const ON_A_SERIES_PAGE = "return location.pathname.startsWith('/series/');";
 const PAGE_DRAWN = `return [...document.querySelectorAll("main img[alt='Page 1']")].some((page) => page.complete && page.naturalWidth > 0);`;
 const PREVIEWED_BYTES = `const image = document.querySelector("[role=dialog] img[alt='Selected panel']");
@@ -57,7 +78,34 @@ const SAYS_NOTHING = `return [...document.querySelectorAll("[role=dialog] [role=
 const screenshotMode = (isOn: boolean): string =>
   `return window.__TAURI_INTERNALS__.invoke("set_screenshot_mode", { on: ${String(isOn)} }).then(() => true);`;
 
-const appSession = useAppSession();
+/** The reader shows no way to the library while a dialog covers it. */
+async function leaveTheReader(
+  session: Session,
+  test: FinishedTest,
+): Promise<void> {
+  await closeAnySystemSheet(
+    session,
+    hasFailed(test) ? PICKER_TIMEOUT_MS : LEFT_OPEN_TIMEOUT_MS,
+  );
+  await session.waitUntil(
+    NOTHING_IS_HANDED_OVER,
+    "the end of the hand-over",
+    SYSTEM_TIMEOUT_MS,
+  );
+  await session.run(screenshotMode(false));
+  await pollUntil(
+    async () => {
+      const hasLeft = await untilScriptAnswers(() =>
+        session.run(LEAVE_THE_READER),
+      );
+      return hasLeft === true ? true : undefined;
+    },
+    SYSTEM_TIMEOUT_MS,
+    "out of the reader",
+  );
+}
+
+const appSession = useAppSession(leaveTheReader);
 
 beforeAll(async () => {
   const home = await onMyIphoneOmnileaf();
@@ -65,6 +113,7 @@ beforeAll(async () => {
   await copyNewBookInto(home, SERIES);
   await appSession().relaunchApp(relaunchOnSimulator);
   await appSession().run(SKIP_READER_GUIDES);
+  await warmUpFilesPicker(appSession());
 });
 
 afterAll(async () => {
@@ -79,7 +128,6 @@ async function press(button: Locator): Promise<void> {
 }
 
 beforeEach(async () => {
-  await appSession().run(screenshotMode(false));
   await openLibraryPage(appSession());
   await (await appSession().waitFor(SERIES_TITLE, SCAN_TIMEOUT_MS)).click();
   await appSession().waitUntil(ON_A_SERIES_PAGE, "the series page");
@@ -92,6 +140,10 @@ beforeEach(async () => {
   await press(REVIEW_CROP);
   await appSession().waitFor(SAVE, SYSTEM_TIMEOUT_MS);
 });
+
+async function previewedPng(): Promise<Buffer> {
+  return Buffer.from(String(await appSession().run(PREVIEWED_BYTES)), "base64");
+}
 
 async function picturesIn(folder: string): Promise<string[]> {
   const entries = await readdir(folder, {
@@ -135,10 +187,7 @@ test(
     for (const older of await savedPanels()) {
       await rm(older);
     }
-    const shown = Buffer.from(
-      String(await appSession().run(PREVIEWED_BYTES)),
-      "base64",
-    );
+    const shown = await previewedPng();
 
     await press(SAVE);
     await saveInFiles(appSession());
@@ -180,6 +229,23 @@ test(
 
     await expectBackInTheCrop();
     await nothingIsLeftHandedOver();
+  },
+);
+
+test(
+  "copies exactly the previewed bytes, which outlive the file it handed over",
+  { timeout: TEST_TIMEOUT_MS },
+  async () => {
+    await clearClipboard();
+    const shown = await previewedPng();
+
+    await press(SHARE);
+    await shareSheetOpens(appSession());
+    await copyFromShareSheet(appSession());
+
+    await expectBackInTheCrop();
+    await nothingIsLeftHandedOver();
+    expect(await copiedPng()).toEqual(shown);
   },
 );
 

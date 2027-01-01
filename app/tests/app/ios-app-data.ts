@@ -7,6 +7,10 @@ import { createSampleLibrary } from "./sample-library.ts";
 
 const SIMCTL_TIMEOUT_MS = 30_000;
 const RELAUNCH_TIMEOUT_MS = 60_000;
+const CLIPBOARD_BYTES = 32 * 1024 * 1024;
+const PNG_ON_THE_CLIPBOARD = `ObjC.import("AppKit");
+const png = $.NSPasteboard.generalPasteboard.dataForType("public.png");
+png.isNil() ? "" : ObjC.unwrap(png.base64EncodedStringWithOptions(0));`;
 const FILES_APP = "com.apple.DocumentsApp";
 const ON_MY_DEVICE_GROUP = "group.com.apple.FileProvider.LocalStorage";
 const ON_MY_DEVICE_FOLDER = "File Provider Storage";
@@ -67,6 +71,34 @@ export async function onMyDeviceFolder(): Promise<string> {
     throw new Error("the Simulator has no On My iPhone storage");
   }
   return join(group.trim(), ON_MY_DEVICE_FOLDER);
+}
+
+export async function clearClipboard(): Promise<void> {
+  await runExplained(
+    "sh",
+    [
+      "-c",
+      'printf cleared | xcrun simctl pbcopy "$1"',
+      "sh",
+      capability("appium:udid"),
+    ],
+    { timeout: SIMCTL_TIMEOUT_MS },
+  );
+}
+
+/** The Simulator's tools print only text, so this takes its clipboard over to the Mac's and reads it there. */
+export async function copiedPng(): Promise<Buffer> {
+  await runExplained(
+    "xcrun",
+    ["simctl", "pbsync", capability("appium:udid"), "host"],
+    { timeout: SIMCTL_TIMEOUT_MS },
+  );
+  const copied = await runExplained(
+    "osascript",
+    ["-l", "JavaScript", "-e", PNG_ON_THE_CLIPBOARD],
+    { timeout: SIMCTL_TIMEOUT_MS, maxBuffer: CLIPBOARD_BYTES },
+  );
+  return Buffer.from(copied.trim(), "base64");
 }
 
 export async function copyNewBookInto(
