@@ -72,7 +72,7 @@ test("draws a bare 41 point accent search icon without its tile on an iPhone", a
   const media = asElement(
     document.querySelector("[data-slot=empty-media]") ?? document.body,
   );
-  const icon = media.querySelector("svg");
+  const icon = media.querySelector("[data-icon]");
 
   expect(icon?.getBoundingClientRect().width).toBe(41);
   expect(getComputedStyle(media).backgroundColor).toBe("rgba(0, 0, 0, 0)");

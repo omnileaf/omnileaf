@@ -8,6 +8,7 @@ import {
 } from "./fixtures.ts";
 
 const STATUS_BAR = 47;
+const TITLE_ROOM = 10;
 const BAR_ROW = 44;
 const SECTION_ROW = 52;
 const ATTENTION_ROW = 72;
@@ -76,11 +77,11 @@ test.describe("the Settings index on an iPhone", { tag: "@native" }, () => {
     await expect(heading).toHaveCSS("text-transform", "none");
   });
 
-  test("leaves the empty bar row above the large title, as every iOS top page does", async ({
+  test("leaves the bar row and the title's own room above the large title, as every iOS top page does", async ({
     page,
   }) => {
     const title = await boxOf(page.getByRole("heading", { level: 1 }));
 
-    expect(title.y).toBeCloseTo(STATUS_BAR + BAR_ROW, 0);
+    expect(title.y).toBeCloseTo(STATUS_BAR + BAR_ROW + TITLE_ROOM, 0);
   });
 });

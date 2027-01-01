@@ -196,10 +196,14 @@ test.describe("while a folder is being rescanned", () => {
     await rescanSampleComics(page);
 
     await expect(
-      page.getByRole("button", { name: "Rescan Sample Comics" }).locator("svg"),
+      page
+        .getByRole("button", { name: "Rescan Sample Comics" })
+        .locator("svg, [data-icon]"),
     ).toHaveCSS("animation-name", "spin");
     await expect(
-      page.getByRole("button", { name: "Rescan Omnileaf" }).locator("svg"),
+      page
+        .getByRole("button", { name: "Rescan Omnileaf" })
+        .locator("svg, [data-icon]"),
     ).toHaveCSS("animation-name", "none");
   });
 
@@ -216,7 +220,9 @@ test.describe("while a folder is being rescanned", () => {
       }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Rescan Sample Comics" }).locator("svg"),
+      page
+        .getByRole("button", { name: "Rescan Sample Comics" })
+        .locator("svg, [data-icon]"),
     ).toHaveCSS("animation-name", "none");
   });
 

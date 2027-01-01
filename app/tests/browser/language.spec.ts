@@ -73,7 +73,10 @@ test("points the Language row's chevron toward the end of the line in a right-to
     document.documentElement.dir = "rtl";
   });
 
-  await expect(languageRow(page).locator("svg")).toHaveCSS("scale", "-1 1");
+  await expect(languageRow(page).locator("svg, [data-icon]")).toHaveCSS(
+    "scale",
+    "-1 1",
+  );
 });
 
 test.describe("on Android", () => {

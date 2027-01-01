@@ -21,6 +21,7 @@
     hasTopTabBar,
     isPhone,
   } from "#lib/page/platform.ts";
+  import { watchScrolled } from "#lib/page/scrolled.ts";
   import { backIcon, NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -70,6 +71,17 @@
   const hasAndroidTopBar = $derived(
     platform === "android" && !showsSectionsBeside(width.current),
   );
+  let isScrolled = $state(false);
+
+  function followScroll(bar: HTMLElement): (() => void) | undefined {
+    const screen = bar.closest("main");
+    return screen === null
+      ? undefined
+      : watchScrolled(screen, (is) => {
+          isScrolled = is;
+        });
+  }
+
   const backLabel = $derived(m.back_to({ page: parent.title }));
   const isNested = $derived(parent.route !== SETTINGS_ROUTE);
   const hasTitleBar = $derived(
@@ -130,7 +142,13 @@
 </div>
 
 {#if isIosPhone}
-  <header class="grid grid-cols-sheet-header items-center gap-sm">
+  <header
+    {@attach followScroll}
+    class={[
+      "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top grid grid-cols-sheet-header items-center gap-sm ps-page-start pe-page-end pbs-page-top",
+      isScrolled && NATIVE_TOP_BAR.scrolled,
+    ]}
+  >
     <a
       href={settingsHref(parent.route)}
       data-back-link

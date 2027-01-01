@@ -28,6 +28,7 @@ const PANE_ROW_HEIGHT = 56;
 const TOUCH_BUTTON_HEIGHT = 48;
 const ANDROID_BUTTON_HEIGHT = 40;
 const POINTER_BUTTON_HEIGHT = 36;
+const IPHONE_ICON_SIZE = 100;
 const PHONE_ICON_SIZE = 72;
 const SMALL_PHONE = { width: 360, height: 800 };
 const PANE_ICON_SIZE = 56;
@@ -229,7 +230,9 @@ for (const platform of ["android", "ios"] as const) {
       expect(button.height).toBe(
         platform === "android" ? ANDROID_BUTTON_HEIGHT : TOUCH_BUTTON_HEIGHT,
       );
-      expect(icon.width).toBe(PHONE_ICON_SIZE);
+      expect(icon.width).toBe(
+        platform === "ios" ? IPHONE_ICON_SIZE : PHONE_ICON_SIZE,
+      );
     });
 
     test.describe("on a small phone", () => {

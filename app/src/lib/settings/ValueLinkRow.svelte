@@ -28,16 +28,19 @@
 
 <a
   href={resolve(route)}
-  class="flex items-center gap-md py-native-row-block ps-native-row-start pe-native-row-end text-native-row-title/native-row-title tracking-native-row-title transition-control min-block-native-row active:bg-native-row-pressed"
+  class="flex items-center gap-md py-native-row-block ps-native-row-start pe-native-row-end text-native-row-title/native-row-title tracking-native-row-title transition-control min-block-native-row active:bg-native-row-pressed ios:gap-sm"
 >
   <span
     class={[
       "flex flex-1 items-center justify-between gap-x-md min-inline-none",
+      "ios:flex-wrap",
       textScale.isLarge && "flex-wrap",
     ]}
   >
     <span class="flex-auto wrap-anywhere min-inline-none">{label}</span>
-    <span class="shrink text-end wrap-anywhere text-muted min-inline-none">
+    <span
+      class="shrink text-end wrap-anywhere text-muted min-inline-none ios:text-start"
+    >
       {value}
     </span>
   </span>

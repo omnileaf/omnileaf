@@ -67,16 +67,21 @@ test("rounds the open More button to 8px on an Android phone", async () => {
     .toBe(ANDROID_OPEN_RADIUS);
 });
 
-test("keeps 16px Lucide icons in the menu on an iPhone", async () => {
+test("draws an iPhone's 17px symbols in the menu, 33px before the words", async () => {
   await openMenuOn("ios");
 
-  const icon = page
-    .getByRole("menuitem")
-    .first()
-    .element()
-    .querySelector("svg");
+  const item = page.getByRole("menuitem").first().element();
+  const icon = item.querySelector("[data-icon]")?.getBoundingClientRect();
+  const words = document.createRange();
+  const text = [...item.childNodes].find(
+    (node) => node instanceof Text && node.data.trim() !== "",
+  );
+  words.selectNodeContents(text ?? item);
 
-  expect(icon?.getBoundingClientRect().width).toBe(16);
+  expect(icon?.width).toBe(17);
+  expect(
+    Math.round(words.getBoundingClientRect().left - (icon?.left ?? 0)),
+  ).toBe(33);
 });
 
 test("sets the menu at least 208 wide on an Android phone", async () => {

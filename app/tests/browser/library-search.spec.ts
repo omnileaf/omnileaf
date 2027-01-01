@@ -169,9 +169,10 @@ function below(index: number, columns: number, count: number): number {
 }
 
 async function expectFound(page: Page, titles: readonly string[]) {
-  await expect(results(page).getByRole("option")).toHaveText(
-    titles.map((title) => new RegExp(title)),
-  );
+  const rows = results(page);
+  await expect(
+    rows.getByRole("option").or(rows.getByRole("listitem")),
+  ).toHaveText(titles.map((title) => new RegExp(title)));
 }
 
 test("opens the search page from the library's header with its field ready to type in", async ({
@@ -1055,7 +1056,7 @@ test.describe("on an iPhone", () => {
     await page.goto("/search");
     await searchField(page).fill("market");
     const list = results(page);
-    const rows = list.getByRole("option");
+    const rows = list.getByRole("listitem");
     await expect(rows).toHaveCount(2);
 
     const box = await boxOf(list);
@@ -1093,7 +1094,7 @@ test.describe("on an iPhone", () => {
     await setTextScale(page, LARGEST_TEXT_SCALE);
     await page.goto("/search");
     await searchField(page).fill("market");
-    await expect(results(page).getByRole("option")).toHaveCount(2);
+    await expect(results(page).getByRole("listitem")).toHaveCount(2);
 
     const cut = await results(page).evaluate((list) =>
       [...list.querySelectorAll<HTMLElement>("p")]

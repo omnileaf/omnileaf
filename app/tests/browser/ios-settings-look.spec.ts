@@ -272,18 +272,20 @@ test.describe("the iPhone's settings pages", { tag: "@native" }, () => {
   }) => {
     await page.goto("/settings/library/adult-content");
     const rows = page.getByRole("radio");
+    const tick =
+      viewportOf(page).width < MEDIUM_MIN_WIDTH ? "[data-icon=check]" : "svg";
 
     await expect(rows).toHaveCount(3);
     await expect(page.getByRole("radio", { name: "Show" })).toBeChecked();
-    await expect(rows.locator("svg")).toHaveCount(1);
+    await expect(rows.locator(tick)).toHaveCount(1);
 
     await page.getByRole("radio", { name: "Hide" }).click();
 
     await expect(page.getByRole("radio", { name: "Hide" })).toBeChecked();
     await expect(
-      page.getByRole("radio", { name: "Hide" }).locator("svg"),
+      page.getByRole("radio", { name: "Hide" }).locator(tick),
     ).toHaveCount(1);
-    await expect(rows.locator("svg")).toHaveCount(1);
+    await expect(rows.locator(tick)).toHaveCount(1);
   });
 
   test("says how many animations are on at the end of their row", async ({

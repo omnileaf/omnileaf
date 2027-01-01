@@ -171,7 +171,7 @@ test("keeps the colour its caller gives it on an Android phone", async () => {
 
 test.each<[string, "android" | "ios" | "windows", number]>([
   ["an Android tablet", "android", 900],
-  ["an iPhone", "ios", 390],
+  ["an iPad", "ios", 1024],
   ["Windows", "windows", 1280],
 ])("keeps its ring, with no arc, on %s", async (_, platform, width) => {
   await page.viewport(width, 800);
@@ -236,15 +236,36 @@ for (const loading of ["on", "off"] as const) {
   });
 }
 
+test("draws an iPhone's activity indicator, muted outside a button", async () => {
+  await page.viewport(390, 800);
+  followCorePlatform("ios");
+  const alone = await render(Spinner, { size: 20 });
+  const inButton = await render(Spinner, { size: 17, inButton: true });
+  const [indicator, inside] = [alone, inButton].map(({ container }) =>
+    container.querySelector("[data-slot=activity-indicator]"),
+  );
+  if (indicator === null || indicator === undefined) {
+    throw new Error("the spinner drew no activity indicator");
+  }
+
+  expect(indicator.getBoundingClientRect().width).toBe(20);
+  expect(getComputedStyle(indicator).color).toBe(
+    resolvedColour("--color-native-secondary", "color"),
+  );
+  expect(inside === null ? "" : inside?.getAttribute("class")).not.toContain(
+    "text-native-secondary",
+  );
+});
+
 test("stands a spinner still on other platforms under reduced motion", async () => {
   await reduceMotionInTheMediaQuery();
   followCorePlatform("ios");
   try {
     const screen = await render(Spinner, { size: 20 });
 
-    const icon = screen.getByRole("img", { includeHidden: true }).element();
+    const icon = screen.container.querySelector("svg");
 
-    expect(icon.getAnimations()).toEqual([]);
+    expect(icon?.getAnimations()).toEqual([]);
   } finally {
     await forgetMotionStates();
   }

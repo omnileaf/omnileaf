@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { marksGroupedGround } from "#lib/page/page-marks.ts";
   import { ArrowLeft } from "@lucide/svelte";
   import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
@@ -65,6 +66,7 @@
     NATIVE_TOP_BAR,
   } from "#lib/page/top-bar.ts";
   import { hasTopTabBar, phoneOf } from "#lib/page/platform.ts";
+  import BottomEdge from "#lib/page/BottomEdge.svelte";
   import { GROUPED_GROUND } from "#lib/page/plates.ts";
   import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { getNotices } from "#lib/notices/notices.ts";
@@ -92,6 +94,7 @@
     SearchQuery,
     type SearchScope,
   } from "#lib/search/search-query.svelte.ts";
+  import { isForField, movesPick } from "#lib/search/field-keys.ts";
   import { RecentSearches } from "#lib/search/recent-searches.svelte.ts";
   import ChapterTitleResults from "#lib/search/ChapterTitleResults.svelte";
   import type { ChapterCount } from "#lib/search/chapter-count.ts";
@@ -279,11 +282,11 @@
     phoneOf(data.appInfo.platform, width.current) === "android",
   );
   const isAndroid = $derived(data.appInfo.platform === "android");
-  const isAndroidTablet = $derived(isAndroid && !isAndroidPhone);
   const narrowed = $derived(narrowedLine(query.conditions, query.search.text));
   const shownLook = $derived(
     searchLook(data.appInfo.platform, width.current, isLarge.current),
   );
+  const picksResults = $derived(shownLook.isListbox || shownLook.keepsPick);
   const marksNotConnected = $derived(shownLook.notConnected !== undefined);
   const notices = getNotices();
   const folderFinder = noticingFolderFinder(
@@ -651,11 +654,15 @@
   }
 
   async function refreshAfterFindingFolder(): Promise<void> {
-    if (!isAndroidTablet) {
+    if (!shownLook.focusesResults) {
       await lookAgain(searchKey);
       return;
     }
-    await Promise.all([readSeries(), countSeries(), readChapters(searchKey)]);
+    await Promise.all([
+      readSeries(),
+      countSeries(),
+      listsChapterTitles ? readChapters(searchKey) : undefined,
+    ]);
   }
 
   function returnFocusFromFolderSheet(event: Event): void {
@@ -716,9 +723,34 @@
     }
   }
 
+  function pickedRow(): Element | null | undefined {
+    if (shownLook.keepsPick) {
+      return document.getElementById(listId)?.querySelector("[data-picked]");
+    }
+    return activeOptionId === undefined
+      ? null
+      : document.getElementById(activeOptionId);
+  }
+
+  /** Opens the result the keys picked if it is on screen, and tells whether there is one. */
+  function openPicked(): boolean {
+    if (activeSeries === undefined || !picksResults) {
+      return false;
+    }
+    const row = pickedRow();
+    if (row != null) {
+      const bounds = row.getBoundingClientRect();
+      const viewport = scrollerOf(row).getBoundingClientRect();
+      if (bounds.bottom > viewport.top && bounds.top < viewport.bottom) {
+        open(activeSeries);
+      }
+    }
+    return true;
+  }
+
   function navigate(event: KeyboardEvent, from?: LibrarySeries): boolean {
     if (
-      (!shownLook.isListbox && !isAndroidTablet) ||
+      (!shownLook.isListbox && !shownLook.focusesResults) ||
       event.shiftKey ||
       event.ctrlKey ||
       event.altKey ||
@@ -731,29 +763,13 @@
       return false;
     }
     if (key === "Enter") {
-      if (!shownLook.isListbox) {
-        return false;
-      }
-      if (activeSeries === undefined) {
-        return false;
-      }
-      const option =
-        activeOptionId === undefined
-          ? null
-          : document.getElementById(activeOptionId);
-      if (option !== null) {
-        const bounds = option.getBoundingClientRect();
-        const viewport = scrollerOf(option).getBoundingClientRect();
-        if (bounds.bottom > viewport.top && bounds.top < viewport.bottom) {
-          open(activeSeries);
-        }
-      }
-      return true;
+      return from === undefined && openPicked();
     }
     const list = document.getElementById(listId);
-    const index = isAndroidTablet
-      ? shown.findIndex((series) => series.id === from?.id)
-      : activeIndex;
+    const index =
+      from !== undefined || !picksResults
+        ? shown.findIndex((series) => series.id === from?.id)
+        : activeIndex;
     const next = movedTo(key, index === -1 ? undefined : index, {
       count: shown.length,
       columns: list === null ? 1 : columnsOf(list),
@@ -766,7 +782,7 @@
       return false;
     }
     activeKey = series.id;
-    if (isAndroidTablet) {
+    if (shownLook.focusesResults) {
       void focusResult(series, next);
     } else {
       void revealResult?.(next);
@@ -782,7 +798,34 @@
       event.preventDefault();
     } else if (event.key === "Escape") {
       event.preventDefault();
+      if (shownLook.keepsPick) {
+        close();
+      } else {
+        focusField();
+      }
+    } else if (shownLook.keepsPick && isForField(event)) {
       focusField();
+    }
+  }
+
+  /** Scrolling a focused result out of the list leaves the keys with nothing, so they go on from the field. */
+  function takeKeysBack(event: KeyboardEvent): void {
+    if (
+      !shownLook.keepsPick ||
+      activeSeries === undefined ||
+      event.defaultPrevented ||
+      document.activeElement !== document.body
+    ) {
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    } else if (isForField(event) || movesPick(event)) {
+      searchInput?.focus({ preventScroll: true });
+      if (navigate(event)) {
+        event.preventDefault();
+      }
     }
   }
 
@@ -814,7 +857,7 @@
       return;
     }
     answeredKey = key;
-    if (!replacesAnswer || !shownLook.isListbox) {
+    if (!replacesAnswer || !picksResults) {
       return;
     }
     const selected = activeSeries;
@@ -843,14 +886,19 @@
   function keepResultFocus(): void {
     const focused = document.activeElement;
     if (
-      !isAndroidTablet ||
+      !shownLook.focusesResults ||
       !(focused instanceof HTMLElement) ||
       answerPane?.contains(focused) !== true
     ) {
       return;
     }
     void tick().then(() => {
-      if (!focused.isConnected && document.activeElement === document.body) {
+      if (document.activeElement !== document.body) {
+        return;
+      }
+      if (focused.isConnected) {
+        focused.focus({ preventScroll: true });
+      } else {
         focusField();
       }
     });
@@ -1047,6 +1095,8 @@
   );
 </script>
 
+<svelte:document onkeydown={takeKeysBack} />
+
 {#snippet searchField()}
   <SearchField
     bind:input={searchInput}
@@ -1144,6 +1194,7 @@
   </PageToolbar>
 {/if}
 <div
+  {@attach isIPhone && marksGroupedGround}
   data-ground={isIPhone ? "grouped" : undefined}
   data-search-view={isAndroidPhone || undefined}
   class={[
@@ -1170,6 +1221,9 @@
     </p>
   {/if}
   <p role="status" class="sr-only">{announcement}</p>
+  {#if isIPhone}
+    <BottomEdge class="z-tab-bar" />
+  {/if}
   {#if !isMacToolbar}
     <div
       data-search-bar={isAndroidPhone || undefined}
@@ -1297,7 +1351,9 @@
             onOpen={choose}
             onSelect={select}
             onFind={findSeriesFolder}
-            onResultKey={isAndroidTablet ? navigateFromResult : undefined}
+            onResultKey={shownLook.focusesResults
+              ? navigateFromResult
+              : undefined}
             words={series.words}
             {adultTreatment}
             view={libraryView.reading.kind === "read"

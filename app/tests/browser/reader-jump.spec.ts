@@ -1180,7 +1180,7 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
     const sheet = await openJumpList(page);
 
     await expect(sheet.getByRole("group", { name: "Show" })).toBeVisible();
-    await expect(sheet.locator(".lucide-list")).toBeVisible();
+    await expect(sheet.locator(".lucide-list, [data-icon=list]")).toBeVisible();
     await expect(
       sheet.getByRole("heading", { name: "Jump to a book" }),
     ).toHaveCSS("text-align", "start");

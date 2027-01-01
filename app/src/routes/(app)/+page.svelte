@@ -49,6 +49,7 @@
   } from "#lib/library/known-library-tabs.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { type CoverUrl, coverUrl } from "#lib/library/cover-url.ts";
+  import { holdCoversPlace } from "#lib/library/covers-place.ts";
   import type { SeriesMenuActions } from "#lib/library/series-menu.ts";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import FilterAndSort from "#lib/library/FilterAndSort.svelte";
@@ -173,6 +174,7 @@
   import type { ListState } from "#lib/paging/paged-list.svelte.ts";
   import { holdScrollTop } from "#lib/navigation/hold-scroll.ts";
   import { itemsDrawnIn } from "#lib/virtual-grid/drawn-items.ts";
+  import { onceLetGo } from "#lib/virtual-grid/fingers.ts";
   import { jumpToTop } from "#lib/virtual-grid/go-to-top.ts";
   import { sendingNewest } from "#lib/navigation/newest-call.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
@@ -1052,8 +1054,45 @@
     (hasBooks || (isLoadingOnPhone && areTabsSettled)) && tabsShown,
   );
   const offersTabs = $derived(hasTabs && !selection.isSelecting);
-  /** Whether what lies above the covers stays, dimmed, while series are picked, so no cover moves from under the finger that holds it. */
-  const keepsHeadRoom = $derived(isIosPhone && selection.isSelecting);
+  const isPickingOnIosPhone = $derived(isIosPhone && selection.isSelecting);
+  let hasFingerLeft = $state(false);
+  let coversArea = $state<HTMLElement>();
+  /** Whether what lies above the covers stays, dimmed, until the finger that started the picking has lifted, so no cover moves from under it. */
+  const keepsHeadRoom = $derived(isPickingOnIosPhone && !hasFingerLeft);
+  const isHeadAway = $derived(isPickingOnIosPhone && hasFingerLeft);
+  let wasHeadAway = false;
+
+  $effect(() => {
+    if (!isPickingOnIosPhone) {
+      return;
+    }
+    const stopWaiting = onceLetGo(() => {
+      hasFingerLeft = true;
+    });
+    return () => {
+      stopWaiting();
+      hasFingerLeft = false;
+    };
+  });
+
+  $effect.pre(() => {
+    if (isHeadAway === wasHeadAway) {
+      return;
+    }
+    wasHeadAway = isHeadAway;
+    const covers = untrack(() => coversArea);
+    if (covers !== undefined) {
+      void tick().then(
+        holdCoversPlace(
+          covers,
+          untrack(() => animations.moves("navigation")),
+        ),
+      );
+    }
+  });
+  const showsCategoryRow = $derived(
+    (offersTabs || (hasTabs && keepsHeadRoom)) && !isMac,
+  );
   const reservesTabRow = $derived(
     androidPhone.isOn &&
       hasLibraryChrome &&
@@ -2133,21 +2172,26 @@
 {#if isIosPhone}
   {#if selection.isSelecting}
     <div
-      class="sticky inset-bs-none z-series-bar flex flex-col block-none *:shrink-0"
+      class={[
+        "sticky inset-bs-none z-series-bar flex flex-col *:shrink-0",
+        keepsHeadRoom && "block-none",
+      ]}
     >
       {@render pickingHeader()}
     </div>
   {/if}
-  <div
-    class={[
-      "contents",
-      selection.isSelecting && "*:opacity-38 *:data-title-bar:invisible",
-    ]}
-    inert={selection.isSelecting}
-    aria-hidden={selection.isSelecting || undefined}
-  >
-    {@render libraryHeading()}
-  </div>
+  {#if !isHeadAway}
+    <div
+      class={[
+        "contents",
+        keepsHeadRoom && "*:opacity-38 *:data-title-bar:invisible",
+      ]}
+      inert={keepsHeadRoom}
+      aria-hidden={keepsHeadRoom || undefined}
+    >
+      {@render libraryHeading()}
+    </div>
+  {/if}
 {:else if selection.isSelecting && !isMac}
   {@render pickingHeader()}
 {:else}
@@ -2170,6 +2214,7 @@
   aria-hidden={keepsHeadRoom || undefined}
   class={[
     keepsHeadRoom && "opacity-38",
+    showsCategoryRow && "ios:max-medium:-mbe-lg",
     "desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end",
     pinnedRow !== undefined && [
       ANDROID_PINNED_HEAD.row,
@@ -2178,7 +2223,7 @@
   ]}
   style:--folding-bar={pinsHead ? `${String(foldingBar.height)}px` : undefined}
 >
-  {#if (offersTabs || (hasTabs && keepsHeadRoom)) && !isMac}
+  {#if showsCategoryRow}
     <CategoryTabs
       arranged={shownTabs}
       chosen={chosenTabKey}
@@ -2206,6 +2251,7 @@
     : undefined}
 >
   <div
+    bind:this={coversArea}
     {@attach offersTabs &&
       swipesBetweenTabs({
         onHold: () => {

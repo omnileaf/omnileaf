@@ -16,7 +16,7 @@
   data-slot="skeleton"
   aria-hidden="true"
   class={cn(
-    "rounded-shadcn-control bg-chip motion-loading:animate-pulse windows:motion-loading:animate-none",
+    "rounded-shadcn-control bg-chip ios:max-medium:bg-native-button-secondary motion-loading:animate-pulse windows:motion-loading:animate-none",
     className,
   )}
   {...restProps}

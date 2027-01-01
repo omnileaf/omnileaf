@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { marksGroupedGround } from "#lib/page/page-marks.ts";
   import type { ClassValue } from "svelte/elements";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -33,6 +34,7 @@
 </script>
 
 <div
+  {@attach marksGroupedGround}
   data-ground="grouped"
   class={["flex flex-col wrap-break-word", look.page, className]}
 >

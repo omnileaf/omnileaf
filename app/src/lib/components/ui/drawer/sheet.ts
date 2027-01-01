@@ -48,7 +48,7 @@ const NATIVE_LOOK: SheetLook = {
   grounds: {
     plain: "max-medium:bg-native-sheet",
     grouped:
-      "max-medium:bg-native-grouped-sheet max-medium:[--native-color-group:var(--native-color-sheet-group)]",
+      "max-medium:bg-native-grouped-sheet max-medium:[--native-color-group:var(--native-color-sheet-group)] ios:max-medium:[--native-color-card:var(--native-color-sheet-group)]",
   },
 };
 

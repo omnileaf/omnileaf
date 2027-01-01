@@ -253,7 +253,7 @@ describe("in an iPhone's bottom bar", () => {
     const box = group.getBoundingClientRect();
     const style = getComputedStyle(group);
     const typed = getComputedStyle(words);
-    const icon = group.querySelector("svg")?.getBoundingClientRect();
+    const icon = group.querySelector("[data-icon]")?.getBoundingClientRect();
 
     expect({
       height: box.height,

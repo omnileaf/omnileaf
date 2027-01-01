@@ -228,7 +228,7 @@ function libraryWithEmptiedFolderOn(platform: Platform): FakeBackend {
 
 /** The iPhone's warning triangle, whose count sits on the corner of its glass button as the designs draw it. */
 const IPHONE_ATTENTION_ICON =
-  '[data-title-bar] [aria-label^="Needs attention:"] > svg';
+  '[data-title-bar] [aria-label^="Needs attention:"] > :is(svg, [data-icon])';
 
 function emptiedFolderIconsOffTheirLine(
   platform: Platform,
@@ -244,7 +244,7 @@ function emptiedFolderIconsOffTheirLine(
 function alertIconOffItsLine(platform: Platform): string | undefined {
   return platform === "android" || platform === "windows"
     ? undefined
-    : "[data-slot=alert] > svg";
+    : "[data-slot=alert] > :is(svg, [data-icon])";
 }
 
 function emptiedFolderScan(): Awaited<

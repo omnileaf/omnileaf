@@ -250,8 +250,8 @@ test("keeps an Android phone's tags 12px under More and 12px over Details", asyn
   expect(await tagRowGapsOn("android")).toEqual([12, 12]);
 });
 
-test("keeps an iPhone's tags 24px under More and 24px over Details", async () => {
-  expect(await tagRowGapsOn("ios")).toEqual([24, 24]);
+test("sets an iPhone's tags 8px under More's target and 24px over Details", async () => {
+  expect(await tagRowGapsOn("ios")).toEqual([8, 24]);
 });
 
 async function detailsOn(platform: Platform) {
@@ -294,11 +294,21 @@ test("draws an Android phone's details as flush two-line rows", async () => {
   });
 });
 
-test("keeps an iPhone's details as a side by side list in a card", async () => {
+test("draws an iPhone's details as names over values in the row's own plate", async () => {
   const drawn = await detailsOn("ios");
+  const row = page.getByRole("button", { name: "Details" }).element();
+  const list = document.querySelector("dl");
+  const plate = row.parentElement;
 
-  expect(drawn.isStacked).toBe(false);
-  expect(drawn.card).toBe("1px");
+  expect(drawn.isStacked).toBe(true);
+  expect(drawn.row).toEqual([72, 0]);
+  expect(drawn.term.slice(0, 2)).toEqual(["15px", "20px"]);
+  expect(drawn.value.slice(0, 2)).toEqual(["17px", "22px"]);
+  expect(plate?.contains(list)).toBe(true);
+  expect(list?.closest("[data-slot=card]")).toBeNull();
+  expect(list?.getBoundingClientRect().top).toBe(
+    row.getBoundingClientRect().bottom,
+  );
 });
 
 const SOURCED: SeriesDetailSources = {
@@ -845,13 +855,12 @@ test("draws an Android phone's Details row with a muted lead icon and an ink che
   ]);
 });
 
-test("keeps an iPhone's Details row with an ink lead icon and a muted chevron", async () => {
+test("draws an iPhone's Details row with an accent lead icon and a muted chevron", async () => {
   const [lead, chevron] = await detailsRowIconsOn("ios");
-  const body = getComputedStyle(document.body);
 
   expect([lead, chevron]).not.toContain(undefined);
   expect(lead).not.toBe(chevron);
-  expect(body.color).toBe(lead);
+  expect(lead).toBe(resolvedColour("--color-accent", "color"));
 });
 
 test("sets an Android phone's Edit details 16px in from both edges, like the cards above it", async () => {

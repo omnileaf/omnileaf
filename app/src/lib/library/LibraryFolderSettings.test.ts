@@ -1993,7 +1993,7 @@ test("ends the linked folders with an Add a folder row in accent type on an iPho
     .getBoundingClientRect();
   const box = add.element().getBoundingClientRect();
   const glyph = (
-    add.element().querySelector("svg") ?? add.element()
+    add.element().querySelector("[data-icon]") ?? add.element()
   ).getBoundingClientRect();
 
   expect({
@@ -2322,7 +2322,7 @@ test("draws the looks empty warning as a warning card with full-width action row
   const cardBox = warning.element().getBoundingClientRect();
   const actionBox = rescan.element().getBoundingClientRect();
   const glyph = (
-    rescan.element().querySelector("svg") ?? rescan.element()
+    rescan.element().querySelector("[data-icon]") ?? rescan.element()
   ).getBoundingClientRect();
   expect({
     fill: card.backgroundColor,
@@ -2446,10 +2446,13 @@ test("turns the iPhone warning into an alert that tries removing the books again
     .toBeVisible();
   expect({
     isAboveFolders: isBefore(alert.element(), folders.element()),
-    icon: alert.element().querySelector("svg")?.getAttribute("class"),
+    icon: alert
+      .element()
+      .querySelector("[data-icon]")
+      ?.getAttribute("data-icon"),
   }).toEqual({
     isAboveFolders: true,
-    icon: expect.stringContaining("circle-alert") as unknown,
+    icon: "circle-alert",
   });
 
   await alert.getByRole("button", { name: "Try again" }).click();

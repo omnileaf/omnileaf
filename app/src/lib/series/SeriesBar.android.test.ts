@@ -90,7 +90,7 @@ test("keeps an iPhone's series bar buttons as they were", async () => {
       size: [44, 44],
       fill: "rgba(255, 255, 255, 0.7)",
       ink: "rgb(0, 0, 0)",
-      glyph: "svg",
+      glyph: "font",
     },
   ]);
 });

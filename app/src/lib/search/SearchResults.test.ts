@@ -5,6 +5,7 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { compositedContrast } from "../../../tests/components/contrast-ratio";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import {
@@ -52,6 +53,7 @@ async function foundSeries(): Promise<readonly FoundSeries[]> {
           title: REAL_TITLE,
           bookCount: 3,
           unreadCount: 3,
+          isConnected: true,
           cover: "thumb/v1/0190a3e4-0000-8000-8000-0000000000a1/1/1",
         },
       },
@@ -170,7 +172,7 @@ test("sets a result in 17 point regular type over two 15 point muted lines, unde
     adultTreatment: "show",
   });
 
-  const found = screen.getByRole("option").nth(0);
+  const found = screen.getByRole("link").nth(0);
   const title = getComputedStyle(
     found.getByText("Hidden", { exact: true }).element().parentElement ??
       document.body,
@@ -405,9 +407,10 @@ async function renderAway(
     onFind?: (series: LibrarySeries) => void;
   } = {},
   width = 390,
+  options: { activeKey?: string; theme?: "light" | "dark" } = {},
 ) {
   await page.viewport(width, 800);
-  document.documentElement.dataset.theme = "light";
+  document.documentElement.dataset.theme = options.theme ?? "light";
   followCorePlatform(platform);
   return render(SearchResults, {
     found: byTitle([
@@ -420,7 +423,7 @@ async function renderAway(
     coverUrl: fakeCoverUrl,
     usesStandIns: false,
     listId: "results",
-    activeKey: undefined,
+    activeKey: options.activeKey,
     onOpen: handlers.onOpen ?? (() => undefined),
     onSelect: () => undefined,
     onFind: handlers.onFind ?? (() => undefined),
@@ -441,6 +444,138 @@ test("dims, mutes and tags a series that isn't connected on an Android phone", a
     "0.45",
   );
 });
+
+test.each(["light", "dark"] as const)(
+  "dims the cover of, tags and keeps in full ink a series that isn't connected on the iPhone's group, its folder button ending the row, in the %s theme",
+  async (theme) => {
+    const screen = await renderAway("ios", {}, 390, { theme });
+
+    const away = screen.getByRole("button", { name: /^The Harbour Letters/ });
+    const row = screen.getByRole("listitem").nth(0).element();
+    const cover = away.element().querySelector('[data-slot="list-cover"]');
+    const tag = getComputedStyle(
+      away.element().querySelector('[data-slot="not-connected-tag"]') ??
+        document.body,
+    );
+    const opens = away.element().getBoundingClientRect();
+    const find = screen
+      .getByRole("button", { name: "Find the folder for The Harbour Letters" })
+      .element()
+      .getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+
+    expect({
+      cover: cover === null ? undefined : getComputedStyle(cover).opacity,
+      title: getComputedStyle(away.getByText("The Harbour Letters").element())
+        .color,
+      tagGround: tag.backgroundColor,
+      tagInk: tag.color,
+      startsRow: opens.left === box.left && opens.height === box.height,
+      findBesideIt: find.left >= opens.right && find.right <= box.right,
+      findTarget: find.width >= 44 && find.height >= 44,
+    }).toEqual({
+      cover: "0.45",
+      title: resolvedColour("--color-foreground", "color"),
+      tagGround: resolvedColour(
+        "color-mix(in oklab, var(--color-danger) 10%, var(--native-color-group))",
+        "backgroundColor",
+      ),
+      tagInk: resolvedColour("--native-color-on-button-destructive", "color"),
+      startsRow: true,
+      findBesideIt: true,
+      findTarget: true,
+    });
+  },
+);
+
+test.each([
+  ["iPhone", 390, 17],
+  ["iPad", 900, 22],
+] as const)(
+  "ends an away result on an %s with a green 17 point folder icon in a 44 point button",
+  async (_device, width, iconFromEnd) => {
+    const screen = await renderAway("ios", {}, width);
+
+    const find = screen
+      .getByRole("button", { name: "Find the folder for The Harbour Letters" })
+      .element();
+    const button = find.getBoundingClientRect();
+    const icon = find.querySelector("[data-icon]")?.getBoundingClientRect();
+
+    expect({
+      ink: getComputedStyle(find).color,
+      button: [button.width, button.height],
+      icon: [icon?.width, icon?.height],
+      iconFromEnd: button.right - (icon?.x ?? 0) - (icon?.width ?? 0) / 2,
+    }).toEqual({
+      ink: resolvedColour("var(--text-color-accent, var(--primary))", "color"),
+      button: [44, 44],
+      icon: [17, 17],
+      iconFromEnd,
+    });
+  },
+);
+
+test("opens an iPhone's result from anywhere in its row", async () => {
+  const screen = await renderAway("ios");
+
+  const row = screen.getByRole("listitem").nth(1).element();
+  const link = screen
+    .getByRole("link", { name: new RegExp(REAL_TITLE) })
+    .element();
+
+  expect(link.getBoundingClientRect().toJSON()).toEqual(
+    row.getBoundingClientRect().toJSON(),
+  );
+});
+
+test.each(["light", "dark"] as const)(
+  "fills an iPhone's whole picked row, its folder button included, and keeps every word and the icon readable on it, in the %s theme",
+  async (theme) => {
+    const screen = await renderAway("ios", {}, 390, {
+      activeKey: AWAY.id,
+      theme,
+    });
+
+    const [picked, other] = screen
+      .getByRole("listitem")
+      .elements()
+      .map((row) => getComputedStyle(row).backgroundColor);
+    const away = screen.getByRole("button", { name: /^The Harbour Letters/ });
+    const find = screen.getByRole("button", {
+      name: "Find the folder for The Harbour Letters",
+    });
+    const contrasts = [
+      away.getByText("The Harbour Letters"),
+      away.getByText("Title", { exact: true }),
+      away.getByText("Not connected"),
+      find,
+    ].map((part) =>
+      compositedContrast(part.element(), [
+        picked ?? "",
+        getComputedStyle(part.element()).backgroundColor,
+      ]),
+    );
+
+    expect({
+      picked,
+      isOtherPlain: other !== picked,
+      isReadable: contrasts.map((contrast) => contrast >= 4.5),
+      findInk: getComputedStyle(find.element()).color,
+      isFindInkInstant:
+        getComputedStyle(find.element()).transitionProperty === "none",
+    }).toEqual({
+      picked: resolvedColour("--native-color-row-selected", "backgroundColor"),
+      isOtherPlain: true,
+      isReadable: [true, true, true, true],
+      isFindInkInstant: true,
+      findInk: resolvedColour(
+        "color-mix(in oklab, var(--native-color-cover-accent) 75%, var(--foreground))",
+        "color",
+      ),
+    });
+  },
+);
 
 test("leaves a connected series untagged on an Android phone", async () => {
   const screen = await renderAway("android");
@@ -709,8 +844,8 @@ test("reaches an Android phone's Find the folder by keyboard right after its row
 });
 
 test.each<[string, Platform, number]>([
-  ["an iPhone", "ios", 390],
   ["Windows", "windows", 1280],
+  ["Linux", "linux", 1280],
   ["a Mac", "macos", 1280],
 ])(
   "keeps the results a listbox of options on %s",
@@ -721,6 +856,56 @@ test.each<[string, Platform, number]>([
       listbox: screen.getByRole("listbox").elements().length,
       options: screen.getByRole("option").elements().length,
     }).toEqual({ listbox: 1, options: 2 });
+  },
+);
+
+test.each([
+  ["an iPhone", 390],
+  ["an iPad", 820],
+  ["an iPad on its side", 1366],
+] as const)(
+  "lists results as links on %s, and an away one as a dimmed, tagged button beside Find the folder",
+  async (_, width) => {
+    const opened: string[] = [];
+    const found: string[] = [];
+    const screen = await renderAway(
+      "ios",
+      {
+        onOpen: ({ title }) => opened.push(title),
+        onFind: ({ title }) => found.push(title),
+      },
+      width,
+    );
+    const away = screen.getByRole("button", {
+      name: "The Harbour Letters, Title, 3 books, Not connected",
+      exact: true,
+    });
+    const find = screen.getByRole("button", {
+      name: "Find the folder for The Harbour Letters",
+      exact: true,
+    });
+    const cover = away.element().querySelector('[data-slot="list-cover"]');
+
+    await screen.getByRole("link", { name: new RegExp(REAL_TITLE) }).click();
+    await away.click();
+    await find.click();
+
+    await expect.element(away.getByText("Not connected")).toBeVisible();
+    expect({
+      options: screen.getByRole("option").elements().length,
+      opacity: cover === null ? undefined : getComputedStyle(cover).opacity,
+      ink: getComputedStyle(
+        away.getByText("The Harbour Letters", { exact: true }).element(),
+      ).color,
+      opened,
+      found,
+    }).toEqual({
+      options: 0,
+      opacity: "0.45",
+      ink: resolvedColour("--color-foreground", "color"),
+      opened: [REAL_TITLE, "The Harbour Letters"],
+      found: ["The Harbour Letters"],
+    });
   },
 );
 

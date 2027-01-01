@@ -166,10 +166,7 @@
       aria-labelledby={countId}
       max={progress.bookCount}
       value={progress.readCount}
-      class={[
-        "android:max-medium:block-progress-thin",
-        isWaiting && "invisible",
-      ]}
+      class={["touch:max-medium:block-progress-thin", isWaiting && "invisible"]}
     />
     <p
       id={countId}

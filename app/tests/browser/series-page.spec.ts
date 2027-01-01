@@ -522,7 +522,7 @@ test("sets the breadcrumb's chevron 10px from the Library link and from the seri
   const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
 
   const library = await boxOf(crumbs.getByRole("link", { name: "Library" }));
-  const chevron = await boxOf(crumbs.locator("svg"));
+  const chevron = await boxOf(crumbs.locator("svg, [data-icon]"));
   const name = await boxOf(crumbs.getByText(SERIES_TITLE));
 
   expect(chevron.x - (library.x + library.width)).toBeCloseTo(CRUMB_GAP, 0);

@@ -185,6 +185,7 @@
     }
   });
   const isMac = currentPlatform() === "macos";
+  const isApple = currentPlatform() === "ios";
 
   function enterHint(): string {
     if (isNotConnected) {
@@ -258,7 +259,7 @@
       <span class="flex items-center gap-sm min-inline-none">
         <span class="truncate text-small font-semibold">{shown.label}</span>
         {#if isNotConnected}
-          <NotConnectedTag look="filled" />
+          <NotConnectedTag look={isApple ? "soft" : "filled"} />
         {/if}
       </span>
       <span

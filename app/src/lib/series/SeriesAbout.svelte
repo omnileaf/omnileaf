@@ -86,6 +86,7 @@
 
   interface DetailsRow {
     readonly plate: string;
+    readonly holdsDetails: boolean;
     readonly lead: string;
     readonly chevron: string;
     readonly closed: IconName;
@@ -94,14 +95,17 @@
 
   const DETAILS_ROWS: Readonly<Record<Platform, DetailsRow | undefined>> = {
     ios: {
-      plate: "overflow-hidden rounded-native-group bg-native-group",
-      lead: "",
-      chevron: "text-muted",
+      plate: "row-rules overflow-hidden rounded-native-group bg-native-group",
+      holdsDetails: true,
+      lead: "ios:max-medium:inline-native-row-lead",
+      chevron:
+        "text-muted ios:max-medium:block-ios-small-icon ios:max-medium:inline-ios-small-icon",
       closed: "chevron-right",
       open: "chevron-down",
     },
     android: {
       plate: "-ms-page-start -me-page-end medium:-ms-native-row-start",
+      holdsDetails: false,
       lead: "text-muted",
       chevron: "",
       closed: "chevron-down",
@@ -243,6 +247,17 @@
   </div>
 {/snippet}
 
+{#snippet detailsList()}
+  <SeriesDetailsList
+    {overview}
+    creators={credited}
+    {usesStandIns}
+    {sources}
+    hasOrderLineAbove={orderLinePlace === "aboveDetails"}
+    bind:ref={details}
+  />
+{/snippet}
+
 <section aria-label={m.series_about()} class={ABOUT_COLUMN}>
   {#if underHead === undefined}
     {@render head()}
@@ -335,14 +350,7 @@
             </CardAction>
           </CardHeader>
           <CardContent class="px-lg">
-            <SeriesDetailsList
-              {overview}
-              creators={credited}
-              {usesStandIns}
-              {sources}
-              hasOrderLineAbove={orderLinePlace === "aboveDetails"}
-              bind:ref={details}
-            />
+            {@render detailsList()}
           </CardContent>
         </Card>
       {:else}
@@ -370,7 +378,7 @@
                 {#snippet child({ props })}
                   <CollapsibleTrigger {...props}>
                     <ItemMedia class={detailsRow.lead}>
-                      <Icon name="info" />
+                      <Icon name="info" class="ios:max-medium:text-accent" />
                     </ItemMedia>
                     <ItemContent>
                       <ItemTitle>{m.series_details()}</ItemTitle>
@@ -384,39 +392,39 @@
                   </CollapsibleTrigger>
                 {/snippet}
               </Item>
+              {#if detailsRow.holdsDetails}
+                <CollapsibleContent>
+                  {@render detailsList()}
+                </CollapsibleContent>
+              {/if}
             </div>
           {/if}
-          <CollapsibleContent>
-            <Card
-              class={[
-                "p-lg shadow-card-rest",
-                WINDOWS_CARD_PLATE,
-                ANDROID_WIDE_CARD,
-                ABOUT_DETAILS_CARD,
-              ]}
-            >
-              <SeriesDetailsList
-                {overview}
-                creators={credited}
-                {usesStandIns}
-                {sources}
-                hasOrderLineAbove={orderLinePlace === "aboveDetails"}
-                bind:ref={details}
-              />
-              {#if isAndroidPhone && editing.kind === "offered"}
-                <div class="px-native-row-start pbs-sm">
-                  <Button
-                    variant="secondary"
-                    class="inline-full"
-                    onclick={editing.onEdit}
-                  >
-                    <Icon name="pencil" />
-                    {m.series_edit_details()}
-                  </Button>
-                </div>
-              {/if}
-            </Card>
-          </CollapsibleContent>
+          {#if !detailsRow?.holdsDetails}
+            <CollapsibleContent>
+              <Card
+                class={[
+                  "p-lg shadow-card-rest",
+                  WINDOWS_CARD_PLATE,
+                  ANDROID_WIDE_CARD,
+                  ABOUT_DETAILS_CARD,
+                ]}
+              >
+                {@render detailsList()}
+                {#if isAndroidPhone && editing.kind === "offered"}
+                  <div class="px-native-row-start pbs-sm">
+                    <Button
+                      variant="secondary"
+                      class="inline-full"
+                      onclick={editing.onEdit}
+                    >
+                      <Icon name="pencil" />
+                      {m.series_edit_details()}
+                    </Button>
+                  </div>
+                {/if}
+              </Card>
+            </CollapsibleContent>
+          {/if}
         </Collapsible>
       {/if}
     </div>

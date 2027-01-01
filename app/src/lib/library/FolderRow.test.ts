@@ -54,7 +54,7 @@ function media(): HTMLElement {
 test("sets a linked folder as a 16 point inset row with a bare accent glyph on an iPhone", async () => {
   await rowOn("ios", PHONE);
 
-  const glyph = media().querySelector("svg");
+  const glyph = media().querySelector("[data-icon]");
   if (glyph === null) {
     throw new Error("the folder row drew no glyph");
   }

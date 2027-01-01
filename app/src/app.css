@@ -277,6 +277,8 @@
   --text-tab: 0.625rem;
   --text-tab--line-height: calc(0.75 / 0.625);
   --text-caption: calc(0.75rem * var(--text-scale));
+  --text-cover-mark: calc(0.6875rem * var(--text-scale));
+  --text-cover-mark--line-height: calc(0.8125 / 0.6875);
   --text-reader-thumbnail: calc(0.6875rem * var(--text-scale));
   --text-reader-thumbnail--line-height: calc(1 / 0.6875);
   --text-caption--line-height: calc(1 / 0.75);
@@ -573,6 +575,7 @@
   --spacing-sheet-handle-block: 0.5rem;
   --spacing-sheet-handle-gap: 1rem;
   --spacing-menu-pad: 0.25rem;
+  --spacing-ios-small-icon: 1.0625rem;
   --spacing-menu-item: 2rem;
   --spacing-menu-item-inline: 0.5rem;
   --spacing-sheet-inline: 1.25rem;
@@ -1117,6 +1120,9 @@
   --spacing-gutter: 1rem;
   --spacing-page-start: calc(var(--spacing-safe-start) + var(--spacing-gutter));
   --spacing-page-end: calc(var(--spacing-safe-end) + var(--spacing-gutter));
+  --spacing-large-title-room: calc(
+    var(--native-spacing-large-title-above) - var(--spacing-xs)
+  );
   --spacing-bar-button-row: calc(
     var(--native-spacing-target) + var(--spacing-xs)
   );
@@ -1129,10 +1135,7 @@
   --spacing-rail-item: 3.5rem;
   --spacing-sidebar: calc(14.5rem + var(--spacing-safe-start));
   --spacing-floating-bar: 3.875rem;
-  --spacing-floating-gap: max(
-    var(--spacing-md),
-    calc(var(--spacing-safe-bottom) - var(--spacing-md))
-  );
+  --spacing-floating-gap: max(var(--spacing-md), var(--spacing-safe-bottom));
   --spacing-keyboard: var(--keyboard-inset, 0px);
   --spacing-over-keyboard: calc(
     100dvh - var(--spacing-keyboard) - var(--spacing-sm)
@@ -3000,6 +3003,38 @@
   );
 }
 
+@utility flex-dialog-half {
+  flex: 1 0 calc(50% - var(--spacing-xs));
+  min-inline-size: max-content;
+}
+
+@utility scroll-edge-top {
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: var(--z-index-behind);
+    inset: 0 0 calc(-1 * var(--spacing-xl));
+    background-image: linear-gradient(
+      to top,
+      transparent,
+      var(--screen-ground, var(--color-background)) var(--spacing-xl)
+    );
+    pointer-events: none;
+  }
+}
+
+@utility scroll-edge-bottom {
+  block-size: calc(
+    var(--spacing-floating-gap) + var(--spacing-floating-bar) +
+      var(--spacing-xl)
+  );
+  background-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--screen-ground, var(--color-background)) var(--spacing-xl)
+  );
+}
+
 @utility reader-bottom-shade {
   --reader-shade-fade: 0s;
   block-size: calc(var(--spacing-safe-bottom) + 8.5rem);
@@ -3588,9 +3623,17 @@
   }
 }
 
-/* An iPhone held on its side keeps its bars clear of the home bar, and its covers small enough for a whole one to fit. */
+/* What an iPhone's bars fade the page into. */
+[data-platform="ios"]
+  :is(
+    [data-ground="grouped"],
+    main[data-holds-grouped-ground] ~ * > [data-bottom-edge]
+  ) {
+  --screen-ground: var(--color-native-grouped-ground);
+}
+
+/* An iPhone held on its side keeps its covers small enough for a whole one to fit. */
 :root[data-platform="ios"][data-phone-form] {
-  --spacing-floating-gap: max(var(--spacing-md), var(--spacing-safe-bottom));
   --spacing-cover-fit: 5.75rem;
 }
 

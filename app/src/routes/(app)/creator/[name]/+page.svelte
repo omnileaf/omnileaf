@@ -193,7 +193,7 @@
   />
 {:else}
   <header
-    class="-ms-page-start -mbs-title-gap ps-series-bar-start pbe-xs narrow-desktop:-mbs-md narrow-desktop:pbe-md"
+    class="-ms-page-start -mbs-title-gap ps-series-bar-start pbe-xs ios:max-medium:ps-page-start narrow-desktop:-mbs-md narrow-desktop:pbe-md"
   >
     {#if isOnPhone || isAndroid}
       <a
@@ -287,7 +287,7 @@
               <span class="flex flex-col min-inline-none">
                 <span
                   class={cn(
-                    "line-clamp-2 text-small font-medium",
+                    "line-clamp-2 text-small font-medium ios:max-medium:text-footnote ios:max-medium:font-native-tile-title",
                     ANDROID_PLAIN_TILE.title,
                     isAndroidPhone && tile.title,
                   )}

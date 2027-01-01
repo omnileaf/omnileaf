@@ -25,6 +25,7 @@ const LISTED = [...CONNECTED.slice(0, 1), ...AWAY, ...CONNECTED.slice(1)];
 const AWAY_TITLE = AWAY[0]?.title ?? "";
 const CONNECTED_TITLE = CONNECTED[0]?.title ?? "";
 const NOT_CONNECTED_OPACITY = "0.45";
+const SUBPIXEL = 1;
 const IOS_MARK_HEIGHT = 20;
 const IOS_MARK_INSET_START = 4;
 const IOS_MARK_INSET_END = 6;
@@ -110,6 +111,94 @@ test.describe("a series whose folder is not there on an iPhone", () => {
       cover.x + cover.width - IOS_MARK_INSET_START,
     );
   });
+
+  for (const { name, width, perRow, scale, language } of [
+    {
+      name: "three covers a row",
+      width: 390,
+      perRow: 3,
+      scale: 1,
+      language: "en",
+    },
+    {
+      name: "four covers a row",
+      width: 390,
+      perRow: 4,
+      scale: 1,
+      language: "en",
+    },
+    {
+      name: "the smallest iPhone",
+      width: 320,
+      perRow: 3,
+      scale: 1,
+      language: "en",
+    },
+    {
+      name: "the largest text",
+      width: 390,
+      perRow: 3,
+      scale: LARGEST_TEXT_SCALE,
+      language: "en",
+    },
+    {
+      name: "a longer language",
+      width: 320,
+      perRow: 3,
+      scale: 1,
+      language: "en-XA",
+    },
+  ] as const) {
+    test.describe(name, () => {
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          librarySeries: () => ({ series: [...LISTED], next: null }),
+          librarySeriesCount: () => LISTED.length,
+          libraryView: () => ({
+            ...DEFAULT_LIBRARY_VIEW,
+            coversPerRow: {
+              ...DEFAULT_LIBRARY_VIEW.coversPerRow,
+              phone: perRow,
+            },
+          }),
+        },
+      });
+
+      test("writes the tag's words whole on the cover", async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await setTextScale(page, scale);
+        await page.addInitScript((tag) => {
+          window.localStorage.setItem("omnileaf.language", tag);
+        }, language);
+        await page.goto("/");
+        const tile = page.locator(`[data-series-id="${AWAY[0]?.id ?? ""}"]`);
+        const mark = tile.locator("[data-slot=not-connected]");
+        const cover = await boxOf(tile.locator("[data-slot=cover-dim]"));
+        const box = await boxOf(mark);
+
+        expect(
+          await mark.evaluate(
+            (tag, subpixel) =>
+              [tag, ...tag.querySelectorAll("*")].filter(
+                (part) =>
+                  part.textContent.trim() !== "" &&
+                  part.scrollWidth > part.clientWidth + subpixel,
+              ).length,
+            SUBPIXEL,
+          ),
+        ).toBe(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(
+          cover.x + cover.width - IOS_MARK_INSET_START + SUBPIXEL,
+        );
+        expect(box.y).toBeGreaterThanOrEqual(cover.y);
+
+        const icon = await boxOf(mark.locator("[data-icon]"));
+        const room = await boxOf(mark.locator(":scope > span").first());
+        expect([0, icon.height]).toContain(Math.min(room.height, icon.height));
+      });
+    });
+  }
 
   test("turns its books line red and cannot be opened", async ({ page }) => {
     await page.goto("/");

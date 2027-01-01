@@ -302,7 +302,7 @@ const ANDROID_NOT_CONNECTED: NotConnectedLook = {
 
 const IOS_NOT_CONNECTED: NotConnectedLook = {
   dim: "opacity-45",
-  mark: "inline-flex items-center justify-center gap-2xs rounded-full bg-native-bar-badge px-xs text-caption font-semibold whitespace-nowrap text-foreground shadow-native-shadow-glass backdrop-blur-native-glass min-block-[1.25rem] max-medium:bg-native-cover-badge max-medium:text-native-on-cover-badge",
+  mark: "inline-flex items-center justify-center gap-2xs rounded-full bg-native-bar-badge px-xs text-caption font-semibold whitespace-nowrap text-foreground shadow-native-shadow-glass backdrop-blur-native-glass min-block-[1.25rem] max-medium:flex-wrap max-medium:content-center max-medium:gap-y-none max-medium:bg-native-cover-badge max-medium:py-2xs max-medium:text-cover-mark max-medium:whitespace-normal max-medium:text-native-on-cover-badge",
   place:
     "absolute inset-s-xs inset-be-read-mark-inset max-inline-full max-medium:max-inline-[calc(100%-2*var(--spacing-xs))]",
   books: "text-danger",
@@ -335,6 +335,8 @@ const COVER_TILE_LOOKS = {
   ios: {
     ...NATIVE_TILE,
     ...IOS_SELECT_CIRCLE,
+    progressRoom: "max-medium:block",
+    compactProgressRow: "max-medium:block",
     title: IOS_TILE_TITLE,
     stack: PHONE_STACK,
     unread: IOS_COUNT_BADGE,

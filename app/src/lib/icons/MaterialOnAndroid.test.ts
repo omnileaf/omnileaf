@@ -43,14 +43,21 @@ const TABLET = { width: 1024, height: 768 };
 const PHONE_ON_ITS_SIDE = { width: 844, height: 390 };
 const DESKTOP = { width: 1280, height: 800 };
 
-const ANDROID_WINDOWS = [
-  { held: "phone", viewport: PHONE },
-  { held: "phone on its side", viewport: PHONE_ON_ITS_SIDE },
-  { held: "tablet", viewport: TABLET },
+const PHONES = [
+  { name: "an Android phone", platform: "android" },
+  { name: "an iPhone", platform: "ios" },
 ] as const;
-
-const LUCIDE_LOOKS: readonly LucideLook[] = [
+const PHONE_LOOKS = [
+  { name: "an Android phone", platform: "android", viewport: PHONE },
+  {
+    name: "an Android phone on its side",
+    platform: "android",
+    viewport: PHONE_ON_ITS_SIDE,
+  },
+  { name: "an Android tablet", platform: "android", viewport: TABLET },
   { name: "an iPhone", platform: "ios", viewport: PHONE },
+] as const;
+const LUCIDE_LOOKS: readonly LucideLook[] = [
   { name: "an iPad", platform: "ios", viewport: TABLET },
   { name: "Linux", platform: "linux", viewport: DESKTOP },
   { name: "macOS", platform: "macos", viewport: DESKTOP },
@@ -66,10 +73,10 @@ afterEach(() => {
 });
 
 for (const [lucideName, iconName] of Object.entries(ANDROID_GLYPHS)) {
-  for (const { held, viewport } of ANDROID_WINDOWS) {
-    test(`draws ${lucideName} as Material Symbols' ${iconName} on an Android ${held}`, async () => {
+  for (const { name, platform, viewport } of PHONE_LOOKS) {
+    test(`draws ${lucideName} as ${name}'s own ${iconName}`, async () => {
       await page.viewport(viewport.width, viewport.height);
-      followCorePlatform("android");
+      followCorePlatform(platform);
       const { container } = await render(glyph(lucideName), {
         "aria-hidden": "true",
       });
@@ -97,6 +104,15 @@ for (const [lucideName, iconName] of Object.entries(ANDROID_GLYPHS)) {
   }
 }
 
+test("draws a glyph an iPhone has a symbol for as that symbol", async () => {
+  followCorePlatform("ios");
+  const { container } = await render(glyph("RefreshCw"), {});
+
+  expect(getComputedStyle(phoneGlyphIn(container)).maskImage).toContain(
+    drawnAs("framework7/arrow_clockwise.svg"),
+  );
+});
+
 test("draws an Android glyph at the size the caller asked for", async () => {
   followCorePlatform("android");
   const { container } = await render(glyph("Search"), { size: 18 });
@@ -106,17 +122,19 @@ test("draws an Android glyph at the size the caller asked for", async () => {
   expect(icon === null ? "" : getComputedStyle(icon).inlineSize).toBe("18px");
 });
 
-test("lets a caller's size class win over the size, as Lucide's does", async () => {
-  followCorePlatform("android");
-  const { container } = await render(glyph("Search"), {
-    size: 18,
-    class: "block-native-icon inline-native-icon",
+for (const { name, platform } of PHONES) {
+  test(`lets a caller's size class win over the size on ${name}, as Lucide's does`, async () => {
+    followCorePlatform(platform);
+    const { container } = await render(glyph("Search"), {
+      size: 18,
+      class: "block-touch-target inline-touch-target",
+    });
+
+    const icon = container.querySelector("[data-icon]");
+
+    expect(icon === null ? "" : getComputedStyle(icon).inlineSize).toBe("48px");
   });
-
-  const icon = container.querySelector("[data-icon]");
-
-  expect(icon === null ? "" : getComputedStyle(icon).inlineSize).toBe("24px");
-});
+}
 
 test("draws an Android glyph at Lucide's size when the caller names none", async () => {
   followCorePlatform("android");
@@ -152,7 +170,7 @@ test("keeps the caller's mirroring class on Android", async () => {
   );
 });
 
-function androidGlyphIn(container: HTMLElement): Element {
+function phoneGlyphIn(container: HTMLElement): Element {
   const icon = container.querySelector("[data-icon]");
   if (icon === null) throw new Error("No Android glyph was drawn.");
   return icon;
@@ -166,7 +184,7 @@ for (const [prop, value, given] of [
     followCorePlatform("android");
     const { container } = await render(glyph("Trash"), { [prop]: value });
 
-    const icon = androidGlyphIn(container);
+    const icon = phoneGlyphIn(container);
 
     expect(icon.getAttribute("role")).toBe("img");
     expect(icon.getAttribute(prop)).toBe(value);
@@ -180,7 +198,7 @@ test("leaves an Android glyph with any aria attribute out of hiding, as Lucide's
     "aria-describedby": "note",
   });
 
-  const icon = androidGlyphIn(container);
+  const icon = phoneGlyphIn(container);
 
   expect(icon.hasAttribute("aria-hidden")).toBe(false);
   expect(icon.getAttribute("aria-describedby")).toBe("note");
@@ -195,7 +213,7 @@ test("passes an Android glyph's style, tab stop and events on", async () => {
     onclick,
   });
 
-  const icon = androidGlyphIn(container);
+  const icon = phoneGlyphIn(container);
   icon.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
   expect(getComputedStyle(icon).opacity).toBe("0.5");
@@ -236,7 +254,7 @@ test("keeps a caller's aria-hidden on an Android phone", async () => {
   followCorePlatform("android");
   const { container } = await render(glyph("Trash"), { "aria-hidden": "true" });
 
-  const icon = androidGlyphIn(container);
+  const icon = phoneGlyphIn(container);
 
   expect(icon.getAttribute("aria-hidden")).toBe("true");
   expect(icon.hasAttribute("role")).toBe(false);
@@ -246,7 +264,7 @@ test("hides an Android glyph given nothing, as Lucide's is", async () => {
   followCorePlatform("android");
   const { container } = await render(glyph("Trash"), {});
 
-  expect(androidGlyphIn(container).getAttribute("aria-hidden")).toBe("true");
+  expect(phoneGlyphIn(container).getAttribute("aria-hidden")).toBe("true");
 });
 
 test("keeps a caller's aria-hidden beside a label on an Android phone", async () => {
@@ -256,7 +274,7 @@ test("keeps a caller's aria-hidden beside a label on an Android phone", async ()
     "aria-hidden": "true",
   });
 
-  const icon = androidGlyphIn(container);
+  const icon = phoneGlyphIn(container);
 
   expect(icon.getAttribute("aria-hidden")).toBe("true");
   expect(icon.getAttribute("aria-label")).toBe("Bin");
@@ -271,7 +289,7 @@ async function maskInPressed(
   }
   document.body.append(button);
   await render(glyph("Bookmark"), { target: button });
-  const mask = getComputedStyle(androidGlyphIn(button)).maskImage;
+  const mask = getComputedStyle(phoneGlyphIn(button)).maskImage;
   button.remove();
   return mask;
 }
@@ -298,7 +316,7 @@ test("fills an Android phone's glyph the caller fills", async () => {
     fill: "currentColor",
   });
 
-  expect(getComputedStyle(androidGlyphIn(container)).maskImage).toContain(
+  expect(getComputedStyle(phoneGlyphIn(container)).maskImage).toContain(
     drawnAs("material-symbols/bookmark-fill.svg"),
   );
 });

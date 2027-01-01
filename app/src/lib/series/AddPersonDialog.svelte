@@ -35,9 +35,9 @@
   const CONFIRM_LOOK =
     "aria-disabled:opacity-60 ios:max-medium:bg-native-button-primary ios:max-medium:text-native-on-button-primary ios:max-medium:hover:bg-native-button-primary ios:max-medium:active:bg-native-button-primary android:aria-disabled:text-native-on-control-disabled android:aria-disabled:opacity-100";
   const FIELD =
-    "flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-search-view ios:max-medium:px-lg ios:max-medium:shadow-none ios:max-medium:block-native-button-large";
+    "flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-button-secondary ios:max-medium:px-lg ios:max-medium:shadow-none ios:max-medium:block-native-button-large";
   const IOS_PHONE_SELECT =
-    "touch:text-body touch:block-touch-target ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-search-view ios:max-medium:ps-lg ios:max-medium:shadow-none ios:max-medium:block-native-button-large";
+    "touch:text-body touch:block-touch-target ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-button-secondary ios:max-medium:ps-lg ios:max-medium:shadow-none ios:max-medium:block-native-button-large";
   const ANDROID_PANEL =
     "android:max-medium:inline-android-dialog-limit android:max-medium:overflow-y-auto android:medium:overflow-visible";
   const ROLE_CHOICES: readonly SelectChoice<RoleWord>[] = ROLE_WORD_ORDER.map(

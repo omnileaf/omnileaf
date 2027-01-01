@@ -68,6 +68,9 @@
   const hasTabsAtTop = $derived(hasTopTabBar(platform, width.current));
   const isTitleFoldedIntoBar = $derived(folding.isTitleUnder && !hasTabsAtTop);
   const isAndroid = $derived(platform === "android");
+  const centresFoldedTitle = $derived(
+    leading !== undefined || (platform === "ios" && !hasTabsAtTop),
+  );
   const titleFold = new TitleFold();
   const isBarFilled = $derived(
     isAndroid ? titleFold.shown >= 1 : isTitleFoldedIntoBar,
@@ -94,7 +97,7 @@
   }
 
   const TWO_ROW_START_INSET =
-    "heading-two-rows:ios:ps-xs android:medium:heading-two-rows:ps-xs";
+    "heading-two-rows:ios:medium:ps-xs android:medium:heading-two-rows:ps-xs";
   const FITS = ["roomy", "crowded", "stacked"] as const;
 
   let header: HTMLElement | undefined = $state();
@@ -173,8 +176,7 @@
       NATIVE_TOP_BAR.edge,
       foldingBar.row,
       hasTabsAtTop && "pbe-native-top-bar-folded-title",
-      leading !== undefined &&
-        "grid grid-cols-folding-bar-leading ps-page-start",
+      centresFoldedTitle && "grid grid-cols-folding-bar-leading ps-page-start",
       pinnedRow === undefined && isBarFilled
         ? NATIVE_TOP_BAR.scrolled
         : "border-transparent",
@@ -184,16 +186,16 @@
       ? partlyFilledBar(titleFold.shown)
       : undefined}
   >
-    {#if leading !== undefined}
+    {#if centresFoldedTitle}
       <div class="flex items-center justify-self-start">
-        {@render leading()}
+        {@render leading?.()}
       </div>
     {/if}
     <span
       aria-hidden="true"
       class={[
         "pointer-events-none truncate min-inline-none",
-        leading === undefined && "flex-1",
+        !centresFoldedTitle && "flex-1",
         foldingBar.title,
         NATIVE_TOP_BAR.barTitle,
         hasTabsAtTop && "absolute inset-x-none inset-be-xs",
@@ -216,7 +218,7 @@
     <div
       class={[
         NATIVE_TOP_BAR.barButtonRow,
-        leading !== undefined && "justify-self-end",
+        centresFoldedTitle && "justify-self-end",
         hasTabsAtTop && "ms-auto",
       ]}
     >
@@ -246,10 +248,14 @@
           ]
         : [
             "heading-two-rows:gap-y-2xs",
+            hasLargeTitle && "ios:max-medium:heading-two-rows:gap-y-xs",
             count === undefined &&
               !showsLabel &&
               "android:max-medium:heading-two-rows:gap-y-none",
           ],
+      hasLargeTitle &&
+        !setsTitleBesideButtons &&
+        "ios:max-medium:pbs-large-title-room",
       setsTitleBesideButtons && [
         "content-center items-baseline pe-bar-buttons min-block-native-target",
         leading !== undefined && "ps-bar-button",
@@ -265,11 +271,7 @@
           attention !== undefined && "flex items-center",
         ]}
       >
-        <PageHeading
-          {title}
-          size={hasLargeTitle ? "large" : "page"}
-          isFlush={stacksUnderTitle}
-        />
+        <PageHeading {title} size={hasLargeTitle ? "large" : "page"} />
         {@render attention?.()}
       </div>
       {#if count !== undefined}

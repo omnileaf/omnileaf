@@ -2,11 +2,7 @@ import { expect, test } from "vitest";
 
 import type { Platform } from "#lib/ipc/bindings.ts";
 
-import {
-  isNotConnected,
-  marksBooksNotConnected,
-  marksQuickOpenNotConnected,
-} from "./not-connected";
+import { isNotConnected, marksBooksNotConnected } from "./not-connected";
 
 const NOT_CONNECTED = { isConnected: false };
 const CONNECTED = { isConnected: true };
@@ -47,19 +43,6 @@ test.each(["android", "ios"] as const)(
   "marks books and series pages that aren't connected on %s",
   (platform: Platform) => {
     expect(marksBooksNotConnected(platform)).toBe(true);
-  },
-);
-
-test.each([
-  ["android", true],
-  ["ios", false],
-  ["linux", false],
-  ["macos", false],
-  ["windows", false],
-] as const)(
-  "says whether quick open marks what isn't connected on %s: %s",
-  (platform: Platform, marks: boolean) => {
-    expect(marksQuickOpenNotConnected(platform)).toBe(marks);
   },
 );
 

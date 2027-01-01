@@ -11,7 +11,6 @@ import {
 
 const STATUS_BAR = 59;
 const HOME_INDICATOR = 34;
-const FLOATING_BAR_GAP = 22;
 const GESTURE_BAR = 24;
 const LANDSCAPE_PHONE = { width: 844, height: 390 };
 const NARROW_LANDSCAPE_PHONE = { width: 568, height: 320 };
@@ -231,7 +230,7 @@ test.describe("on iOS", () => {
     await page.goto("/");
     const bar = await boxOf(mainNavigation(page));
 
-    expect(viewport.height - bar.y - bar.height).toBe(FLOATING_BAR_GAP);
+    expect(viewport.height - bar.y - bar.height).toBe(HOME_INDICATOR);
   });
 });
 

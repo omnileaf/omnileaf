@@ -10,6 +10,7 @@ function hasFingersLeft(event: Event): boolean {
 }
 
 const touched = new Set<EventTarget>();
+const waiting = new Set<() => void>();
 let isFollowing = false;
 
 /** A list takes away rows scrolled far off, and the end of a touch is told only to the row it began on. */
@@ -25,6 +26,13 @@ function followTouch({ target }: Event): void {
     touched.delete(target);
     for (const ending of LETS_GO) {
       target.removeEventListener(ending, letGo);
+    }
+    if (touched.size === 0) {
+      const works = [...waiting];
+      waiting.clear();
+      for (const work of works) {
+        work();
+      }
     }
   };
   for (const ending of LETS_GO) {
@@ -45,4 +53,16 @@ export function followFingers(): void {
 
 export function isTouched(): boolean {
   return touched.size > 0;
+}
+
+/** Does the work once no finger is on the page, at once if none is, and tells how to call it off. */
+export function onceLetGo(work: () => void): () => void {
+  if (!isTouched()) {
+    work();
+    return () => undefined;
+  }
+  waiting.add(work);
+  return () => {
+    waiting.delete(work);
+  };
 }

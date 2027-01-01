@@ -200,6 +200,15 @@ test("passes a page-wide :has() that styles only the page element's children", (
   ).toEqual([]);
 });
 
+test("names any element next to a page element with a :has()", () => {
+  expect(
+    pageWideHasProblems(
+      `:is(.sheet, main:has(.x) + * > *) { color: red; }`,
+      STYLES,
+    ),
+  ).toEqual([`main:has(.x) + * > * ${REASON}`]);
+});
+
 test("names Tailwind's in- variant under a page-wide :has()", () => {
   expect(
     pageWideHasProblems(
