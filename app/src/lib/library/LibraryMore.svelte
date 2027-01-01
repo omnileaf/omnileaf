@@ -23,11 +23,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { takePhoneForm, WindowWidth } from "#lib/page/breakpoints.ts";
-  import {
-    currentPlatform,
-    hasTopTabBar,
-    phoneOf,
-  } from "#lib/page/platform.ts";
+  import { currentPlatform, hasTopTabBar } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { IosPhone } from "./ios-phone.svelte.ts";
@@ -43,6 +39,7 @@
     alignOffset: ANDROID_PHONE_END_INSET,
   };
   const platform = currentPlatform();
+  const width = new WindowWidth();
   const phoneForm = takePhoneForm();
   const ios = new IosPhone();
   const isAndroid = platform === "android";
