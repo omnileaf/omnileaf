@@ -15,6 +15,7 @@ import {
   fakeAppInfo,
   onPlatform,
   screenSizeOf,
+  setTextScale,
   settle,
   test,
   testOnlyInItsWebview,
@@ -425,6 +426,47 @@ test("lists the titles from Z to A on asking", async ({ page }) => {
   await expect(
     directionButton(page, "Order: Z to A. Change to A to Z"),
   ).toBeVisible();
+});
+
+test.describe("in large text on Linux", () => {
+  testOnlyInItsWebview("linux");
+  test.use({ platform: "linux", viewport: { width: 1280, height: 800 } });
+
+  test("gives the sort field room for its words", async ({ page }) => {
+    await setTextScale(page, 2);
+    await openLibrary(page);
+    await openFilterAndSort(page);
+    const field = page.getByRole("combobox", { name: "Sort by", exact: true });
+    const spare = await field.evaluate((element) => {
+      const { lineHeight, paddingTop, paddingBottom } =
+        getComputedStyle(element);
+      return (
+        element.clientHeight -
+        Number.parseFloat(paddingTop) -
+        Number.parseFloat(paddingBottom) -
+        Number.parseFloat(lineHeight)
+      );
+    });
+    expect(spare).toBeGreaterThanOrEqual(0);
+  });
+
+  test("keeps the sort order level with the field beside it", async ({
+    page,
+  }) => {
+    await setTextScale(page, 2);
+    await openLibrary(page);
+    await openFilterAndSort(page);
+    const field = await boxOf(
+      page.getByRole("combobox", { name: "Sort by", exact: true }),
+    );
+    const order = await boxOf(
+      directionButton(page, "Order: A to Z. Change to Z to A"),
+    );
+    expect(order.y + order.height / 2).toBeCloseTo(
+      field.y + field.height / 2,
+      0,
+    );
+  });
 });
 
 test("says how many series the filter lets through", async ({ page }) => {
