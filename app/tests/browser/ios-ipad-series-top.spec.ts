@@ -24,6 +24,12 @@ const PAGES = [
   ["a series", `/series/${sampleSeriesId(4)}`, "About this series"],
   ["a volume", `/series/${sampleSeriesId(21)}/volume/1`, "About this volume"],
 ] as const;
+const [SERIES, VOLUME] = PAGES;
+const SMALL_HEADS = [
+  [...SERIES, "upright", UPRIGHT],
+  [...VOLUME, "upright", UPRIGHT],
+  [...VOLUME, "on its side", ON_ITS_SIDE],
+] as const;
 
 testOnlyInItsWebview("ios");
 test.use({ backend: SAMPLE });
@@ -43,9 +49,9 @@ function coverOf(page: Page, about: string): Locator {
     .first();
 }
 
-for (const [shown, path, about] of PAGES) {
-  test.describe(`${shown} on an iPad held upright`, () => {
-    test.use({ viewport: UPRIGHT });
+for (const [shown, path, about, held, viewport] of SMALL_HEADS) {
+  test.describe(`${shown} on an iPad held ${held}`, () => {
+    test.use({ viewport });
 
     test("stands its small cover at the start with its name and facts beside it", async ({
       page,
@@ -84,22 +90,91 @@ for (const [shown, path, about] of PAGES) {
       expect(await sidewaysOverflow(page)).toEqual([]);
     });
   });
+}
 
-  test.describe(`${shown} on an iPad held on its side`, () => {
-    test.use({ viewport: ON_ITS_SIDE });
+test.describe("a volume's facts on an iPad held on its side", () => {
+  const [, path] = VOLUME;
+  test.use({ viewport: ON_ITS_SIDE });
 
-    test("keeps its large cover above its name", async ({ page }) => {
+  test("stay on one line each, with the folder whole", async ({ page }) => {
+    await page.goto(path);
+    const about = page.getByRole("region", { name: "About this volume" });
+    const facts = about.getByText(/^Volume · /u);
+    const folder = about.getByText(/ › /u).last();
+    await expect(facts).toBeVisible();
+
+    const lines = await facts.evaluate((words) => {
+      const range = document.createRange();
+      range.selectNodeContents(words);
+      return new Set([...range.getClientRects()].map(({ top }) => top)).size;
+    });
+    expect(lines).toBe(1);
+    expect(
+      await folder.evaluate((words) => words.scrollWidth - words.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  });
+});
+
+test.describe("a series' colours on an iPad", () => {
+  const [, path, about] = SERIES;
+
+  test.describe("held upright", () => {
+    test.use({ viewport: UPRIGHT });
+
+    test("stay out from behind its name", async ({ page }) => {
       await page.goto(path);
       await expect(titleOf(page)).toBeVisible();
-      const cover = await boxOf(coverOf(page, about));
-      const title = await boxOf(titleOf(page));
+
+      await expect(page.locator("[data-series-band]")).toBeHidden();
+    });
+  });
+
+  test.describe("held on its side", () => {
+    test.use({ viewport: ON_ITS_SIDE });
+
+    test("lie behind its large cover, above its name", async ({ page }) => {
+      await page.goto(path);
+      await expect(titleOf(page)).toBeVisible();
+      const [band, cover, title] = await Promise.all([
+        boxOf(page.locator("[data-series-band]")),
+        boxOf(coverOf(page, about)),
+        boxOf(titleOf(page)),
+      ]);
 
       expect(cover.width).toBeGreaterThan(COVER.width);
       expect(title.y).toBeGreaterThanOrEqual(cover.y + cover.height);
       expect(title.x).toBeCloseTo(cover.x, 0);
+      expect(band.y + band.height).toBeLessThanOrEqual(title.y);
     });
   });
-}
+});
+
+test.describe("the covers of a series' chapters on an iPad", () => {
+  const [, path] = VOLUME;
+  const series = path.replace(/\/volume\/1$/u, "");
+
+  for (const scale of [1, LARGEST_TEXT_SCALE]) {
+    test(`say whole where each chapter is, with text at ${String(scale * 100)}%`, async ({
+      page,
+    }) => {
+      await setTextScale(page, scale);
+      await page.goto(series);
+      const places = page.getByRole("main").getByText(/^In Volume \d/u);
+      await expect(places.first()).toBeVisible();
+
+      const cut = await places.evaluateAll((lines) =>
+        lines
+          .filter(
+            (line) =>
+              line.scrollWidth > line.clientWidth + 1 ||
+              line.scrollHeight > line.clientHeight + 1,
+          )
+          .map((line) => line.textContent),
+      );
+      expect(cut).toEqual([]);
+    });
+  }
+});
 
 test.describe("a series still loading on an iPad held upright", () => {
   let answer: () => void;
@@ -119,7 +194,7 @@ test.describe("a series still loading on an iPad held upright", () => {
   test("keeps the places the cover, its name and what follows them take", async ({
     page,
   }) => {
-    const [, path, about] = PAGES[0];
+    const [, path, about] = SERIES;
     await page.goto(path);
     const loading = page.getByRole("status", { name: "Loading the series" });
     await expect(loading).toBeVisible();

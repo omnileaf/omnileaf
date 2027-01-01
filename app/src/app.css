@@ -22,7 +22,7 @@
     }
   }
 }
-/* An iPad held upright, or a window on one too narrow for two columns. */
+/* An iPad held upright, a window on one too narrow for two columns, or a part of a page on one that never has two. */
 @custom-variant ipad-upright {
   @variant ios {
     @variant medium {
@@ -30,6 +30,9 @@
         @variant portrait {
           @slot;
         }
+      }
+      &:where([data-one-column] *) {
+        @slot;
       }
     }
   }

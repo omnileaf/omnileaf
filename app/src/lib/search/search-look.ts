@@ -310,7 +310,7 @@ export const TODAYS_START_LOOK: StartLook = {
 };
 
 export const NATIVE_START_LOOK: StartLook = {
-  body: "flex flex-col gap-md pbs-md",
+  body: "flex flex-col gap-md pbs-md ios:medium:gap-xl",
   section: "flex flex-col",
   head: "flex items-center justify-between gap-sm ps-lg pe-native-group-head-end mbe-native-group-head-below min-block-native-button",
   heading: GROUPED_GROUP_LOOK.heading,
@@ -372,7 +372,7 @@ export function startLook(
 /** An iPhone's search field floats beside the tab it was opened from, both over the bottom of the page. */
 export const IOS_SEARCH = {
   bar: "ios:max-medium:fixed ios:max-medium:inset-s-native-search-bar-start ios:max-medium:inset-e-native-bottom-bar-end ios:max-medium:inset-be-floating-lift ios:max-medium:z-tab-bar",
-  field: `ios:max-medium:min-inline-none ios:max-medium:gap-native-search-field-gap ios:max-medium:block-native-toolbar-button ios:max-medium:focus-within:focus-ring ${FLOATING_GLASS}`,
+  field: `ios:max-medium:min-inline-none ios:max-medium:gap-native-search-field-gap ios:max-medium:block-native-toolbar-button ios:max-medium:focus-within:focus-ring ios:medium:py-xs ios:medium:block-auto ios:medium:min-block-search-field ios:large:min-block-search-field-wide ${FLOATING_GLASS}`,
   icon: "ios:max-medium:block-native-icon ios:max-medium:inline-native-icon",
   input:
     "ios:max-medium:self-stretch ios:max-medium:text-native-search-field/native-search-field ios:max-medium:font-native-search-field ios:max-medium:tracking-native-search-field",

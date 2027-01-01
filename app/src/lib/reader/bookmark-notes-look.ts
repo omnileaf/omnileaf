@@ -94,6 +94,12 @@ const IPHONE_LOOK: BookmarkNotesLook = {
   note: ROW_SUBTITLE_TYPE,
 };
 
+export const IPAD_NOTES_LOOK: BookmarkNotesLook = {
+  ...IPHONE_LOOK,
+  saveVariant: "secondary",
+  save: "",
+};
+
 const PHONE_LOOKS: Readonly<Record<PhonePlatform, BookmarkNotesLook>> = {
   android: ANDROID_PHONE_LOOK,
   ios: IPHONE_LOOK,

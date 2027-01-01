@@ -12,6 +12,7 @@ import {
   settle,
   test,
   testOnlyInItsWebview,
+  tokenColour,
 } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -108,6 +109,23 @@ for (const { held, size, role } of HELD) {
       await expect(
         settings.getByRole("button", { name: "Add bookmark" }),
       ).toBeVisible();
+    });
+
+    test("offers a quiet Add bookmark as wide as its words", async ({
+      page,
+    }) => {
+      const settings = await openSettings(page);
+      await settings.getByRole("tab", { name: "Notes" }).tap();
+      const add = settings.getByRole("button", { name: "Add bookmark" });
+      const field = settings.getByRole("textbox");
+      const [button, note] = await Promise.all([boxOf(add), boxOf(field)]);
+
+      expect(button.x).toBeCloseTo(note.x, 0);
+      expect(button.width).toBeLessThan(note.width / 2);
+      await expect(add).toHaveCSS(
+        "background-color",
+        await tokenColour(page, "--native-color-button-secondary", "dark"),
+      );
     });
 
     test("starts the line for no saved pages under its heading", async ({

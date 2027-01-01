@@ -120,6 +120,30 @@ test("opens a grey form sheet in the middle of the window over the series page",
   );
 });
 
+test("opens the same sheet over the series from its own address", async ({
+  page,
+}) => {
+  await page.goto(`/series/${SERIES_ID}/edit`);
+
+  await expect(titleField(page)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`, "u"));
+  await sheetOn(page).getByRole("button", { name: "Close" }).click();
+  await expect(sheetOn(page)).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
+  ).toBeVisible();
+
+  await page
+    .getByRole("list", { name: "Books" })
+    .getByRole("link")
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/read\//u);
+  await page.goBack();
+  await expect(opener(page)).toBeVisible();
+  await expect(sheetOn(page)).toHaveCount(0);
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`sets the fields on plates that stand out from the ${colorScheme} ground`, async ({
     page,

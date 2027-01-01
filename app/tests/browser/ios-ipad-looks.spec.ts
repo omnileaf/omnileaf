@@ -5,6 +5,7 @@ import {
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
   expect,
+  IPAD_USER_AGENT,
   MEDIUM_MIN_WIDTH,
   onPlatform,
   test,
@@ -294,5 +295,44 @@ test.describe("what needs attention on an iPad", () => {
 
     expect(circle.clip).toBe("content-box");
     expect(circle.left).toBeGreaterThanOrEqual(titleEnd);
+  });
+
+  test.describe("beside the settings", () => {
+    const size = { width: 1194, height: 834 };
+    test.use({ viewport: size, screen: size });
+
+    test("names itself on one line, in the sections' size", async ({
+      page,
+    }) => {
+      await page.goto("/settings/library");
+      const title = page
+        .getByRole("button", { name: /^Needs attention/ })
+        .getByText("Needs attention", { exact: true });
+      const section = page
+        .getByRole("navigation", { name: "Settings sections" })
+        .getByText("General", { exact: true });
+      await expect(title).toBeVisible();
+
+      const lines = (words: Element): number => {
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        return new Set([...range.getClientRects()].map(({ top }) => top)).size;
+      };
+      const size = (words: Element): string => getComputedStyle(words).fontSize;
+      expect(await title.evaluate(lines)).toBe(1);
+      expect(await title.evaluate(size)).toBe(await section.evaluate(size));
+    });
+  });
+});
+
+test.describe("swiping a book in an iPad's settings", () => {
+  test.use({ backend: IPAD, userAgent: IPAD_USER_AGENT });
+
+  test("speaks of a narrow window, and not of a phone", async ({ page }) => {
+    await page.goto("/settings/reading");
+    const swipes = page.getByRole("region", { name: "Swiping a book" });
+
+    await expect(swipes).toContainText("In a series’ list in a narrow window.");
+    await expect(swipes).not.toContainText("phone");
   });
 });

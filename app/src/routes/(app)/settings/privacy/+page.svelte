@@ -92,7 +92,7 @@
         <ShieldCheck
           size={NOTE_ICON_SIZE}
           aria-hidden="true"
-          class="mbs-2xs shrink-0"
+          class={["shrink-0", isIos ? "block-lh" : "mbs-2xs"]}
         />
       {/if}
       <span class="min-inline-none">

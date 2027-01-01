@@ -48,6 +48,7 @@
     {#if listsProblems}
       <div class={look.problems}>
         <NeedsAttentionCard
+          isBesideSections
           count={needsAttention.problems.length}
           onOpen={() => {
             needsAttention.show();

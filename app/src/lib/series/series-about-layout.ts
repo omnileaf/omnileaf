@@ -1,6 +1,8 @@
 const ABOUT_GAP = "gap-xl expanded:gap-native-series-gap";
 
-export const ABOUT_COLUMN = `flex flex-col ${ABOUT_GAP} @series-split:shrink-0 @series-split:inline-native-series-aside`;
+export const ABOUT_STACK = `flex flex-col ${ABOUT_GAP}`;
+
+export const ABOUT_COLUMN = `${ABOUT_STACK} @series-split:shrink-0 @series-split:inline-native-series-aside`;
 
 export const ABOUT_SUMMARY_AND_DETAILS = `flex flex-col ${ABOUT_GAP} android:max-medium:gap-md`;
 

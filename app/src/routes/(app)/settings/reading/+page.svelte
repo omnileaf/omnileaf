@@ -22,6 +22,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone, phoneOf } from "#lib/page/platform.ts";
+  import { phoneOrTablet } from "#lib/page/this-device.svelte.ts";
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
   import { readerHints } from "#lib/reader/reader-hints.svelte.ts";
   import { hasVolumeKeys } from "#lib/reader/volume-keys.ts";
@@ -376,7 +377,7 @@
       <IosGroup
         heading={m.reading_swipes()}
         headingId={swipesId}
-        note={m.reading_swipes_help()}
+        note={phoneOrTablet(m.reading_swipes_help, m.reading_swipes_help_ipad)}
         noteId="{swipesId}-hint"
       >
         {#each SWIPES as swipe (swipe.side)}
