@@ -145,6 +145,12 @@
   const countedSection = $derived(
     countsOverCovers && view === "covers" ? headedSection : undefined,
   );
+  const untabbedLook = $derived.by(() => {
+    if (hasHeading && headedSection !== undefined) {
+      return tabsLook.stack;
+    }
+    return countedSection === undefined ? "contents" : tabsLook.row;
+  });
   const isFindingUnderCount = $derived(
     pageView.isFindingBooks || pageView.bookSearch !== "",
   );
@@ -428,23 +434,20 @@
       <SectionPanel {...panel} />
     </TabsContent>
   </Tabs>
-{:else if hasHeading && headedSection !== undefined}
+{:else}
   <div
     bind:this={panelArea}
-    class={tabsLook.stack}
-    style:min-block-size={heldPanelSize}
+    class={untabbedLook}
+    style:min-block-size={hasHeading ? heldPanelSize : undefined}
   >
-    <div class={tabsLook.row}>
-      {@render headingRow(headedSection)}
-      {#if pageView.isFindingBooks}
-        {@render findingField()}
-      {/if}
-    </div>
-    <SectionPanel {...panel} />
-  </div>
-{:else}
-  <div class={countedSection === undefined ? "contents" : tabsLook.row}>
-    {#if countedSection !== undefined}
+    {#if hasHeading && headedSection !== undefined}
+      <div class={tabsLook.row}>
+        {@render headingRow(headedSection)}
+        {#if pageView.isFindingBooks}
+          {@render findingField()}
+        {/if}
+      </div>
+    {:else if countedSection !== undefined}
       {@render countLine(countedSection)}
     {:else if view === "covers"}
       <SectionListingChoices {...choices} />
