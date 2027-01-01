@@ -3,6 +3,8 @@
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { lookWidth } from "#lib/page/look-width.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
+  import SegmentedControl from "#lib/page/SegmentedControl.svelte";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import DependentSettings from "#lib/settings/DependentSettings.svelte";
@@ -55,6 +57,7 @@
   } = $props();
 
   const id = $props.id();
+  const isLinux = currentPlatform() === "linux";
   const androidPhone = new AndroidPhone(lookWidth());
   const isSheetRow = $derived(control === "rows");
   const usesZoneRows = $derived(usesAndroidRow && androidPhone.isOn);
@@ -100,6 +103,16 @@
     value={TAP_ZONE_NAMES[look.tapZones]()}
     {choices}
     chosen={look.tapZones}
+    onChoose={choose}
+  />
+{:else if labelledBy !== undefined && isLinux}
+  <SegmentedControl
+    options={TAP_ZONES}
+    labels={TAP_ZONE_NAMES}
+    chosen={look.tapZones}
+    {labelledBy}
+    isFullWidth
+    class="my-sm"
     onChoose={choose}
   />
 {:else if labelledBy !== undefined}
