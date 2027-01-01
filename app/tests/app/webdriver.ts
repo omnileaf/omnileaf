@@ -532,6 +532,20 @@ export class Session {
     );
   }
 
+  /** Types on the device's own keyboard, which has to be open, as setting the page's field from a script moves nothing on the screen. */
+  async typeOnScreen(text: string): Promise<void> {
+    await this.inNativeContext(async () => {
+      const field = requireString(
+        property(
+          await send(`${this.endpoint}/element/active`, "GET"),
+          ELEMENT_KEY,
+        ),
+        "element id",
+      );
+      await send(`${this.endpoint}/element/${field}/value`, "POST", { text });
+    });
+  }
+
   async back(): Promise<void> {
     await send(`${this.endpoint}/back`, "POST", {});
   }

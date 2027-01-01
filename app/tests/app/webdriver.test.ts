@@ -781,6 +781,34 @@ test("comes back to the page once the driver finds it again, since a web view to
   ]);
 });
 
+test("types on the device's own keyboard, then comes back to the page", async () => {
+  const asked: string[] = [];
+  const server = await serve((route, response, body) => {
+    asked.push(`${route} ${body}`);
+    if (route === "POST /session") {
+      reply(response, 200, { sessionId: "typing" });
+    } else if (route === "GET /session/typing/appium/context") {
+      reply(response, 200, "WEBVIEW_1");
+    } else if (route === "GET /session/typing/element/active") {
+      reply(response, 200, { [ELEMENT_KEY]: "field" });
+    } else {
+      reply(response, 200, null);
+    }
+  });
+  const session = await Session.start(server, {});
+  asked.length = 0;
+
+  await session.typeOnScreen("Turned");
+
+  expect(asked).toStrictEqual([
+    "GET /session/typing/appium/context ",
+    'POST /session/typing/appium/context {"name":"NATIVE_APP"}',
+    "GET /session/typing/element/active ",
+    'POST /session/typing/element/field/value {"text":"Turned"}',
+    'POST /session/typing/appium/context {"name":"WEBVIEW_1"}',
+  ]);
+});
+
 test("comes back to the page's context when a native step fails", async () => {
   const switched: string[] = [];
   const session = await Session.start(
