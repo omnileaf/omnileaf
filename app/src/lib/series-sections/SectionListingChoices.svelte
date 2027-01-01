@@ -31,7 +31,7 @@
 </script>
 
 <div
-  class="ms-auto flex flex-1 items-center justify-end gap-sm max-medium:flex-wrap"
+  class="ms-auto flex flex-1 items-center justify-end gap-sm max-medium:flex-wrap ios:flex-wrap"
 >
   <BookSearchField {search} {onSearch} />
   <DropdownMenu>

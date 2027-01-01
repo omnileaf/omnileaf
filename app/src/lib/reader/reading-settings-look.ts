@@ -54,7 +54,7 @@ const TODAYS_LOOK: ReadingSettingsSheetLook = {
 };
 
 const IPHONE_TITLE =
-  "col-start-2 text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title";
+  "col-start-2 text-center wrap-anywhere text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title";
 
 const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
   android: {

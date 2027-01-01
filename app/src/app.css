@@ -2741,6 +2741,16 @@
   );
 }
 
+@utility centred-below-top-tab-bar {
+  padding-block: calc(
+      var(--spacing-page-top) + var(--native-spacing-top-tab-bar)
+    )
+    calc(
+      var(--spacing-page-top) + var(--native-spacing-top-tab-bar) +
+        var(--spacing-empty-lift)
+    );
+}
+
 @utility block-top-tab-bar-row {
   box-sizing: content-box;
   block-size: var(--native-spacing-top-tab-bar);

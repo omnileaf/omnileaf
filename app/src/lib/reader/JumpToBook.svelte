@@ -141,7 +141,7 @@
           <div class="col-start-2 flex flex-col text-center min-inline-none">
             <h2
               id={titleId}
-              class="text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title"
+              class="text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title wrap-anywhere"
             >
               {m.reader_jump_to_book()}
             </h2>

@@ -147,7 +147,7 @@ const IPAD: JumpToPageLook = {
   title:
     "mx-xs px-native-dialog-text-inline pbs-sm font-bold text-native-row-title",
   field: `${IPHONE.field} px-native-dialog-text-inline`,
-  actions: "grid grid-cols-2",
+  actions: "flex-wrap-reverse *:flex-1",
   cancel: HALF_THE_ALERT,
   submit: HALF_THE_ALERT,
   faces: {

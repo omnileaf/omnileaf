@@ -376,7 +376,14 @@
                   );
                 }}
               >
-                <span class={look.titleLine}>
+                <span
+                  class={cn(
+                    look.titleLine,
+                    isCurrent &&
+                      textScale.isLarge &&
+                      look.currentLineInLargeText,
+                  )}
+                >
                   <ItemTitle
                     class={cn(
                       look.title,

@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import pseudo from "../../messages/en-XA.json" with { type: "json" };
 import {
   accessibilityViolations,
   boxOf,
@@ -7,6 +8,7 @@ import {
   expect,
   LARGEST_TEXT_SCALE,
   onPlatform,
+  setTextScale,
   settle,
   test,
   testOnlyInItsWebview,
@@ -55,6 +57,35 @@ function opener(page: Page): Locator {
 }
 
 for (const { held, size, role } of HELD) {
+  test.describe(`a long language with the largest text on an iPad ${held}`, () => {
+    test.use({ viewport: size, screen: size });
+
+    for (const { opens, title } of [
+      { opens: pseudo.reader_settings, title: pseudo.reader_settings },
+      { opens: /Ĵûɱþ ţö á ƀööķ/u, title: pseudo.reader_jump_to_book },
+    ]) {
+      test(`keeps Done whole beside ${title}`, async ({ page }) => {
+        await page.evaluate(() => {
+          localStorage.setItem("omnileaf.language", "en-XA");
+        });
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await page.reload();
+        await page.getByRole("button", { name: opens }).first().tap();
+        const panel = page
+          .getByRole(role)
+          .filter({ has: page.getByRole("heading", { name: title }) });
+        await settle(panel);
+
+        const done = await boxOf(
+          panel.getByRole("button", { name: pseudo.reader_settings_done }),
+        );
+        const { x, width } = await boxOf(panel);
+
+        expect(done.x + done.width).toBeLessThanOrEqual(x + width);
+      });
+    }
+  });
+
   test.describe(`the reading settings on an iPad ${held}`, () => {
     test.use({ viewport: size, screen: size });
 

@@ -19,6 +19,8 @@ export interface JumpListLook {
   readonly progressRow: string;
   readonly current: string;
   readonly titleLine: string;
+  /** Gives the book being read its name whole once large text leaves too little room beside its badge. */
+  readonly currentLineInLargeText: string;
   readonly title: string;
   readonly bookmark: string;
   readonly currentTitle: string;
@@ -60,6 +62,7 @@ export const JUMP_LIST_LOOK: JumpListLook = {
   progressRow: "",
   current: "border-accent bg-hover",
   titleLine: "flex items-center gap-sm min-inline-none",
+  currentLineInLargeText: "",
   title: "truncate text-body font-medium expanded:text-small",
   bookmark: "",
   currentTitle: "",
@@ -86,6 +89,7 @@ const PHONE_LOOK: JumpListLook = {
   progressRow: "",
   current: "",
   titleLine: "flex items-center gap-sm min-inline-none",
+  currentLineInLargeText: "",
   title: "truncate",
   bookmark: "",
   currentTitle: "",
@@ -106,6 +110,7 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     list: cn(PHONE_LOOK.list, "mx-lg border", GROUP_PLATE),
     rowLayout: "grid grid-cols-setting-grid content-center gap-x-md gap-y-none",
     titleLine: "col-start-1 flex items-center gap-sm min-inline-none",
+    currentLineInLargeText: "flex-wrap gap-y-none",
     bookmark: "text-accent",
     currentTitle: "font-semibold! text-native-on-jump-current",
     readTitle: "",
