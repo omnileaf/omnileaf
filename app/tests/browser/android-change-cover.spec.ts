@@ -15,7 +15,7 @@ import {
   placing,
   zoomSlider,
 } from "./change-cover.ts";
-import { CommandFailure } from "./fake-backend.ts";
+import { CommandFailure, emitFakeEvent } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   boxOf,
@@ -45,6 +45,10 @@ const TOUCH_TARGET = 48;
 const COVER_HEIGHT_PER_WIDTH = 1.5;
 const MOVES = ["Move up", "Move down", "Move left", "Move right"] as const;
 const SCREENSHOT_MODE_ON = JSON.stringify({ activity: { kind: "on" } });
+
+function titleField(page: Page): Locator {
+  return page.getByRole("textbox", { name: "Title" });
+}
 
 async function middleOf(target: Locator): Promise<{ x: number; y: number }> {
   const { x, y, width, height } = await boxOf(target);
@@ -342,26 +346,75 @@ test.describe(
       await placing(page);
     });
 
-    test("keeps a placed cover with the other edits until they are saved", async ({
-      context,
-    }) => {
-      const { page, covers } = await openCoverPhone(context);
-      await page.goto(`/series/${COVER_SERIES}/edit`);
-      const field = page.getByRole("group", { name: "Cover" });
-      await field.getByRole("button", { name: "Change cover" }).tap();
-      await coverPage(page, "Change cover")
-        .getByRole("button", { name: "Choose a picture" })
-        .tap();
+    test.describe("in Edit details", () => {
+      async function placePickedCover(page: Page): Promise<Locator> {
+        const field = page.getByRole("group", { name: "Cover" });
+        await field.getByRole("button", { name: "Change cover" }).tap();
+        await coverPage(page, "Change cover")
+          .getByRole("button", { name: "Choose a picture" })
+          .tap();
+        const placer = await placing(page);
+        await placer.getByRole("button", { name: "Set cover" }).tap();
+        await expect(coverPage(page, "Place the cover")).toHaveCount(0);
+        return field;
+      }
 
-      const placer = await placing(page);
-      await placer.getByRole("button", { name: "Set cover" }).tap();
+      test("keeps a placed cover with the other edits, and asks before leaving them", async ({
+        context,
+      }) => {
+        const { page, covers } = await openCoverPhone(context);
+        await page.goto(`/series/${COVER_SERIES}/edit`);
 
-      await expect(coverPage(page, "Place the cover")).toHaveCount(0);
-      await expect(field.getByText("Edited")).toBeVisible();
-      await expect(page.getByText("Cover changed")).toHaveCount(0);
-      expect(covers).toEqual([]);
-      await page.getByRole("button", { name: "Close" }).tap();
-      await expect(page.getByRole("alertdialog")).toBeVisible();
+        const field = await placePickedCover(page);
+
+        await expect(field.getByText("Edited")).toBeVisible();
+        await expect(page.getByText("Cover changed")).toHaveCount(0);
+        expect(covers).toEqual([]);
+        await page.getByRole("button", { name: "Close" }).tap();
+        await expect(page.getByRole("alertdialog")).toBeVisible();
+      });
+
+      test("saves the cover with the other edits", async ({ context }) => {
+        const { page } = await openCoverPhone(context);
+        await page.goto(`/series/${COVER_SERIES}/edit`);
+        await titleField(page).fill("The Harbour Gate");
+        await placePickedCover(page);
+
+        await page.getByRole("button", { name: "Save" }).tap();
+
+        await expect(page).not.toHaveURL(/edit/u);
+        await page.goto(`/series/${COVER_SERIES}/edit`);
+        await expect(titleField(page)).toHaveValue("The Harbour Gate");
+        await expect(
+          page.getByRole("group", { name: "Cover" }).getByText("Edited"),
+        ).toBeVisible();
+      });
+
+      test("offers another picture once the one placed is gone, and keeps every other edit", async ({
+        context,
+      }) => {
+        const { page } = await openCoverPhone(context, () => ({
+          editSeriesDetailsUndoable: () => {
+            throw new CommandFailure({
+              code: "pickedPictureGone",
+              message: "gone",
+            });
+          },
+        }));
+        await page.goto(`/series/${COVER_SERIES}/edit`);
+        await titleField(page).fill("The Harbour Gate");
+        const field = await placePickedCover(page);
+
+        await page.getByRole("button", { name: "Save" }).tap();
+
+        await expect(
+          page.getByText("This picture couldn’t be opened"),
+        ).toBeVisible();
+        await expect(field.getByText("Edited")).toHaveCount(0);
+        await expect(titleField(page)).toHaveValue("The Harbour Gate");
+        await page.getByRole("button", { name: "Choose another" }).tap();
+        await placing(page);
+      });
     });
 
     test("closes as the app is locked", async ({ context }) => {
@@ -371,6 +424,50 @@ test.describe(
       await page.evaluate(() => {
         dispatchEvent(new Event("omnileaf-panel-export-revoked"));
       });
+
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    });
+
+    test("lists the pages again when the one placed is gone", async ({
+      context,
+    }) => {
+      const { page } = await openCoverPhone(context, () => ({
+        changeSeriesCover: () => {
+          throw new CommandFailure({ code: "coverPageGone", message: "gone" });
+        },
+      }));
+      const placer = await placePage(page, 3);
+
+      await placer.getByRole("button", { name: "Set cover" }).tap();
+
+      await expect(
+        coverPage(page, "Choose a page").getByRole("button", {
+          name: "Page 1",
+          exact: true,
+        }),
+      ).toBeVisible();
+      const notice = page.getByText("Couldn’t change the cover. Try again.");
+      await expect(notice).toBeVisible();
+      await expect.poll(() => isUncovered(notice)).toBe(true);
+    });
+
+    test("closes once its series is no longer shown", async ({ context }) => {
+      const shown = { isGone: false };
+      const { page } = await openCoverPhone(context, (backend) => ({
+        seriesOverview: (series) => {
+          if (shown.isGone) {
+            throw new CommandFailure({
+              code: "seriesNotFound",
+              message: "that series isn't in the library",
+            });
+          }
+          return backend.seriesOverview(series);
+        },
+      }));
+      await openCoverPages(page);
+
+      shown.isGone = true;
+      await emitFakeEvent(page, "library-changed");
 
       await expect(page.getByRole("dialog")).toHaveCount(0);
     });
