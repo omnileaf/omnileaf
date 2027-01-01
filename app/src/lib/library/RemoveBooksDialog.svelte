@@ -43,6 +43,7 @@
     : m.library_remove_books_confirm({ count: books })}
   cancelLabel={m.library_remove_books_cancel()}
   iosPhoneLook="actionSheet"
+  androidPhoneLook="choiceDialog"
   onConfirm={() => {
     if (folder !== undefined) {
       onConfirm(folder);

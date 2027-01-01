@@ -20,10 +20,10 @@
   <div class="flex flex-col min-inline-none">
     <p
       class={[
-        "truncate font-semibold",
+        "font-semibold",
         isAndroid
-          ? "text-native-row-title/native-row-title tracking-native-row-title medium:text-foreground"
-          : "text-callout max-medium:text-body",
+          ? "text-native-row-title/native-row-title tracking-native-row-title wrap-anywhere text-foreground"
+          : "truncate text-callout max-medium:text-body",
       ]}
     >
       {title}
