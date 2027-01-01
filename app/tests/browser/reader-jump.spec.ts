@@ -34,6 +34,7 @@ import type { WireBook } from "./series-shelf.ts";
 const PAGES = 30;
 const PHONE_TITLE_TRIGGER_PX = 48;
 const IPAD_UPRIGHT = { width: 834, height: 1194 };
+const IPAD_ON_ITS_SIDE = { width: 1194, height: 834 };
 const IPAD_SHEET_WIDTH = 640;
 const DESKTOP_CRUMB_TRIGGER_PX = 32;
 const IOS_TOUCH_TARGET_PX = 44;
@@ -747,6 +748,64 @@ test.describe("on an iPhone with a long series name", () => {
     expect(back.width).toBe(IOS_TOUCH_TARGET_PX);
   });
 });
+
+for (const { held, size } of [
+  { held: "upright", size: IPAD_UPRIGHT },
+  { held: "on its side", size: IPAD_ON_ITS_SIDE },
+]) {
+  for (const language of ["en", "en-XA"]) {
+    test.describe(`with the largest text on an iPad ${held} in ${language}`, () => {
+      test.use({
+        viewport: size,
+        screen: size,
+        backend: {
+          ...shelfOf(EIGHT_BOOKS),
+          appInfo: () => fakeAppInfo("ios"),
+        },
+      });
+      testOnlyInItsWebview("ios");
+
+      test("keeps Show and Sort in one row and Sort in reach", async ({
+        page,
+      }) => {
+        await page.addInitScript((chosen) => {
+          window.localStorage.setItem("omnileaf.language", chosen);
+        }, language);
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await openBook(page);
+        await page.keyboard.press("g");
+        const sheet = page.getByRole(
+          size.width >= EXPANDED_MIN_WIDTH ? "complementary" : "dialog",
+        );
+        const sort = sheet.locator("button", {
+          has: page.locator("[data-icon='arrow-down-up']"),
+        });
+        await expect(sort).toBeVisible();
+        await settle(sheet);
+        const show = sheet
+          .getByRole("radiogroup")
+          .or(sheet.locator("button[aria-haspopup=menu]"));
+
+        const [showBox, sortBox] = [await boxOf(show), await boxOf(sort)];
+        expect(sortBox.y + sortBox.height / 2).toBeCloseTo(
+          showBox.y + showBox.height / 2,
+          0,
+        );
+
+        await sort.click();
+        const panel = await boxOf(sheet);
+        const reached = await boxOf(sort);
+        expect(reached.x).toBeGreaterThanOrEqual(panel.x);
+        expect(reached.x + reached.width).toBeLessThanOrEqual(
+          panel.x + panel.width,
+        );
+        await expect(sheet.getByRole("listitem").first()).toContainText(
+          LAST.title,
+        );
+      });
+    });
+  }
+}
 
 test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
   const READER_THEME = "dark";
