@@ -6,11 +6,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { callCommand } from "./app-command.ts";
 import { openLibraryPage, useAppSession } from "./app-session.ts";
 import { type FinishedTest, hasFailed } from "./failed-screen.ts";
-import {
-  LEFT_OPEN_TIMEOUT_MS,
-  PICKER_TIMEOUT_MS,
-  warmUpFilesPicker,
-} from "./files-picker.ts";
+import { LEFT_OPEN_TIMEOUT_MS, warmUpFilesPicker } from "./files-picker.ts";
 import { tapWithFinger, tapWithFingerIfShown } from "./ios-finger-tap.ts";
 import {
   appContainer,
@@ -107,21 +103,24 @@ async function goBackOutOfTheReader(session: Session): Promise<void> {
   );
 }
 
-/** The reader shows no way to the library while a dialog covers it, and every later spec starts from the library, so it is left whatever fails before. */
+async function endTheHandOver(session: Session): Promise<void> {
+  await closeAnySystemSheet(session, LEFT_OPEN_TIMEOUT_MS);
+  await session.pollOnPage(
+    () => nothingIsHandedOver(session),
+    SYSTEM_TIMEOUT_MS,
+    "the end of the hand-over",
+  );
+}
+
+/** A failed test can leave the app crashed, so it starts again for the next one, and every later spec starts from the library, so the reader is left whatever fails before. */
 async function leaveTheReader(
   session: Session,
   test: FinishedTest,
 ): Promise<void> {
   try {
-    await closeAnySystemSheet(
-      session,
-      hasFailed(test) ? PICKER_TIMEOUT_MS : LEFT_OPEN_TIMEOUT_MS,
-    );
-    await session.pollOnPage(
-      () => nothingIsHandedOver(session),
-      SYSTEM_TIMEOUT_MS,
-      "the end of the hand-over",
-    );
+    await (hasFailed(test)
+      ? session.relaunchApp(relaunchOnSimulator)
+      : endTheHandOver(session));
   } finally {
     try {
       await setScreenshotMode(session, false);
