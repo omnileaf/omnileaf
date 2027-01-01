@@ -79,3 +79,12 @@ test("lifts the bar off the books under it with a menu's ring and shadow on Linu
   expect(lift).not.toBe("none");
   expect(getComputedStyle(toolbar()).boxShadow).toBe(lift);
 });
+
+test("rules the count off with a line as tall as a key cap on Linux", async () => {
+  followCorePlatform("linux");
+  await renderToolbar();
+
+  const rule = toolbar().querySelector(":scope > [aria-hidden=true]");
+
+  expect(rule?.getBoundingClientRect().height).toBe(20);
+});

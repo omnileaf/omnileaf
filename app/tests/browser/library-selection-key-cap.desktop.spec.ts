@@ -36,18 +36,17 @@ async function pickFirstSeries(page: Page): Promise<void> {
   await expect(selectionPill(page)).toBeVisible();
 }
 
-test.describe("the Escape key cap in the library's selection pill", () => {
+test.describe("the key caps in the library's selection pill", () => {
   test.describe("with only touch", () => {
     test.use({ hasTouch: true });
 
-    test("shows no key cap on Cancel", async ({ page }) => {
+    test("shows no key cap", async ({ page }) => {
       await pickFirstSeries(page);
 
       await expect(selectionPill(page).locator("kbd:visible")).toHaveCount(0);
       await expect(
         selectionPill(page).getByRole("button", {
-          name: "Cancel",
-          exact: true,
+          name: "Cancel selecting",
         }),
       ).toBeVisible();
     });
@@ -56,12 +55,13 @@ test.describe("the Escape key cap in the library's selection pill", () => {
   test.describe("with a mouse or trackpad", () => {
     test.use({ hasTouch: false });
 
-    test("shows the Esc key cap on Cancel", async ({ page }) => {
+    test("shows the keys of Select all and Cancel", async ({ page }) => {
       await pickFirstSeries(page);
 
-      await expect(selectionPill(page).locator("kbd:visible")).toHaveText(
+      await expect(selectionPill(page).locator("kbd:visible")).toHaveText([
+        "Ctrl A",
         "Esc",
-      );
+      ]);
     });
   });
 });

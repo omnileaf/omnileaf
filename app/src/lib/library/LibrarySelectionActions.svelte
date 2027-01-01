@@ -1,12 +1,10 @@
 <script lang="ts">
   import { Tag, Trash } from "@lucide/svelte";
   import type { Attachment } from "svelte/attachments";
-  import { MediaQuery } from "svelte/reactivity";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Card } from "#lib/components/ui/card/index.ts";
   import { Icon as MaterialIcon } from "#lib/components/ui/icon/index.ts";
-  import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { tradesWithTabBar } from "#lib/navigation/bar-trade.ts";
   import { DOCKED_BAR, DOCKED_ROW } from "#lib/navigation/tab-bar.ts";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
@@ -16,13 +14,11 @@
   } from "#lib/notices/toast-room.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import {
-    FINE_POINTER_QUERY,
     keepsPhoneForm,
     takePhoneForm,
     WindowWidth,
   } from "#lib/page/breakpoints.ts";
   import { marksPickingBar } from "#lib/page/page-marks.ts";
-  import SelectionToolbar from "#lib/page/SelectionToolbar.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { ANDROID_PICKING } from "#lib/series/phone-picking.ts";
 
@@ -34,9 +30,7 @@
   import { SELECTION_REVEAL_LOOK } from "./selection-reveal.ts";
   import type { LabelsFrom } from "./series-selection";
 
-  const COUNT_ROOM = 999_999;
   const ICON_SIZE = 18;
-  const PILL_ICON_SIZE = 16;
   const ANDROID_ICON_SIZE = 24;
   const ANDROID_ACTION =
     "text-muted transition-control block-native-target inline-native-target not-disabled:active:tint-pressed disabled:text-native-on-tab-disabled disabled:opacity-60";
@@ -44,27 +38,22 @@
   let {
     count,
     reveal,
-    isPill,
     keepsLabels,
     onLabels,
     onMarkRead,
     onDelete,
-    onCancel,
   }: {
     count: number;
     reveal?: Attachment | undefined;
-    isPill: boolean;
     keepsLabels: boolean;
     onLabels: (from: LabelsFrom) => void;
     onMarkRead: () => void;
     onDelete: () => void;
-    onCancel: () => void;
   } = $props();
 
   const phoneForm = takePhoneForm();
   const android = new AndroidPhone();
   const motion = new AndroidMotion("navigation");
-  const hasFinePointer = new MediaQuery(FINE_POINTER_QUERY);
   const FEWEST_ACTIONS_SPREAD = 3;
   const keptActions = $derived(
     selectionActions({ keepsLabels, onLabels, onMarkRead }),
@@ -153,40 +142,6 @@
       {/each}
     </ul>
   </div>
-{:else if isPill}
-  <SelectionToolbar
-    label={m.library_selection_toolbar()}
-    count={m.library_selected_series({ count })}
-    countRoom={m.library_selected_series({ count: COUNT_ROOM })}
-    class={SELECTION_REVEAL_LOOK}
-    {@attach reveal}
-  >
-    {#each actions as { name, icon: Icon, label, act } (name)}
-      <Button
-        type="button"
-        look="bar-icon"
-        class="flex items-center gap-xs px-sm text-small font-medium block-pointer-target"
-        onclick={act}
-      >
-        <Icon size={PILL_ICON_SIZE} aria-hidden="true" />
-        {label}
-      </Button>
-    {/each}
-    <span aria-hidden="true" class="mx-xs self-stretch border-s border-border"
-    ></span>
-    <Button
-      type="button"
-      look="bar-icon"
-      aria-keyshortcuts="Escape"
-      class="flex items-center gap-xs px-sm text-small font-medium block-pointer-target"
-      onclick={onCancel}
-    >
-      {m.library_cancel()}
-      {#if hasFinePointer.current}
-        <Kbd>{m.series_escape_key()}</Kbd>
-      {/if}
-    </Button>
-  </SelectionToolbar>
 {:else}
   <Card
     role="group"

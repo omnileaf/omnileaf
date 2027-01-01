@@ -9,6 +9,8 @@
     label,
     count,
     countRoom,
+    announcesCount = false,
+    besideCount,
     children,
     class: className,
     ...rest
@@ -16,6 +18,8 @@
     label: string;
     count: string;
     countRoom?: string | undefined;
+    announcesCount?: boolean;
+    besideCount?: Snippet;
     children: Snippet;
   } = $props();
 
@@ -32,6 +36,7 @@
   ]}
 >
   <span
+    aria-live={announcesCount ? "polite" : undefined}
     class="relative me-xs rounded-control bg-accent-soft px-sm text-detail font-bold whitespace-nowrap tabular-nums linux:text-small linux:font-semibold desktop:bg-transparent"
   >
     {#if countRoom === undefined}
@@ -45,8 +50,11 @@
       <span class="absolute inset-none truncate px-sm">{count}</span>
     {/if}
   </span>
+  {@render besideCount?.()}
   {#if hasRuleAfterCount}
-    <span aria-hidden="true" class="me-xs self-stretch border-s border-border"
+    <span
+      aria-hidden="true"
+      class="mx-xs self-center border-s border-border block-key"
     ></span>
   {/if}
   {@render children()}

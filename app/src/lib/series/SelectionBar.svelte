@@ -181,7 +181,9 @@
         {/snippet}
       </Tooltip>
     {/if}
-    <span aria-hidden="true" class="mx-xs self-stretch border-s border-border"
+    <span
+      aria-hidden="true"
+      class="mx-xs self-stretch border-s border-border linux:self-center linux:block-key"
     ></span>
     <Tooltip
       label={m.series_clear_selection()}
