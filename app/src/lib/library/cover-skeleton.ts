@@ -27,7 +27,7 @@ const TODAYS_LOOK: CoverSkeletonLook = {
 };
 
 const ANDROID_LOOK: CoverSkeletonLook = {
-  grid: "max-medium:covers-gap-sm! max-medium:covers-row-gap-lg!",
+  grid: "max-medium:covers-gap-sm! max-medium:covers-row-gap-lg! medium:covers-row-gap-lg!",
   tile: "flex flex-col gap-cover-caption medium:gap-sm max-medium:gap-sm",
   cover: "max-medium:rounded-native-cover",
   caption: "flex flex-col max-medium:relative",

@@ -37,8 +37,6 @@ export interface CategoryTabsLook {
   readonly otherTab: string;
   readonly arrow: string;
   readonly arrowFace: string;
-  readonly moreHeading: string;
-  readonly moreRule: string;
   readonly sheet: CategorySheetLook;
 }
 
@@ -70,17 +68,7 @@ const SHARED_LOOK: CategoryTabsLook = {
   arrow:
     "shrink-0 block-touch-target inline-touch-target hover:bg-hover active:bg-pressed",
   arrowFace: "",
-  moreHeading: "px-sm py-xs text-small font-semibold",
-  moreRule: "-mx-xs my-xs border-border",
   sheet: SHARED_SHEET,
-};
-
-const ANDROID_TABLET_LOOK: CategoryTabsLook = {
-  ...SHARED_LOOK,
-  moreHeading:
-    "px-native-menu-item-inline pbs-sm pbe-xs text-caption font-medium text-muted",
-  moreRule:
-    "mx-native-menu-rule-inline my-native-menu-rule-block border-native-menu-rule",
 };
 
 const WINDOWS_LOOK: CategoryTabsLook = {
@@ -134,6 +122,11 @@ const ANDROID_PHONE_LOOK: CategoryTabsLook = {
   },
 };
 
+const ANDROID_WIDE_LOOK: CategoryTabsLook = {
+  ...ANDROID_PHONE_LOOK,
+  row: `-ms-gutter -me-page-end flex items-center ps-lg pe-[calc(var(--spacing-page-end)-var(--spacing-xs))] ${ANDROID_TAB_RULE}`,
+};
+
 const IOS_CAPSULE =
   "text-native-button/native-button font-native-button tracking-native-button";
 
@@ -166,7 +159,7 @@ const IOS_PHONE_LOOK: CategoryTabsLook = {
 };
 
 const WIDE_LOOKS: Partial<Record<Platform, CategoryTabsLook>> = {
-  android: ANDROID_TABLET_LOOK,
+  android: ANDROID_WIDE_LOOK,
   windows: WINDOWS_LOOK,
 };
 

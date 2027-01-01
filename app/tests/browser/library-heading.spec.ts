@@ -21,6 +21,7 @@ import {
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
+import { headingSpill } from "./heading-spill.ts";
 import { foldsIntoMore, openSortAndFilter } from "./library-controls.ts";
 import { listenForPageErrors } from "./page-errors.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
@@ -479,13 +480,37 @@ for (const platform of PLATFORMS) {
 
         const parts = await settledHeading(page, pseudo);
 
-        expect(
-          await headingOf(page).evaluate(
-            (heading) => heading.scrollWidth - heading.clientWidth,
-          ),
-        ).toBe(0);
+        expect(await headingSpill(headingOf(page))).toBe(0);
         expect(await linesOf(title)).toBe(1);
         expect(crowdedParts(parts)).toEqual([]);
+      });
+    }
+
+    for (const { planted, css } of [
+      { planted: "two pixels past", css: "margin-inline-end: -2px" },
+      { planted: "wider than", css: "min-inline-size: 200vw" },
+    ]) {
+      test(`tells a button ${planted} the heading`, async ({
+        page,
+      }, testInfo) => {
+        test.skip(
+          platform === "ios" ||
+            !testInfo.project.name.endsWith(SWEEPING_SCREEN[platform]),
+          "each engine checks a heading that holds its buttons once",
+        );
+        await openAt(page, CROWDED_WIDTH, "off");
+        await expect(countOf(page)).toBeVisible();
+        const heading = headingOf(page);
+        await expect.poll(() => headingSpill(heading)).toBe(0);
+
+        await heading
+          .getByRole("button")
+          .last()
+          .evaluate((button, style) => {
+            button.style.cssText += `;${style}`;
+          }, css);
+
+        await expect.poll(() => headingSpill(heading)).toBeGreaterThan(0);
       });
     }
   });

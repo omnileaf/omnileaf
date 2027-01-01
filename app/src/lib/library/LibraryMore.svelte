@@ -22,8 +22,8 @@
   } from "#lib/components/ui/dropdown-menu/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { takePhoneForm } from "#lib/page/breakpoints.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { IosPhone } from "./ios-phone.svelte.ts";
@@ -39,11 +39,9 @@
     alignOffset: ANDROID_PHONE_END_INSET,
   };
   const platform = currentPlatform();
-  const width = new WindowWidth();
+  const phoneForm = takePhoneForm();
   const ios = new IosPhone();
-  const isAndroidPhone = $derived(
-    phoneOf(platform, width.current) === "android",
-  );
+  const isAndroid = platform === "android";
 
   interface FoldedChoices {
     readonly filtersCount: number;
@@ -75,14 +73,15 @@
         {#snippet child({ props })}
           <Button
             {...props}
+            {...phoneForm}
             look="header-control"
             aria-label={m.library_more()}
             class={[
               "block-native-target inline-native-target hover:tint-hover active:tint-pressed medium:block-touch-target medium:inline-touch-target large:block-touch-target ios:medium:block-native-target ios:medium:inline-native-target desktop-shell:hidden",
-              isAndroidPhone && ANDROID_PHONE_OPEN_MENU_BUTTON,
+              isAndroid && ANDROID_PHONE_OPEN_MENU_BUTTON,
             ]}
           >
-            {#if isAndroidPhone}
+            {#if isAndroid}
               <Icon name="ellipsis" />
             {:else}
               <Ellipsis
@@ -98,12 +97,12 @@
   <DropdownMenuContent
     to="main"
     align="end"
-    {...isAndroidPhone ? UNDER_THE_BUTTON : {}}
-    class="android:max-medium:min-inline-native-library-menu"
+    {...isAndroid ? UNDER_THE_BUTTON : {}}
+    class="android:min-inline-native-library-menu"
   >
     {#if folded !== undefined}
       <DropdownMenuItem onSelect={folded.onSortAndFilter}>
-        {#if platform === "android"}
+        {#if isAndroid}
           <Icon name="list-filter" size={ANDROID_ITEM_ICON_SIZE} />
         {:else}
           <ListFilter size={ITEM_ICON_SIZE} aria-hidden="true" />
@@ -113,7 +112,7 @@
           : m.library_filter_and_sort_filtered({ count: folded.filtersCount })}
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={folded.onViewOptions}>
-        {#if platform === "android"}
+        {#if isAndroid}
           <Icon name="sliders-horizontal" size={ANDROID_ITEM_ICON_SIZE} />
         {:else}
           <SlidersHorizontal size={ITEM_ICON_SIZE} aria-hidden="true" />
@@ -123,7 +122,7 @@
     {/if}
     {#if onSelect !== undefined}
       <DropdownMenuItem {onSelect}>
-        {#if platform === "android"}
+        {#if isAndroid}
           <Icon name="square-check" size={ANDROID_ITEM_ICON_SIZE} />
         {:else}
           <SquareCheck size={ITEM_ICON_SIZE} aria-hidden="true" />
@@ -136,7 +135,7 @@
         void goto(resolve("/(app)/settings/library/tabs"));
       }}
     >
-      {#if platform === "android"}
+      {#if isAndroid}
         <Icon name="pencil" size={ANDROID_ITEM_ICON_SIZE} />
       {:else}
         <Pencil size={ITEM_ICON_SIZE} aria-hidden="true" />
@@ -149,7 +148,7 @@
           void goto(resolve("/(app)/settings/library/tags"));
         }}
       >
-        {#if platform === "android"}
+        {#if isAndroid}
           <Icon name="tags" size={ANDROID_ITEM_ICON_SIZE} />
         {:else}
           <Tags size={ITEM_ICON_SIZE} aria-hidden="true" />
@@ -159,7 +158,7 @@
     {/if}
     <DropdownMenuSeparator />
     <DropdownMenuItem onSelect={openLibrarySettings}>
-      {#if platform === "android"}
+      {#if isAndroid}
         <Icon name="settings" size={ANDROID_ITEM_ICON_SIZE} />
       {:else}
         <Settings size={ITEM_ICON_SIZE} aria-hidden="true" />

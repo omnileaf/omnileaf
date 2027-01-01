@@ -58,7 +58,13 @@ test.describe("an Android phone on its side", () => {
     test(`keeps its rail beside ${path}`, async ({ page }) => {
       await openPage(page, path);
 
-      await expect(page.locator("[data-phone-form]")).toHaveCount(0);
+      await expect(page.locator(":root[data-phone-form]")).toHaveCount(0);
+      const inPhoneForm = page.getByRole("main").locator("[data-phone-form]");
+      if (path === "/") {
+        await expect(inPhoneForm.first()).toBeVisible();
+      } else {
+        await expect(inPhoneForm).toHaveCount(0);
+      }
       const rail = await boxOf(page.getByRole("navigation", { name: "Main" }));
       const { width, height } = viewportOf(page);
       expect(rail.x + rail.width).toBeLessThan(width / 2);

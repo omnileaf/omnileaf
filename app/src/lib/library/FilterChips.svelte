@@ -10,7 +10,9 @@
 
   const platform = currentPlatform();
   const width = new WindowWidth();
-  const phone = $derived(phoneOf(platform, width.current));
+  const phone = $derived(
+    platform === "android" ? platform : phoneOf(platform, width.current),
+  );
   const isNative = $derived(phone === "ios");
   const look = $derived(filterChipLook(phone, platform));
 

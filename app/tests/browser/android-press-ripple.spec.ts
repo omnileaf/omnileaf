@@ -653,12 +653,43 @@ test.describe(
   },
 );
 
-for (const { where, platform, screen } of [
-  {
-    where: "an Android tablet on its side",
-    platform: "android",
-    screen: TABLET_ON_ITS_SIDE,
+test.describe(
+  "pressing a cover or the rail on an Android tablet on its side",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: gridOn("android"), platform: "android" });
+
+    test.beforeEach(async ({ browserName, page }) => {
+      test.skip(browserName !== "chromium", "touches through DevTools");
+      await page.setViewportSize(TABLET_ON_ITS_SIDE);
+    });
+
+    test("spreads the phone's ripple on the cover and none on the rail", async ({
+      page,
+    }) => {
+      const cover = await openTheGrid(page);
+      const session = await pressSession(page);
+
+      await touch(page, session, "touchStart", cover);
+
+      expect(await ripplesOn(cover)).toEqual([
+        `ripple-spread ${String(SPREAD_MS)}ms on ::after`,
+      ]);
+      await cancelTouch(session);
+      const tab = page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link")
+        .last();
+      await touch(page, session, "touchStart", tab);
+
+      expect(await ripplesOn(tab)).toEqual([]);
+      await expect(tab).not.toHaveAttribute("data-ripple");
+      await cancelTouch(session);
+    });
   },
+);
+
+for (const { where, platform, screen } of [
   { where: "an iPhone", platform: "ios", screen: undefined },
   { where: "a desktop", platform: "linux", screen: DESKTOP },
 ] as const) {

@@ -101,7 +101,8 @@ const ANDROID_TILE_TITLE = `max-medium:text-native-tile-title/native-tile-title!
 const ANDROID_COMPACT_TITLE =
   "max-medium:text-native-tab/native-tab max-medium:font-native-tab max-medium:tracking-native-tab";
 
-const ANDROID_GRID = "max-medium:covers-gap-sm! max-medium:covers-row-gap-lg!";
+const ANDROID_GRID =
+  "max-medium:covers-gap-sm! max-medium:covers-row-gap-lg! medium:covers-row-gap-lg!";
 
 const ANDROID_TILE_META = `max-medium:mbs-xs max-medium:text-native-tile-meta/native-tile-meta max-medium:font-native-tile-meta max-medium:tracking-native-tile-meta ${ANDROID_PICKED_CAPTION}`;
 

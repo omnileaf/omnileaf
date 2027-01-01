@@ -25,12 +25,26 @@
   const ICON_SIZE = 16;
   const IOS_BAR_ICON_SIZE = 22;
   const FIELD_ICON_SIZE = 16;
+  const FIELD_LOOKS = {
+    today: {
+      group:
+        "gap-sm border border-input-group-edge bg-input-group px-md text-muted block-shadcn-control",
+      words: "text-small",
+    },
+    android: {
+      group:
+        "gap-md my-xs border-0 bg-android-container-high px-md text-muted shadow-none block-native-button",
+      words: "text-native-row-title/native-row-title tracking-native-row-title",
+    },
+  };
 
   let { platform }: { platform: Platform } = $props();
 
   const width = new WindowWidth();
   const ios = new IosPhone();
   const phone = $derived(phoneOf(platform, width.current));
+  const isAndroid = $derived(platform === "android");
+  const field = $derived(isAndroid ? FIELD_LOOKS.android : FIELD_LOOKS.today);
   const label = $derived(
     phone === "android" ? m.search_open_library() : m.search_open(),
   );
@@ -100,12 +114,12 @@
         : undefined}
       class={[
         "flex items-center justify-center rounded-full transition-control hover:tint-hover active:tint-pressed search-field:hidden",
-        isPhone(platform, width.current)
+        isAndroid || isPhone(platform, width.current)
           ? NATIVE_TOP_BAR.barButton
           : "block-touch-target inline-touch-target",
       ]}
     >
-      {#if phone === "android"}
+      {#if isAndroid}
         <Icon name="search" />
       {:else}
         <Search
@@ -118,16 +132,25 @@
 </Tooltip>
 <InputGroup
   as="label"
-  class="hidden gap-sm rounded-input-group border border-input-group-edge bg-input-group px-md text-muted block-shadcn-control inline-library-search focus-within:border-accent macos:shadow-raised windows:border-be-windows-stroke-strong linux:shadow-raised in-toolbar:inline-library-search-toolbar search-field:flex"
+  class={[
+    "hidden rounded-input-group inline-library-search focus-within:border-accent macos:shadow-raised windows:border-be-windows-stroke-strong linux:shadow-raised in-toolbar:inline-library-search-toolbar search-field:flex",
+    field.group,
+  ]}
 >
-  <Search size={FIELD_ICON_SIZE} aria-hidden="true" class="shrink-0" />
+  {#if isAndroid}
+    <Icon name="search" class="shrink-0 text-foreground" />
+  {:else}
+    <Search size={FIELD_ICON_SIZE} aria-hidden="true" class="shrink-0" />
+  {/if}
   <Input
     type="search"
     aria-label={m.search_field()}
     placeholder={m.search_field()}
     maxlength={SEARCH_MAX_CHARS}
-    class="no-search-cancel text-small text-foreground"
+    class={["no-search-cancel text-foreground", field.words]}
     oninput={openSearch}
   />
-  <Kbd aria-hidden="true">{searchShortcutLabel(platform)}</Kbd>
+  {#if !isAndroid}
+    <Kbd aria-hidden="true">{searchShortcutLabel(platform)}</Kbd>
+  {/if}
 </InputGroup>

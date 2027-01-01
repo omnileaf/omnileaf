@@ -525,13 +525,21 @@ describe("on an Android phone", () => {
   });
 });
 
+test("draws no thumb at rest on an Android tablet", async () => {
+  const { handle } = await thumbOn("android", TABLET);
+
+  expect({
+    drawn: drawn(handle),
+    takes: takesTouchAtItsPlace(handle),
+  }).toEqual({ drawn: 0, takes: false });
+});
+
 describe("elsewhere", () => {
   afterEach(() => {
     delete document.documentElement.dataset.platform;
   });
 
   for (const [platform, size, where] of [
-    ["android", TABLET, "an Android tablet"],
     ["ios", PHONE, "an iPhone"],
     ["windows", TABLET, "a desktop"],
   ] as const) {
@@ -580,7 +588,7 @@ const HELD_THUMBS = [
     "android",
     TABLET,
     "an Android tablet",
-    { edgeGap: 2, grabGap: 2, bubbleGap: 26, letter: "24px/32px" },
+    { edgeGap: 4, grabGap: 0, bubbleGap: 24, letter: "28px/36px" },
   ],
   [
     "ios",

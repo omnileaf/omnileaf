@@ -28,6 +28,7 @@ import { isTabletSized } from "./reading-settings-tabs.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { foundByTitle } from "./found-series.ts";
+import { headingSpill } from "./heading-spill.ts";
 import { goToReturningStep, RETURNING_STEPS } from "./first-launch-steps.ts";
 import { sampleLibraryOn } from "./screens.ts";
 
@@ -136,13 +137,6 @@ function linkFits(page: Page): Promise<{ spills: boolean; height: number }[]> {
         height: link.getBoundingClientRect().height,
       })),
     );
-}
-
-function headingSpill(page: Page): Promise<number> {
-  return page
-    .locator("main header")
-    .first()
-    .evaluate((heading) => heading.scrollWidth - heading.clientWidth);
 }
 
 function textSpillingDown(page: Page): Promise<string[]> {
@@ -345,9 +339,10 @@ for (const platform of PLATFORMS) {
                 await page.setViewportSize({ width, height: LIBRARY_HEIGHT });
 
                 await expectNothingSpills(page, `at ${String(width)}px`);
-                expect(await headingSpill(page), `at ${String(width)}px`).toBe(
-                  0,
-                );
+                expect(
+                  await headingSpill(page.locator("main header").first()),
+                  `at ${String(width)}px`,
+                ).toBe(0);
               }
             });
           });

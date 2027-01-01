@@ -4,6 +4,7 @@
     type CoversPerRow,
     DEFAULT_LIBRARY_VIEW,
   } from "#lib/ipc/bindings.ts";
+  import { takePhoneForm } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -25,11 +26,16 @@
     showsProgress?: boolean;
   } = $props();
 
+  const windowPhone = new AndroidPhone();
+  const phoneForm = takePhoneForm();
   const androidPhone = new AndroidPhone();
-  const drawn = $derived(
-    coversPerRowDrawn(coversPerRow, androidPhone.isTablet),
+  const drawn = $derived(coversPerRowDrawn(coversPerRow, windowPhone.isTablet));
+  const gridLook = $derived(coverLook(coversPerRow));
+  const look = $derived(
+    androidPhone.isTablet
+      ? coverLook(DEFAULT_LIBRARY_VIEW.coversPerRow)
+      : gridLook,
   );
-  const look = $derived(coverLook(coversPerRow));
   const captions = coverSkeletonLook(currentPlatform());
   const tile = coverTileLook(currentPlatform());
   const style = $derived(
@@ -47,11 +53,11 @@
   role="status"
   aria-busy="true"
   aria-label={m.library_loading()}
-  class={["grid grid-cols-covers-per-row", look.gap, captions.grid]}
+  class={["grid grid-cols-covers-per-row", gridLook.gap, captions.grid]}
   {style}
 >
   {#each { length: count }, index (index)}
-    <div class={captions.tile}>
+    <div class={captions.tile} {...phoneForm}>
       <Skeleton class={["aspect-cover rounded-cover", captions.cover]} />
       <div class={[captions.caption, showsProgress && captions.progressRoom]}>
         {#if captions.holdsLoadedCaption}

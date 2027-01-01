@@ -143,19 +143,34 @@ test.each(Object.keys(OPEN_TINT) as OpenTintMode[])(
   },
 );
 
-test.each([
-  ["an iPhone", "ios", PHONE],
-  ["an Android tablet", "android", TABLET],
-] as const)(
-  "leaves the open More button untinted on %s",
-  async (_, platform, size) => {
-    followCorePlatform(platform);
-    await page.viewport(size.width, size.height);
-    await render(LibraryMore, { keepsLabels: true, onSelect: () => undefined });
-    const closed = openMoreLook();
-    await page.getByRole("button", { name: "More for the library" }).click();
-    await expect.element(page.getByRole("menu")).toBeVisible();
+async function closedThenOpenOn(
+  platform: "android" | "ios",
+  size: { readonly width: number; readonly height: number },
+) {
+  followCorePlatform(platform);
+  await page.viewport(size.width, size.height);
+  await render(LibraryMore, { keepsLabels: true, onSelect: () => undefined });
+  const closed = openMoreLook();
+  await page.getByRole("button", { name: "More for the library" }).click();
+  await expect.element(page.getByRole("menu")).toBeVisible();
+  return closed;
+}
 
-    expect(openMoreLook()).toEqual(closed);
-  },
-);
+test("leaves the open More button untinted on an iPhone", async () => {
+  const closed = await closedThenOpenOn("ios", PHONE);
+
+  expect(openMoreLook()).toEqual(closed);
+});
+
+test("rounds and tints the open More button on an Android tablet as on the phone", async () => {
+  document.documentElement.dataset.theme = "light";
+  await closedThenOpenOn("android", TABLET);
+  const tint = OPEN_TINT["light/none"];
+
+  await expect.poll(openMoreLook).toEqual({
+    radius: ANDROID_OPEN_RADIUS,
+    fill: "rgba(0, 0, 0, 0)",
+    layer: `linear-gradient(${tint}, ${tint})`,
+  });
+  delete document.documentElement.dataset.theme;
+});

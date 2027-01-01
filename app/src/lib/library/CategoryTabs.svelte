@@ -20,7 +20,7 @@
   } from "#lib/components/ui/dropdown-menu/index.ts";
   import LibraryGlyph from "#lib/navigation/LibraryGlyph.svelte";
   import { phoneAction } from "#lib/page/action-group.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { takePhoneForm, WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { stepIntoView } from "#lib/page/step-into-view.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -62,10 +62,12 @@
   const animations = getAnimationsSetting();
   const motion = new AndroidMotion("navigation");
   const line = new TabLine();
+  const windowWidth = new WindowWidth();
+  const phoneForm = takePhoneForm();
   const width = new WindowWidth();
   const isWide = $derived(width.current !== "compact");
   const onPhone = $derived(isPhone(platform, width.current));
-  const look = $derived(categoryTabsLook(platform, width.current));
+  const look = $derived(categoryTabsLook(platform, windowWidth.current));
   const editPhone = $derived(phoneAction(platform, width.current, "other"));
   const newPhone = $derived.by(() => {
     const action = phoneAction(platform, width.current, "main");
@@ -201,7 +203,7 @@
   }
 </script>
 
-<div class={look.row}>
+<div class={look.row} {...phoneForm}>
   <div
     bind:this={strip}
     role="tablist"
@@ -251,7 +253,7 @@
       </DropdownMenuTrigger>
       <DropdownMenuContent to="main" align="end" class="min-inline-book-menu">
         {#if tucked.length > 0}
-          <p class={look.moreHeading}>
+          <p class="px-sm py-xs text-small font-semibold">
             {m.library_more_categories()}
           </p>
           <DropdownMenuRadioGroup value={chosen} onValueChange={onChoose}>
@@ -261,7 +263,7 @@
               </DropdownMenuRadioItem>
             {/each}
           </DropdownMenuRadioGroup>
-          <hr class={look.moreRule} />
+          <hr class="-mx-xs my-xs border-border" />
         {/if}
         <DropdownMenuItem onSelect={openSettings}>
           <Pencil size={ICON_SIZE} aria-hidden="true" />

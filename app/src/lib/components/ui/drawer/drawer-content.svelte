@@ -17,7 +17,7 @@
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import {
     isPhoneOnItsSide as isTurnedPhone,
-    ownFormMark,
+    heldFormMark,
     WindowWidth,
   } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
@@ -128,7 +128,7 @@
     "flex shrink-0 touch-none items-start justify-center self-center pbs-sm select-none block-native-target inline-native-target focus-visible:focus-ring focus-visible:-outline-offset-2";
 
   const platform = currentPlatform();
-  const ownForm = ownFormMark();
+  const heldForm = heldFormMark();
   const width = new WindowWidth();
   const eitherWay = new AndroidPhoneEitherWay();
   const isPhoneOnItsSide = $derived(keepsPhoneForm && eitherWay.isOnItsSide);
@@ -433,7 +433,7 @@
 
 <DialogPrimitive.Portal {to}>
   <DialogPrimitive.Overlay
-    {...ownForm}
+    {...heldForm}
     data-moves-with={movingGroup}
     class={cn(
       "fixed inset-none z-dialog bg-scrim",
@@ -452,7 +452,7 @@
   />
   <DialogPrimitive.Content
     bind:ref
-    {...ownForm}
+    {...heldForm}
     data-ground={ground === "grouped" ? "grouped" : undefined}
     {@attach resolveFirstStyle}
     {@attach countsAsOpenModal}

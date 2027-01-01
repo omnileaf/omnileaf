@@ -18,21 +18,11 @@ const TabsWithAppContext = WithAppContext<ComponentProps<typeof CategoryTabs>>;
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
-  delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
 });
 
-function insetOf(element: Element, menu: Element): number {
-  const words = document.createRange();
-  words.selectNodeContents(element);
-  return Math.round(
-    words.getBoundingClientRect().left - menu.getBoundingClientRect().left,
-  );
-}
-
-test("heads and rules an Android tablet's categories menu at the menu's own inset", async () => {
-  await page.viewport(820, 1180);
-  document.documentElement.dataset.theme = "light";
+async function tabsAt(width: number, height: number): Promise<void> {
+  await page.viewport(width, height);
   followCorePlatform("android");
   await render(TabsWithAppContext, {
     screenshotMode: screenshotModeTurned("off"),
@@ -50,20 +40,20 @@ test("heads and rules an Android tablet's categories menu at the menu's own inse
       onChoose: () => undefined,
     },
   });
-  await page.getByRole("button", { name: "More categories" }).click();
-  const opened = page.getByRole("menu");
-  await expect.element(opened).toBeVisible();
-  const menu = opened.element();
-  const heading = menu.querySelector("p");
-  const rule = menu.querySelector("hr, [role=separator]");
-  if (heading === null || rule === null) {
-    throw new Error("the categories menu drew no heading or rule");
-  }
+}
 
-  expect(insetOf(heading, menu)).toBe(16);
-  expect(getComputedStyle(heading).fontSize).toBe("12px");
-  expect(Math.round(rule.getBoundingClientRect().left)).toBe(
-    Math.round(menu.getBoundingClientRect().left) + 16,
-  );
-  expect(getComputedStyle(rule).borderTopColor).toBe("rgb(171, 180, 172)");
-});
+test.each([
+  { held: "upright", width: 820, height: 1180 },
+  { held: "sideways", width: 1280, height: 800 },
+])(
+  "lists every category in the phone's sheet on a tablet held $held",
+  async ({ width, height }) => {
+    await tabsAt(width, height);
+
+    await page.getByRole("button", { name: "Every category" }).click();
+
+    const sheet = page.getByRole("dialog", { name: "Categories" });
+    await expect.element(sheet).toBeVisible();
+    expect(sheet.getByRole("radio").elements()).toHaveLength(MORE_THAN_FIT);
+  },
+);

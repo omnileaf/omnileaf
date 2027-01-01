@@ -27,6 +27,7 @@ const LARGE = 1.5;
 const LARGE_TOGETHER = { app: 1.15, android: 1.3 } as const;
 const MANY_SERIES = 120;
 const CUT_OFF = 40;
+const ONE_PIXEL = 1;
 const PICKED = ["Sample Series 0002", "Sample Series 0004"];
 const MOST_COVERS: LibraryView["coversPerRow"] = {
   phone: COVERS_PER_ROW.phone.most,
@@ -211,10 +212,13 @@ test.describe(
           const first = await firstInView(page);
           await cutOffAtTheTop(page, first);
           await settle(page.locator("main"));
+          const stood = await topOf(first);
 
           await setAndroidFontSize(page, LARGE);
           await settle(page.locator("main"));
-          expect(Math.round(await topOf(first))).toBe(-CUT_OFF);
+          expect(Math.abs((await topOf(first)) - stood)).toBeLessThan(
+            ONE_PIXEL,
+          );
           await setAndroidFontSize(page, 1);
           await settle(page.locator("main"));
 
