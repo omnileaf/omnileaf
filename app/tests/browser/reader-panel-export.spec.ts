@@ -51,6 +51,8 @@ import { devToolsFinger } from "./touch-finger.ts";
 type Preview = Awaited<ReturnType<FakeBackend["previewPanelExport"]>>;
 type Outcome = Awaited<ReturnType<FakeBackend["savePanelExport"]>>;
 
+/** The iPhone waits with the system's own spokes, every other look with a ring. */
+const WAITING = "[data-slot=spinner], [data-slot=activity-indicator]";
 const ALL_BOOKS = "omnileaf.readerSettings.all";
 const commandKey = (platform: Platform | undefined): string =>
   platform === "ios" ? "Meta" : "Control";
@@ -1505,14 +1507,14 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     await reviewCrop.click();
 
     await expect(reviewCrop).toHaveAttribute("aria-busy", "true");
-    await expect(reviewCrop.locator("[data-slot=spinner]")).toBeVisible();
+    await expect(reviewCrop.locator(WAITING)).toBeVisible();
     await reviewCrop.click({ force: true });
     prepared.resolve(READY);
     const save = deliveryButton(reviewDialog(page), "Save");
     await save.click();
 
     await expect(save).toHaveAttribute("aria-busy", "true");
-    await expect(save.locator("[data-slot=spinner]")).toBeVisible();
+    await expect(save.locator(WAITING)).toBeVisible();
     await save.click({ force: true });
     saved.resolve("saved");
     await expect(savedNotice(page)).toBeVisible();
