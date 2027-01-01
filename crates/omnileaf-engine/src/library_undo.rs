@@ -226,7 +226,8 @@ impl RecentUndo {
                     if let Some(replay) = replay {
                         return Ok(Ok(DetailSave::Replay(replay)));
                     }
-                    let written = writer.edit_series_undoable(series.0, edits.stored(), &fields)?;
+                    let written =
+                        writer.edit_series_undoable(series.0, edits.stored(), &fields, None)?;
                     Ok(
                         written.map_or(Err(LibraryError::SeriesNotFound { id: series }), |undo| {
                             Ok(DetailSave::Written((!undo.is_empty()).then_some(undo)))

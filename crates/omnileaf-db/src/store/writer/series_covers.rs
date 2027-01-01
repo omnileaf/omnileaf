@@ -1,11 +1,12 @@
-use omnileaf_sync_proto::{ChosenCover, MergeClass, SeriesId, Value};
+use omnileaf_sync_proto::{BookId, ChosenCover, MergeClass, SeriesId, Value};
 
 use super::Writer;
 use crate::{
     Error,
+    catalog::book_to_read,
     store::{
         key::{Key, SeriesEditKey},
-        series_cover::{self, CoverOrigin, CoverPicture},
+        series_cover::{self, CoverOrigin, CoverPicture, SeriesCoverChange},
     },
 };
 
@@ -29,6 +30,30 @@ impl Writer<'_> {
     #[tracing::instrument(skip_all, fields(%series))]
     pub fn use_original_cover(&mut self, series: SeriesId) -> Result<(), Error> {
         self.write_cover(series, &Value::Null)
+    }
+
+    pub(super) fn change_series_cover(
+        &mut self,
+        series: SeriesId,
+        change: &SeriesCoverChange,
+    ) -> Result<(), Error> {
+        match change {
+            SeriesCoverChange::Original => self.use_original_cover(series),
+            SeriesCoverChange::Chosen(origin, picture) => {
+                self.choose_series_cover(series, *origin, picture)
+            }
+        }
+    }
+
+    /// Whether a page listed of a book of the series is still that page, its file being the one it was listed from.
+    pub fn still_holds_page(
+        &self,
+        series: SeriesId,
+        book: BookId,
+        rev: u32,
+    ) -> Result<bool, Error> {
+        Ok(book_to_read(self.connection, book)?
+            .is_some_and(|found| found.series == series && found.rev == rev))
     }
 
     /// Writes nothing over a cover that reads the same, which may hold items only a later version knows.

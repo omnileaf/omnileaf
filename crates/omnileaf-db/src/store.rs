@@ -24,7 +24,9 @@ use omnileaf_sync_proto::{BookId, ProfileId};
 pub use reading_state::{ReadingState, reading_state};
 use rusqlite::{Connection, Transaction};
 use series_carry::{copies_with_books, series_still_lacking};
-pub use series_cover::{CoverOrigin, CoverPicture, cover_picture, keeps_cover_picture};
+pub use series_cover::{
+    CoverOrigin, CoverPicture, SeriesCoverChange, cover_picture, keeps_cover_picture,
+};
 pub use series_edit::{EditedPerson, SeriesEdits, series_edits};
 pub use session::{Continuity, SessionPlace};
 pub(crate) use tag_versions::{metadata_tag_version, personal_tag_version};

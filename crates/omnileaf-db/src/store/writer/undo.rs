@@ -13,6 +13,7 @@ use crate::{
         key::{BookmarkKey, Key, LabelKey, LatestKey, SeriesEditKey},
         read_inheritance,
         register::{self, StoredRegister},
+        series_cover::{self, CoverPicture, SeriesCoverChange},
         series_edit::SeriesEdits,
     },
 };
@@ -22,6 +23,8 @@ pub struct LibraryUndo {
     profile: ProfileId,
     fields: BTreeMap<Key, WrittenField>,
     kind: UndoKind,
+    /// The picture shown before the cover was changed, which the library let go of with the change.
+    cover_before: Option<CoverPicture>,
 }
 
 #[derive(Clone)]
@@ -175,16 +178,34 @@ impl Writer<'_> {
         series: SeriesId,
         edits: SeriesEdits,
         fields: &[SeriesEditKey],
+        cover: Option<&SeriesCoverChange>,
     ) -> Result<Option<LibraryUndo>, Error> {
         if !self.holds_series_books(series)? {
             return Ok(None);
         }
+        let cover_before = match cover {
+            Some(_) => series_cover::shown(self.connection, series)?,
+            None => None,
+        };
         let ((), written) = self.capture(|writer| {
-            writer.edit_series_fields(series, edits, |key| fields.contains(&key))
+            writer.edit_series_fields(series, edits, |key| fields.contains(&key))?;
+            cover.map_or(Ok(()), |change| writer.change_series_cover(series, change))
         })?;
-        Ok(Some(
-            self.undo_with(written, UndoKind::SeriesDetails(series)),
-        ))
+        let cover = Key::from(SeriesEditKey::Cover(series));
+        let cover_before = cover_before.filter(|_| written.contains_key(&cover));
+        Ok(Some(LibraryUndo {
+            cover_before,
+            ..self.undo_with(written, UndoKind::SeriesDetails(series))
+        }))
+    }
+
+    #[tracing::instrument(skip_all, fields(%series))]
+    pub fn change_series_cover_undoable(
+        &mut self,
+        series: SeriesId,
+        change: &SeriesCoverChange,
+    ) -> Result<Option<LibraryUndo>, Error> {
+        self.edit_series_undoable(series, SeriesEdits::default(), &[], Some(change))
     }
 
     fn holds_series_books(&self, series: SeriesId) -> Result<bool, Error> {
@@ -248,6 +269,7 @@ impl Writer<'_> {
             profile: self.local.profile(),
             fields,
             kind,
+            cover_before: None,
         }
     }
 
@@ -331,9 +353,14 @@ impl Writer<'_> {
                 Ok(RestoredChange::Restored)
             });
         }
-        for (&key, field) in &undo.fields {
-            self.put_back(key, field)?;
-        }
+        self.guarded(|writer| {
+            if let Some(picture) = &undo.cover_before {
+                series_cover::keep(writer.connection, picture)?;
+            }
+            undo.fields
+                .iter()
+                .try_for_each(|(&key, field)| writer.put_back(key, field))
+        })?;
         Ok(RestoredChange::Restored)
     }
 
