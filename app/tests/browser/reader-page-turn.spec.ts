@@ -403,6 +403,19 @@ async function finishSlides(page: Page): Promise<void> {
   });
 }
 
+/** Waits for a whole turn, as its slide starts only once the page coming in is decoded or couldn't be shown. */
+async function expectTurnOver(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page
+        .locator('[data-turns="0"]')
+        .evaluateAll((shown) =>
+          shown.map((cell) => (cell as HTMLElement).style.translate),
+        ),
+    )
+    .toEqual([""]);
+}
+
 function expectBeside(
   [shown, other]: readonly PagePlace[],
   side: Side,
@@ -1248,7 +1261,7 @@ test.describe(
     async function turnOntoFailedPage(page: Page): Promise<void> {
       await page.keyboard.press("ArrowLeft");
       await expectOnPage(page, FAILED_PAGE);
-      await finishSlides(page);
+      await expectTurnOver(page);
       await expect(problemSaid(page)).toBeVisible();
     }
 
