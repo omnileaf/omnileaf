@@ -188,6 +188,68 @@ describe("the field being typed in", () => {
   });
 });
 
+describe("a field taller than the room over the keyboard", () => {
+  const ROOM = 200;
+  const ABOVE = 1000;
+  const LINE = 20;
+  let list: HTMLElement;
+  let field: HTMLTextAreaElement;
+
+  beforeEach(() => {
+    list = document.createElement("div");
+    list.style.cssText = `position: relative; block-size: ${String(ROOM)}px; overflow-y: auto`;
+    const before = document.createElement("div");
+    before.style.blockSize = `${String(ABOVE)}px`;
+    field = document.createElement("textarea");
+    field.style.cssText = `display: block; box-sizing: border-box; border: 0; padding: 0; block-size: 800px; line-height: ${String(LINE)}px; resize: none`;
+    field.value = Array.from({ length: 40 }, () => "Line").join("\n");
+    field.setSelectionRange(field.value.length, field.value.length);
+    list.append(before, field);
+    document.body.append(list);
+  });
+
+  afterEach(() => {
+    list.remove();
+  });
+
+  test("shows the line the caret is in as the keyboard opens", () => {
+    const viewport = new FakeViewport(root.clientHeight);
+    const stop = showWhatIsTyped(viewport, root);
+    list.scrollTop = ABOVE;
+    field.focus({ preventScroll: true });
+
+    viewport.moveTo(root.clientHeight - 335, 0);
+    stop();
+
+    expect(list.scrollTop).toBe(ABOVE + 40 * LINE - ROOM);
+  });
+
+  test("stays under the finger that taps it over an open keyboard, which has yet to place the caret", () => {
+    const stop = showWhatIsTyped(
+      new FakeViewport(root.clientHeight - 335),
+      root,
+    );
+    list.scrollTop = ABOVE;
+
+    field.focus({ preventScroll: true });
+    stop();
+
+    expect(list.scrollTop).toBe(ABOVE);
+  });
+
+  test("shows the line the caret is in when it gets the focus from out of sight", () => {
+    const stop = showWhatIsTyped(
+      new FakeViewport(root.clientHeight - 335),
+      root,
+    );
+
+    field.focus({ preventScroll: true });
+    stop();
+
+    expect(list.scrollTop).toBe(ABOVE + 40 * LINE - ROOM);
+  });
+});
+
 test("leaves the inset alone while the keyboard stays where it was", () => {
   const viewport = new FakeViewport(root.clientHeight - 336);
   const stop = followKeyboard(viewport, root);

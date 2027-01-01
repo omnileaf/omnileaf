@@ -198,6 +198,59 @@ test.describe("Edit details on an iPhone", () => {
   });
 });
 
+const LONG_SUMMARY =
+  "A lighthouse keeper’s apprentice counts the boats. ".repeat(40);
+
+test.describe("a summary longer than the keyboard leaves room for on an iPhone", () => {
+  test.use({
+    backend: {
+      ...BACKEND,
+      seriesDetails: () => ({
+        ...DETAILS,
+        summary: { fromFile: LONG_SUMMARY, source: "folderName", edited: null },
+      }),
+    },
+  });
+
+  for (const { where, share } of [
+    { where: "in its middle", share: 0.6 },
+    { where: "at its end", share: 1 },
+  ]) {
+    test(`shows the line being typed in ${where} before a letter is typed @native`, async ({
+      page,
+    }) => {
+      const sheet = await openDetails(page);
+      const summary = sheet.getByRole("textbox", { name: "Summary" });
+      const caret = Math.round(LONG_SUMMARY.length * share);
+      await summary.evaluate((field: HTMLTextAreaElement, at) => {
+        field.focus({ preventScroll: true });
+        field.setSelectionRange(at, at);
+      }, caret);
+      expect((await boxOf(summary)).height).toBeGreaterThan(IN_SIGHT);
+      const scrolled = (): Promise<number> =>
+        summary.evaluate((field) => {
+          let top = 0;
+          for (
+            let holder = field.parentElement;
+            holder !== null;
+            holder = holder.parentElement
+          ) {
+            top += holder.scrollTop;
+          }
+          return top;
+        });
+      const before = await scrolled();
+
+      await showKeyboard(page, KEYBOARD);
+      const shown = await scrolled();
+      await page.keyboard.type("x");
+
+      expect(shown).toBeGreaterThan(before);
+      expect(Math.abs((await scrolled()) - shown)).toBeLessThan(12);
+    });
+  }
+});
+
 const SMALL_IPHONE = { width: 375, height: 667 };
 
 const QUESTIONS = [

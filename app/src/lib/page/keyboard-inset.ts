@@ -4,6 +4,7 @@ import { on } from "svelte/events";
 import { isZoomedIn } from "#lib/reader/reader-zoom.ts";
 
 import { isIphone } from "./breakpoints";
+import { showCaretLine } from "./caret-line";
 import { TYPED_FIELDS } from "./typed-fields";
 
 interface Viewport extends EventTarget {
@@ -57,24 +58,41 @@ export function followKeyboard(
   };
 }
 
-/** Scrolls the field being typed in over the keyboard within whatever holds it, as the keyboard opens or grows and as one goes on to another field. */
+function isOutOfSight(field: Element, viewport: Viewport): boolean {
+  const { top, bottom } = field.getBoundingClientRect();
+  return bottom <= 0 || top >= viewport.height;
+}
+
+/** Scrolls the field being typed in over the keyboard within whatever holds it, as the keyboard opens or grows and as one goes on to another field, down to the caret's line in a field too tall to be seen whole. */
 export function showWhatIsTyped(
   viewport: Viewport,
   root: HTMLElement,
 ): () => void {
-  const show = (): void => {
+  const show = (isCaretPlaced: boolean): void => {
     const field = document.activeElement;
     if (
-      keyboardOver(viewport, root) > 0 &&
-      field?.matches(TYPED_FIELDS) === true
+      keyboardOver(viewport, root) === 0 ||
+      field?.matches(TYPED_FIELDS) !== true
     ) {
-      field.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    const showsCaret = isCaretPlaced || isOutOfSight(field, viewport);
+    field.scrollIntoView({ block: "nearest" });
+    if (showsCaret && field instanceof HTMLTextAreaElement) {
+      showCaretLine(field);
     }
   };
-  viewport.addEventListener("resize", show);
-  const stopFollowingFocus = on(document, "focusin", show);
+  const followKeyboardHeight = (): void => {
+    show(true);
+  };
+  /** A tap places the caret only after the focus, and only in a field in sight. */
+  const followFocus = (): void => {
+    show(false);
+  };
+  viewport.addEventListener("resize", followKeyboardHeight);
+  const stopFollowingFocus = on(document, "focusin", followFocus);
   return () => {
-    viewport.removeEventListener("resize", show);
+    viewport.removeEventListener("resize", followKeyboardHeight);
     stopFollowingFocus();
   };
 }
