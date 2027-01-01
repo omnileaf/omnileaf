@@ -322,14 +322,23 @@ function keepsFieldInSight({ what, open }: Typing): void {
       .poll(async () => {
         const { y, height } = await boxOf(field);
         const sheet = page.getByRole("dialog");
-        const top = (await sheet.count()) === 0 ? 0 : (await boxOf(sheet)).y;
+        const isInASheet = (await sheet.count()) > 0;
+        const top = isInASheet ? (await boxOf(sheet)).y : 0;
         return {
+          isSheetsTopScrolledAway:
+            isInASheet &&
+            (await sheet.evaluate((element) => element.scrollTop)) > 0,
           isAbove: y < Math.max(0, top),
           isBelow: y + height > IN_SIGHT,
           isSheetCutOff: top < 0,
         };
       })
-      .toEqual({ isAbove: false, isBelow: false, isSheetCutOff: false });
+      .toEqual({
+        isSheetsTopScrolledAway: false,
+        isAbove: false,
+        isBelow: false,
+        isSheetCutOff: false,
+      });
   });
 }
 
