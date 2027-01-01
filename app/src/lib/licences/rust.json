@@ -3959,6 +3959,14 @@
     },
     {
       "name": "windows-sys",
+      "version": "0.52.0",
+      "licence": "MIT OR Apache-2.0",
+      "texts": [
+        7
+      ]
+    },
+    {
+      "name": "windows-sys",
       "version": "0.59.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
@@ -4127,7 +4135,7 @@
     },
     {
       "name": "zbus",
-      "version": "5.19.2",
+      "version": "5.19.3",
       "licence": "MIT",
       "texts": [
         103
@@ -4135,7 +4143,7 @@
     },
     {
       "name": "zbus",
-      "version": "6.10.0",
+      "version": "6.12.0",
       "licence": "MIT",
       "texts": [
         103
@@ -4143,7 +4151,7 @@
     },
     {
       "name": "zbus_macros",
-      "version": "5.19.2",
+      "version": "5.19.3",
       "licence": "MIT",
       "texts": [
         103
@@ -4151,7 +4159,7 @@
     },
     {
       "name": "zbus_macros",
-      "version": "6.11.0",
+      "version": "6.12.0",
       "licence": "MIT",
       "texts": [
         103
@@ -4167,7 +4175,7 @@
     },
     {
       "name": "zbus_utils",
-      "version": "6.2.1",
+      "version": "6.3.0",
       "licence": "MIT",
       "texts": [
         103
@@ -4271,7 +4279,7 @@
     },
     {
       "name": "zocket",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "licence": "MIT",
       "texts": [
         105
