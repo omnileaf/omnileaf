@@ -14,7 +14,7 @@ function grown({ least, perScale }: typeof PAGES, textScale: number): number {
   return Math.max(least, perScale * textScale);
 }
 
-/** Which of a narrow Android table's columns go under the book's name, so the name keeps room however large the text is. */
+/** Which of a narrow tablet table's columns go under the book's name, so the name keeps room however large the text is. */
 export function foldedColumns(
   tableWidth: number,
   textScale: number,

@@ -84,11 +84,11 @@
 
   const platform = currentPlatform();
   const marksNotConnected = marksBooksNotConnected(platform);
-  const isAndroid = platform === "android";
+  const growsWithText = platform === "android" || platform === "ios";
   const textScale = new TextScale();
   let tableWidth: number | undefined = $state();
   const folded = $derived(
-    isAndroid && tableWidth !== undefined
+    growsWithText && tableWidth !== undefined
       ? foldedColumns(tableWidth, textScale.shown)
       : { dates: false, pages: false },
   );
@@ -107,9 +107,9 @@
     };
   };
 
-  /** Android zooms the words alone, so its columns widen with them. */
+  /** A touch screen's text size changes the words alone, so its columns widen with them. */
   function columnLook(fixed: string, withTheText: string): string {
-    return isAndroid ? withTheText : fixed;
+    return growsWithText ? withTheText : fixed;
   }
 
   const foundBook = foundBookReturn();
@@ -163,7 +163,7 @@
     onkeydown={openMenuFromRowKeys}
   >
     <Card
-      {@attach isAndroid ? followsWidth : undefined}
+      {@attach growsWithText ? followsWidth : undefined}
       class={[
         "relative overflow-hidden px-sm shadow-card-rest macos:rounded-none macos:border-0 macos:bg-transparent macos:px-none macos:shadow-none",
         WINDOWS_CARD_PLATE,

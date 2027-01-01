@@ -1550,6 +1550,7 @@
     --spacing-checkbox: 1.375rem;
     --radius-checkbox: 9999px;
     --spacing-shadcn-button: var(--spacing-touch-target);
+    --spacing-series-search: calc(13.75rem * var(--shown-text-scale));
   }
 
   @variant macos {
