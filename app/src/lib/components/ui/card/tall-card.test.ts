@@ -8,6 +8,8 @@ import "../../../../app.css";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { blurredLayers } from "../../../../../tests/components/blurred-shadows";
+
 import { TallCard } from "./index.ts";
 
 const TALL_ROWS = 40;
@@ -39,15 +41,6 @@ async function drawn(platform: Platform, rows: number): Promise<Element> {
     children: words,
   });
   return screen.getByRole("group", { name: "Books" }).element();
-}
-
-function blurredLayers(
-  element: Element,
-  part?: "::before" | "::after",
-): string[] {
-  return getComputedStyle(element, part)
-    .boxShadow.split(/,\s*(?=rgb|oklab|color)/u)
-    .filter((layer) => /px \d+px [1-9]\d*px -?\d+px$/u.test(layer));
 }
 
 test("draws no shadow as tall as the list on linux, only at its two short ends", async () => {
