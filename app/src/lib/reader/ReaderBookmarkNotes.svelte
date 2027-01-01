@@ -15,7 +15,7 @@
     bookmarkNoteText,
   } from "./bookmark-note-drafts.svelte.ts";
   import { AskedImages } from "./asked-images.svelte.ts";
-  import { bookmarkNotesLook } from "./bookmark-notes-look.ts";
+  import { bookmarkNotesLook, IPAD_NOTES_LOOK } from "./bookmark-notes-look.ts";
   import { thumbnailLoads } from "./image-loads.svelte.ts";
   import type { BookmarkNotes } from "./reader-bookmarks.svelte.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
@@ -44,7 +44,9 @@
   const id = $props.id();
   const chrome = getReaderChrome();
   const look = $derived(
-    bookmarkNotesLook(chrome.platform, chrome.settingsWidth),
+    chrome.isOnIpad
+      ? IPAD_NOTES_LOOK
+      : bookmarkNotesLook(chrome.platform, chrome.settingsWidth),
   );
   const pictures = new AskedImages(thumbnailLoads);
   const saved = $derived([...pages].toSorted((a, b) => a - b));

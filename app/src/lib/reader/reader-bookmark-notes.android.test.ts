@@ -150,25 +150,32 @@ test("keeps the count in view and the pictures out on iOS", async () => {
   ).toHaveLength(1);
 });
 
-test.each([
-  ["iPhone", PHONE],
-  ["iPad", IPAD],
-] as const)(
-  "fills an %s's main button across the width of the field",
-  async (_device, size) => {
-    await openNotes("ios", [SAVED_PAGE], size);
-    const save = page.getByRole("button", { name: "Update bookmark" });
-    const { width, height } = save.element().getBoundingClientRect();
+test("fills an iPhone's main button across the width of the field", async () => {
+  await openNotes("ios", [SAVED_PAGE], PHONE);
+  const save = page.getByRole("button", { name: "Update bookmark" });
+  const { width, height } = save.element().getBoundingClientRect();
 
-    expect(width).toBeCloseTo(
-      field().element().getBoundingClientRect().width,
-      0,
-    );
-    expect(height).toBeGreaterThanOrEqual(TARGET_PX);
-    await field().fill("One");
-    await expect.element(save).toBeEnabled();
-    expect(getComputedStyle(save.element()).backgroundColor).toBe(
-      resolvedColour("--native-color-button-primary", "backgroundColor"),
-    );
-  },
-);
+  expect(width).toBeCloseTo(field().element().getBoundingClientRect().width, 0);
+  expect(height).toBeGreaterThanOrEqual(TARGET_PX);
+  await field().fill("One");
+  await expect.element(save).toBeEnabled();
+  expect(getComputedStyle(save.element()).backgroundColor).toBe(
+    resolvedColour("--native-color-button-primary", "backgroundColor"),
+  );
+});
+
+test("keeps an iPad's main button quiet and as wide as its words", async () => {
+  await openNotes("ios", [SAVED_PAGE], IPAD);
+  const save = page.getByRole("button", { name: "Update bookmark" });
+  const { width, height } = save.element().getBoundingClientRect();
+
+  expect(width).toBeLessThan(
+    field().element().getBoundingClientRect().width / 2,
+  );
+  expect(height).toBeGreaterThanOrEqual(TARGET_PX);
+  await field().fill("One");
+  await expect.element(save).toBeEnabled();
+  expect(getComputedStyle(save.element()).backgroundColor).toBe(
+    resolvedColour("--native-color-button-secondary", "backgroundColor"),
+  );
+});
