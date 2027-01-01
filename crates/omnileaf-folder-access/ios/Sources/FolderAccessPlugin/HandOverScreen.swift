@@ -7,7 +7,6 @@ import UniformTypeIdentifiers
 final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
   private static var shown: HandOverScreen?
 
-  private let screen: UIViewController
   private let presenter: UIViewController
   private let answer: (FileHandOver.Ending) -> Void
   private var handOver = FileHandOver()
@@ -21,10 +20,8 @@ final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
   }
 
   private init(
-    _ screen: UIViewController, over presenter: UIViewController,
-    answer: @escaping (FileHandOver.Ending) -> Void
+    over presenter: UIViewController, answer: @escaping (FileHandOver.Ending) -> Void
   ) {
-    self.screen = screen
     self.presenter = presenter
     self.answer = answer
   }
@@ -36,9 +33,9 @@ final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
   ) {
     let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
     picker.modalPresentationStyle = .fullScreen
-    let shown = HandOverScreen(picker, over: presenter, answer: answer)
+    let shown = HandOverScreen(over: presenter, answer: answer)
     picker.delegate = shown
-    shown.show()
+    shown.show(picker)
   }
 
   /// An iPad shows the sheet in a popover, which needs a place to stand.
@@ -46,12 +43,11 @@ final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
     _ file: URL, over presenter: UIViewController,
     answer: @escaping (FileHandOver.Ending) -> Void
   ) {
-    let offered = OfferedFile(file)
+    let shown = HandOverScreen(over: presenter, answer: answer)
+    let offered = OfferedFile(file) { [weak shown] in shown?.choose() }
     let sheet = UIActivityViewController(activityItems: [offered], applicationActivities: nil)
-    let shown = HandOverScreen(sheet, over: presenter, answer: answer)
-    offered.chosen = { [weak shown] in shown?.handOver.choose() }
-    sheet.completionWithItemsHandler = { [weak shown] activity, isCompleted, _, error in
-      shown?.handOver.sheetReported(
+    sheet.completionWithItemsHandler = { @Sendable [weak shown] activity, isCompleted, _, error in
+      shown?.sheetReported(
         isCompleted: isCompleted, hasFailed: error != nil, cameFromAnApp: activity != nil)
     }
     if let popover = sheet.popoverPresentationController {
@@ -60,7 +56,20 @@ final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
       popover.sourceRect = CGRect(x: bounds.midX, y: bounds.midY, width: 0, height: 0)
       popover.permittedArrowDirections = []
     }
-    shown.show()
+    shown.show(sheet)
+  }
+
+  nonisolated private func choose() {
+    runOnMain { self.handOver.choose() }
+  }
+
+  nonisolated private func sheetReported(
+    isCompleted: Bool, hasFailed: Bool, cameFromAnApp: Bool
+  ) {
+    runOnMain {
+      self.handOver.sheetReported(
+        isCompleted: isCompleted, hasFailed: hasFailed, cameFromAnApp: cameFromAnApp)
+    }
   }
 
   static func close(evenIfChosen: Bool) {
@@ -71,7 +80,7 @@ final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
   }
 
   /// UIKit can refuse to present and never says so, which only a look at the screen tells.
-  private func show() {
+  private func show(_ screen: UIViewController) {
     guard Self.shown == nil else {
       answer(.failed)
       return
@@ -111,20 +120,23 @@ final class HandOverScreen: NSObject, UIDocumentPickerDelegate {
 
 /// The share sheet names an activity only once one was chosen.
 /// Copy gets the picture itself, since the clipboard outlives the file and could no longer read it.
-@MainActor
-final class OfferedFile: NSObject, @preconcurrency UIActivityItemSource {
+/// Answers on any thread, since Swift ends the app when iOS asks the main actor from another one.
+final class OfferedFile: NSObject, UIActivityItemSource {
   private let file: URL
-  var chosen: () -> Void = {}
+  private let chosen: @Sendable () -> Void
 
-  init(_ file: URL) {
+  nonisolated init(_ file: URL, chosen: @escaping @Sendable () -> Void) {
     self.file = file
+    self.chosen = chosen
   }
 
-  func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any {
+  nonisolated func activityViewControllerPlaceholderItem(
+    _ controller: UIActivityViewController
+  ) -> Any {
     file
   }
 
-  func activityViewController(
+  nonisolated func activityViewController(
     _ controller: UIActivityViewController,
     itemForActivityType activityType: UIActivity.ActivityType?
   ) -> Any? {
@@ -134,7 +146,7 @@ final class OfferedFile: NSObject, @preconcurrency UIActivityItemSource {
     return activityType == .copyToPasteboard ? try? Data(contentsOf: file) : file
   }
 
-  func activityViewController(
+  nonisolated func activityViewController(
     _ controller: UIActivityViewController,
     dataTypeIdentifierForActivityType activityType: UIActivity.ActivityType?
   ) -> String {
