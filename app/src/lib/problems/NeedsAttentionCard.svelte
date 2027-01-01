@@ -22,7 +22,16 @@
   const ANDROID_PHONE_ICON_SIZE = 24;
   const CHEVRON_SIZE = 18;
 
-  let { count, onOpen }: { count: number; onOpen: () => void } = $props();
+  let {
+    count,
+    isBesideSections = false,
+    onOpen,
+  }: {
+    count: number;
+    /** In the narrow list of sections beside a settings page. */
+    isBesideSections?: boolean;
+    onOpen: () => void;
+  } = $props();
 
   const look = attentionLook(currentPlatform());
   const phone = new AndroidPhoneEitherWay();
@@ -65,6 +74,7 @@
             class={[
               "text-body ios:font-regular desktop:text-callout desktop:font-medium",
               phone.isOn && "font-regular",
+              isBesideSections && "ios:text-label",
             ]}
           >
             {m.attention_title()}
