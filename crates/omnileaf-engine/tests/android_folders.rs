@@ -223,7 +223,7 @@ async fn page_to_choose(
     let listing = LibraryListing::default();
     let shown = library.series(listing, None).await.unwrap().series;
     let series = shown.first().unwrap().id;
-    let CoverPages::Listed { pages } = router.cover_pages(&library, id).await.unwrap() else {
+    let CoverPages::Listed { pages, .. } = router.cover_pages(&library, id).await.unwrap() else {
         unreachable!("the book was scanned just now")
     };
     let choice = CoverChoice::Page {

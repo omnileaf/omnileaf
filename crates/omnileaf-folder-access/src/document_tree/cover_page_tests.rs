@@ -182,7 +182,7 @@ impl Shelf {
         self.opens.store(0, Ordering::SeqCst);
         let offered = self.router.cover_pages(&self.library, book).await;
         let pages = offered.map(|offered| match offered {
-            CoverPages::Listed { pages } => pages,
+            CoverPages::Listed { pages, .. } => pages,
             CoverPages::OutOfReach => Vec::new(),
         });
         (pages, self.opens.load(Ordering::SeqCst))

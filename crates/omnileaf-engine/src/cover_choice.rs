@@ -13,7 +13,7 @@ use specta::Type;
 
 use crate::{
     BookId, DetailSubmission, Library, LibraryError, LibraryUndoId, PageCrop, PagePath,
-    PageThumbnailPath, PickedPicturePath, ResourceRouter, SeriesId,
+    PageThumbnailPath, PickedPicturePath, ReadingDirection, ResourceRouter, SeriesId,
     cover_thumbnails::CoverThumbnails, decode_permits::DecodePermits,
     file_in_storage::FileInStorage, file_stamp::FileStamp, lane::LaneStopped,
     saturating_u32::saturating_u32,
@@ -46,12 +46,18 @@ pub struct CoverPlacement {
 
 /// The pages of a book a cover can be chosen from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum CoverPages {
     /// The book's file can't be reached, as when its drive isn't connected.
     OutOfReach,
     Listed {
         pages: Vec<CoverPage>,
+        /// Absent when the book's details don't say which way it reads.
+        reading_direction: Option<ReadingDirection>,
     },
 }
 
@@ -239,7 +245,10 @@ impl ResourceRouter {
                 }
             })
             .collect();
-        Ok(CoverPages::Listed { pages })
+        Ok(CoverPages::Listed {
+            pages,
+            reading_direction: library.written_reading_direction(book).await?,
+        })
     }
 
     async fn drawn_cover(
@@ -444,7 +453,7 @@ mod tests {
             .series_books(series, SeriesBookListing::default(), None)
             .await
             .unwrap();
-        let CoverPages::Listed { pages } = router
+        let CoverPages::Listed { pages, .. } = router
             .cover_pages(&library, books.books[0].id)
             .await
             .unwrap()

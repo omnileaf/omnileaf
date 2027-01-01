@@ -2805,6 +2805,7 @@ export function sampleBackend(
           const path = `pages/${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
           return { path, thumbnail: `thumbnails/${path}` };
         }),
+        readingDirection: series.readingDirection,
       };
     },
     pickCoverPicture: () => {
