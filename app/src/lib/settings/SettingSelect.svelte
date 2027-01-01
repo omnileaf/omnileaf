@@ -36,7 +36,7 @@
 {:else}
   <div
     data-setting-row
-    class="flex flex-col gap-sm px-lg py-md linux:px-xl linux:py-setting-grid-pad desktop:medium:grid desktop:medium:grid-cols-setting-grid desktop:medium:items-center desktop:medium:gap-x-md desktop:medium:py-setting-grid-pad desktop:medium:min-block-setting-grid-row linux:desktop:medium:flex linux:desktop:medium:flex-row"
+    class="flex flex-col gap-sm px-lg py-md linux:px-xl linux:py-setting-grid-pad desktop:medium:grid desktop:medium:grid-cols-setting-grid desktop:medium:items-center desktop:medium:gap-x-md desktop:medium:py-setting-grid-pad desktop:medium:min-block-setting-grid-row linux:desktop:medium:flex linux:desktop:medium:flex-row linux:desktop:medium:flex-wrap"
   >
     <span
       id={labelId}
@@ -51,7 +51,7 @@
       {...fieldId === undefined ? {} : { id: fieldId }}
       aria-labelledby={labelId}
       {value}
-      class="desktop:medium:inline-setting-control linux:desktop:medium:inline-auto linux:desktop:medium:min-inline-setting-control"
+      class="desktop:medium:inline-setting-control linux:desktop:medium:inline-auto linux:desktop:medium:max-inline-full linux:desktop:medium:min-inline-setting-control"
       fieldClass="touch:text-body touch:block-touch-target"
       choices={options}
       {onChoose}

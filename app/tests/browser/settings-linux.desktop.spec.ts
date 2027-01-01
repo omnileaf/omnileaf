@@ -407,6 +407,7 @@ test("writes New category in the accent, with lines short of the card's edges", 
 for (const at of [
   { width: 1280, height: 800 },
   { width: 900, height: 700 },
+  { width: 840, height: 700 },
 ]) {
   for (const settingsPage of PAGES) {
     test(`keeps ${settingsPage} inside a window ${String(at.width)} wide, in the largest text too`, async ({
