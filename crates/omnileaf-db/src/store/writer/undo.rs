@@ -357,8 +357,8 @@ impl Writer<'_> {
             }
         }
         if let Some((series, name)) = undo.picture_brought
-            && !series_cover::shown(self.connection, series)?
-                .is_some_and(|shown| shown.name() == name)
+            && series_cover::shown(self.connection, series)?
+                .is_none_or(|shown| shown.name() != name)
         {
             return Ok(RestoredChange::Unavailable);
         }
