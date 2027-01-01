@@ -54,7 +54,7 @@
 
   const TODAYS_TITLE =
     "text-bar-title font-bold tracking-tight touch:medium:max-expanded:text-page-title";
-  const IPAD_TITLE = "text-page-title font-bold tracking-tight";
+  const IPAD_TITLE = `mbs-native-large-title-above wrap-anywhere ${NATIVE_TOP_BAR.largeTitle}`;
   const PHONE_TITLE = `${NATIVE_TOP_BAR.largeTitle} ios:ps-xs android:mbs-none`;
 
   const platform = currentPlatform();
@@ -184,7 +184,7 @@
         <Icon name={backIcon(platform)} class="shrink-0 rtl:-scale-x-100" />
       </a>
     </div>
-    <h1 tabindex="-1" class={["mbs-xs wrap-anywhere", IPAD_TITLE]}>
+    <h1 tabindex="-1" class={IPAD_TITLE}>
       {title}
     </h1>
   </header>

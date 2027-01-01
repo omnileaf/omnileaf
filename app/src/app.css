@@ -2742,7 +2742,7 @@
 
 @utility mbs-top-tab-bar-row {
   margin-block-start: calc(
-    var(--native-spacing-top-tab-bar) + var(--spacing-xs)
+    var(--native-spacing-top-tab-bar) + var(--native-spacing-large-title-above)
   );
 }
 

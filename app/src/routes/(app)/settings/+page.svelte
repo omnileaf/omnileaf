@@ -221,7 +221,7 @@
   </div>
   <div
     aria-hidden="true"
-    class="block-top-tab-bar-row hidden shrink-0 pbe-xs ios:medium:block"
+    class="block-top-tab-bar-row hidden shrink-0 pbe-native-large-title-above ios:medium:block"
   ></div>
   {#if iosPhone.isOn}
     <CollectionHeading
@@ -244,7 +244,7 @@
       <PageHeading title={m.settings_title()} />
     </div>
   {:else}
-    <PageHeading title={m.settings_title()} />
+    <PageHeading title={m.settings_title()} size="large" />
   {/if}
   <PageNoticeSlot />
   <div class={["flex flex-col gap-xl android:gap-sm", !phone.isOn && "mbs-lg"]}>

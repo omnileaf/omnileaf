@@ -1,4 +1,5 @@
 import type { Platform } from "#lib/ipc/bindings.ts";
+import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
 
 export interface PagesListLook {
   readonly sidebar: string;
@@ -46,8 +47,7 @@ const LINUX_LOOK: PagesListLook = {
 
 const IPAD_LOOK: PagesListLook = {
   ...TODAYS_LOOK,
-  caption:
-    "mbs-top-tab-bar-row mbe-xs px-md text-page-title font-bold tracking-tight",
+  caption: `mbs-top-tab-bar-row mbe-xs px-md ${NATIVE_TOP_BAR.largeTitle}`,
   problems: "",
 };
 
