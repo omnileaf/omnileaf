@@ -41,7 +41,7 @@
     class={cn(
       "fixed z-dialog",
       className,
-      "ios:max-medium:inset-be-keyboard ios:max-medium:max-block-dialog-over-keyboard",
+      "ios:max-medium:inset-be-keyboard-room ios:max-medium:max-block-dialog-over-keyboard",
     )}
     onInteractOutside={keepsOpenOnNotices(onInteractOutside)}
     {...restProps}

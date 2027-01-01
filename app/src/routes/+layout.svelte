@@ -118,7 +118,7 @@
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import OwnForm from "#lib/page/OwnForm.svelte";
   import { SeenPage } from "#lib/page/seen-page.ts";
-  import { isPhoneOnItsSide, WindowWidth } from "#lib/page/breakpoints.ts";
+  import { isIphone, WindowWidth } from "#lib/page/breakpoints.ts";
   import { restsOnKeyboard } from "#lib/page/keyboard-inset.ts";
   import { followWindowBackdropOnceThemed } from "#lib/page/display-modes.ts";
   import { isPhone, isPointer, opensHandedFiles } from "#lib/page/platform.ts";
@@ -399,12 +399,8 @@
     isPointer(data.appInfo.platform) ? undefined : followTouches(document),
   );
   $effect(() => {
-    const { platform } = data.appInfo;
     const visual = window.visualViewport;
-    const isIosPhone =
-      platform === "ios" &&
-      (width.current === "compact" || isPhoneOnItsSide(platform));
-    return isIosPhone && visual !== null
+    return isIphone() && visual !== null
       ? restsOnKeyboard(visual, document.documentElement)
       : undefined;
   });

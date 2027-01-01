@@ -125,7 +125,7 @@
 
   /** Stands behind an iPhone's keyboard with its own ground, and keeps all it holds above that. */
   const OVER_KEYBOARD =
-    "border-be-(length:--spacing-keyboard) border-be-transparent max-block-sheet-over-keyboard";
+    "border-be-(length:--spacing-keyboard-room) border-be-transparent max-block-sheet-over-keyboard";
   const DRAG_ZONES = `[data-sheet-handle], [${SHEET_DRAG_ZONE}]`;
   const READER_DRAG_HANDLE = "[data-sheet-handle]";
   const TAB = '[role="tab"]';
@@ -313,7 +313,7 @@
           ? readerDrag.heightAtStop(readerSizes)
           : Math.max(readerSizes.floor, readerDrag.height));
       return phone === "ios"
-        ? `min(${String(height)}px + var(--spacing-keyboard), var(--spacing-sheet-over-keyboard))`
+        ? `min(${String(height)}px + var(--spacing-keyboard-room), var(--spacing-sheet-over-keyboard))`
         : `${String(height)}px`;
     }
     return heldHeight;
