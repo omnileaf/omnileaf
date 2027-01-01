@@ -14,6 +14,7 @@ export const PAGES_IN_PHONE_FORM: Record<FormPlatform, readonly string[]> = {
     "/src/routes/(app)/+layout.svelte",
     "/src/routes/(app)/+page.svelte",
     "/src/routes/(app)/history/+page.svelte",
+    "/src/routes/read/[book]/+page.svelte",
   ],
   ios: [
     "/src/routes/+layout.svelte",
