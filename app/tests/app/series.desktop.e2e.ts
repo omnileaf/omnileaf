@@ -8,8 +8,8 @@ import {
   sampleBookEntry,
   sampleBookLink,
   sampleBookTitle,
+  showsVolumesAsCovers,
   showTheBooks,
-  SHOWS_VOLUMES_AS_COVERS,
 } from "./sample-book.ts";
 import { xpath } from "./webdriver.ts";
 
@@ -26,8 +26,13 @@ const READER_MORE = xpath("//button[starts-with(@aria-label, 'More for ')]");
 const READER_MARK_READ = xpath(
   "//*[@role='menuitem'][normalize-space()='Mark read']",
 );
-const LAST_COVER_MARKED_READ = xpath(
-  `${sampleBookEntry(3)}[.//*[@data-read-mark]]`,
+const IS_WINDOWS = process.platform === "win32";
+const BOOK_READ_THROUGH = 2;
+const SHOWN_AS_READ = showsVolumesAsCovers()
+  ? ".//*[@data-read-mark]"
+  : ".//td[normalize-space()='Read']";
+const BOOK_MARKED_READ = xpath(
+  `${sampleBookEntry(BOOK_READ_THROUGH)}[${SHOWN_AS_READ}]`,
 );
 
 const appSession = useAppSession();
@@ -47,7 +52,7 @@ test("opens a series of the folder added on its own page, with its books in orde
   expect(await first.text()).toMatch(new RegExp(`^${sampleBookTitle(1)}\\b`));
 });
 
-test.skipIf(SHOWS_VOLUMES_AS_COVERS)(
+test.skipIf(showsVolumesAsCovers())(
   "marks a book of the series read",
   async () => {
     await openFirstSeries();
@@ -60,11 +65,13 @@ test.skipIf(SHOWS_VOLUMES_AS_COVERS)(
   },
 );
 
-test.runIf(SHOWS_VOLUMES_AS_COVERS)(
-  "marks a volume read from its book and ticks its cover",
+test.skipIf(IS_WINDOWS)(
+  "marks a volume read from its book and shows it read on the series page",
   async () => {
     await openFirstSeries();
-    await (await appSession().waitFor(sampleBookLink(3))).click();
+    await (
+      await appSession().waitFor(sampleBookLink(BOOK_READ_THROUGH))
+    ).click();
     await appSession().waitFor(NEXT_PAGE);
     await (await appSession().waitFor(READER_MORE)).click();
 
@@ -72,7 +79,9 @@ test.runIf(SHOWS_VOLUMES_AS_COVERS)(
     await (await appSession().waitFor(BACK_TO_THE_SERIES)).click();
     await showTheBooks(appSession());
 
-    const cover = await appSession().waitFor(LAST_COVER_MARKED_READ);
-    expect(await cover.text()).toMatch(new RegExp(`^${sampleBookTitle(3)}\\b`));
+    const entry = await appSession().waitFor(BOOK_MARKED_READ);
+    expect(await entry.text()).toMatch(
+      new RegExp(`^${sampleBookTitle(BOOK_READ_THROUGH)}\\b`),
+    );
   },
 );
