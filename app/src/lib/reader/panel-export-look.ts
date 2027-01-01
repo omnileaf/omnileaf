@@ -93,7 +93,7 @@ const APPLE_PAGE_ON_ITS_SIDE: PanelExportLook = {
   ...APPLE,
   words: `col-start-2 row-start-2 pe-lg pbe-md ${APPLE_WORDS}`,
   actions: "col-start-2 row-start-5 flex-col gap-xs pe-lg pbe-panel-page-foot",
-  picture: `col-start-1 row-start-2 row-end-6 ${APPLE_PICTURE} mbe-panel-page-foot`,
+  picture: `col-start-1 row-start-2 row-end-6 ${APPLE_PICTURE} mbe-safe-bottom`,
 };
 
 export function panelExportLook({

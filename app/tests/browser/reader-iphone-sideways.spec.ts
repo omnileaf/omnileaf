@@ -523,8 +523,9 @@ test.describe("an iPhone on its side", { tag: "@native" }, () => {
               picture.x + picture.width,
             );
           }
-          expect(picture.height).toBeGreaterThanOrEqual(
+          expect(picture.height).toBeCloseTo(
             size.height - (back.y + back.height) - HOME_INDICATOR - HANDLE_ROOM,
+            0,
           );
           expect(await pressedUnderSafeAreas(page)).toEqual([]);
         });
