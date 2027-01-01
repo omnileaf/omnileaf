@@ -168,7 +168,7 @@ const FLOATING = [
   {
     platform: "ios",
     held: "a low window of an iPad",
-    size: [844, 390],
+    size: [844, 280],
     screen: { width: 1180, height: 820 },
   },
 ] as const;
