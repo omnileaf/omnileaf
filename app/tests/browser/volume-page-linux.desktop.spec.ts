@@ -186,15 +186,7 @@ test.describe("a series of nothing but volumes made of chapters on Linux", () =>
   }
   const shelf = new SectionShelf([...filed(1, 1, 2, 3), ...filed(2, 4, 5)]);
 
-  test.use({
-    backend: {
-      ...shelf.backend(),
-      seriesChapterVolumes: () => [
-        { volume: 1, bookCount: 3, readCount: 0, startedCount: 0 },
-        { volume: 2, bookCount: 2, readCount: 0, startedCount: 0 },
-      ],
-    },
-  });
+  test.use({ backend: shelf.backend() });
 
   test("shows their covers under one row with the count, finding and sorting", async ({
     page,

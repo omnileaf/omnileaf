@@ -1,4 +1,7 @@
-import { numberingSummary } from "../../src/lib/sample-library/sample-numbers.ts";
+import {
+  chapterVolumesOf,
+  numberingSummary,
+} from "../../src/lib/sample-library/sample-numbers.ts";
 
 import type { FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND } from "./fixtures.ts";
@@ -239,6 +242,8 @@ export class SectionShelf {
           listing.direction === "descending" ? newestFirst(shown) : shown;
         return { books: id === SERIES_ID ? ordered : [], next: null };
       },
+      seriesChapterVolumes: (id) =>
+        id === SERIES_ID ? chapterVolumesOf(this.#books) : [],
       seriesVolume: (id, volume) => {
         const filed = this.#books.filter((book) => isFiledIn(volume, book));
         const [first] = filed;

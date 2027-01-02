@@ -193,7 +193,7 @@ test.describe(
         await expect(covers(page).getByRole("link")).toHaveText([
           /^\s*Book 1\s*Unread$/u,
           /^\s*Book 2\s*Unread$/u,
-          /^\s*Book 3\s*$/u,
+          /^\s*Book 3\s*Unread$/u,
           /^\s*Book 4\s*Unread$/u,
         ]);
       });
