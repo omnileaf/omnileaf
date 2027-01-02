@@ -10,6 +10,7 @@
     ROW_TITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { TallCardShadow } from "#lib/components/ui/card/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { LINUX_FIELD } from "#lib/components/ui/input/linux-field.ts";
@@ -256,154 +257,170 @@
       <p class={noteLook}>
         {m.manage_tags_intro({ count: tags.length })}
       </p>
-      <ul
-        id={listId}
-        aria-label={m.manage_tags_list()}
-        class={android.isOn
-          ? "-mx-page-start -me-page-end flex flex-col"
-          : ios.isOn
-            ? `flex flex-col divide-y divide-ios-separator overflow-hidden ${GROUP_PLATE}`
-            : `flex flex-col divide-y divide-border rounded-card border border-border bg-card linux:border-0 linux:px-sm linux:py-xs linux:shadow-card-rest ${IPAD_PLATE}`}
-      >
-        {#each shown as tag (tag.name)}
-          {#if ios.isOn}
-            {const removeTag = $derived(() => {
-              void remove(tag);
-            })}
-            <li>
-              <SwipeActions
-                {swipe}
-                key={tag.name}
-                actions={[
-                  ...(offersRenaming
-                    ? [
-                        {
-                          name: "rename",
-                          label: m.manage_tags_rename({ tag: tag.label }),
-                          words: m.manage_tags_rename_action(),
-                          isDestructive: false,
-                          act: () => {
-                            renaming = tag.name;
-                          },
-                        },
-                      ]
-                    : []),
-                  {
-                    name: "delete",
-                    label: m.manage_tags_delete({ tag: tag.label }),
-                    words: m.manage_tags_delete_action(),
-                    isDestructive: true,
-                    act: removeTag,
-                  },
-                ]}
-                onFullSwipe={removeTag}
-              >
-                <span
+      <TallCardShadow rows={shown.length}>
+        {#snippet children(shadow: string)}
+          <ul
+            id={listId}
+            aria-label={m.manage_tags_list()}
+            class={android.isOn
+              ? "-mx-page-start -me-page-end flex flex-col"
+              : ios.isOn
+                ? `flex flex-col divide-y divide-ios-separator overflow-hidden ${GROUP_PLATE}`
+                : [
+                    "flex flex-col divide-y divide-border rounded-card border border-border bg-card linux:border-0 linux:px-sm linux:py-xs",
+                    shadow,
+                    IPAD_PLATE,
+                  ]}
+          >
+            {#each shown as tag (tag.name)}
+              {#if ios.isOn}
+                {const removeTag = $derived(() => {
+                  void remove(tag);
+                })}
+                <li>
+                  <SwipeActions
+                    {swipe}
+                    key={tag.name}
+                    actions={[
+                      ...(offersRenaming
+                        ? [
+                            {
+                              name: "rename",
+                              label: m.manage_tags_rename({ tag: tag.label }),
+                              words: m.manage_tags_rename_action(),
+                              isDestructive: false,
+                              act: () => {
+                                renaming = tag.name;
+                              },
+                            },
+                          ]
+                        : []),
+                      {
+                        name: "delete",
+                        label: m.manage_tags_delete({ tag: tag.label }),
+                        words: m.manage_tags_delete_action(),
+                        isDestructive: true,
+                        act: removeTag,
+                      },
+                    ]}
+                    onFullSwipe={removeTag}
+                  >
+                    <span
+                      class={[
+                        "flex items-center gap-x-md ps-lg pe-lg min-block-native-row",
+                        wrapsNames && "flex-wrap py-xs",
+                      ]}
+                    >
+                      <span
+                        class={[
+                          "flex-1 text-native-row-title/native-row-title tracking-native-row-title",
+                          wrapsNames
+                            ? "wrap-break-word max-inline-full"
+                            : "truncate",
+                        ]}
+                      >
+                        {tag.label}
+                      </span>
+                      <span class={["shrink-0 text-muted", IOS_ROW_TITLE_TYPE]}>
+                        {m.library_series_count({ count: tag.seriesCount })}
+                      </span>
+                    </span>
+                  </SwipeActions>
+                </li>
+              {:else}
+                <li
                   class={[
-                    "flex items-center gap-x-md ps-lg pe-lg min-block-native-row",
-                    wrapsNames && "flex-wrap py-xs",
+                    "flex items-center",
+                    wrapsNames && "flex-wrap",
+                    android.isOn
+                      ? "gap-sm py-sm ps-lg pe-xl min-block-native-row-two"
+                      : "gap-sm py-sm ps-list-row pe-sm linux:ps-sm linux:pe-xs linux:min-block-settings-row",
                   ]}
                 >
                   <span
                     class={[
-                      "flex-1 text-native-row-title/native-row-title tracking-native-row-title",
-                      wrapsNames
-                        ? "wrap-break-word max-inline-full"
-                        : "truncate",
+                      "flex flex-1 flex-col",
+                      wrapsNames ? "max-inline-full" : "min-inline-none",
+                      !android.isOn && "gap-2xs",
                     ]}
                   >
-                    {tag.label}
-                  </span>
-                  <span class={["shrink-0 text-muted", IOS_ROW_TITLE_TYPE]}>
-                    {m.library_series_count({ count: tag.seriesCount })}
-                  </span>
-                </span>
-              </SwipeActions>
-            </li>
-          {:else}
-            <li
-              class={[
-                "flex items-center",
-                wrapsNames && "flex-wrap",
-                android.isOn
-                  ? "gap-sm py-sm ps-lg pe-xl min-block-native-row-two"
-                  : "gap-sm py-sm ps-list-row pe-sm linux:ps-sm linux:pe-xs linux:min-block-settings-row",
-              ]}
-            >
-              <span
-                class={[
-                  "flex flex-1 flex-col",
-                  wrapsNames ? "max-inline-full" : "min-inline-none",
-                  !android.isOn && "gap-2xs",
-                ]}
-              >
-                <span
-                  class={[
-                    !wrapsNames && "truncate",
-                    android.isOn
-                      ? ROW_TITLE_TYPE
-                      : ["font-medium linux:text-small", IOS_ROW_TITLE_TYPE],
-                  ]}
-                >
-                  {tag.label}
-                </span>
-                <span
-                  class={[
-                    "text-muted",
-                    android.isOn
-                      ? ROW_SUBTITLE_TYPE
-                      : ["text-detail linux:text-small", IOS_ROW_SUBTITLE_TYPE],
-                  ]}
-                >
-                  {m.library_series_count({ count: tag.seriesCount })}
-                </span>
-              </span>
-              <span class="ms-auto flex shrink-0 items-center gap-sm">
-                {#if offersRenaming}
-                  <Tooltip label={m.manage_tags_rename({ tag: tag.label })}>
-                    {#snippet child({ props })}
-                      <Button
-                        {...props}
-                        look="icon"
-                        class={android.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
-                        aria-label={m.manage_tags_rename({ tag: tag.label })}
-                        onclick={() => {
-                          renaming = tag.name;
-                        }}
-                      >
-                        {#if android.isOn}
-                          <Icon name="pencil" size={PHONE_ICON_SIZE} />
-                        {:else}
-                          <Pencil size={ICON_SIZE} aria-hidden="true" />
-                        {/if}
-                      </Button>
-                    {/snippet}
-                  </Tooltip>
-                {/if}
-                <Tooltip label={m.manage_tags_delete({ tag: tag.label })}>
-                  {#snippet child({ props })}
-                    <Button
-                      {...props}
-                      look="icon"
-                      class={android.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
-                      aria-label={m.manage_tags_delete({ tag: tag.label })}
-                      onclick={() => {
-                        void remove(tag);
-                      }}
+                    <span
+                      class={[
+                        !wrapsNames && "truncate",
+                        android.isOn
+                          ? ROW_TITLE_TYPE
+                          : [
+                              "font-medium linux:text-small",
+                              IOS_ROW_TITLE_TYPE,
+                            ],
+                      ]}
                     >
-                      {#if android.isOn}
-                        <Icon name="trash" size={PHONE_ICON_SIZE} />
-                      {:else}
-                        <Trash size={ICON_SIZE} aria-hidden="true" />
-                      {/if}
-                    </Button>
-                  {/snippet}
-                </Tooltip>
-              </span>
-            </li>
-          {/if}
-        {/each}
-      </ul>
+                      {tag.label}
+                    </span>
+                    <span
+                      class={[
+                        "text-muted",
+                        android.isOn
+                          ? ROW_SUBTITLE_TYPE
+                          : [
+                              "text-detail linux:text-small",
+                              IOS_ROW_SUBTITLE_TYPE,
+                            ],
+                      ]}
+                    >
+                      {m.library_series_count({ count: tag.seriesCount })}
+                    </span>
+                  </span>
+                  <span class="ms-auto flex shrink-0 items-center gap-sm">
+                    {#if offersRenaming}
+                      <Tooltip label={m.manage_tags_rename({ tag: tag.label })}>
+                        {#snippet child({ props })}
+                          <Button
+                            {...props}
+                            look="icon"
+                            class={android.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
+                            aria-label={m.manage_tags_rename({
+                              tag: tag.label,
+                            })}
+                            onclick={() => {
+                              renaming = tag.name;
+                            }}
+                          >
+                            {#if android.isOn}
+                              <Icon name="pencil" size={PHONE_ICON_SIZE} />
+                            {:else}
+                              <Pencil size={ICON_SIZE} aria-hidden="true" />
+                            {/if}
+                          </Button>
+                        {/snippet}
+                      </Tooltip>
+                    {/if}
+                    <Tooltip label={m.manage_tags_delete({ tag: tag.label })}>
+                      {#snippet child({ props })}
+                        <Button
+                          {...props}
+                          look="icon"
+                          class={android.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
+                          aria-label={m.manage_tags_delete({ tag: tag.label })}
+                          onclick={() => {
+                            void remove(tag);
+                          }}
+                        >
+                          {#if android.isOn}
+                            <Icon name="trash" size={PHONE_ICON_SIZE} />
+                          {:else}
+                            <Trash size={ICON_SIZE} aria-hidden="true" />
+                          {/if}
+                        </Button>
+                      {/snippet}
+                    </Tooltip>
+                  </span>
+                </li>
+              {/if}
+            {/each}
+          </ul>
+        {/snippet}
+      </TallCardShadow>
     {/if}
   </div>
   <RenameTagDialog
