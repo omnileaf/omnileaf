@@ -3,4 +3,5 @@ type: perf
 area: reader
 credit: [kaiserbh]
 ---
-Turning on to the next book stops for less time on iPhone, iPad and computers.
+
+Going on to the next book pauses for less time on iPhone, iPad and computers.
