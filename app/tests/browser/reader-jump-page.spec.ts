@@ -31,6 +31,10 @@ function slider(page: Page): Locator {
   return page.getByRole("slider", { name: "Page" });
 }
 
+function returnToFirst(page: Page): Locator {
+  return page.getByRole("button", { name: "Return to page 1" });
+}
+
 async function openReader(
   page: Page,
   look: object = {},
@@ -54,7 +58,7 @@ test.describe("jumping to a page", { tag: "@native" }, () => {
     },
   });
 
-  test("retains the original page through turns and repeat jumps, then clears it", async ({
+  test("retains the original page through a turn and another jump", async ({
     page,
   }) => {
     await openReader(page, { layout: "one", pageTurn: "slide" });
@@ -65,18 +69,28 @@ test.describe("jumping to a page", { tag: "@native" }, () => {
     await page.keyboard.press("m");
     await jump(page, "8");
     await expect(slider(page)).toHaveValue("8");
-    const back = page.getByRole("button", { name: "Return to page 1" });
-    await pressControl(back);
+    await pressControl(returnToFirst(page));
     await expect(slider(page)).toHaveValue("1");
-    await expect(back).toHaveCount(0);
+  });
 
+  test("offers no way back once it has been taken", async ({ page }) => {
+    await openReader(page, { layout: "one", pageTurn: "slide" });
+    await jump(page, "8");
+    await pressControl(returnToFirst(page));
+    await expect(slider(page)).toHaveValue("1");
+    await expect(returnToFirst(page)).toHaveCount(0);
+  });
+
+  test("offers no way back in the next book", async ({ page }) => {
+    await openReader(page, { layout: "one", pageTurn: "slide" });
     await jump(page, "15");
+    await expect(returnToFirst(page)).toHaveCount(1);
     await pressControl(
       page.getByRole("link", { name: `Next chapter: ${NEXT_BOOK.title}` }),
     );
     await expect(page).toHaveURL(new RegExp(`/read/${NEXT_BOOK.id}$`));
     await expect(slider(page)).toHaveValue("1");
-    await expect(back).toHaveCount(0);
+    await expect(returnToFirst(page)).toHaveCount(0);
   });
 
   test("keeps the page picker operable at large text with reduced motion", async ({

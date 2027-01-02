@@ -682,9 +682,9 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
       await expectChosen(page, "Controls");
     });
 
-    test("closes from any tab in one step", async ({ page, platform }) => {
-      await open(page);
-      for (const name of TABS) {
+    for (const name of TABS) {
+      test(`closes from ${name} in one step`, async ({ page, platform }) => {
+        await open(page);
         await choose(page, name);
         if (platform === "android") {
           await backSwipes.send(started(), moved(0.7), {
@@ -699,8 +699,8 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
         await expect(sheet(page)).toBeHidden();
         await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`, "u"));
         await openSheet(page);
-      }
-    });
+      });
+    }
 
     test("leaves no drop-down open when the tab changes", async ({ page }) => {
       await open(page);
