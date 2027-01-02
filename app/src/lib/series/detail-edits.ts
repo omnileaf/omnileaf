@@ -20,7 +20,7 @@ export interface DetailDraft {
   readonly tags: readonly string[];
   readonly summary: string;
   readonly isMarkedAdult: boolean;
-  /** Absent while the cover stays as it was when the details were opened. */
+  /** Absent while the cover stays as it was when the details were opened and none was kept since. */
   readonly cover?: PlacedCover | "original" | undefined;
 }
 
@@ -74,6 +74,13 @@ function sameTags(one: readonly string[], other: readonly string[]): boolean {
   );
 }
 
+export function isSameCover(
+  one: DetailDraft["cover"],
+  other: DetailDraft["cover"],
+): boolean {
+  return JSON.stringify(one) === JSON.stringify(other);
+}
+
 function isSame(
   field: ChangedField,
   one: DetailDraft,
@@ -81,7 +88,7 @@ function isSame(
 ): boolean {
   switch (field) {
     case "cover":
-      return JSON.stringify(one.cover) === JSON.stringify(other.cover);
+      return isSameCover(one.cover, other.cover);
     case "title":
       return one.title.trim() === other.title.trim();
     case "summary":

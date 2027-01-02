@@ -25,7 +25,6 @@ const SERIES: EditedCoverSeries = {
   hasManySections: false,
   isOutOfReach: false,
   showsChosen: false,
-  direction: "leftToRight",
   cover: SHOWN,
 };
 const SIZE = { width: 800, height: 1200 };
@@ -87,6 +86,24 @@ function editedCover({ hasChosenCover = false } = {}) {
   return { cover, editing, forgotten, offers, show };
 }
 
+/** Keeps the cover shown, as a Save does while the editor stays open. */
+function keep(editing: DetailsBeingEdited): void {
+  editing.opened = { ...editing.opened, cover: editing.draft.cover };
+}
+
+async function placePage({ change }: EditedCover, path: string): Promise<void> {
+  change.place({
+    kind: "page",
+    path: path as CoverPage["path"],
+    startsAt: "left",
+  });
+  const { shown } = change;
+  if (shown?.kind !== "placing") {
+    throw new Error("no page to place");
+  }
+  await change.set(placedCover(shown.source, SIZE, WHOLE));
+}
+
 async function placePicture({ change }: EditedCover): Promise<void> {
   change.open();
   await change.choosePicture();
@@ -138,12 +155,7 @@ test.each([
     const { cover, editing, show } = editedCover({ hasChosenCover: true });
     cover.useOriginal();
     for (const path of ["pages/1", "pages/2"]) {
-      const source = {
-        kind: "page",
-        path: path as CoverPage["path"],
-        startsAt: "left",
-      } as const;
-      await cover.change.set(placedCover(source, SIZE, WHOLE));
+      await placePage(cover, path);
     }
 
     cover.refused(refused);
@@ -192,3 +204,58 @@ test("changes nothing in the library by leaving a cover that was only placed", a
   expect(editing.draft.cover).toBeUndefined();
   expect(cover.isEdited).toBe(false);
 });
+
+test.each([{ hasChosenCover: true }, { hasChosenCover: false }])(
+  "goes back to the original from a cover kept since the details were opened, with $hasChosenCover",
+  async (opened) => {
+    const { cover, editing } = editedCover(opened);
+    await placePicture(cover);
+    keep(editing);
+
+    cover.useOriginal();
+
+    expect(editing.draft.cover).toBe("original");
+    expect(cover.isEdited).toBe(false);
+  },
+);
+
+test("has nothing to send by going back to an original kept since the details were opened", async () => {
+  const { cover, editing } = editedCover();
+  await placePicture(cover);
+  keep(editing);
+  cover.useOriginal();
+  keep(editing);
+  await placePage(cover, "pages/1");
+
+  cover.useOriginal();
+
+  expect(editing.draft.cover).toBe(editing.opened.cover);
+});
+
+test("undoes going back to the original only as far as the cover kept since", () => {
+  const { cover, editing, offers } = editedCover({ hasChosenCover: true });
+  cover.useOriginal();
+  keep(editing);
+
+  offers[0]?.undo();
+
+  expect(editing.draft.cover).toBe("original");
+});
+
+test.each(["pageGone", "pageUnsupported", "pictureGone"] as const)(
+  "goes back to the cover kept since the details were opened after %s",
+  async (refusal) => {
+    const { cover, editing } = editedCover();
+    await placePicture(cover);
+    keep(editing);
+    if (refusal === "pictureGone") {
+      await placePicture(cover);
+    } else {
+      await placePage(cover, "pages/1");
+    }
+
+    cover.refused(refusal);
+
+    expect(pictureIn(editing.draft)).toBe("picked/1");
+  },
+);

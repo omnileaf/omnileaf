@@ -11,7 +11,7 @@ import type { SeriesDetails } from "#lib/ipc/bindings.ts";
 import { readerReturnsFor } from "#lib/navigation/reader-returns.ts";
 import { Notices } from "#lib/notices/notices.ts";
 
-import { draftOf } from "./detail-edits.ts";
+import { changesBetween, draftOf } from "./detail-edits.ts";
 import { type DetailsBeingEdited, saveDetails } from "./details-to-edit.ts";
 import type { SeriesId } from "./series-id.ts";
 
@@ -175,4 +175,75 @@ test("says that the book of a placed page isn't connected, and keeps the cover p
 
   expect(saved).toEqual({ kind: "failed", said: "This book isn’t connected" });
   expect(details.draft.cover).toEqual(PLACED);
+});
+
+function savedWithCoverWhileTyping(
+  cover: DetailsBeingEdited["draft"]["cover"],
+  meanwhile: Partial<DetailsBeingEdited["draft"]> = {},
+) {
+  const details = withCover(cover);
+  save.mockImplementationOnce(() => {
+    details.draft = {
+      ...details.draft,
+      title: "The Second Gate",
+      ...meanwhile,
+    };
+    return null;
+  });
+  return details;
+}
+
+test("counts a cover the library took as no change any more", async () => {
+  const details = savedWithCoverWhileTyping(PLACED);
+
+  const saved = await saveDetails(SERIES, details, new Notices());
+
+  expect(saved).toEqual({ kind: "savedEarlierDraft" });
+  expect(changesBetween(details.opened, details.draft)).toEqual(["title"]);
+});
+
+test("asks for the original cover after one was kept while the editor stayed open", async () => {
+  save.mockReturnValue(null);
+  const details = savedWithCoverWhileTyping(PLACED);
+  await saveDetails(SERIES, details, new Notices());
+  details.draft = { ...details.draft, cover: "original" };
+
+  await saveDetails(SERIES, details, new Notices());
+
+  expect(save.mock.calls).toMatchObject([
+    [{ submission: { cover: PLACED.choice } }],
+    [{ submission: { cover: { kind: "original" } } }],
+  ]);
+});
+
+test("asks for the original cover when a placed one was left while it was being kept", async () => {
+  save.mockReturnValue(null);
+  const details = savedWithCoverWhileTyping(PLACED, { cover: undefined });
+  await saveDetails(SERIES, details, new Notices());
+
+  await saveDetails(SERIES, details, new Notices());
+
+  expect(save.mock.calls[1]).toMatchObject([
+    { submission: { cover: { kind: "original" } } },
+  ]);
+});
+
+test("sends a cover again once the library took it back with Undo", async () => {
+  const notices = new Notices();
+  const offerUndo = vi.spyOn(notices, "offerUndo");
+  save.mockReturnValue(null);
+  const details = withCover(PLACED);
+  save.mockReturnValueOnce(7).mockReturnValueOnce("restored");
+  await saveDetails(SERIES, details, notices);
+  const onceSaved = changesBetween(details.opened, details.draft);
+
+  offerUndo.mock.calls[0]?.[0].undo();
+
+  expect(onceSaved).toEqual(["title"]);
+  await vi.waitFor(() => {
+    expect(changesBetween(details.opened, details.draft)).toEqual([
+      "cover",
+      "title",
+    ]);
+  });
 });

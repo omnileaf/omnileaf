@@ -15,8 +15,11 @@ import type { Notices, UndoOffer } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import { EVERY_BOOK_IN_ORDER } from "./book-listing.ts";
-import type { DetailDraft } from "./detail-edits.ts";
-import type { DetailsBeingEdited } from "./details-to-edit.ts";
+import { type DetailDraft, isSameCover } from "./detail-edits.ts";
+import {
+  type DetailsBeingEdited,
+  startsFromChosenCover,
+} from "./details-to-edit.ts";
 
 type DraftCover = DetailDraft["cover"];
 
@@ -42,10 +45,10 @@ export class EditedCover {
   readonly #editing: () => DetailsBeingEdited | undefined;
   readonly #notices: Notices;
   readonly #offerUndo: (offer: UndoOffer) => void;
-  /** The cover to go back to when a picture placed over it is let go. */
-  #beforePictures: DraftCover;
-  /** The cover to go back to when a page placed over it can't be kept. */
-  #beforePlaced: DraftCover;
+  /** Goes back to the cover there was before a picture that is let go. */
+  #leavePictures: (() => void) | undefined;
+  /** Goes back to the cover there was before a page that can't be kept. */
+  #leavePages: (() => void) | undefined;
   #pictures: readonly PickedPicturePath[] = [];
   /** The cover of the series' own files, once it is known. */
   #original: ShownCover | undefined = $state.raw();
@@ -111,24 +114,29 @@ export class EditedCover {
     if (editing === undefined) {
       return;
     }
-    const before = editing.draft.cover;
+    const undo = this.#wayBack();
     this.#draw(
-      editing.details.hasChosenCover === true ? "original" : undefined,
+      startsFromChosenCover(editing) ? "original" : editing.opened.cover,
     );
     void this.#findOriginal();
-    this.#offerUndo({
-      title: m.edit_details_cover_back(),
-      undo: () => {
-        this.#draw(before);
-      },
-    });
+    this.#offerUndo({ title: m.edit_details_cover_back(), undo });
+  }
+
+  /** Goes back to the cover shown now, or to the one kept since where there is one. */
+  #wayBack(): () => void {
+    const before = this.#editing();
+    const [shown, kept] = [before?.draft.cover, before?.opened.cover];
+    return () => {
+      const now = this.#editing()?.opened.cover;
+      this.#draw(isSameCover(now, kept) ? shown : now);
+    };
   }
 
   /** Goes back to the cover there was before the picture or any page placed, which can't be kept. */
   refused(refusal: CoverRefusal): void {
     switch (refusal) {
       case "pictureGone":
-        this.#draw(this.#beforePictures);
+        this.#leavePictures?.();
         this.change.pictureGone();
         return;
       case "pageGone":
@@ -141,33 +149,33 @@ export class EditedCover {
 
   /** Lets go of every picture picked, once the details are closed. */
   close(): void {
-    this.change.end();
+    this.change.close();
     for (const picture of this.#pictures) {
       void commands.forgetCoverPicture(picture).catch(reportFailure);
     }
     this.#pictures = [];
-    this.#beforePictures = undefined;
-    this.#beforePlaced = undefined;
+    this.#leavePictures = undefined;
+    this.#leavePages = undefined;
     this.#original = undefined;
   }
 
   #place(cover: PlacedCover): void {
     const before = this.#editing()?.draft.cover;
     if (typeof before !== "object") {
-      this.#beforePlaced = before;
+      this.#leavePages = this.#wayBack();
     }
     const picture = pictureIn(cover);
     if (picture !== undefined) {
       this.#pictures = [...this.#pictures, picture];
       if (pictureIn(before) === undefined) {
-        this.#beforePictures = before;
+        this.#leavePictures = this.#wayBack();
       }
     }
     this.#draw(cover);
   }
 
   #leavePlaced(said: string): void {
-    this.#draw(this.#beforePlaced);
+    this.#leavePages?.();
     noticeFailure(this.#notices, said, MAY_LAPSE);
   }
 

@@ -24,18 +24,18 @@ import {
   type DetailDraft,
   draftOf,
   editsOf,
+  isSameCover,
 } from "./detail-edits.ts";
 import type { SeriesId } from "./series-id.ts";
 
 export interface DetailsBeingEdited {
   readonly details: SeriesDetails;
   readonly countsAgeRatings: boolean;
-  readonly opened: DetailDraft;
+  /** As the details were read, but for the cover, which is the one the library took last. */
+  opened: DetailDraft;
   readonly editor: DetailSubmission["editor"];
   draft: DetailDraft;
   saving: boolean;
-  /** The cover the library took last, which a later save leaves as it is. */
-  coverKept?: DetailDraft["cover"];
   submission?: {
     readonly fingerprint: string;
     readonly request: DetailSubmission;
@@ -129,7 +129,7 @@ export async function saveDetails(
       ),
     };
   }
-  editing.coverKept = draft.cover;
+  const takeBack = startFromKeptCover(editing, draft.cover);
   readerReturnsFor(document).forgetFound();
   if (changed.length > 0) {
     respond("confirm");
@@ -143,6 +143,7 @@ export async function saveDetails(
     notices.show({ ...notice, tone: "plain", icon: CircleCheck });
   } else {
     offerLibraryUndo(notices, notice, saved.data, () => {
+      takeBack();
       readerReturnsFor(document).forgetFound();
     });
   }
@@ -154,14 +155,42 @@ export async function saveDetails(
   };
 }
 
+/** Whether the series is shown by a chosen cover while the draft leaves it as it is. */
+export function startsFromChosenCover({
+  details,
+  opened,
+}: DetailsBeingEdited): boolean {
+  return opened.cover === undefined
+    ? details.hasChosenCover === true
+    : opened.cover !== "original";
+}
+
+/** Has the edits go on from a cover the library took, and answers how to go on from the one before it again. */
+function startFromKeptCover(
+  editing: DetailsBeingEdited,
+  kept: DetailDraft["cover"],
+): () => void {
+  if (kept === undefined) {
+    return () => undefined;
+  }
+  const before = editing.opened.cover;
+  if (editing.draft.cover === undefined) {
+    const cover = startsFromChosenCover(editing) ? kept : "original";
+    editing.draft = { ...editing.draft, cover };
+  }
+  editing.opened = { ...editing.opened, cover: kept };
+  return () => {
+    if (isSameCover(editing.opened.cover, kept)) {
+      editing.opened = { ...editing.opened, cover: before };
+    }
+  };
+}
+
 function coverToSend({
+  opened,
   draft: { cover },
-  coverKept,
 }: DetailsBeingEdited): CoverChoice | null {
-  if (
-    cover === undefined ||
-    JSON.stringify(cover) === JSON.stringify(coverKept)
-  ) {
+  if (cover === undefined || isSameCover(cover, opened.cover)) {
     return null;
   }
   return cover === "original" ? { kind: "original" } : cover.choice;
