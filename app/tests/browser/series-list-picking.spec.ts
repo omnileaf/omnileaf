@@ -21,16 +21,12 @@ function pickedCount(page: Page): Locator {
   return page.locator("[data-picking-bar]").getByText(/selected$/);
 }
 
-async function startPickingFirstBook(page: Page): Promise<void> {
-  await page.goto(`/series/${SERIES_ID}`);
-  await expect(
-    page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
-  ).toBeVisible();
+async function startPickingFrom(page: Page, book: number): Promise<void> {
   await page
-    .getByRole("button", { name: `More for ${shelf.titleOf(0)}` })
+    .getByRole("button", { name: `More for ${shelf.titleOf(book)}` })
     .click();
   await page
-    .getByRole("dialog", { name: shelf.titleOf(0) })
+    .getByRole("dialog", { name: shelf.titleOf(book) })
     .getByRole("button", { name: "Select", exact: true })
     .or(page.getByRole("menuitem", { name: "Select", exact: true }))
     .click();
@@ -45,22 +41,33 @@ test.describe(
       test.skip(platform !== "android", "Android ends picking at none");
     });
 
-    test("ends picking once the last row is unticked at a wider width and the phone is narrow again", async ({
+    test("ends picking once the last row is unticked at a wider width, and picks nothing once narrow again", async ({
       page,
     }) => {
       await page.setViewportSize(PHONE);
-      await startPickingFirstBook(page);
+      await page.goto(`/series/${SERIES_ID}`);
+      await expect(
+        page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
+      ).toBeVisible();
+      await startPickingFrom(page, 0);
       await page.setViewportSize(TABLET);
-      await page
-        .getByRole("checkbox", { name: `Select ${shelf.titleOf(0)}` })
-        .uncheck();
+      const box = page.getByRole("checkbox", {
+        name: `Select ${shelf.titleOf(0)}`,
+      });
+      await expect(box).toBeChecked();
 
-      await page.setViewportSize(PHONE);
+      await box.click();
 
+      await expect(box).toHaveCount(0);
       await expect(pickedCount(page)).toHaveCount(0);
+      await page.setViewportSize(PHONE);
       await expect(
         page.getByRole("navigation", { name: "Main" }),
       ).toBeVisible();
+      await startPickingFrom(page, 1);
+      await expect(
+        page.getByRole("checkbox", { name: `Select ${shelf.titleOf(0)}` }),
+      ).not.toBeChecked();
     });
   },
 );
