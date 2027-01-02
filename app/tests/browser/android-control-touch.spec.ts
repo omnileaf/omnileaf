@@ -667,9 +667,12 @@ test.describe("Android's controls", { tag: "@native" }, () => {
 
   test.describe("on a series page", () => {
     test.use({
-      backend: {
-        ...new FakeShelf([{ state: "notStarted" }]).backend(),
-        appInfo: () => fakeAppInfo("android"),
+      backend: async ({ backend }, use) => {
+        await use({
+          ...backend,
+          ...new FakeShelf([{ state: "notStarted" }]).backend(),
+          appInfo: () => fakeAppInfo("android"),
+        });
       },
     });
 
