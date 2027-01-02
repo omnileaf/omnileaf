@@ -1,4 +1,5 @@
 use omnileaf_db::{
+    catalog::BookToRead,
     limits::MAX_COVER_PICTURE_BYTES,
     store::{CoverOrigin, CoverPicture, LibraryUndo, SeriesCoverChange, Store, Writer},
 };
@@ -14,7 +15,8 @@ use crate::{
     BookId, DetailSubmission, Library, LibraryError, LibraryUndoId, PageCrop, PagePath,
     PageThumbnailPath, PickedPicturePath, ResourceRouter, SeriesId,
     cover_thumbnails::CoverThumbnails, decode_permits::DecodePermits,
-    file_in_storage::FileInStorage, lane::LaneStopped, saturating_u32::saturating_u32,
+    file_in_storage::FileInStorage, file_stamp::FileStamp, lane::LaneStopped,
+    saturating_u32::saturating_u32,
 };
 
 /// What a series is to be shown by, as a person picks it.
@@ -214,10 +216,10 @@ impl ResourceRouter {
         let Some(file) = library.book_file(&found) else {
             return Ok(CoverPages::OutOfReach);
         };
-        let (app, listed) = (file.app.clone(), found.id);
+        let (app, scanned) = (file.app.clone(), ScannedFile::of(&found));
         let count = self
             .thumbnails()
-            .run(app.as_ref(), move |_| page_count(&file, listed))
+            .run(app.as_ref(), move |_| page_count(&file, scanned))
             .await?;
         let count = match count {
             Err(SeriesCoverError::OutOfReach) => return Ok(CoverPages::OutOfReach),
@@ -308,11 +310,11 @@ async fn page_cover(
     let file = library
         .book_file(&found)
         .ok_or(SeriesCoverError::OutOfReach)?;
-    let (app, listed) = (file.app.clone(), found.id);
+    let (app, scanned) = (file.app.clone(), ScannedFile::of(&found));
     let picture = thumbnails
         .run(app.as_ref(), move |decodes| {
             let index = usize::try_from(page.index).unwrap_or(usize::MAX);
-            let image = open_listed(&file, listed)?
+            let image = open_scanned(&file, scanned)?
                 .read_page(index)
                 .map_err(|error| unread(&file, error))?;
             if let Some(format) = PageFormat::sniff(&image).filter(|kind| !kind.draws_covers()) {
@@ -357,20 +359,47 @@ fn readable_cover(jpeg: Vec<u8>) -> Result<CoverPicture, SeriesCoverError> {
     Ok(CoverPicture::new(jpeg).map_err(LibraryError::from)?)
 }
 
-fn open_listed(
-    file: &FileInStorage,
-    listed: omnileaf_sync_proto::BookId,
-) -> Result<Book, SeriesCoverError> {
-    file.open_as(listed)
+/// What the library's last scan told of a book's file.
+#[derive(Clone, Copy)]
+struct ScannedFile {
+    book: omnileaf_sync_proto::BookId,
+    /// Nothing for a file opened from outside the library, which no scan reads.
+    stamp: Option<FileStamp>,
+}
+
+impl ScannedFile {
+    fn of(found: &BookToRead) -> Self {
+        Self {
+            book: found.id,
+            stamp: found
+                .file_stamp
+                .map(|(size_bytes, modified_at_ms)| FileStamp {
+                    size_bytes,
+                    modified_at_ms,
+                }),
+        }
+    }
+}
+
+/// Opens a book's file unless it changed since the scan, whose page numbers may mean other pages by now though the book's ID is the same.
+fn open_scanned(file: &FileInStorage, scanned: ScannedFile) -> Result<Book, SeriesCoverError> {
+    let opened = file.open_as(scanned.book).and_then(|book| {
+        let Some(book) = book else {
+            return Ok(None);
+        };
+        let is_unchanged = match scanned.stamp {
+            Some(_) => file.stamp_of(&book)? == scanned.stamp,
+            None => true,
+        };
+        Ok(is_unchanged.then_some(book))
+    });
+    opened
         .map_err(|error| unread(file, error))?
         .ok_or_else(|| LibraryError::CoverPageGone.into())
 }
 
-fn page_count(
-    file: &FileInStorage,
-    listed: omnileaf_sync_proto::BookId,
-) -> Result<u32, SeriesCoverError> {
-    let book = open_listed(file, listed)?;
+fn page_count(file: &FileInStorage, scanned: ScannedFile) -> Result<u32, SeriesCoverError> {
+    let book = open_scanned(file, scanned)?;
     Ok(saturating_u32(book.pages().len()))
 }
 

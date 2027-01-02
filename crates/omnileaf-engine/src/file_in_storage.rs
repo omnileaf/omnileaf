@@ -7,7 +7,10 @@ use std::{
 use omnileaf_formats::{Book, FormatError, Limits, Storage, open_book_in};
 use omnileaf_sync_proto::{BookId, Fingerprint};
 
-use crate::network_share::CloudApp;
+use crate::{
+    file_stamp::{FileStamp, page_bytes},
+    network_share::CloudApp,
+};
 
 pub(crate) struct FileInStorage {
     pub(crate) storage: Arc<dyn Storage>,
@@ -83,6 +86,19 @@ impl FileInStorage {
     pub(crate) fn open_as(&self, expected: BookId) -> Result<Option<Book>, FormatError> {
         let mut book = open_book_in(Arc::clone(&self.storage), &self.path, &Limits::default())?;
         Ok(is_the_book(&mut book, expected)?.then_some(book))
+    }
+
+    /// The size and date the file of an opened book has now, or nothing when its storage doesn't tell its date.
+    pub(crate) fn stamp_of(&self, book: &Book) -> Result<Option<FileStamp>, FormatError> {
+        let now = self
+            .storage
+            .details_now(&self.path)
+            .and_then(|now| now.map_or_else(|| self.storage.details(&self.path), Ok))
+            .map_err(|source| FormatError::Read {
+                path: self.path.clone(),
+                source,
+            })?;
+        Ok(FileStamp::of(now, || Ok(page_bytes(book))).ok())
     }
 }
 
