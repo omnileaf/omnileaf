@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
 import {
   accessibilityViolations,
   boxOf,
@@ -197,6 +198,17 @@ test.describe("Windows library", () => {
   });
 
   test.describe("tiles", () => {
+    test.use({
+      backend: {
+        ...WINDOWS,
+        librarySeries: () => ({ series: LIBRARY, next: null }),
+        librarySeriesCount: () => LIBRARY.length,
+        libraryView: () => ({
+          ...DEFAULT_LIBRARY_VIEW,
+          onCovers: { ...DEFAULT_LIBRARY_VIEW.onCovers, showsLanguage: true },
+        }),
+      },
+    });
     test.beforeEach(async ({ page }) => {
       await openLibrary(page);
     });
@@ -214,7 +226,7 @@ test.describe("Windows library", () => {
       );
     }
 
-    test("reveals a check box on hover where the language and download tags sit, and lifts the tags off it", async ({
+    test("reveals a check box on hover where the language tag sits, and lifts the tag off it", async ({
       page,
     }) => {
       const first = cell(page, FIRST_TITLE);

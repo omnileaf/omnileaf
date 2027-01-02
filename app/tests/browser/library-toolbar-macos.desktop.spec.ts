@@ -63,7 +63,10 @@ test("sets what the covers show as checkboxes, as Finder's view options do", asy
   await expect(options).toBeVisible();
 
   await expect(options.getByRole("switch")).toHaveCount(0);
-  for (const name of ["Unread count", "Downloaded", "Language"]) {
+  for (const name of ["Unread count", "Language"]) {
     await expect(options.getByRole("checkbox", { name })).toBeVisible();
   }
+  await expect(
+    options.getByRole("checkbox", { name: "Downloaded" }),
+  ).toHaveCount(0);
 });

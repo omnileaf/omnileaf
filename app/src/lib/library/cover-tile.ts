@@ -52,9 +52,6 @@ export interface CoverTileLook {
   readonly cover: string;
   readonly unread: string;
   readonly badge: string;
-  readonly downloaded: string;
-  readonly downloadedIcon: string;
-  readonly downloadedUnderCount?: string;
   readonly mark: string;
   readonly compactMark: string;
   readonly markOn: string;
@@ -181,8 +178,6 @@ const TODAYS_LOOK: CoverTileLook = {
   cover: "",
   unread: BADGE_GEOMETRY,
   badge: "",
-  downloaded: "",
-  downloadedIcon: "",
   mark: "",
   compactMark: "",
   markOn: "",
@@ -236,13 +231,6 @@ const ANDROID_PICKED_PROGRESS =
 
 export const ANDROID_PICKED_TILE = `${ANDROID_PICKED_PROGRESS} frames-picks:relative frames-picks:isolate frames-picks:aria-checked:grow frames-picks:aria-checked:pbe-xs frames-picks:aria-checked:before:absolute frames-picks:aria-checked:before:inset-x-none frames-picks:aria-checked:before:inset-bs-[var(--picked-room,0px)] frames-picks:aria-checked:before:inset-be-[var(--picked-below,0px)] frames-picks:aria-checked:before:z-behind frames-picks:aria-checked:before:rounded-native-picked-tile frames-picks:aria-checked:before:bg-native-cover-accent`;
 
-const NATIVE_DOWNLOADED =
-  "max-medium:block-native-downloaded-mark max-medium:inline-native-downloaded-mark";
-
-/** A phone has no room for the mark, though an upright tablet in the phone's form does; below the cover's narrowest width for a full disc the tags have no room side by side, so the mark moves to the count's corner. */
-const ANDROID_DOWNLOADED =
-  "max-medium:hidden min-medium:flex max-medium:block-android-downloaded-mark max-medium:inline-android-downloaded-mark @max-cover-disc:max-medium:absolute @max-cover-disc:max-medium:inset-s-none @max-cover-disc:max-medium:inset-bs-none";
-
 const IOS_BADGE_SHAPE =
   "max-medium:flex max-medium:items-center max-medium:py-none max-medium:min-block-native-cover-badge max-medium:min-inline-native-cover-badge";
 
@@ -288,7 +276,6 @@ const WINDOWS_TILE: CoverTileLook = {
     "focus-visible:outline-none focus-visible:before:outline-2 focus-visible:before:outline-offset-1 focus-visible:before:outline-native-focus-ring focus-visible:before:ring-1 focus-visible:before:ring-native-focus-ring-inner",
   pickedRing: "",
   unread: `${COUNT_BADGE_ON_COVER} rounded-full px-xs min-block-native-tile-badge min-inline-native-tile-badge`,
-  downloaded: "block-native-tile-badge inline-native-tile-badge",
   mark: WINDOWS_MARK,
   compactMark: WINDOWS_MARK,
   markOn:
@@ -356,8 +343,6 @@ const COVER_TILE_LOOKS = {
     unread: IOS_COUNT_BADGE,
     badge: `${IOS_BADGE} ${IPAD_LANGUAGE_TAG}`,
     notConnected: IOS_NOT_CONNECTED,
-    downloaded: `${NATIVE_BADGE} ${NATIVE_DOWNLOADED} max-medium:backdrop-blur-ios ${IPAD_BADGE} medium:block-native-downloaded-mark medium:inline-native-downloaded-mark`,
-    downloadedIcon: "",
   },
   android: {
     ...NATIVE_TILE,
@@ -381,11 +366,6 @@ const COVER_TILE_LOOKS = {
     notConnected: ANDROID_NOT_CONNECTED,
     unread: ANDROID_COUNT_BADGE,
     badge: ANDROID_COVER_LANGUAGE_TAG,
-    downloaded: ANDROID_DOWNLOADED,
-    downloadedIcon:
-      "max-medium:block-android-downloaded-icon max-medium:inline-android-downloaded-icon",
-    downloadedUnderCount:
-      "@max-cover-disc:max-medium:inset-bs-[calc(var(--spacing-native-cover-badge)+var(--spacing-xs))]",
   },
   linux: {
     ...TODAYS_LOOK,
@@ -395,7 +375,6 @@ const COVER_TILE_LOOKS = {
     unread: LINUX_BADGE,
     tags: LINUX_TAGS,
     badge: LINUX_LANGUAGE_BADGE,
-    downloaded: "bg-foreground text-background block-xl inline-xl",
     notConnected: LINUX_NOT_CONNECTED,
   },
   macos: { ...MACOS_TILE, notConnected: MACOS_NOT_CONNECTED },

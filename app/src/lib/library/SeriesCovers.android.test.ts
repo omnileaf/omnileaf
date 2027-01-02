@@ -411,16 +411,6 @@ test("runs an Android phone's list rows edge to edge, 72px tall or 88px with pro
   ]);
 });
 
-test("draws no downloaded mark on an Android phone list row", async () => {
-  await drawn("list");
-
-  const marks = cellOf(STARTED).querySelectorAll(
-    '[aria-label="Downloaded chapters"]',
-  );
-
-  expect(marks).toHaveLength(0);
-});
-
 test("ends an Android phone list row with Continue as a muted 40px icon button at its top", async () => {
   await drawn("list");
 
