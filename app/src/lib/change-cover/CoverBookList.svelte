@@ -1,6 +1,10 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { ITEM_LOOKS, ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
+  import {
+    ANDROID_PICKED_ROW,
+    ITEM_LOOKS,
+    ROW_FOCUS_RING,
+  } from "#lib/components/ui/item/looks.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import ListCover from "#lib/library/ListCover.svelte";
@@ -77,6 +81,7 @@
       class={[
         ITEM_LOOKS.row,
         ROW_FOCUS_RING,
+        ANDROID_PICKED_ROW,
         current !== undefined && "rounded-android-lg",
         "min-block-native-row-two aria-disabled:cursor-default aria-disabled:hover:bg-transparent",
       ]}

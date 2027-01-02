@@ -53,3 +53,30 @@ test("lists each section's heading with its books, and numbers only the books", 
     { heading: undefined, at: "3", of: "3" },
   ]);
 });
+
+test("fills the row of the book whose pages are shown in the colour of a picked book", async () => {
+  await page.viewport(1280, 800);
+  followCorePlatform("android");
+  await render(CoverBookList, {
+    list: { kind: "loaded", items: [book(1), book(2)], isComplete: true },
+    away: [],
+    hasManySections: false,
+    current: book(2).id,
+    onChoose: () => undefined,
+    onNearEnd: () => undefined,
+    onTryAgain: () => undefined,
+  });
+  const swatch = document.createElement("div");
+  swatch.className = "bg-native-row-current text-native-on-row-current";
+  document.body.append(swatch);
+  const picked = getComputedStyle(swatch);
+  const rows = page.getByRole("button");
+
+  await expect
+    .element(rows.nth(1))
+    .toHaveStyle({ backgroundColor: picked.backgroundColor });
+  await expect.element(rows.nth(1)).toHaveStyle({ color: picked.color });
+  await expect
+    .element(rows.nth(0))
+    .not.toHaveStyle({ backgroundColor: picked.backgroundColor });
+});

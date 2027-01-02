@@ -16,7 +16,10 @@
   import { WINDOWS_CARD_PLATE } from "#lib/page/plates.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { Item } from "#lib/components/ui/item/index.ts";
-  import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
+  import {
+    ANDROID_PICKED_ROW,
+    ROW_FOCUS_RING,
+  } from "#lib/components/ui/item/looks.ts";
   import type {
     ReadMark,
     SeriesBook,
@@ -127,8 +130,7 @@
       more: "sheet",
       longPress: "pick",
       swipeOpening: "fitted",
-      pickedRow:
-        "data-picked:bg-native-row-current data-picked:text-native-on-row-current data-picked:[--secondary-text:var(--native-color-on-row-current)]",
+      pickedRow: ANDROID_PICKED_ROW,
       checkTarget:
         "flex shrink-0 items-center justify-center block-native-button inline-native-button",
       swipeLooks: ANDROID_SWIPE_LOOKS,

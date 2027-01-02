@@ -22,6 +22,10 @@ const ABOUT_ROW = `flex inline-full items-center px-list-row text-start transiti
 export const ROW_FOCUS_RING =
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
 
+/** Fills an Android row that is picked, or whose content stands beside its list. */
+export const ANDROID_PICKED_ROW =
+  "data-picked:bg-native-row-current data-picked:text-native-on-row-current data-picked:[--secondary-text:var(--native-color-on-row-current)]";
+
 const ROW = [
   RIPPLE_ROW,
   "flex inline-full items-center gap-native-row-gap text-start transition-control not-aria-disabled:hover:bg-hover not-aria-disabled:active:bg-native-row-selected data-picked:bg-native-row-selected py-native-row-block ps-native-row-start pe-native-row-end min-block-native-row has-data-[slot=item-description]:min-block-native-row-two",
