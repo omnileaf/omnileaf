@@ -5,6 +5,7 @@ import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import type { FakeChannel } from "./fake-backend.ts";
 import { expect, test } from "./fixtures.ts";
 import { sampleLibraryOn } from "./screens.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 const SERIES = `/series/${sampleSeriesId(21)}`;
 const SERIES_TITLE = "Sample Series 21";
@@ -108,9 +109,7 @@ async function startPicking(page: Page): Promise<void> {
 
 async function pauseTheClock(page: Page): Promise<void> {
   await page.clock.install();
-  await page.clock.pauseAt(
-    (await page.evaluate(() => Date.now())) + PAUSED_AFTER_MS,
-  );
+  await stopTheClock(page, PAUSED_AFTER_MS);
 }
 
 async function gesture(step: BackSwipe): Promise<void> {

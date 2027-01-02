@@ -12,6 +12,7 @@ import {
 import { sampleLibraryOn } from "./screens.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -115,9 +116,7 @@ async function expectArrivedAt(
 
 async function pauseTheClock(page: Page): Promise<void> {
   await page.clock.install();
-  await page.clock.pauseAt(
-    (await page.evaluate(() => Date.now())) + PAUSED_AFTER_MS,
-  );
+  await stopTheClock(page, PAUSED_AFTER_MS);
 }
 
 async function openInApp(page: Page, path: string): Promise<void> {

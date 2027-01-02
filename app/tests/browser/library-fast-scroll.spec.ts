@@ -9,6 +9,7 @@ import {
   tokenColour,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 const SERIES_PER_LETTER = 100;
 const LETTERS = 26;
@@ -47,9 +48,7 @@ const SETTLE_POLL_MS = 100;
 
 async function pauseTheClock(page: Page): Promise<void> {
   await page.clock.install();
-  await page.clock.pauseAt(
-    (await page.evaluate(() => Date.now())) + PAUSED_AFTER_MS,
-  );
+  await stopTheClock(page, PAUSED_AFTER_MS);
 }
 
 async function untilTheListRests(page: Page): Promise<void> {

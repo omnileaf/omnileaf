@@ -29,6 +29,7 @@ import {
   servePages,
   READER_MORE,
 } from "./reader-book.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 const TABLET = { width: 820, height: 1180 };
 const IOS_BAR_EDGE_PX = 16;
@@ -177,8 +178,7 @@ async function expectClosing(sheet: Locator): Promise<void> {
 async function openBookBeforeControlsHide(page: Page): Promise<void> {
   await page.clock.install();
   await openBook(page);
-  const now = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(now + CONTROLS_PAUSE_AHEAD_MS);
+  await stopTheClock(page, CONTROLS_PAUSE_AHEAD_MS);
 }
 
 interface FadeFrames {
