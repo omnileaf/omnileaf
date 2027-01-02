@@ -58,7 +58,7 @@ test("moves the focus from a cover far from the screen to one on it once the rea
     place,
     series,
     isComplete: true,
-    coverUrl: (path) => path,
+    coverUrl: (path: string) => path,
     view: DEFAULT_LIBRARY_VIEW,
     usesStandIns: false,
   });
