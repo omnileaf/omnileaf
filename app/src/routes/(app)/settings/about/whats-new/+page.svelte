@@ -16,7 +16,7 @@
     parent={{ route: "/(app)/settings/about", title: m.about_title() }}
   />
   <div
-    class="mbs-pane-gap flex flex-col ios:gap-xl ios:max-medium:mbs-sm android:mbs-none two-pane:max-inline-section"
+    class="mbs-pane-gap flex flex-col gap-xl ios:max-medium:mbs-sm android:mbs-none android:gap-none two-pane:max-inline-section"
   >
     <NotesSections notes={data.installed} />
     {#if data.earlier.length > 0}
