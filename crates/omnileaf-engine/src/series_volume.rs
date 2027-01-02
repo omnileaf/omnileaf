@@ -30,7 +30,7 @@ impl SeriesVolume {
                 .as_deref()
                 .filter(|_| found.volume_source == Some(ValueSource::FolderName))
                 .and_then(volume_folder),
-            cover: found.cover.map(CoverPath),
+            cover: found.cover.map(CoverPath::from),
             book_count: found.book_count,
             read_count: found.read_count,
             page_count: found.page_count,

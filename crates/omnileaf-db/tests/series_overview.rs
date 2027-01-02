@@ -13,9 +13,9 @@ use omnileaf_db::{
     Database,
     catalog::{
         AndroidTree, AppleBookmark, BookDetails, BookFile, BookReading, NewRoot, NewSeries, RootId,
-        RootKind, RootLocator, ScannedBook, SeriesFolder, SeriesNaming, SeriesOverview, Sourced,
-        TreeUri, ValueSource, add_root, record_scanned_books, remove_book_files,
-        remove_books_without_files, series_overview, up_next,
+        RootKind, RootLocator, ScannedBook, SeriesCover, SeriesFolder, SeriesNaming,
+        SeriesOverview, Sourced, TreeUri, ValueSource, add_root, record_scanned_books,
+        remove_book_files, remove_books_without_files, series_overview, up_next,
     },
 };
 use omnileaf_sync_proto::SeriesId;
@@ -380,7 +380,9 @@ async fn shows_a_series_with_the_cover_the_library_gives_it_and_the_folder_holdi
 
     let overview = library.overview(SERIES).await.unwrap();
 
-    let cover = overview.cover.unwrap();
+    let Some(SeriesCover::Of(cover)) = overview.cover else {
+        panic!("a cover of one of its files, not {:?}", overview.cover);
+    };
     assert_eq!(
         (cover.book, overview.folder),
         (

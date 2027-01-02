@@ -53,9 +53,13 @@ use omnileaf_db::{
     library_tabs::{TabPlace, library_tabs, set_library_tabs},
     library_view::{library_view, set_library_view},
     rusqlite::Connection,
-    store::{Changed, Clock, Store, Writer, bookmark_note, bookmark_notes, series_edits},
+    store::{
+        Changed, Clock, Store, Writer, bookmark_note, bookmark_notes, cover_picture,
+        keeps_cover_picture, series_edits,
+    },
 };
 use omnileaf_formats::Details;
+use omnileaf_sync_proto::PictureName;
 use tokio::{
     sync::{Mutex, MutexGuard, OwnedMutexGuard, broadcast, watch},
     task::spawn_blocking,
@@ -2667,6 +2671,22 @@ impl Library {
             ),
             None => CoverAccess::Stale,
         })
+    }
+
+    pub(crate) async fn keeps_cover_picture(
+        &self,
+        picture: PictureName,
+    ) -> Result<bool, LibraryError> {
+        let keeps = move |connection: &Connection| keeps_cover_picture(connection, picture);
+        Ok(self.store.database().read(keeps).await?)
+    }
+
+    pub(crate) async fn cover_picture(
+        &self,
+        picture: PictureName,
+    ) -> Result<Option<Vec<u8>>, LibraryError> {
+        let read = move |connection: &Connection| cover_picture(connection, picture);
+        Ok(self.store.database().read(read).await?)
     }
 
     pub(crate) async fn next_cover_copy(

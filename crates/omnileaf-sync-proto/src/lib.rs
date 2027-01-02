@@ -1,3 +1,4 @@
+mod chosen_cover;
 mod clock;
 mod fingerprint;
 mod id;
@@ -6,6 +7,10 @@ mod norm;
 mod register;
 mod value;
 
+pub use chosen_cover::{
+    COVER_PARTS, ChosenCover, CoverPlacement, CoverPlacementError, PICTURE_NAME_LENGTH,
+    PictureName, PictureNameError,
+};
 pub use clock::{ClockError, Hlc};
 pub use fingerprint::{
     ContentDigest, FileDigest, FileDigester, Fingerprint, FingerprintError, FingerprintKind,

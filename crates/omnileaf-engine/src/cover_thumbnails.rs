@@ -8,9 +8,10 @@ use std::{
 };
 
 use omnileaf_cache::{CacheError, CacheKey, DiskCache};
-use omnileaf_db::catalog::Cover;
+use omnileaf_db::catalog::{Cover, SeriesCover};
 use omnileaf_formats::{Book, FormatError};
 use omnileaf_imaging::{ImagingError, THUMBNAIL_WIDTH, is_whole_jpeg, thumbnail};
+use omnileaf_sync_proto::PictureName;
 use tokio::{sync::OnceCell, task::spawn_blocking};
 
 use crate::{
@@ -21,6 +22,7 @@ use crate::{
     device_class::{IS_MOBILE, MEBIBYTE},
     file_in_storage::{CoverAccess, FileInStorage},
     lane::LaneStopped,
+    network_share::CloudApp,
     per_app::PerApp,
 };
 
@@ -67,6 +69,12 @@ enum Pictured {
     Page(u32, Option<omnileaf_sync_proto::BookId>),
 }
 
+enum ToPicture {
+    File(FileInStorage, Pictured),
+    /// The JPEG the library keeps of a cover a person chose.
+    Chosen(Vec<u8>),
+}
+
 struct PageToPicture {
     index: usize,
     is_for_now: bool,
@@ -76,6 +84,22 @@ pub(crate) enum Thumbnail {
     Kept(Vec<u8>),
     /// Stands in until a read that failed tells which page to picture.
     ForNow(Vec<u8>),
+}
+
+impl ToPicture {
+    const fn app(&self) -> Option<&CloudApp> {
+        match self {
+            Self::File(file, _) => file.app.as_ref(),
+            Self::Chosen(_) => None,
+        }
+    }
+
+    fn path(&self) -> Option<&Path> {
+        match self {
+            Self::File(file, _) => Some(&file.path),
+            Self::Chosen(_) => None,
+        }
+    }
 }
 
 impl Pictured {
@@ -103,12 +127,36 @@ impl CoverThumbnails {
     pub(crate) async fn thumbnail(
         &self,
         library: &Library,
+        cover: SeriesCover,
+    ) -> Result<Option<Thumbnail>, ThumbnailError> {
+        match cover {
+            SeriesCover::Chosen(picture) => self.chosen_thumbnail(library, picture).await,
+            SeriesCover::Of(cover) => self.file_thumbnail(library, cover).await,
+        }
+    }
+
+    async fn chosen_thumbnail(
+        &self,
+        library: &Library,
+        picture: PictureName,
+    ) -> Result<Option<Thumbnail>, ThumbnailError> {
+        if !library.keeps_cover_picture(picture).await? {
+            return Ok(None);
+        }
+        let found = async { Ok(library.cover_picture(picture).await?.map(ToPicture::Chosen)) };
+        self.thumbnail_of(chosen_cache_key(picture)?, found).await
+    }
+
+    async fn file_thumbnail(
+        &self,
+        library: &Library,
         cover: Cover,
     ) -> Result<Option<Thumbnail>, ThumbnailError> {
         let CoverAccess::Current(file) = library.cover_access(cover).await? else {
             return Ok(None);
         };
-        let found = async move { Ok(file.map(|file| (file, Pictured::Cover(None)))) };
+        let found =
+            async move { Ok(file.map(|file| ToPicture::File(file, Pictured::Cover(None)))) };
         let key = cache_key(cover)?;
         let original_error = match self.thumbnail_of(key.clone(), found).await {
             Err(ThumbnailError::Format(error)) => Some(error),
@@ -120,7 +168,10 @@ impl CoverThumbnails {
             after = Some(cursor);
             let outcome = self
                 .thumbnail_of(key.clone(), async {
-                    Ok(Some((file, Pictured::Cover(Some(cover.book)))))
+                    Ok(Some(ToPicture::File(
+                        file,
+                        Pictured::Cover(Some(cover.book)),
+                    )))
                 })
                 .await;
             match outcome {
@@ -142,7 +193,7 @@ impl CoverThumbnails {
             let book = library.book_to_read(BookId(page.book)).await?;
             Ok(book.filter(|book| book.rev == page.rev).and_then(|book| {
                 library.book_file(&book).map(|file| {
-                    (
+                    ToPicture::File(
                         file,
                         Pictured::Page(page.index, book.needs_verification.then_some(book.id)),
                     )
@@ -155,7 +206,7 @@ impl CoverThumbnails {
     async fn thumbnail_of(
         &self,
         key: CacheKey,
-        found: impl Future<Output = Result<Option<(FileInStorage, Pictured)>, LibraryError>>,
+        found: impl Future<Output = Result<Option<ToPicture>, LibraryError>>,
     ) -> Result<Option<Thumbnail>, ThumbnailError> {
         if self.failed_covers().contains(&key) {
             return Err(ThumbnailError::FailedBefore);
@@ -169,15 +220,15 @@ impl CoverThumbnails {
                 return Ok(Some(Thumbnail::Kept(cached)));
             }
         }
-        let Some((file, pictured)) = found.await? else {
+        let Some(source) = found.await? else {
             return Ok(None);
         };
         let made_key = key.clone();
         let decodes = Arc::clone(&self.decodes);
         let made = self
             .lanes
-            .of(file.app.as_ref())
-            .run(move || make_thumbnail(cache.as_deref(), &made_key, (&file, pictured), &decodes))
+            .of(source.app())
+            .run(move || make_thumbnail(cache.as_deref(), &made_key, &source, &decodes))
             .await?;
         if let Err(ThumbnailError::Imaging(_)) = made {
             self.failed_covers().insert(key);
@@ -261,6 +312,10 @@ fn cache_key(cover: Cover) -> Result<CacheKey, CacheError> {
     format!("{}-{}-{}", cover.book, cover.file, cover.rev).parse()
 }
 
+fn chosen_cache_key(picture: PictureName) -> Result<CacheKey, CacheError> {
+    format!("{}cover-{picture}", CacheKey::PRIVATE).parse()
+}
+
 fn cached_thumbnail(cache: &DiskCache, key: &CacheKey) -> Option<Vec<u8>> {
     let cached = cache.get(key)?;
     if is_whole_jpeg(&cached) {
@@ -274,12 +329,38 @@ fn cached_thumbnail(cache: &DiskCache, key: &CacheKey) -> Option<Vec<u8>> {
 fn make_thumbnail(
     cache: Option<&DiskCache>,
     key: &CacheKey,
-    (file, pictured): (&FileInStorage, Pictured),
+    source: &ToPicture,
     decodes: &DecodePermits,
 ) -> Result<Thumbnail, ThumbnailError> {
     if let Some(cached) = cache.and_then(|cache| cached_thumbnail(cache, key)) {
         return Ok(Thumbnail::Kept(cached));
     }
+    let made = match source {
+        ToPicture::File(file, pictured) => file_thumbnail(file, *pictured, decodes)?,
+        ToPicture::Chosen(jpeg) => Thumbnail::Kept(drawn(jpeg, THUMBNAIL_WIDTH, decodes)?),
+    };
+    if let Thumbnail::Kept(jpeg) = &made
+        && let Some(Err(error)) = cache.map(|cache| cache.put(key, jpeg))
+    {
+        tracing::warn!(
+            file = source.path().map(|path| display(path.display())),
+            error = %describe_error(&error),
+            "keep a cover thumbnail for next time"
+        );
+    }
+    Ok(made)
+}
+
+fn drawn(image: &[u8], width: u32, decodes: &DecodePermits) -> Result<Vec<u8>, ImagingError> {
+    let _decoding = decodes.hold();
+    Ok(thumbnail(image, width)?.jpeg)
+}
+
+fn file_thumbnail(
+    file: &FileInStorage,
+    pictured: Pictured,
+    decodes: &DecodePermits,
+) -> Result<Thumbnail, ThumbnailError> {
     let expected = match pictured {
         Pictured::Cover(expected) | Pictured::Page(_, expected) => expected,
     };
@@ -292,19 +373,10 @@ fn make_thumbnail(
         },
     };
     let page = book.read_page(index)?;
-    let made = {
-        let _decoding = decodes.hold();
-        thumbnail(&page, pictured.width())?.jpeg
-    };
-    if is_for_now {
-        return Ok(Thumbnail::ForNow(made));
-    }
-    if let Some(Err(error)) = cache.map(|cache| cache.put(key, &made)) {
-        tracing::warn!(
-            file = %file.path.display(),
-            error = %describe_error(&error),
-            "keep a cover thumbnail for next time"
-        );
-    }
-    Ok(Thumbnail::Kept(made))
+    let made = drawn(&page, pictured.width(), decodes)?;
+    Ok(if is_for_now {
+        Thumbnail::ForNow(made)
+    } else {
+        Thumbnail::Kept(made)
+    })
 }

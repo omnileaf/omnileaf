@@ -49,6 +49,11 @@ fn takes_everything_along_once_the_last_book_went_over_in_a_later_batch() {
     device.rescan_in_batches(&[FOLDER], Naming::Named, 1);
 
     assert_eq!(device.shown(named_series()), Shown::everything());
+    assert_eq!(
+        device.cover_in_lists(named_series()),
+        Shown::everything().cover
+    );
+    assert!(device.holds_only_chosen_pictures());
 }
 
 #[test]
@@ -172,7 +177,7 @@ fn fills_in_what_a_backup_from_before_the_books_went_over_sets() {
 
     device.restore(backup);
 
-    assert_eq!(device.shown(named_series()), Shown::everything());
+    assert_eq!(device.shown(named_series()), Shown::everything_backed_up());
     assert_eq!(device.shown(named_series()).title.as_deref(), Some(GIVEN));
 }
 
@@ -348,7 +353,7 @@ fn fills_in_what_a_backup_from_before_two_folders_were_joined_sets() {
 
     device.restore(backup);
 
-    assert_eq!(device.shown(named_series()), Shown::everything());
+    assert_eq!(device.shown(named_series()), Shown::everything_backed_up());
 }
 
 #[test]
@@ -365,7 +370,10 @@ fn backs_up_what_an_emptied_folder_had_when_it_never_went_along() {
 
     device.restore(taken_of(&device.transaction).unwrap());
 
-    assert_eq!(device.shown(folder_series(FOLDER)), Shown::everything());
+    assert_eq!(
+        device.shown(folder_series(FOLDER)),
+        Shown::everything_backed_up()
+    );
 }
 
 #[test]
@@ -381,7 +389,7 @@ fn leaves_out_of_a_backup_what_was_taken_off_a_series_that_holds_books_of_anothe
         device.shown(named_series()),
         Shown {
             title: None,
-            ..Shown::everything()
+            ..Shown::everything_backed_up()
         }
     );
 }

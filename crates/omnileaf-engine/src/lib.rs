@@ -128,7 +128,7 @@ pub use bookmark_access::ResolvedBookmark;
 pub use books_removal::BooksRemoval;
 pub use chapter_volumes::ChapterVolume;
 pub use clock::SystemClock;
-pub use cover_path::{CoverPath, MalformedCoverPath};
+pub use cover_path::{CoverPath, MalformedCoverPath, path_for_logs};
 pub use crash_report::{
     CrashOrigin, CrashReport, CrashReportError, CrashReportFile, CrashReportId, CrashReportOffers,
     CrashedApp, InterfaceError, PanicDetails, SourceLocation, UnsavedCrashReport, contain_panic,

@@ -325,7 +325,7 @@ impl Type for HistoryCursor {
 
 #[cfg(test)]
 mod tests {
-    use omnileaf_db::catalog::{self, BookFileId, Cover};
+    use omnileaf_db::catalog::{self, BookFileId, Cover, SeriesCover};
 
     use super::*;
     use crate::library_book::sample_book_id;
@@ -466,7 +466,7 @@ mod tests {
             rev: 2,
         };
         let entry = history::HistoryEntry {
-            cover: Some(cover),
+            cover: Some(SeriesCover::Of(cover)),
             ..stored(DAY, 0, 24)
         };
 
@@ -474,7 +474,7 @@ mod tests {
 
         assert_eq!(
             page.entries.first().and_then(|entry| entry.cover),
-            Some(CoverPath(cover))
+            Some(CoverPath::from(cover))
         );
     }
 

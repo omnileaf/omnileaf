@@ -11,8 +11,9 @@ use omnileaf_db::{
     Database,
     catalog::{
         AndroidTree, BookDetails, BookFile, Cover, NewRoot, NewSeries, PageRequest, PageSize,
-        RootId, RootKind, RootLocator, ScannedBook, SeriesListing, SeriesOrder, SeriesSort,
-        TreeUri, add_root, cover_file, record_scanned_books, remove_book_files, series_page,
+        RootId, RootKind, RootLocator, ScannedBook, SeriesCover, SeriesListing, SeriesOrder,
+        SeriesSort, TreeUri, add_root, cover_file, record_scanned_books, remove_book_files,
+        series_page,
     },
 };
 use omnileaf_sync_proto::{BookId, Fingerprint, ImageEntry};
@@ -94,7 +95,10 @@ impl Library {
             })
             .await
             .unwrap();
-        page.items.first().unwrap().cover
+        match page.items.first().unwrap().cover {
+            Some(SeriesCover::Of(cover)) => Some(cover),
+            _ => None,
+        }
     }
 
     async fn file_of(&self, cover: Cover) -> Option<(RootLocator, PathBuf)> {

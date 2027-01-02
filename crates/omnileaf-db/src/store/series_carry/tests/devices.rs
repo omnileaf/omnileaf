@@ -7,10 +7,10 @@ use std::{
 };
 
 use omnileaf_sync_proto::{
-    Fingerprint, ImageEntry, MergeClass, NodeId, ProfileId, Register, SeriesId,
+    Fingerprint, ImageEntry, MergeClass, NodeId, PictureName, ProfileId, Register, SeriesId,
 };
 use rusqlite::{
-    Connection, Transaction,
+    Connection, OptionalExtension, Transaction,
     trace::{TraceEvent, TraceEventCodes},
 };
 
@@ -26,11 +26,12 @@ use crate::{
     connection::open_writer,
     scratch::ScratchLibrary,
     store::{
-        Clock, EditedPerson, Key, SeriesEdits, Writer, follow_books,
+        Clock, CoverOrigin, CoverPicture, EditedPerson, Key, SeriesEdits, Writer, follow_books,
         local::{self, LocalReplica},
         portable_backup::{PortableBackup, restore_on},
         projector,
         register::{self, StoredRegister},
+        series_cover::stored_picture_name,
         series_edits,
         session::SessionInsertion,
         with_writer,
@@ -46,6 +47,7 @@ const LINKED: &str = "/media/Comics";
 const ANOTHER_LINKED: &str = "/media/Copies/Comics";
 const LINKED_NAME: &str = "Comics";
 const SUMMARY: &str = "A summary written by hand.";
+pub(super) const COVER: &[u8] = b"a cover";
 const SHELF: &str = "Sample Shelf";
 pub(super) const TAG: &str = "my tag";
 const STARTED_AT_MS: u64 = 1_790_000_000_000;
@@ -71,6 +73,7 @@ pub(super) struct Shown {
     pub(super) is_marked: bool,
     pub(super) categories: Vec<String>,
     pub(super) tags: Vec<String>,
+    pub(super) cover: Option<PictureName>,
 }
 
 /// The library of several devices that know the same books and edits, before any file was tagged.
@@ -126,6 +129,15 @@ impl Shown {
             is_marked: true,
             categories: vec![SHELF.to_owned()],
             tags: vec![TAG.to_owned()],
+            cover: Some(PictureName::of(COVER)),
+        }
+    }
+
+    /// What a backup brings back, which holds no covers.
+    pub(super) fn everything_backed_up() -> Self {
+        Self {
+            cover: None,
+            ..Self::everything()
         }
     }
 }
@@ -466,6 +478,16 @@ impl<'c> Device<'c> {
             };
         });
         self.label(series, SHELF, TAG);
+        self.choose_cover(series, COVER);
+    }
+
+    pub(super) fn choose_cover(&self, series: SeriesId, jpeg: &[u8]) {
+        let picture = CoverPicture::new(jpeg.to_vec()).unwrap();
+        self.write(|writer| {
+            writer
+                .choose_series_cover(series, CoverOrigin::Picture, &picture)
+                .unwrap();
+        });
     }
 
     pub(super) fn take_everything_off(&self, series: SeriesId) {
@@ -477,6 +499,7 @@ impl<'c> Device<'c> {
                 .set_category_members(category, &[series], false)
                 .unwrap();
             writer.set_tag_members(tag, &[series], false).unwrap();
+            writer.use_original_cover(series).unwrap();
         });
     }
 
@@ -505,7 +528,43 @@ impl<'c> Device<'c> {
                 .into_iter()
                 .map(|(_, name)| name)
                 .collect(),
+            cover: self.cover(series),
         }
+    }
+
+    /// The cover chosen for a series, whether or not this device holds its picture.
+    fn cover(&self, series: SeriesId) -> Option<PictureName> {
+        self.transaction
+            .query_row(
+                "SELECT picture FROM series_cover WHERE series_id = ?1",
+                [series.as_bytes()],
+                |row| stored_picture_name(row, "picture"),
+            )
+            .optional()
+            .unwrap()
+            .flatten()
+    }
+
+    /// The cover the lists show for a series, which this device has to hold.
+    pub(super) fn cover_in_lists(&self, series: SeriesId) -> Option<PictureName> {
+        self.transaction
+            .query_row(
+                "SELECT chosen_cover FROM series WHERE id = ?1",
+                [series.as_bytes()],
+                |row| stored_picture_name(row, "chosen_cover"),
+            )
+            .unwrap()
+    }
+
+    pub(super) fn holds_only_chosen_pictures(&self) -> bool {
+        self.transaction
+            .query_row(
+                "SELECT NOT EXISTS (SELECT 1 FROM series_cover_picture
+                  WHERE name NOT IN (SELECT picture FROM series_cover))",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
     }
 
     pub(super) fn node(&self) -> NodeId {

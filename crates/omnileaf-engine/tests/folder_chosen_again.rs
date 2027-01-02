@@ -2421,6 +2421,21 @@ fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) 
         )
         .unwrap();
     leave_series_unmarked_while_missing(&connection);
+    keep_no_chosen_cover(&connection);
+}
+
+fn keep_no_chosen_cover(connection: &rusqlite::Connection) {
+    connection
+        .execute_batch(
+            "DROP TRIGGER series_cover_shown_after_insert;
+             DROP TRIGGER series_cover_taken_off_after_delete;
+             DROP TRIGGER series_cover_picture_shown_after_insert;
+             DROP TRIGGER series_takes_its_chosen_cover_after_insert;
+             DROP TABLE series_cover;
+             DROP TABLE series_cover_picture;
+             ALTER TABLE series DROP COLUMN chosen_cover;",
+        )
+        .unwrap();
 }
 
 #[tokio::test]

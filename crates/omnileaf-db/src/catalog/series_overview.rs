@@ -6,8 +6,8 @@ use rusqlite::{Connection, OptionalExtension, Row, types::FromSql};
 use crate::{
     Error,
     catalog::{
-        Cover, Numbering, RootLocator, Sourced, ValueSource,
-        cover::stored_cover,
+        Numbering, RootLocator, SeriesCover, Sourced, ValueSource,
+        cover::{stored_cover, stored_series_cover},
         native_path,
         numbering::stored_numbering,
         root::stored_locator,
@@ -30,7 +30,7 @@ const OVERVIEW_OF_SERIES: &str = concat!(
         (SELECT count(*) FROM book WHERE book.series_local_id = series.local_id
             AND EXISTS (SELECT 1 FROM book_bookmark WHERE book_bookmark.book_id = book.id))
             AS bookmark_count,
-        cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
+        cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev, series.chosen_cover,
         (SELECT max(series_folder.location) FROM series_folder INDEXED BY series_folder_by_series
             WHERE series_folder.series_local_id = series.local_id
                 AND series_folder.root_id = cover.root_id
@@ -77,7 +77,7 @@ pub struct SeriesOverview {
     pub book_count: u32,
     pub read_count: u32,
     /// The cover the library shows for the series, absent while none of its books has a file.
-    pub cover: Option<Cover>,
+    pub cover: Option<SeriesCover>,
     pub folder: Option<RootLocator>,
     pub series_folder: Option<PathBuf>,
     /// Absent while a book not marked read has no page count.
@@ -149,8 +149,7 @@ pub fn series_volumes_read(
 }
 
 fn overview(row: &Row<'_>) -> rusqlite::Result<SeriesOverview> {
-    let cover = stored_cover(row)?;
-    let folder = cover
+    let folder = stored_cover(row)?
         .map(|_| stored_locator(row, ROOT_LOCATOR_KIND_COLUMN))
         .transpose()?;
     Ok(SeriesOverview {
@@ -163,7 +162,7 @@ fn overview(row: &Row<'_>) -> rusqlite::Result<SeriesOverview> {
         language: sourced(row, "language", "language_source")?,
         book_count: row.get("book_count")?,
         read_count: row.get("read_count")?,
-        cover,
+        cover: stored_series_cover(row)?,
         folder,
         series_folder: stored_series_folder(row)?,
         pages_left: counted_pages_left(row)?,

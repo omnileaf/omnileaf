@@ -22,8 +22,8 @@ use omnileaf_db::{
     catalog::{
         AgeRating, BookDetails, BookFile, BookNumber, BookReading, Cursor, NewRoot, NewSeries,
         NumberRange, Numbering, Page, PageRequest, PageSize, RootId, RootKind, RootLocator,
-        ScannedBook, Sourced, ValueSource, add_root, record_scanned_books, remove_book_files,
-        remove_books_without_files,
+        ScannedBook, SeriesCover, Sourced, ValueSource, add_root, record_scanned_books,
+        remove_book_files, remove_books_without_files,
     },
     history::{
         BookSessions, HistoryEntry, HistoryOf, NumberedNames, ReadingSince, ReadingSummary,
@@ -341,10 +341,10 @@ async fn lists_a_session_with_its_book_series_times_and_page_reached() {
     assert_eq!(entry.book, book(2));
     assert_eq!(entry.book_title, "Sample Series 01 v02");
     assert_eq!(entry.series_title, FIRST_SERIES);
-    assert_eq!(
-        entry.cover.map(|cover| (cover.book, cover.rev)),
-        Some((book(2), 1))
-    );
+    assert!(matches!(
+        entry.cover,
+        Some(SeriesCover::Of(cover)) if (cover.book, cover.rev) == (book(2), 1)
+    ));
     assert_eq!(entry.started_at_ms, ms(started_ms));
     assert_eq!(entry.ended_at_ms, ms(started_ms + 20 * MINUTE_MS));
     assert_eq!(entry.utc_offset_minutes, UTC_PLUS_TEN);

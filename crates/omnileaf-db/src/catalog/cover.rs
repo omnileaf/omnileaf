@@ -1,6 +1,6 @@
 use std::{fmt, path::PathBuf, str::FromStr};
 
-use omnileaf_sync_proto::BookId;
+use omnileaf_sync_proto::{BookId, PictureName};
 use rusqlite::{Connection, OptionalExtension, Row};
 
 use crate::{
@@ -10,6 +10,7 @@ use crate::{
         root::{RootId, RootLocator, stored_locator},
         stored_id::stored_id,
     },
+    store::series_cover::stored_picture_name,
 };
 
 const FILE_OF_COVER: &str =
@@ -50,6 +51,13 @@ pub struct Cover {
     pub book: BookId,
     pub file: BookFileId,
     pub rev: u32,
+}
+
+/// What a series is shown by: the picture chosen for it, or else the cover of its own files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SeriesCover {
+    Chosen(PictureName),
+    Of(Cover),
 }
 
 pub struct CoverLocation {
@@ -93,6 +101,13 @@ pub(crate) fn stored_cover(row: &Row<'_>) -> rusqlite::Result<Option<Cover>> {
         file: BookFileId(file),
         rev: row.get("cover_rev")?,
     }))
+}
+
+pub(crate) fn stored_series_cover(row: &Row<'_>) -> rusqlite::Result<Option<SeriesCover>> {
+    match stored_picture_name(row, "chosen_cover")? {
+        Some(picture) => Ok(Some(SeriesCover::Chosen(picture))),
+        None => Ok(stored_cover(row)?.map(SeriesCover::Of)),
+    }
 }
 
 impl fmt::Display for BookFileId {

@@ -2,6 +2,7 @@ mod carried_series;
 mod labels;
 mod marks;
 mod removals;
+mod series_covers;
 mod series_edits;
 mod undo;
 

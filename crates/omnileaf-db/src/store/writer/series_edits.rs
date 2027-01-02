@@ -100,7 +100,11 @@ impl Writer<'_> {
             .and_then(|register| Value::from_cbor(&register.value).ok())
             .and_then(|value| match value {
                 Value::Text(text) => Some(text),
-                Value::Null | Value::Bool(_) | Value::Unsigned(_) => None,
+                Value::Null
+                | Value::Bool(_)
+                | Value::Unsigned(_)
+                | Value::Bytes(_)
+                | Value::List(_) => None,
             }))
     }
 

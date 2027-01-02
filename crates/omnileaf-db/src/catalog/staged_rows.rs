@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row, ToSql, Transaction, named_par
 use crate::{
     Error,
     catalog::{
-        cover::stored_cover,
+        cover::stored_series_cover,
         cursor::Position,
         gathering::stages_holding_matches,
         series_connection::note_connections,
@@ -33,7 +33,7 @@ macro_rules! summary_columns {
         "SELECT series.id AS id, series.local_id AS local_number, series.title, series.title_key, series.book_count,
             series.volume_count, series.chapter_books, series.added_at_ms,
             series.last_read_at_ms, series.updated_at_ms, series.time_left_key,
-            cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
+            cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev, series.chosen_cover,
             series.unread_count, series.language, series.adult_rated_books - series.marked_adult > 0 AS is_rated_adult,
             series.marked_adult = 1 AS is_marked_adult, "
     };
@@ -277,7 +277,7 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<SeriesSummary> {
         chapter_count: row.get("chapter_books")?,
         unread_count: row.get("unread_count")?,
         added_at_ms: row.get("added_at_ms")?,
-        cover: stored_cover(row)?,
+        cover: stored_series_cover(row)?,
         continues_from: stored_optional_id(row, "continues_from")?,
         language: row.get("language")?,
         is_rated_adult: row.get("is_rated_adult")?,

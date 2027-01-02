@@ -4,7 +4,7 @@ use rusqlite::{Connection, Row, named_params};
 use crate::{
     Error,
     catalog::{
-        Cover,
+        SeriesCover,
         cursor::Position,
         gathering::{Gathering, Gatherings, gatherings},
         page::{Page, PageRequest},
@@ -132,7 +132,7 @@ pub struct SeriesSummary {
     pub chapter_count: u32,
     pub unread_count: u32,
     pub added_at_ms: i64,
-    pub cover: Option<Cover>,
+    pub cover: Option<SeriesCover>,
     pub continues_from: Option<BookId>,
     pub language: Option<String>,
     pub is_rated_adult: bool,

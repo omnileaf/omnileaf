@@ -1,0 +1,57 @@
+{
+  "contract": "chosen cover v1",
+  "rule": "a series' chosen cover is a register value v1: a page is the list 0, the 16 bytes of its book's id, its index from 0, the list of its placement's left, top and width in millionths of the upright page's width, height and width, and the 16 bytes that name the picture kept; a picked picture is the list 1 and that name; items after these are ignored in reading and stay part of the value",
+  "vectors": [
+    {
+      "book": "1b09c252-2496-839b-978a-ab6e8f1a67f6",
+      "index": 0,
+      "left": 0,
+      "top": 0,
+      "width": 1000000,
+      "picture": "000102030405060708090a0b0c0d0e0f",
+      "cbor": "8500501b09c2522496839b978aab6e8f1a67f6008300001a000f424050000102030405060708090a0b0c0d0e0f"
+    },
+    {
+      "book": "1b09c252-2496-839b-978a-ab6e8f1a67f6",
+      "index": 23,
+      "left": 1,
+      "top": 999999,
+      "width": 1,
+      "picture": "000102030405060708090a0b0c0d0e0f",
+      "cbor": "8500501b09c2522496839b978aab6e8f1a67f61783011a000f423f0150000102030405060708090a0b0c0d0e0f"
+    },
+    {
+      "book": "1b09c252-2496-839b-978a-ab6e8f1a67f6",
+      "index": 65536,
+      "left": 250000,
+      "top": 12345,
+      "width": 500000,
+      "picture": "000102030405060708090a0b0c0d0e0f",
+      "cbor": "8500501b09c2522496839b978aab6e8f1a67f61a00010000831a0003d0901930391a0007a12050000102030405060708090a0b0c0d0e0f"
+    },
+    {
+      "picture": "000102030405060708090a0b0c0d0e0f",
+      "cbor": "820150000102030405060708090a0b0c0d0e0f"
+    },
+    {
+      "book": "1b09c252-2496-839b-978a-ab6e8f1a67f6",
+      "index": 23,
+      "left": 1,
+      "top": 999999,
+      "width": 1,
+      "picture": "000102030405060708090a0b0c0d0e0f",
+      "items_after": 2,
+      "cbor": "8700501b09c2522496839b978aab6e8f1a67f61783011a000f423f0150000102030405060708090a0b0c0d0e0f5820202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f5820404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f"
+    },
+    {
+      "picture": "000102030405060708090a0b0c0d0e0f",
+      "items_after": 1,
+      "cbor": "830150000102030405060708090a0b0c0d0e0ff6"
+    },
+    {
+      "picture": "000102030405060708090a0b0c0d0e0f",
+      "items_after": 2,
+      "cbor": "840150000102030405060708090a0b0c0d0e0f5820202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f5820404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f"
+    }
+  ]
+}

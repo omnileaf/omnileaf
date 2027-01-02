@@ -8,9 +8,9 @@ mod support;
 use std::fmt::Write;
 
 use omnileaf_sync_proto::{
-    BookId, BookmarkId, CategoryId, ContentDigest, FileDigest, Fingerprint, FingerprintKind,
-    FolderImage, Hlc, ImageEntry, NodeId, PageSample, PagesDigest, ProfileId, SeriesId, SourceId,
-    TagId, Value, norm,
+    BookId, BookmarkId, CategoryId, ChosenCover, ContentDigest, CoverPlacement, FileDigest,
+    Fingerprint, FingerprintKind, FolderImage, Hlc, ImageEntry, NodeId, PageSample, PagesDigest,
+    ProfileId, SeriesId, SourceId, TagId, Value, norm,
 };
 use serde::Deserialize;
 
@@ -322,7 +322,9 @@ enum ValueInput {
     Null,
     Bool(bool),
     Unsigned(u64),
+    Bytes(String),
     Text(String),
+    List(Vec<Self>),
 }
 
 impl From<ValueInput> for Value {
@@ -331,7 +333,9 @@ impl From<ValueInput> for Value {
             ValueInput::Null => Self::Null,
             ValueInput::Bool(flag) => Self::Bool(flag),
             ValueInput::Unsigned(number) => Self::Unsigned(number),
+            ValueInput::Bytes(digits) => Self::Bytes(unhex(&digits)),
             ValueInput::Text(text) => Self::Text(text),
+            ValueInput::List(items) => Self::List(items.into_iter().map(Self::from).collect()),
         }
     }
 }
@@ -356,6 +360,54 @@ fn register_values_match_the_golden_vectors() {
             "{}",
             vector.cbor
         );
+    }
+}
+
+#[derive(Deserialize)]
+struct ChosenCoverVector {
+    #[serde(flatten)]
+    page: Option<PageInput>,
+    picture: String,
+    /// Items a later version wrote after those this one reads.
+    #[serde(default)]
+    items_after: usize,
+    cbor: String,
+}
+
+#[derive(Deserialize)]
+struct PageInput {
+    book: String,
+    index: u32,
+    left: u32,
+    top: u32,
+    width: u32,
+}
+
+#[test]
+fn chosen_covers_match_the_golden_vectors() {
+    let vectors: Vec<ChosenCoverVector> = golden(include_str!("golden/chosen_covers.json"));
+
+    for vector in vectors {
+        let picture = vector.picture.parse().unwrap();
+        let cover = match vector.page {
+            Some(page) => ChosenCover::Page {
+                book: page.book.parse().unwrap(),
+                index: page.index,
+                placement: CoverPlacement::new(page.left, page.top, page.width).unwrap(),
+                picture,
+            },
+            None => ChosenCover::Picture(picture),
+        };
+
+        let value = Value::from_cbor(&unhex(&vector.cbor)).unwrap();
+        assert_eq!(ChosenCover::read(&value), Some(cover), "{}", vector.cbor);
+        assert_eq!(hex(&value.to_cbor()), vector.cbor, "{value:?}");
+        let (Value::List(mut items), Value::List(written)) = (value, Value::from(cover)) else {
+            panic!("{} is no list", vector.cbor);
+        };
+        assert_eq!(items.len(), written.len() + vector.items_after);
+        items.truncate(written.len());
+        assert_eq!(items, written, "{}", vector.cbor);
     }
 }
 
