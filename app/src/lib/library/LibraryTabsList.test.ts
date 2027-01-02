@@ -17,6 +17,7 @@ import LibraryTabsListInSettingsHarness from "./LibraryTabsListInSettingsHarness
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  document.documentElement.style.removeProperty("--text-scale");
   vi.restoreAllMocks();
 });
 
@@ -44,6 +45,7 @@ const CATEGORY_TABS: readonly ArrangedTab[] = [
   categoryTab("reading", "Reading"),
   categoryTab("manga", "Manga"),
 ];
+const ROW_EDGE_ROOM = 4;
 const PHONE = { width: 414, height: 896 } as const;
 const TABLET = { width: 768, height: 1024 } as const;
 const FIRST_POINTER = 1;
@@ -618,3 +620,16 @@ test.each([
     }
   },
 );
+
+test("keeps an iPhone's tab names clear of the lines between them at the largest text", async () => {
+  followCorePlatform("ios");
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.style.setProperty("--text-scale", "2");
+  const screen = await render(LibraryTabsListInSettingsHarness, PROPS);
+  const name = element("[data-tab-name]", screen.container);
+  const row = name.closest("li");
+
+  expect(
+    name.getBoundingClientRect().top - (row?.getBoundingClientRect().top ?? 0),
+  ).toBeGreaterThanOrEqual(ROW_EDGE_ROOM);
+});
