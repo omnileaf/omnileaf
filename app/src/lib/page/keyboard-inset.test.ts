@@ -16,9 +16,9 @@ class FakeViewport extends EventTarget {
     this.height = height;
   }
 
-  pinchTo(scale: number): void {
+  pinchTo(scale: number, keyboard = 0): void {
     this.scale = scale;
-    this.height = root.clientHeight / scale;
+    this.height = (root.clientHeight - keyboard) / scale;
     this.dispatchEvent(new Event("resize"));
   }
 
@@ -71,17 +71,30 @@ test("names the keyboard's height, and how much of it the page's foot is still u
 });
 
 test.each([
-  { zoom: "twice its size", scale: 2 },
-  { zoom: "a hair over its size, where a pinch out may end", scale: 1.005 },
-])("takes no keyboard for a page pinched to $zoom", ({ scale }) => {
-  const viewport = new FakeViewport(root.clientHeight);
-  const stop = followKeyboard(viewport, root);
+  { zoom: "twice its size", scale: 2, overOne: "0px" },
+  {
+    zoom: "a hair over its size, where a pinch out may end",
+    scale: 1.005,
+    overOne: "335px",
+  },
+])(
+  "takes no keyboard for a page pinched to $zoom, and $overOne of one that is open",
+  ({ scale, overOne }) => {
+    const viewport = new FakeViewport(root.clientHeight);
+    const stop = followKeyboard(viewport, root);
 
-  viewport.pinchTo(scale);
+    viewport.pinchTo(scale);
+    const alone = sizes();
+    viewport.pinchTo(scale, 335);
+    const open = sizes();
+    stop();
 
-  expect(sizes()).toEqual({ inset: "0px", height: "0px" });
-  stop();
-});
+    expect({ alone, open }).toEqual({
+      alone: { inset: "0px", height: "0px" },
+      open: { inset: overOne, height: overOne },
+    });
+  },
+);
 
 test("measures the keyboard again once a page is back at its size under it", () => {
   const viewport = new FakeViewport(root.clientHeight);
@@ -171,6 +184,7 @@ describe("the field being typed in", () => {
     field.focus();
 
     viewport.pinchTo(2);
+    viewport.pinchTo(2, 335);
     stop();
 
     expect(scrolled).not.toHaveBeenCalled();
