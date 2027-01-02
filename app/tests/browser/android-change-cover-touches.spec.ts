@@ -110,6 +110,40 @@ test.describe(
       await expect(page).toHaveURL(new RegExp(`/series/${COVER_SERIES}$`, "u"));
     });
 
+    test("closes the sheet with Back while an earlier cover is unanswered", async ({
+      context,
+    }) => {
+      const asked = Promise.withResolvers<undefined>();
+      const answer = Promise.withResolvers<undefined>();
+      const { page } = await openCoverPhone(context, (backend) => ({
+        changeSeriesCover: async (series, choice) => {
+          asked.resolve(undefined);
+          await answer.promise;
+          return backend.changeSeriesCover(series, choice);
+        },
+      }));
+      const placer = await placePage(page, 3);
+      await placer.getByRole("button", { name: "Set cover" }).tap();
+      await asked.promise;
+      await page.evaluate((locked) => {
+        dispatchEvent(new Event(locked));
+      }, APP_LOCKED);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      const menu = await openSeriesMenu(page);
+      await menu.getByRole("menuitem", { name: "Change cover…" }).tap();
+      const sheet = coverPage(page, "Change cover");
+      await expect(sheet).toBeVisible();
+
+      await pressBack(page);
+
+      await expect(sheet).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/series/${COVER_SERIES}$`, "u"));
+      answer.resolve(undefined);
+      await expect(page.getByText("Cover changed", { exact: true })).toHaveText(
+        "Cover changed",
+      );
+    });
+
     test("shows the picture that is set when another is picked as the last one goes", async ({
       context,
     }) => {

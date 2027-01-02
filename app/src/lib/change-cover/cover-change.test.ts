@@ -584,6 +584,51 @@ test("leaves the screens opened since alone once an earlier cover is set", async
   expect(kinds(change)).toEqual(["sheet"]);
 });
 
+test("goes back from screens opened since an earlier cover was left unanswered", async () => {
+  const setting = Promise.withResolvers<CoverOutcome>();
+  const { change, set, forgotten } = started();
+  set.mockReturnValue(setting.promise);
+  await change.choosePicture();
+  const done = change.set(placing(change));
+  change.end();
+  await change.choosePicture();
+  const reopened = kinds(change);
+
+  change.goBack();
+  const back = kinds(change);
+  change.goBack();
+  const closed = kinds(change);
+  setting.resolve("set");
+  await done;
+
+  expect([reopened, back, closed]).toEqual([
+    ["sheet", "placing"],
+    ["sheet"],
+    [],
+  ]);
+  await vi.waitFor(() => {
+    expect(forgotten).toHaveBeenCalledOnce();
+  });
+});
+
+test("lets go of a picture picked since an earlier cover was left unanswered", async () => {
+  const setting = Promise.withResolvers<CoverOutcome>();
+  const { change, set, forgotten } = started();
+  set.mockReturnValue(setting.promise);
+  await change.choosePicture();
+  const done = change.set(placing(change));
+  change.end();
+  await change.choosePicture();
+
+  change.end();
+
+  await vi.waitFor(() => {
+    expect(forgotten).toHaveBeenCalledOnce();
+  });
+  setting.resolve("set");
+  await done;
+});
+
 test("shows no earlier problem over the next cover placed", async () => {
   const { change } = started({}, { outcome: "failed" });
   await change.chooseBook();

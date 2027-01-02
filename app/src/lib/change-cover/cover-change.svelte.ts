@@ -91,6 +91,8 @@ export class CoverChange {
   /** Counts what was asked for, so an answer to something since left is told apart. */
   #asked = 0;
   #isPicking = false;
+  /** The screen whose cover is being set, which can't be left until that is answered. */
+  #beingSet: CoverStep | undefined;
   /** The offer of another picture last made, which goes with the page it was made on. */
   #offer: Notice | undefined;
 
@@ -265,7 +267,9 @@ export class CoverChange {
     if (this.isSetting || placing?.kind !== "placing") {
       return;
     }
+    this.#beingSet = placing;
     const outcome = await this.#setting(cover);
+    this.#beingSet = undefined;
     if (this.shown !== placing) {
       this.#sayNotSet(cover, outcome);
       return;
@@ -344,7 +348,7 @@ export class CoverChange {
 
   /** Goes back one screen, but not out of a cover being set. */
   goBack(): void {
-    if (this.isSetting) {
+    if (this.#isShownBeingSet) {
       return;
     }
     this.#letGoOfPicture();
@@ -353,7 +357,7 @@ export class CoverChange {
 
   /** Leaves every screen with nothing changed. */
   end(): void {
-    if (!this.isSetting) {
+    if (!this.#isShownBeingSet) {
       this.#letGoOfPicture();
     }
     this.#leave([]);
@@ -366,6 +370,10 @@ export class CoverChange {
       this.#notices.withdraw(this.#offer);
       this.#offer = undefined;
     }
+  }
+
+  get #isShownBeingSet(): boolean {
+    return this.#beingSet !== undefined && this.shown === this.#beingSet;
   }
 
   #leave(steps: readonly CoverStep[]): void {
