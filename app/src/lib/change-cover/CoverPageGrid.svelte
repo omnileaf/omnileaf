@@ -9,6 +9,11 @@
   import { thumbnailLoads } from "#lib/reader/image-loads.svelte.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
+  import {
+    COVER_PAGES_LOOK,
+    type CoverPagesPlace,
+  } from "./change-cover-look.ts";
+
   type Thumbnail = "wide" | "upright" | "failed";
 
   interface Cell {
@@ -20,13 +25,13 @@
   let {
     pages,
     count,
-    isOnItsSide,
+    place,
     onChoose,
   }: {
     pages: readonly CoverPage[] | undefined;
     /** How many pages the book is known to have before they are listed. */
     count: number | null;
-    isOnItsSide: boolean;
+    place: CoverPagesPlace;
     onChoose: (path: CoverPage["path"]) => void;
   } = $props();
 
@@ -135,10 +140,7 @@
   label={m.cover_pages()}
   isComplete
   {cell}
-  class={[
-    "gap-x-sm gap-y-lg px-lg pbs-sm",
-    isOnItsSide ? "grid-cols-cover-pages" : "grid-cols-3",
-  ]}
+  class={COVER_PAGES_LOOK[place]}
   itemClass="min-inline-none"
   trailingGap="dropped"
 />

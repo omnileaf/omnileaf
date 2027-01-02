@@ -45,7 +45,6 @@
     standInLook,
   } from "#lib/library/series-look.ts";
   import { shownCovers } from "#lib/library/shown-covers.ts";
-  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { isIpad, WindowWidth } from "#lib/page/breakpoints.ts";
   import { phoneAction } from "#lib/page/action-group.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
@@ -386,9 +385,8 @@
       editedSeries = undefined;
     }
   });
-  const androidPhone = new AndroidPhoneEitherWay();
   const coverSeries = $derived(
-    androidPhone.isOn &&
+    data.appInfo.platform === "android" &&
       keepsDetailEdits &&
       holdsBooks &&
       found !== undefined &&

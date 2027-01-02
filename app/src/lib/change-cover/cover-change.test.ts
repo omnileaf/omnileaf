@@ -13,7 +13,7 @@ import {
   type CoverSeries,
   type SetCover,
 } from "./cover-change.svelte.ts";
-import { placedCover } from "./cover-source.ts";
+import { type CoverSource, placedCover } from "./cover-source.ts";
 
 type PagePath = CoverPage["path"];
 
@@ -681,4 +681,160 @@ test("opens no picker where the cover can no longer be changed", async () => {
   await change.choosePicture();
 
   expect(pick).not.toHaveBeenCalled();
+});
+
+function startedBeside(backend: Partial<FakeBackend> = {}) {
+  const begun = started(backend);
+  begun.change.layBooks("besidePages");
+  return begun;
+}
+
+const pagesOf = ({ shown }: CoverChange): string | undefined =>
+  shown?.kind === "pages" ? shown.book.id : undefined;
+
+test("opens the first book that can be reached where the books stand beside the pages", async () => {
+  const { change } = startedBeside({
+    seriesBooks: () => ({
+      books: [{ ...book(1), file: { kind: "missing" } }, book(2), book(3)],
+      next: null,
+    }),
+  });
+
+  await change.chooseBook();
+
+  expect(kinds(change)).toEqual(["sheet", "books", "pages"]);
+  expect(pagesOf(change)).toBe(book(2).id);
+});
+
+test("shows another book's pages in place of the last ones beside the books, and leaves both at once", async () => {
+  const { change } = startedBeside();
+  await change.chooseBook();
+
+  await change.choosePage(book(2));
+  const chosen = [kinds(change), pagesOf(change)];
+  change.goBack();
+
+  expect(chosen).toEqual([["sheet", "books", "pages"], book(2).id]);
+  expect(kinds(change)).toEqual(["sheet"]);
+});
+
+test("goes back from the page placed to the book it is from, beside the others", async () => {
+  const { change } = startedBeside();
+  await change.chooseBook();
+  await change.choosePage(book(2));
+  change.placePage("pages/1" as PagePath);
+
+  change.goBack();
+
+  expect(pagesOf(change)).toBe(book(2).id);
+});
+
+test("leaves the place of the pages empty beside the books when they can't be listed, and asks no more by itself", async () => {
+  const coverPages = vi
+    .fn<FakeBackend["coverPages"]>()
+    .mockReturnValue({ kind: "outOfReach" });
+  const { change } = startedBeside({ coverPages });
+
+  await change.chooseBook();
+
+  expect(kinds(change)).toEqual(["sheet", "books"]);
+  expect([...change.away]).toEqual([book(1).id]);
+  expect(coverPages).toHaveBeenCalledTimes(1);
+});
+
+test("opens a book once a window that showed only the books has room for pages beside them", async () => {
+  const { change } = started();
+  await change.chooseBook();
+  await vi.waitFor(() => {
+    expect(change.books?.list.kind).toBe("loaded");
+  });
+  const before = kinds(change);
+
+  change.layBooks("besidePages");
+
+  await vi.waitFor(() => {
+    expect(pagesOf(change)).toBe(book(1).id);
+  });
+  expect(before).toEqual(["sheet", "books"]);
+});
+
+test("goes back one screen at a time again once the books no longer stand beside the pages", async () => {
+  const { change } = startedBeside();
+  await change.chooseBook();
+
+  change.layBooks("alone");
+  change.goBack();
+
+  expect(kinds(change)).toEqual(["sheet", "books"]);
+});
+
+test("opens no book for books left before they were listed", async () => {
+  const listed = Promise.withResolvers<undefined>();
+  const coverPages = vi.fn<FakeBackend["coverPages"]>();
+  const { change } = startedBeside({
+    seriesBooks: async () => {
+      await listed.promise;
+      return { books: [book(1), book(2)], next: null };
+    },
+    coverPages,
+  });
+
+  const choosing = change.chooseBook();
+  change.goBack();
+  listed.resolve(undefined);
+  await choosing;
+
+  expect(kinds(change)).toEqual(["sheet"]);
+  expect(coverPages).not.toHaveBeenCalled();
+});
+
+const LEFT: CoverSource = {
+  kind: "page",
+  path: "pages/2" as PagePath,
+  startsAt: "left",
+};
+const RIGHT: CoverSource = {
+  kind: "page",
+  path: "pages/3" as PagePath,
+  startsAt: "left",
+};
+
+test("places the other of two pages side by side on the same screen, and leaves both at once", () => {
+  const { change } = started();
+  change.place(LEFT, { left: LEFT, right: RIGHT });
+
+  change.placeSide("right");
+  const placed = change.shown;
+  const through = kinds(change);
+  change.goBack();
+
+  expect(placed).toMatchObject({ kind: "placing", source: RIGHT });
+  expect(through).toEqual(["sheet", "placing"]);
+  expect(kinds(change)).toEqual(["sheet"]);
+});
+
+test("keeps to the page whose cover is being set", async () => {
+  const setting = Promise.withResolvers<CoverOutcome>();
+  const { change, set } = started();
+  set.mockReturnValue(setting.promise);
+  change.place(LEFT, { left: LEFT, right: RIGHT });
+
+  const done = change.set(placing(change));
+  change.placeSide("right");
+  const whileSetting = change.shown;
+  setting.resolve("failed");
+  await done;
+
+  expect(whileSetting).toMatchObject({ source: LEFT });
+  expect(change.problem).toBe("failed");
+});
+
+test("says no more why one page couldn't be set once the other is placed", async () => {
+  const { change } = started({}, { outcome: "failed" });
+  change.place(LEFT, { left: LEFT, right: RIGHT });
+  await change.set(placing(change));
+
+  change.placeSide("right");
+
+  expect(change.problem).toBeUndefined();
 });

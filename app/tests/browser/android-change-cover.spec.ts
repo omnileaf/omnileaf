@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { showKeyboard } from "./android-keyboard.ts";
 import {
   CAMERA,
   CAMERA_SIDES,
@@ -418,6 +419,19 @@ test.describe(
         expect(covers).toEqual([]);
         await page.getByRole("button", { name: "Close" }).tap();
         await expect(page.getByRole("alertdialog")).toBeVisible();
+      });
+
+      test("keeps the title typed in above the keyboard on a small phone", async ({
+        context,
+      }) => {
+        const { page } = await openCoverPhone(context);
+        await page.setViewportSize(NARROW_PHONE);
+        await page.goto(`/series/${COVER_SERIES}/edit`);
+        await titleField(page).tap();
+
+        await showKeyboard(page);
+
+        await expect(titleField(page)).toBeInViewport({ ratio: 1 });
       });
 
       test("saves the cover with the other edits", async ({ context }) => {

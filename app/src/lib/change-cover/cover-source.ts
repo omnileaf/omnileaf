@@ -27,6 +27,11 @@ export type CoverSource =
       readonly size: Size;
     };
 
+export type PageSide = "left" | "right";
+
+/** The two pages a cover can be placed from where a reader shows them side by side. */
+export type FacingPages = Readonly<Record<PageSide, CoverSource>>;
+
 /** A cover placed but not yet kept, with what draws it. */
 export interface PlacedCover {
   readonly choice: PageChoice | PictureChoice;

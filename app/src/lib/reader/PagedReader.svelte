@@ -54,7 +54,6 @@
     COMPACT_SIDE_QUERY,
     isPhoneOnItsSide,
   } from "#lib/page/breakpoints.ts";
-  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { drawForWidth } from "#lib/page/look-width.ts";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
@@ -131,7 +130,12 @@
   import ReaderCover from "./ReaderCover.svelte";
   import PanelExportDialog from "./PanelExportDialog.svelte";
   import { type CropPage, unturnedShare } from "./panel-selection.ts";
-  import { spreadAt, spreadPosition, spreadsOf } from "#lib/reader/spreads.ts";
+  import {
+    type Spread,
+    spreadAt,
+    spreadPosition,
+    spreadsOf,
+  } from "#lib/reader/spreads.ts";
   import JumpToBook from "#lib/reader/JumpToBook.svelte";
   import KeyboardShortcuts from "#lib/reader/KeyboardShortcuts.svelte";
   import { PAGE_FILTER_CSS } from "#lib/reader/page-filter.ts";
@@ -766,6 +770,7 @@
   let readerCover:
     | {
         place: (index: number, shown?: PageShare) => void;
+        placeSpread: (spread: Spread) => boolean;
         goBack: () => void;
       }
     | undefined = $state();
@@ -774,6 +779,9 @@
 
   function useAsCover(): void {
     pauseIfRunning();
+    if (readerCover?.placeSpread(spread) === true) {
+      return;
+    }
     readerCover?.place(
       turner.shown,
       splitPanel && unturnedShare(splitPanel.rect, splitPanel.size, rotation),
@@ -1047,9 +1055,8 @@
     }
   });
   const isOffPages = $derived(turner.isPastEnd || leaving !== undefined);
-  const androidPhone = new AndroidPhoneEitherWay();
   const canUseAsCover = $derived(
-    androidPhone.isOn &&
+    platform === "android" &&
       book.isInLibrary &&
       !screenshotMode.isOn &&
       !reportCapture.isActive &&

@@ -479,6 +479,9 @@
   --spacing-cover-side: 20rem;
   --spacing-detail-cover: 5rem;
   --spacing-cover-page: 7rem;
+  --spacing-cover-page-tablet: 7.5rem;
+  --spacing-cover-pages-inline: 1.75rem;
+  --spacing-cover-books: 20rem;
   --spacing-panel-finished-inline: 0.875rem;
   --spacing-panel-page-top: max(var(--spacing-safe-top), var(--spacing-sm));
   --spacing-panel-page-foot: calc(
@@ -2981,6 +2984,13 @@
   grid-template-columns: repeat(
     auto-fill,
     minmax(var(--spacing-cover-page), 1fr)
+  );
+}
+
+@utility grid-cols-cover-pages-tablet {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(var(--spacing-cover-page-tablet), 1fr)
   );
 }
 

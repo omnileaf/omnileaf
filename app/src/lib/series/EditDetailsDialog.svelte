@@ -13,8 +13,8 @@
   import type { CoverUrl } from "#lib/library/cover-url.ts";
   import { GROUPED_FOOTNOTE_TYPE } from "#lib/library/group-look.ts";
   import InlineProblem from "#lib/library/InlineProblem.svelte";
-  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
+  import { showsFieldOverKeyboard } from "#lib/page/keyboard-inset.ts";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import {
     MAY_LAPSE,
@@ -85,11 +85,9 @@
   let isAsking = $state(false);
   let undoOffer = $state<UndoOffer | undefined>();
   let removed = $state.raw<RemovedDetail | undefined>();
-  const androidPhone = new AndroidPhoneEitherWay();
-  /** As the window was when the details opened, since a tablet's keyboard leaves it as low as a phone's. */
-  let offersCover = $state(false);
   const cover = new EditedCover(
-    () => (!usesStandIns && offersCover ? series?.changing : undefined),
+    () =>
+      !usesStandIns && platform === "android" ? series?.changing : undefined,
     () => editing,
     { notices, offerUndo },
   );
@@ -123,7 +121,6 @@
     const id = usesStandIns ? undefined : series?.id;
     untrack(() => {
       cover.close();
-      offersCover = androidPhone.isOn;
       editing = undefined;
       isAsking = false;
       undoOffer = undefined;
@@ -351,7 +348,7 @@
           {#if !look.hasScrollingHeader}
             {@render heading(look)}
           {/if}
-          <div class={look.body}>
+          <div {@attach showsFieldOverKeyboard} class={look.body}>
             {#if look.hasScrollingHeader}
               {@render heading(look)}
             {/if}

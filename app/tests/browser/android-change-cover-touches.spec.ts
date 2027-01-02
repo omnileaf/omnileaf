@@ -1,6 +1,5 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
 
-import { sampleBookId } from "../../src/lib/sample-library/sample-library.ts";
 import {
   COVER_SERIES,
   coverFrame,
@@ -17,21 +16,10 @@ import {
 } from "./change-cover.ts";
 import { CommandFailure } from "./fake-backend.ts";
 import { boxOf, expect, framesPassed, test } from "./fixtures.ts";
-import {
-  pressControl,
-  READER_MORE,
-  tapForTheControls,
-  waitForTheBook,
-} from "./reader-book.ts";
 import { pressBack } from "./shell-backs.ts";
 import { devToolsFinger, type Point } from "./touch-finger.ts";
 
 const PHONE = { width: 412, height: 892 };
-const TABLETS = [
-  { name: "a tablet on its side", viewport: { width: 1280, height: 800 } },
-  { name: "an upright tablet", viewport: { width: 800, height: 1280 } },
-] as const;
-const READ_BOOK = sampleBookId(4, 3);
 /** Slow enough for a screen that closes to be tapped again on its way out. */
 const SLOWED = 0.02;
 const QUICK_TAP_MS = 120;
@@ -442,50 +430,5 @@ test.describe(
       await expect(page).not.toHaveURL(/edit/u);
       expect(sent).toMatchObject([{ kind: "picture" }, { kind: "original" }]);
     });
-  },
-);
-
-test.describe(
-  "changing a series' cover on an Android tablet",
-  { tag: "@native" },
-  () => {
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "these tests are about Android");
-    });
-
-    for (const { name, viewport } of TABLETS) {
-      test(`is offered nowhere on ${name}`, async ({ context }) => {
-        const { page } = await openCoverPhone(context);
-        await page.setViewportSize(viewport);
-
-        await page.goto(`/series/${COVER_SERIES}`);
-        const menu = await openSeriesMenu(page);
-        await expect(
-          menu.getByRole("menuitem", { name: "Edit details" }),
-        ).toBeVisible();
-        await expect(
-          menu.getByRole("menuitem", { name: "Change cover…" }),
-        ).toHaveCount(0);
-
-        await menu.getByRole("menuitem", { name: "Edit details" }).tap();
-        await expect(
-          page.getByRole("textbox", { name: "Title" }),
-        ).toBeVisible();
-        await expect(page.getByRole("group", { name: "Cover" })).toHaveCount(0);
-
-        await page.goto(`/read/${READ_BOOK}`);
-        await waitForTheBook(page);
-        await tapForTheControls(page);
-        await pressControl(
-          page.getByRole("button", { name: READER_MORE }),
-          "tap",
-        );
-        const more = page.getByRole("menu");
-        await expect(more.getByRole("menuitem").first()).toBeVisible();
-        await expect(
-          more.getByRole("menuitem", { name: "Use as cover" }),
-        ).toHaveCount(0);
-      });
-    }
   },
 );

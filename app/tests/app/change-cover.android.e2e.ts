@@ -13,6 +13,7 @@ import { isRecord } from "./json.ts";
 import { pushNoisyPage } from "./made-pages.ts";
 import { dragOnThePage, type Place, spreadTwoFingers } from "./page-touches.ts";
 import { FIRST_SERIES_COVER } from "./sample-book.ts";
+import { onATabletScreen } from "./tablet-screen.ts";
 import { type Locator, type Session, xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
@@ -70,6 +71,9 @@ return {
 };`;
 const titled = (title: string): string =>
   `return [...document.querySelectorAll("[role=dialog] h2")].some((heading) => heading.checkVisibility() && heading.textContent.trim().startsWith(${JSON.stringify(title)}));`;
+const BOOKS_BESIDE_PAGES = `const boxOf = (name) => document.querySelector("[role=dialog] ul[aria-label=" + name + "]")?.getBoundingClientRect();
+const [books, pages] = [boxOf("Books"), boxOf("Pages")];
+return books !== undefined && pages !== undefined && pages.left >= books.right;`;
 const NO_DIALOG = "return document.querySelector('[role=dialog]') === null;";
 
 interface ShownCover {
@@ -311,6 +315,37 @@ describeOnEmulator(
         await appSession().waitUntil(NO_DIALOG, "the series again");
 
         expect(await coverAfter(undefined)).toEqual(original);
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    test(
+      "sets a page chosen beside the books on a tablet's screen",
+      async () => {
+        const original = await openTheSeries();
+
+        const { first, zoomed } = await onATabletScreen(
+          appSession(),
+          async () => {
+            await openTheSheet();
+            await press(CHOOSE_A_PAGE);
+            await appSession().waitUntil(
+              BOOKS_BESIDE_PAGES,
+              "the books beside the pages",
+            );
+            await press(SECOND_PAGE);
+            const first = await placed();
+            await spreadTwoFingers(appSession(), first.middle);
+            const zoomed = await placed();
+            await press(SET_COVER);
+            return { first, zoomed };
+          },
+        );
+        const changed = await coverAfter(original);
+
+        expect(zoomed.width).toBeGreaterThan(first.width * 1.5);
+        expect(changed.shape).toBeCloseTo(2 / 3, 1);
+        expect(await goBackToTheOriginal(changed)).toEqual(original);
       },
       TEST_TIMEOUT_MS,
     );

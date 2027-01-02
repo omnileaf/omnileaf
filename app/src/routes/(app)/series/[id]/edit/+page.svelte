@@ -24,8 +24,8 @@
     leaveOverlaysThen,
     optionsToCarry,
   } from "#lib/navigation/overlay-back.ts";
-  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { showsFieldOverKeyboard } from "#lib/page/keyboard-inset.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
   import {
@@ -91,9 +91,8 @@
   const addingTag = new AddingTag();
   let editing = $state<DetailsBeingEdited | undefined>();
   let removed = $state.raw<RemovedDetail | undefined>();
-  const androidPhone = new AndroidPhoneEitherWay();
   const cover = new EditedCover(
-    () => (offersEditing && androidPhone.isOn ? series?.changing : undefined),
+    () => (offersEditing && isAndroid ? series?.changing : undefined),
     () => editing,
     { notices, offerUndo },
   );
@@ -381,7 +380,8 @@
     </header>
     <div
       bind:this={scroller}
-      class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom"
+      {@attach showsFieldOverKeyboard}
+      class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom android:scroll-py-lg"
     >
       <div class={["px-lg", isAndroid ? "pbs-lg pbe-lg" : "pbe-xl"]}>
         <div class={["flex flex-col", isAndroid ? "gap-lg" : "gap-md"]}>

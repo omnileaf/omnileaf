@@ -601,7 +601,7 @@ test.describe("on a tablet on its side", { tag: "@native" }, () => {
     await showKeyboard(page);
     await settle(dialog);
 
-    await expect(titleField(dialog)).toBeInViewport({ ratio: 1 });
+    await expect(outlineOf(titleField(dialog))).toBeInViewport({ ratio: 1 });
     await expect(
       dialog.getByRole("button", {
         name: english.edit_details_save,
