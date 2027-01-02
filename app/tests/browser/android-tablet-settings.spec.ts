@@ -195,15 +195,20 @@ test.describe(
       ).toBeVisible();
     });
 
-    test("leaves Tap the open tab again out, since only phones' tab bars take it", async ({
+    test("offers Tap the open tab again above Undo, as a phone does", async ({
       page,
     }) => {
       await openOnTablet(page, "/settings/advanced");
 
-      await expect(page.getByRole("heading", { name: "Undo" })).toBeVisible();
+      const [navigation, undo] = await Promise.all([
+        boxOf(page.getByRole("heading", { level: 2, name: "Navigation" })),
+        boxOf(page.getByRole("heading", { level: 2, name: "Undo" })),
+      ]);
       await expect(
-        page.getByText("Tap the open tab again", { exact: true }),
-      ).toHaveCount(0);
+        page.getByRole("switch", { name: "Tap the open tab again" }),
+      ).toBeChecked();
+      expect(navigation.y).toBeLessThan(undo.y);
+      expect(navigation.x).toBe(undo.x);
     });
 
     test("lists Accessibility beside the open page, as the index does on one pane", async ({
