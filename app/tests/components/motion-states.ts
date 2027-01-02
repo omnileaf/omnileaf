@@ -87,6 +87,22 @@ function playedFrom(animation: Animation, name: string, key: string): Played {
   };
 }
 
+function playedBy(transition: CSSTransition): Played {
+  return playedFrom(
+    transition,
+    transition.transitionProperty,
+    camel(transition.transitionProperty),
+  );
+}
+
+/** The transition an event tells of, read from the event because a late frame brings it after a short transition has ended and left the element's own list. */
+export function transitionIn(event: TransitionEvent): Played {
+  if (!("animation" in event) || !(event.animation instanceof CSSTransition)) {
+    throw new Error(`${event.type} names no transition`);
+  }
+  return playedBy(event.animation);
+}
+
 /** The transitions running on the element itself, by property, with their timing and their first and last values. */
 export function transitionsOn(element: Element): Played[] {
   return element
@@ -95,13 +111,7 @@ export function transitionsOn(element: Element): Played[] {
       (animation): animation is CSSTransition =>
         animation instanceof CSSTransition,
     )
-    .map((transition) =>
-      playedFrom(
-        transition,
-        transition.transitionProperty,
-        camel(transition.transitionProperty),
-      ),
-    )
+    .map(playedBy)
     .toSorted((one, other) => one.name.localeCompare(other.name));
 }
 
