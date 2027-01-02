@@ -40,6 +40,7 @@ for (const { name, viewport } of TABLETS) {
       test.use({
         platform: "android",
         viewport,
+        hasTouch: true,
         backend: sampleLibraryOn("android"),
       });
 
