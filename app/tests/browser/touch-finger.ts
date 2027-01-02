@@ -1,4 +1,9 @@
-import type { ElementHandle, Locator, Page } from "@playwright/test";
+import type {
+  CDPSession,
+  ElementHandle,
+  Locator,
+  Page,
+} from "@playwright/test";
 
 import { boxOf, framesPassed } from "./fixtures.ts";
 
@@ -82,20 +87,22 @@ const DEVTOOLS_TOUCHES = {
   up: "touchEnd",
 } as const satisfies Record<Touching, string>;
 
+/** Stays open until the page closes, since Chromium sets a page's slowed animations back to full speed when any session with it ends. */
+function touchSession(page: Page): Promise<CDPSession> {
+  return page.context().newCDPSession(page);
+}
+
 export async function devToolsFinger(
   page: Page,
   start: Point,
   moves: Moves,
 ): Promise<Finger> {
-  const session = await page.context().newCDPSession(page);
+  const session = await touchSession(page);
   return steppingFinger(start, moves, async (touching, at) => {
     await session.send("Input.dispatchTouchEvent", {
       type: DEVTOOLS_TOUCHES[touching],
       touchPoints: touching === "up" ? [] : [{ id: FINGER_ID, ...at }],
     });
-    if (touching === "up") {
-      await session.detach();
-    }
   });
 }
 
@@ -207,7 +214,7 @@ export async function twoFingersOn(
   middle: Point,
   halfGap: number,
 ): Promise<TwoFingers> {
-  const session = await page.context().newCDPSession(page);
+  const session = await touchSession(page);
   let reached = halfGap;
   const send = async (type: "touchStart" | "touchMove"): Promise<void> => {
     await framesPassed(page);
@@ -235,7 +242,6 @@ export async function twoFingersOn(
         type: "touchEnd",
         touchPoints: [],
       });
-      await session.detach();
       await framesPassed(page);
     },
   };
@@ -254,7 +260,7 @@ export async function handOn(page: Page, browserName: string): Promise<Hand> {
 
 /** Chromium ends the touches it is told of, and keeps one down that a move leaves out. */
 async function devToolsHand(page: Page): Promise<Hand> {
-  const session = await page.context().newCDPSession(page);
+  const session = await touchSession(page);
   const touching = new Map<number, Point>();
   const send = async (
     type: "touchStart" | "touchMove" | "touchEnd",

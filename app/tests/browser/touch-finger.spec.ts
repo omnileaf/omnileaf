@@ -1,13 +1,20 @@
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures.ts";
-import { handOn, type Point } from "./touch-finger.ts";
+import {
+  devToolsFinger,
+  handOn,
+  type Point,
+  twoFingersOn,
+} from "./touch-finger.ts";
 
 const FINGERS = [
   { name: "first", id: 1, at: { x: 60, y: 60 } },
   { name: "second", id: 2, at: { x: 260, y: 60 } },
 ] as const;
 const ACROSS_PX = 30;
+const SLOWED = 0.02;
+const WATCHED_FRAMES = 10;
 
 declare global {
   interface Window {
@@ -41,6 +48,28 @@ function heardSoFar(page: Page): Promise<string[]> {
   return page.evaluate(() => window.heardOfFingers?.splice(0) ?? []);
 }
 
+/** How fast an animation runs beside the clock, where 1 is its own speed. */
+function animationSpeed(page: Page): Promise<number> {
+  return page.evaluate(async (frames) => {
+    const nextFrame = () =>
+      new Promise((drawn) => {
+        requestAnimationFrame(drawn);
+      });
+    const animation = document.body.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 60_000,
+    });
+    await animation.ready;
+    const reached = () => Number(animation.currentTime);
+    const from = { played: reached(), at: performance.now() };
+    for (let frame = 0; frame < frames; frame += 1) {
+      await nextFrame();
+    }
+    const speed = (reached() - from.played) / (performance.now() - from.at);
+    animation.cancel();
+    return speed;
+  }, WATCHED_FRAMES);
+}
+
 test.beforeEach(() => {
   test.skip(test.info().project.use.hasTouch !== true, "fingers on a page");
 });
@@ -72,4 +101,39 @@ for (const [lifted, left] of [FINGERS, FINGERS.toReversed()]) {
         .toEqual([`pointerup ${left.name}`]);
     },
   );
+}
+
+for (const { fingers, touch } of [
+  {
+    fingers: "one finger",
+    touch: async (page: Page) => {
+      const finger = await devToolsFinger(page, FINGERS[0].at, { steps: 1 });
+      await finger.release();
+    },
+  },
+  {
+    fingers: "two fingers",
+    touch: async (page: Page) => {
+      const pair = await twoFingersOn(page, FINGERS[0].at, ACROSS_PX);
+      await pair.release();
+    },
+  },
+]) {
+  test(`leaves slowed animations slow once ${fingers} lift`, async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      browserName !== "chromium",
+      "only Chromium slows a page's animations",
+    );
+    await openTwoPlaces(page);
+    const session = await page.context().newCDPSession(page);
+    await session.send("Animation.enable");
+    await session.send("Animation.setPlaybackRate", { playbackRate: SLOWED });
+
+    await touch(page);
+
+    expect(await animationSpeed(page)).toBeLessThan(2 * SLOWED);
+  });
 }
