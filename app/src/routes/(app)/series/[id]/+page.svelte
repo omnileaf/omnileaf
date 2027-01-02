@@ -29,7 +29,7 @@
     BreadcrumbPage,
     BreadcrumbSeparator,
   } from "#lib/components/ui/breadcrumb/index.ts";
-  import { coverUrl } from "#lib/library/cover-url.ts";
+  import { coverUrl, pictureOf } from "#lib/library/cover-url.ts";
   import {
     listenForLibraryChanges,
     listenForReadingSaved,
@@ -280,12 +280,6 @@
       ? shownCovers.latestOf(seriesCoverOwner(data.id))
       : undefined,
   );
-
-  function pictureOf(shownCover: ShownCover): string | undefined {
-    return shownCover.kind === "picture"
-      ? coverUrl(shownCover.path)
-      : undefined;
-  }
 
   const listedBooks = listedSeriesBooks(
     () => foundId,
