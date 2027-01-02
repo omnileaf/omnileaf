@@ -1,16 +1,20 @@
 import { isMenuKey } from "#lib/page/menu-keys.ts";
 
 const OVERLAYS = "[role=menu], [role=dialog], [role=alertdialog]";
-const OPENER = "[aria-haspopup]";
-const OPENING_KEYS: readonly string[] = ["Enter", " ", "ArrowDown"];
+const OPENERS: Readonly<Record<string, string>> = {
+  Enter: "[aria-haspopup]",
+  " ": "[aria-haspopup]",
+  ArrowDown: "[aria-haspopup=menu]",
+};
 
 /** Whether a key is about to open a menu or a dialog from the control it is pressed on. */
 export function opensOverlay(event: KeyboardEvent): boolean {
+  const opener = OPENERS[event.key];
   return (
     isMenuKey(event) ||
-    (OPENING_KEYS.includes(event.key) &&
+    (opener !== undefined &&
       event.target instanceof Element &&
-      event.target.closest(OPENER) !== null)
+      event.target.closest(opener) !== null)
   );
 }
 

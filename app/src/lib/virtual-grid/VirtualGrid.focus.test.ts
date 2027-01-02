@@ -685,6 +685,24 @@ for (const { pressed, keys, popup, comes } of [
     comes: true,
   },
   {
+    pressed: "Arrow Down on a menu's button",
+    keys: "{ArrowDown}",
+    popup: "menu",
+    comes: true,
+  },
+  {
+    pressed: "Enter on a dialog's button",
+    keys: "{Enter}",
+    popup: "dialog",
+    comes: true,
+  },
+  {
+    pressed: "Arrow Down on a dialog's button",
+    keys: "{ArrowDown}",
+    popup: "dialog",
+    comes: false,
+  },
+  {
     pressed: "the Menu key",
     keys: "{ContextMenu}",
     popup: undefined,
