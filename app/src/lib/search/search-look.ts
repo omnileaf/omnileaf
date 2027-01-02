@@ -98,7 +98,7 @@ const IOS_ROWS_LOOK: SearchLook = {
   heading: GROUPED_GROUP_LOOK.heading,
   title: `line-clamp-2 ${ROW_TITLE_TYPE}`,
   section: "flex flex-col",
-  grid: `row-rules grid-cols-1 overflow-hidden [--native-spacing-row-rule-start:var(--spacing-result-text-start)] ${GROUP_PLATE}`,
+  grid: `row-rules grid-cols-1 overflow-clip [--native-spacing-row-rule-start:var(--spacing-result-text-start)] ${GROUP_PLATE}`,
   coversFit: "",
   coversPerRow: "",
   cover: "box-border! shrink-0 rounded-result-cover inline-result-cover-phone",

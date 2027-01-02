@@ -5,6 +5,8 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { IOS_SEARCH_LOOK } from "#lib/search/search-look.ts";
+
 import type { GridRows, Reveal } from "./grid-keys";
 import VirtualGrid from "./VirtualGrid.svelte";
 
@@ -78,11 +80,13 @@ async function renderGrid({
   heightOf = even,
   items = samples(ROWS * columns),
   orderedBy,
+  class: className,
 }: {
   columns?: number;
   heightOf?: RowHeight;
   items?: readonly Sample[];
   orderedBy?: string;
+  class?: string;
 } = {}) {
   let reveal: Reveal | undefined;
   let rows: GridRows | undefined;
@@ -94,6 +98,7 @@ async function renderGrid({
     cell: pressable(columns, heightOf),
     style: styleOf(columns),
     orderedBy,
+    class: className,
     onRevealReady: (ready: Reveal) => {
       reveal = ready;
     },
@@ -572,4 +577,28 @@ test("reveals and holds the right items beside those kept", async () => {
   expect(shown?.textContent).toBe(`Sample ${String((MIDDLE_ROW + 1) * 4 + 1)}`);
   expect(buttonOf(list, held).getBoundingClientRect().top).toBeCloseTo(120, 0);
   expect(kept(list).length).toBeGreaterThan(0);
+});
+
+function expectFocusInView(): void {
+  const { top = -1, bottom = Infinity } =
+    document.activeElement?.getBoundingClientRect() ?? {};
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(bottom).toBeLessThanOrEqual(window.innerHeight);
+}
+
+test("keeps the rows of Search on iPhone and iPad in their plate as Tab goes on from a result far below", async () => {
+  const { list } = await renderGrid({
+    columns: 1,
+    class: IOS_SEARCH_LOOK.grid,
+  });
+  await scrolledToRow(MIDDLE_ROW);
+  buttonOf(list, MIDDLE_ROW + 3).focus();
+  await scrolledToRow(0);
+
+  await userEvent.keyboard("{Tab}");
+  await settled();
+
+  expect(list.scrollTop).toBe(0);
+  expect(focusedName()).toBe(`Sample ${String(MIDDLE_ROW + 5)}`);
+  expectFocusInView();
 });
