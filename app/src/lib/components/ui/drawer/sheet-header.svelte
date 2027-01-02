@@ -13,7 +13,8 @@
   const CENTRED = {
     row: `${SHEET_HEAD} flex px-sheet-inline pbs-sheet-gap`,
     heading: `flex flex-1 basis-none flex-col items-center text-center min-inline-min ${CROWDED_TITLE}`,
-    subtitle: "text-footnote inline-none min-inline-full",
+    subtitle:
+      "line-clamp-2 text-footnote text-balance inline-none min-inline-full",
     done: "primary",
     isBalanced: true,
   } as const;
@@ -21,7 +22,7 @@
   const AT_START = {
     row: "flex items-center gap-md ps-lg pe-md",
     heading: "flex flex-1 flex-col text-start min-inline-none",
-    subtitle: "text-small",
+    subtitle: "truncate text-small",
     done: "plain",
     isBalanced: false,
   } as const;
@@ -61,7 +62,7 @@
       {title}
     </DialogTitle>
     {#if subtitle !== undefined}
-      <p class={["truncate text-muted max-inline-full", look.subtitle]}>
+      <p class={["text-muted max-inline-full", look.subtitle]}>
         {subtitle}
       </p>
     {/if}

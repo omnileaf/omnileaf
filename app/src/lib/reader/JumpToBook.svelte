@@ -145,7 +145,7 @@
             >
               {m.reader_jump_to_book()}
             </h2>
-            <p class="truncate text-caption text-muted">{subtitle}</p>
+            <p class="line-clamp-2 text-caption text-muted">{subtitle}</p>
           </div>
           <Button
             type="button"
