@@ -4,10 +4,10 @@ import { allowPinchZoom, fitPinch } from "#lib/reader/pinch-zoom.ts";
 
 const LOCKED =
   "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no";
-const PINCHED = 2;
+const SLIGHTLY_PINCHED = 1.1;
 
 let viewport: HTMLMetaElement;
-let drawFrame: FrameRequestCallback | undefined;
+let frames: FrameRequestCallback[] = [];
 
 beforeEach(() => {
   viewport = document.createElement("meta");
@@ -16,16 +16,21 @@ beforeEach(() => {
   document.querySelector('meta[name="viewport"]')?.remove();
   document.head.append(viewport);
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    drawFrame = callback;
-    return 1;
+    return frames.push(callback);
   });
 });
 
 afterEach(() => {
   viewport.remove();
   vi.unstubAllGlobals();
-  drawFrame = undefined;
+  frames = [];
 });
+
+function drawFrame(): void {
+  for (const callback of frames.splice(0)) {
+    callback(0);
+  }
+}
 
 test("lets the page be pinched again a frame after it fits it", () => {
   const lock = allowPinchZoom();
@@ -33,7 +38,19 @@ test("lets the page be pinched again a frame after it fits it", () => {
 
   fitPinch();
   expect(viewport.content).toContain("maximum-scale=1");
-  drawFrame?.(0);
+  drawFrame();
+
+  expect(viewport.content).toBe(allowed);
+  lock();
+});
+
+test("lets the page be pinched again after it was fitted twice in one frame", () => {
+  const lock = allowPinchZoom();
+  const allowed = viewport.content;
+
+  fitPinch();
+  fitPinch();
+  drawFrame();
 
   expect(viewport.content).toBe(allowed);
   lock();
@@ -45,7 +62,7 @@ test("keeps the scale locked when it is locked again before that frame", async (
   fitPinch();
   lock();
   await Promise.resolve();
-  drawFrame?.(0);
+  drawFrame();
 
   expect(viewport.content).toBe(LOCKED);
 });
@@ -98,7 +115,7 @@ test("stays allowed through two readers that leave in one go", async () => {
 
 test("fits a pinched page at once as its reader goes, so the next book opens at its own size", () => {
   const lock = allowPinchZoom();
-  vi.stubGlobal("visualViewport", { scale: PINCHED });
+  vi.stubGlobal("visualViewport", { scale: SLIGHTLY_PINCHED });
 
   lock();
 

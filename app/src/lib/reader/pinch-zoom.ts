@@ -53,11 +53,7 @@ export function allowPinchZoom(): () => void {
       return;
     }
     lockLeftToTheNextReader = lock;
-    queueMicrotask(() => {
-      if (lockLeftToTheNextReader === lock) {
-        takeLockLeft()?.();
-      }
-    });
+    queueMicrotask(() => takeLockLeft()?.());
   };
 }
 
@@ -69,8 +65,8 @@ export function fitPinch(): void {
   if (viewport === null) {
     return;
   }
-  const allowed = viewport.content;
-  limitScale(viewport, `${allowed}, maximum-scale=1`);
+  const allowed = withoutScaleLocks(viewport.content);
+  limitScale(viewport, `${viewport.content}, maximum-scale=1`);
   requestAnimationFrame(() => {
     if (document.documentElement.dataset.pinchZoom !== undefined) {
       limitScale(viewport, allowed);
