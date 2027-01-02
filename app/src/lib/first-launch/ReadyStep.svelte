@@ -19,6 +19,7 @@
   import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
+  import { deviceKindOf } from "./device.ts";
   import type { FolderCauses } from "./folder-causes.svelte";
   import { type CountIn, FolderSummaries } from "./folder-summaries.svelte";
   import ReadyMark from "./ReadyMark.svelte";
@@ -34,7 +35,10 @@
   type Shown = "empty" | "finding" | "unreadable" | "counting" | "found";
 
   const LEADS = {
-    empty: m.first_launch_ready_empty_body,
+    empty: () =>
+      deviceKindOf(platform) === "desktop"
+        ? m.first_launch_ready_empty_desktop_body()
+        : m.first_launch_ready_empty_body(),
     finding: m.first_launch_ready_finding_body,
     unreadable: m.first_launch_ready_unreadable_body,
     counting: m.first_launch_ready_body,

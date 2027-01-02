@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Sun, SlidersHorizontal } from "@lucide/svelte";
+  import { Clock, Sun, SlidersHorizontal } from "@lucide/svelte";
 
   import ThemeChoice from "#lib/appearance/ThemeChoice.svelte";
   import type { AdultTreatment } from "#lib/ipc/bindings.ts";
@@ -18,6 +18,7 @@
   import StepBadge from "./StepBadge.svelte";
   import StepFrame from "./StepFrame.svelte";
   import StepHeader from "./StepHeader.svelte";
+  import SwitchChoice from "./SwitchChoice.svelte";
 
   let {
     device,
@@ -45,6 +46,10 @@
   const isSetupPage = usesSetupPages(currentPlatform());
   const isAndroid = currentPlatform() === "android";
   const features = getSmartFeatures();
+
+  function turnLearnsSpeed(isOn: boolean): void {
+    features.turn("learnsReadingSpeed", isOn);
+  }
 </script>
 
 {#snippet appearanceHelpText()}
@@ -70,7 +75,20 @@
     />
     <CoversChoice chosen={adultTreatment} onChoose={onChooseAdult} />
     {#if device === "desktop"}
-      <OpenFilesChoice />
+      <div
+        class={isSetupPage
+          ? "contents"
+          : "flex flex-col gap-lg linux:gap-none linux:divide-y linux:divide-border linux:rounded-card linux:border linux:border-border linux:bg-card"}
+      >
+        <SwitchChoice
+          icon={Clock}
+          label={m.reader_learn_speed()}
+          help={m.first_launch_choices_learn_speed_help()}
+          isOn={features.learnsReadingSpeed}
+          onTurn={turnLearnsSpeed}
+        />
+        <OpenFilesChoice />
+      </div>
     {/if}
     {#if isAndroid}
       <div class="-mx-lg">
@@ -79,7 +97,7 @@
           description={m.first_launch_choices_learn_speed_help()}
           isOn={features.learnsReadingSpeed}
           onToggle={() => {
-            features.turn("learnsReadingSpeed", !features.learnsReadingSpeed);
+            turnLearnsSpeed(!features.learnsReadingSpeed);
           }}
         />
       </div>
