@@ -22,6 +22,7 @@
     leadFor,
   } from "./lead";
   import { type DrawnRow, listReorder } from "./list-reorder";
+  import { isOpenedOver, onceFocusMovesOn } from "./opened-over";
   import {
     type Anchor,
     anchorOf,
@@ -188,6 +189,7 @@
   const focus = new HeldFocus();
   /** The item with the focus stays drawn, for the keys that scroll and Tab work from it and an item taken away loses them. */
   let focusedKey: string | undefined = $state();
+  let stopWaitingForFocus: (() => void) | undefined;
 
   const knownTotal = $derived(
     total !== undefined && total >= items.length ? total : undefined,
@@ -414,7 +416,9 @@
     grid: HTMLUListElement,
     scale: number,
   ): number | undefined {
-    const row = grid.querySelector(":scope > :not([data-heading], [data-kept])");
+    const row = grid.querySelector(
+      ":scope > :not([data-heading], [data-kept])",
+    );
     return row === null ? undefined : strideFrom(row, null, scale);
   }
 
@@ -507,16 +511,31 @@
 
   /** The focus comes back to its item when the reader comes back to the window, and once the items have moved. */
   function letFocusedItemGo({ relatedTarget }: FocusEvent): void {
-    const staysInside =
-      relatedTarget instanceof Node && list?.contains(relatedTarget) === true;
-    if (!staysInside && !focus.isNoted && document.hasFocus()) {
-      focusedKey = undefined;
+    if (list !== null && !focus.isNoted && document.hasFocus()) {
+      dropFocusedUnlessIn(
+        list,
+        relatedTarget instanceof Element ? relatedTarget : null,
+      );
     }
   }
 
   function giveFocusBack(grid: HTMLUListElement): void {
     focus.giveBack();
-    if (!grid.contains(document.activeElement)) {
+    dropFocusedUnlessIn(grid, document.activeElement);
+  }
+
+  /** A menu or a dialog opened from the item goes away with it, so the item stays until the focus is back or elsewhere. */
+  function dropFocusedUnlessIn(
+    grid: HTMLUListElement,
+    focused: Element | null,
+  ): void {
+    stopWaitingForFocus?.();
+    stopWaitingForFocus = undefined;
+    if (isOpenedOver(grid, focused)) {
+      stopWaitingForFocus = onceFocusMovesOn(grid, () => {
+        focusedKey = undefined;
+      });
+    } else if (!grid.contains(focused)) {
       focusedKey = undefined;
     }
   }
@@ -1173,6 +1192,7 @@
       stopWaitingToLook?.();
       stopWaitingForRest?.();
       stopWaitingToDropLead?.();
+      stopWaitingForFocus?.();
       reorder.stop();
       notifyActiveOption?.(undefined);
       resized.disconnect();

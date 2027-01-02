@@ -177,3 +177,44 @@ for (const shown of LISTS) {
     });
   }
 }
+
+test.describe("a book's own menu in a narrow window", () => {
+  test.use({
+    platform: "linux",
+    viewport: { width: NARROW, height: HEIGHT },
+    backend: {
+      ...new FakeShelf(
+        Array.from({ length: BOOKS }, () => ({ state: "read" }) as const),
+      ).backend(),
+      appInfo: () => fakeAppInfo("linux"),
+    },
+  });
+
+  test("opens in view with Enter once the page has scrolled on, and gives the focus back", async ({
+    page,
+  }) => {
+    await page.goto(`/series/${SERIES_ID}`);
+    const list = page.getByRole("list", { name: "Books", exact: true });
+    const from = await focusHalfwayDown(page, list);
+    const more = focusedItem(page).getByRole("button", { name: /^More/ });
+    await more.evaluate((button) => {
+      button.focus({ preventScroll: true });
+    });
+    for (let pressed = 0; pressed < 4; pressed += 1) {
+      await page.keyboard.press("PageDown");
+      await framesPassed(page);
+    }
+
+    await page.keyboard.press("Enter");
+
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    await framesPassed(page);
+    await expect(menu).toBeInViewport();
+
+    await page.keyboard.press("Escape");
+
+    await expect(menu).toHaveCount(0);
+    expect(await placeFocused(page)).toBe(from);
+  });
+});

@@ -634,3 +634,59 @@ test("brings the next item into view with Tab after a long way up through rows t
   expect(focusedName()).toBe("Sample 7");
   expectFocusInView();
 });
+
+for (const role of ["menu", "dialog", "alertdialog"]) {
+  test(`keeps a focused item far away while a ${role} opened from it has the focus, and lets it go with the focus after`, async () => {
+    const { list } = await renderGrid();
+    const opener = buttonOf(list, 5);
+    opener.focus();
+    await scrolledToRow(FAR_ROW);
+    const opened = document.createElement("div");
+    opened.setAttribute("role", role);
+    const choice = document.createElement("button");
+    opened.append(choice);
+    const elsewhere = document.createElement("button");
+    document.body.append(opened, elsewhere);
+    onTestFinished(() => {
+      opened.remove();
+      elsewhere.remove();
+    });
+
+    choice.focus({ preventScroll: true });
+    await settled();
+    const whileOpened = opener.isConnected;
+    opener.focus({ preventScroll: true });
+    await settled();
+    const onceBack = opener.isConnected;
+    choice.focus({ preventScroll: true });
+    elsewhere.focus({ preventScroll: true });
+    await settled();
+
+    expect({ whileOpened, onceBack }).toEqual({
+      whileOpened: true,
+      onceBack: true,
+    });
+    expect(opener.isConnected).toBe(false);
+    expect(kept(list)).toEqual([]);
+  });
+}
+
+test("lets the items of a list inside a dialog go once the focus leaves it for the rest of that dialog", async () => {
+  const { list, frame } = await renderGrid();
+  const dialog = document.createElement("div");
+  dialog.setAttribute("role", "dialog");
+  const beside = document.createElement("button");
+  frame.before(dialog);
+  dialog.append(frame, beside);
+  onTestFinished(() => {
+    dialog.replaceWith(frame);
+  });
+  const focused = buttonOf(list, 5);
+  focused.focus();
+  await scrolledToRow(FAR_ROW);
+
+  beside.focus({ preventScroll: true });
+  await settled();
+
+  expect(focused.isConnected).toBe(false);
+});
