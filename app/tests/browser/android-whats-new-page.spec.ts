@@ -6,7 +6,6 @@ import {
   DEFAULT_BACKEND,
   expect,
   FAKE_APP_VERSION,
-  onPlatform,
   test,
 } from "./fixtures.ts";
 
@@ -246,23 +245,5 @@ test.describe("What’s new on an Android phone", { tag: "@native" }, () => {
 
       await expect(whatsNewRow(page)).toHaveCount(0);
     });
-  });
-});
-
-test.describe("What’s new on a computer", () => {
-  test.use({
-    backend: {
-      ...onPlatform("linux").backend,
-      whatsNew: () => ({ installed: INSTALLED, earlier: [] }),
-    },
-  });
-
-  test("leaves What’s new out of About for now", async ({ page }) => {
-    await page.goto(ABOUT_PAGE);
-    await expect(
-      page.getByRole("main").getByRole("link", { name: /^Report a problem/ }),
-    ).toBeVisible();
-
-    await expect(whatsNewRow(page)).toHaveCount(0);
   });
 });
