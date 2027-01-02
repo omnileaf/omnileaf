@@ -7,6 +7,7 @@
     LibraryFilterChoices,
     LibraryListing,
   } from "#lib/ipc/bindings.ts";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -140,7 +141,10 @@
       isInspector={isMac}
     />
   </div>
-  <div class={["flex items-center gap-sm border-bs border-border", look.foot]}>
+  <div
+    {@attach marksActionRow}
+    class={["flex items-center gap-sm border-bs border-border", look.foot]}
+  >
     <p role="status" class={look.count}>
       {#if matching !== undefined}
         {const words = $derived(m.library_series_match({ count: matching }))}

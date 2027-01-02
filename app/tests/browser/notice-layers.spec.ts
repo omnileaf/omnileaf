@@ -7,6 +7,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  fakeAppInfo,
   isUncovered,
   screenSizeOf,
   test,
@@ -140,6 +141,27 @@ test("leaves a notice at its corner beside a centred dialog, both uncovered", as
   expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
 });
+
+for (const platform of ["linux", "macos"] as const) {
+  test.describe(`on ${platform}`, () => {
+    test.use({
+      backend: { ...LAYERS_BACKEND, appInfo: () => fakeAppInfo(platform) },
+    });
+
+    test("keeps a notice clear of the foot of the docked Sort and filter", async ({
+      page,
+    }) => {
+      test.skip(!isDocked(page), "a docked panel beside the library");
+      const notice = await raiseChoiceNotKept(page);
+      const foot = sortAndFilter(page).getByRole("status").locator("..");
+      const reset = foot.getByRole("button", { name: "Reset" });
+
+      expect(boxesOverlap(await boxOf(notice), await boxOf(foot))).toBe(false);
+      expect(await isUncovered(notice)).toBe(true);
+      expect(await isUncovered(reset)).toBe(true);
+    });
+  });
+}
 
 test("draws a menu opened over a notice above it", async ({ page }) => {
   test.skip(!isDocked(page), "a right-click menu beside a corner notice");
