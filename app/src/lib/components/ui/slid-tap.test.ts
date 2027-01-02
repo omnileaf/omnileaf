@@ -7,7 +7,7 @@ const BODY = `
   <div role="dialog" style="position: fixed; top: 100px; left: 0">
     <h2 id="heading">Filter</h2>
     <button id="first"><span id="words">First</span><span id="mark">✓</span></button>
-    <button id="second">Second</button>
+    <button id="second" style="display: block; height: 48px">Second</button>
     <label id="label" for="box">Third</label>
     <input id="box" type="checkbox" />
     <input id="field" />
@@ -218,6 +218,24 @@ test.each([
     expect(chosen).toContain(control);
   },
 );
+
+test("takes a tap that began at the top of a control and ended near its foot", () => {
+  const { x, top, height } = part("second").getBoundingClientRect();
+  press("heading", "touch", { x: x + 5, y: top + 4 });
+  move(height - 8);
+  lift("second");
+
+  expect(chosen).toEqual(["second"]);
+});
+
+test("drops a tap that began just over the control the sheet brought", () => {
+  const { x, top } = part("second").getBoundingClientRect();
+  press("heading", "touch", { x: x + 5, y: top - 20 });
+  move();
+  lift("second");
+
+  expect(chosen).toEqual([]);
+});
 
 test("takes a tap that began on no control before its sheet was there", () => {
   const sheet = surface();
