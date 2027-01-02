@@ -404,8 +404,8 @@ async function openReadingSettings(page: Page): Promise<Locator> {
 interface Typing {
   readonly what: string;
   readonly open: (page: Page) => Promise<Locator>;
-  /** What the keyboard covers on a low screen, beside the field unless that stands there itself. */
-  readonly covered: "the field" | ((page: Page) => Locator);
+  /** What the keyboard covers on a low screen: the field, something else, or nothing of a question that stands at the top. */
+  readonly covered: "the field" | "nothing" | ((page: Page) => Locator);
 }
 
 const TYPING: readonly Typing[] = [
@@ -416,6 +416,15 @@ const TYPING: readonly Typing[] = [
       return page.getByRole("textbox", { name: /^Email for a reply/u });
     },
     covered: "the field",
+  },
+  {
+    what: "a new category",
+    open: async (page) => {
+      await page.goto("/settings/library/tabs");
+      await page.getByRole("button", { name: "New category" }).click();
+      return page.getByRole("dialog").getByRole("textbox");
+    },
+    covered: "nothing",
   },
   {
     what: "a tag to find",
@@ -490,8 +499,12 @@ function keepsFieldInSight({ what, open, covered }: Typing): void {
     await page.setViewportSize(LOW_IPHONE);
     const field = await open(page);
     await field.click();
-    const other = covered === "the field" ? undefined : covered(page);
-    expect(await footOf(other ?? field)).toBeGreaterThan(LOW_IN_SIGHT);
+    const other = typeof covered === "string" ? undefined : covered(page);
+    const lowest =
+      covered === "nothing"
+        ? page.getByRole("dialog").getByRole("button").last()
+        : (other ?? field);
+    expect((await footOf(lowest)) > LOW_IN_SIGHT).toBe(covered !== "nothing");
 
     await showKeyboard(page, LOW_KEYBOARD);
 
@@ -517,6 +530,9 @@ function keepsFieldInSight({ what, open, covered }: Typing): void {
         isBelow: false,
         isSheetCutOff: false,
       });
+    if (covered === "nothing") {
+      expect(await footOf(lowest)).toBeLessThanOrEqual(LOW_IN_SIGHT);
+    }
     if (other !== undefined) {
       await scrollToItsEnd(other);
       await expect.poll(() => footOf(other)).toBeLessThanOrEqual(LOW_IN_SIGHT);
