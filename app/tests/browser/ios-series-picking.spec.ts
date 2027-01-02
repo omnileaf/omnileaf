@@ -14,10 +14,11 @@ import { SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const PAGE_EDGE = 16;
-const TABLET_WINDOWS = [
-  { width: 820, height: 1180 },
-  { width: 1180, height: 820 },
+const SIDEWAYS_IPHONES = [
+  { width: 667, height: 375 },
+  { width: 852, height: 393 },
 ] as const;
+const EVERY_ACTION = ["Mark read", "Mark unread", "Bookmark", "Delete"];
 const NATIVE_TARGET_PX = 44;
 const MARK_FAILED = "Couldn’t mark those books. Try again.";
 
@@ -144,9 +145,8 @@ test.describe(
 
       await expect(navigation(page)).toBeHidden();
       const buttons = actions(page).getByRole("button");
-      const names = ["Mark read", "Mark unread", "Bookmark", "Delete"];
-      await expect(buttons).toHaveCount(names.length);
-      for (const [index, name] of names.entries()) {
+      await expect(buttons).toHaveCount(EVERY_ACTION.length);
+      for (const [index, name] of EVERY_ACTION.entries()) {
         await expect(buttons.nth(index)).toHaveAccessibleName(name);
       }
       const toolbar = await boxOf(actions(page));
@@ -197,8 +197,8 @@ test.describe(
       await expect(mark.locator("..")).toHaveCSS("outline-width", "0px");
     });
 
-    for (const tablet of TABLET_WINDOWS) {
-      test(`keeps the choice when the window grows to ${String(tablet.width)} px and back`, async ({
+    for (const sideways of SIDEWAYS_IPHONES) {
+      test(`keeps the bars and the choice when the phone is turned to ${String(sideways.width)} px wide and back`, async ({
         page,
       }) => {
         await holdFirstCover(page);
@@ -208,9 +208,8 @@ test.describe(
           throw new Error("the page has no window size");
         }
 
-        await page.setViewportSize(tablet);
-        await expect(bar(page)).toHaveCount(0);
-        await expect(actions(page)).toBeVisible();
+        await page.setViewportSize(sideways);
+        await expect(count(page)).toHaveText("2 selected");
         await expect(pickBox(page, "Volume 1")).toBeChecked();
         await expect(pickBox(page, "Volume 2")).not.toBeChecked();
         await expect(pickBox(page, "Volume 3")).toBeChecked();
@@ -219,14 +218,18 @@ test.describe(
         await expect(count(page)).toHaveText("2 selected");
       });
 
-      test(`gives every action room for a finger in a window ${String(tablet.width)} px wide`, async ({
+      test(`gives every action room for a finger on a phone turned to ${String(sideways.width)} px wide`, async ({
         page,
       }) => {
         await holdFirstCover(page);
 
-        await page.setViewportSize(tablet);
-        await expect(bar(page)).toHaveCount(0);
+        await page.setViewportSize(sideways);
         await settle(actions(page));
+        for (const name of EVERY_ACTION) {
+          await expect(
+            actions(page).getByRole("button", { name, exact: true }),
+          ).toBeVisible();
+        }
 
         const sides = await actions(page)
           .getByRole("button")

@@ -14,6 +14,8 @@ import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import { sampleLibraryOn } from "./screens.ts";
 
 const TAG_HEIGHT = 28;
+const SMALLEST_COVER = 88;
+const COVER_GAP = 16;
 
 testOnlyInItsWebview("ios");
 test.use({
@@ -77,21 +79,16 @@ test("sets each name over its value in Details beside the books", async ({
   expect(value.x).toBeCloseTo(term.x, 0);
 });
 
-test("draws the covers in Also in your library as large as the books'", async ({
+test("fills the row under Also in your library with covers of one size", async ({
   page,
 }) => {
-  const related = page
+  const list = page
     .getByRole("region", { name: "Also in your library" })
-    .getByRole("listitem")
-    .first();
+    .getByRole("list");
+  const related = list.getByRole("listitem").first();
   await expect(related).toBeVisible();
-  const book = page
-    .getByRole("listitem")
-    .filter({ hasText: "Volume 1" })
-    .first();
 
-  expect((await boxOf(related)).width).toBeCloseTo(
-    (await boxOf(book)).width,
-    0,
-  );
+  const row = (await boxOf(list)).width + COVER_GAP;
+  const perRow = Math.floor(row / (SMALLEST_COVER + COVER_GAP));
+  expect((await boxOf(related)).width).toBeCloseTo(row / perRow - COVER_GAP, 0);
 });

@@ -149,33 +149,6 @@ test.describe("a series' colours on an iPad", () => {
   });
 });
 
-test.describe("the covers of a series' chapters on an iPad", () => {
-  const [, path] = VOLUME;
-  const series = path.replace(/\/volume\/1$/u, "");
-
-  for (const scale of [1, LARGEST_TEXT_SCALE]) {
-    test(`say whole where each chapter is, with text at ${String(scale * 100)}%`, async ({
-      page,
-    }) => {
-      await setTextScale(page, scale);
-      await page.goto(series);
-      const places = page.getByRole("main").getByText(/^In Volume \d/u);
-      await expect(places.first()).toBeVisible();
-
-      const cut = await places.evaluateAll((lines) =>
-        lines
-          .filter(
-            (line) =>
-              line.scrollWidth > line.clientWidth + 1 ||
-              line.scrollHeight > line.clientHeight + 1,
-          )
-          .map((line) => line.textContent),
-      );
-      expect(cut).toEqual([]);
-    });
-  }
-});
-
 test.describe("a series still loading on an iPad held upright", () => {
   let answer: () => void;
   test.use({

@@ -5,9 +5,9 @@
   import { currentPlatform } from "#lib/page/platform.ts";
   import { bookListWords } from "#lib/series-sections/book-number-words.ts";
 
-  import { bookSummary } from "./book-reading";
   import BookMarks from "./BookMarks.svelte";
   import BookProgress from "./BookProgress.svelte";
+  import { rowSummary } from "./row-summary.ts";
 
   let {
     book,
@@ -42,7 +42,7 @@
       IOS_ROW_SUBTITLE_TYPE,
     ]}
   >
-    {bookSummary(book)}
+    {rowSummary(book)}
     {#if isNotConnected && !endsWithTag}
       <NotConnectedTag class="ms-auto" />
     {/if}

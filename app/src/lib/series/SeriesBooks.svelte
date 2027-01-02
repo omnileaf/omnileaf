@@ -7,7 +7,7 @@
     Trash,
     X,
   } from "@lucide/svelte";
-  import { tick, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
 
   import { beforeNavigate } from "$app/navigation";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -50,6 +50,7 @@
   import { SeriesView } from "./series-view.svelte.ts";
   import { shownBookName } from "./series-stand-ins.ts";
   import type { BooksHeading } from "./books-heading";
+  import { sayMarkFailed } from "./mark-failed-notice.ts";
   import { bookmarksAnnounced, PickedBooks } from "./picked-books.svelte.ts";
   import type { SeriesBookCommands } from "./series-book-commands";
   import BookTable from "./BookTable.svelte";
@@ -86,7 +87,7 @@
     justRead,
     sections,
     seriesTitle,
-    heading: shownHeading,
+    heading: seriesHeading,
     listing,
     onListing,
     isComplete,
@@ -143,6 +144,9 @@
     | { readonly kind: "failed"; readonly action: "mark" | "bookmark" }
     | { readonly kind: "pickedAll"; readonly count: number };
 
+  const shownHeading = $derived(
+    (controls.kind === "own" ? controls.heading : undefined) ?? seriesHeading,
+  );
   const selection = new Selection<BookId>();
   const width = new WindowWidth();
   const isWide = $derived(width.current === "expanded" && platform !== "ios");
@@ -278,6 +282,20 @@
     }
   }
 
+  let isGone = false;
+
+  onDestroy(() => {
+    isGone = true;
+  });
+
+  function failMarking(): void {
+    if (isGone) {
+      sayMarkFailed(notices);
+      return;
+    }
+    outcome = { kind: "failed", action: "mark" };
+  }
+
   async function endUnlessEnded(round: number): Promise<void> {
     if (selection.round === round) {
       await end();
@@ -332,7 +350,7 @@
   async function markBooks(picked: BookId[], read: ReadMark): Promise<boolean> {
     const isMarked = await onMark(picked, read);
     if (!isMarked) {
-      outcome = { kind: "failed", action: "mark" };
+      failMarking();
     } else if (read === "unread") {
       outcome = { kind: "none" };
     } else {
@@ -371,7 +389,11 @@
         ? m.series_marked_book_read({ title })
         : m.series_marked_book_unread({ title });
     });
-    outcome = marked ? { kind: "none" } : { kind: "failed", action: "mark" };
+    if (marked) {
+      outcome = { kind: "none" };
+    } else {
+      failMarking();
+    }
   }
 
   async function swipeBookmark(book: SeriesBook): Promise<void> {
@@ -389,11 +411,12 @@
 
   async function mark(read: ReadMark): Promise<void> {
     const { round } = selection;
-    const marked = await onMarkWithUndo(pickedIds, read);
-    outcome = marked ? { kind: "none" } : { kind: "failed", action: "mark" };
-    if (marked) {
-      await endUnlessEnded(round);
+    if (!(await onMarkWithUndo(pickedIds, read))) {
+      failMarking();
+      return;
     }
+    outcome = { kind: "none" };
+    await endUnlessEnded(round);
   }
 
   function askToRemove(): void {

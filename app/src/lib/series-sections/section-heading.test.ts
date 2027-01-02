@@ -6,6 +6,8 @@ import {
   type HeadedSeries,
   numberedSections,
   sectionHeading,
+  sectionsInFolder,
+  tabHeading,
 } from "./section-heading";
 
 const TABBED: HeadedSeries = {
@@ -104,4 +106,29 @@ test("counts the volumes tab by number, gap included", () => {
     { section: "chapters", bookCount: 6, readCount: 2 },
     { section: "specials", bookCount: 2, readCount: 1 },
   ]);
+});
+
+test("counts only the tab's own books over its rows", () => {
+  expect(
+    tabHeading({ section: "specials", bookCount: 2, readCount: 1 }, TABBED),
+  ).toEqual({ title: "2 specials", line: "1 read" });
+});
+
+test("counts the volumes its chapters are filed in over an iPad's rows, without the gaps it draws no row for", () => {
+  const volumes: SeriesSection = {
+    section: "volumes",
+    bookCount: 8,
+    readCount: 5,
+  };
+  const filed: HeadedSeries = {
+    ...TABBED,
+    sections: [volumes],
+    volumesRead: { volumes: 2, read: 1 },
+  };
+
+  expect(tabHeading(volumes, filed)).toEqual({
+    title: "2 volumes",
+    line: "1 read",
+  });
+  expect(sectionsInFolder(filed)).toEqual([{ ...volumes, bookCount: 2 }]);
 });

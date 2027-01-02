@@ -59,6 +59,31 @@ function chaptersLine(chapters: SeriesSection, series: HeadedSeries): string {
       });
 }
 
+function inFolder(shown: SeriesSection, series: HeadedSeries): SeriesSection {
+  return shown.section === "volumes"
+    ? { ...shown, bookCount: volumesInFolder(shown, series) }
+    : shown;
+}
+
+/** The sections of a list that draws no row for a missing volume. */
+export function sectionsInFolder(series: HeadedSeries): SeriesSection[] {
+  return series.sections.map((shown) => inFolder(shown, series));
+}
+
+export function tabHeading(
+  shown: SeriesSection,
+  series: HeadedSeries,
+): BooksHeading {
+  const read =
+    shown.section === "volumes"
+      ? (series.volumesRead?.read ?? shown.readCount)
+      : shown.readCount;
+  return {
+    title: sectionCount(inFolder(shown, series)),
+    line: m.series_read_only({ read }),
+  };
+}
+
 export function sectionHeading(
   section: BookSection,
   series: HeadedSeries,

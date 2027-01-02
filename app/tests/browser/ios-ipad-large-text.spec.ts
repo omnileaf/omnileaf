@@ -8,6 +8,7 @@ import {
 import {
   boxOf,
   expect,
+  EXPANDED_MIN_WIDTH,
   LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
   setTextScale,
@@ -27,7 +28,7 @@ const UPRIGHT = { "11 inch iPad upright": { width: 834, height: 1194 } };
 const LARGE_TEXT_SCALE = 1.5;
 const CHAPTERS = `/series/${sampleSeriesId(20)}`;
 const BOOK = `/read/${sampleBookId(4, 3)}`;
-const COVERS = {
+const SERIES_OF = {
   volumes: `/series/${sampleSeriesId(4)}`,
   "volumes and chapters": `/series/${sampleSeriesId(21)}`,
 };
@@ -49,6 +50,12 @@ async function speakLongWords(page: Page): Promise<void> {
 
 function findABook(page: Page): Locator {
   return page.getByRole("searchbox", { name: "Find a book" });
+}
+
+async function revealFindABook(page: Page): Promise<void> {
+  if (viewportOf(page).width < EXPANDED_MIN_WIDTH) {
+    await page.getByRole("button", { name: "Find a book" }).click();
+  }
 }
 
 /** How much wider an empty field is than the words drawn in it. */
@@ -116,11 +123,12 @@ for (const [device, viewport] of Object.entries({ ...UPRIGHT, ...WINDOWS })) {
       await setTextScale(page, LARGEST_TEXT_SCALE);
     });
 
-    for (const [kind, path] of Object.entries(COVERS)) {
+    for (const [kind, path] of Object.entries(SERIES_OF)) {
       test(`keeps the words in Find a book whole over a series' ${kind}`, async ({
         page,
       }) => {
         await page.goto(path);
+        await revealFindABook(page);
         await findABook(page).scrollIntoViewIfNeeded();
 
         expect(await roomBesideWords(findABook(page))).toBeGreaterThanOrEqual(
@@ -181,7 +189,7 @@ for (const [device, viewport] of Object.entries(WINDOWS)) {
     });
 
     for (const [kind, path] of Object.entries({
-      ...COVERS,
+      ...SERIES_OF,
       chapters: CHAPTERS,
     })) {
       test(`keeps a series' details and its ${kind} apart in a long language`, async ({
@@ -278,7 +286,7 @@ test.describe("More under a series' summary on an upright iPad", () => {
   test("grows with the summary's words", async ({ page }) => {
     await serveSampleArt(page);
     await setTextScale(page, LARGEST_TEXT_SCALE);
-    await page.goto(COVERS.volumes);
+    await page.goto(SERIES_OF.volumes);
     const more = page.getByRole("button", { name: "More", exact: true });
 
     expect(await textSize(more)).toBe(

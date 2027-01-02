@@ -46,6 +46,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { goToStep } from "./first-launch-steps.ts";
+import { pickIpadRow } from "./ipad-series-rows.ts";
 import { arriveToCapture, takeReportPicture } from "./report-picture.ts";
 import { LONG_FOLDER_NAME, longFoldersOn } from "./long-folders.ts";
 import {
@@ -472,8 +473,7 @@ function heading(name: string | RegExp): Shown {
 }
 
 function editDetailsHeading(page: Page, platform: Platform): Locator {
-  const isIpad =
-    platform === "ios" && viewportOf(page).width >= MEDIUM_MIN_WIDTH;
+  const isIpad = isOnIpad(page, platform);
   const place = isIpad
     ? page.getByRole("dialog", { name: english.series_edit_details })
     : page;
@@ -762,9 +762,17 @@ function isNarrow(page: Page): boolean {
   return (page.viewportSize()?.width ?? 0) < EXPANDED_MIN_WIDTH;
 }
 
-/** Picks the sample series' first book: a row from its menu in a narrow desktop window, a row of a table in a wider one on Windows and Linux, and a cover elsewhere. */
+function isOnIpad(page: Page, platform: Platform): boolean {
+  return platform === "ios" && viewportOf(page).width >= MEDIUM_MIN_WIDTH;
+}
+
+/** Picks the sample series' first book: a row from its menu in a narrow desktop window, a row of a table in a wider one on Windows and Linux, a row from its menu on an iPad, and a cover elsewhere. */
 async function pickFirstBook(page: Page, platform: Platform): Promise<void> {
   const main = page.getByRole("main");
+  if (isOnIpad(page, platform)) {
+    await pickIpadRow(page, "Volume 1");
+    return;
+  }
   if (isNarrow(page) && platform !== "android" && platform !== "ios") {
     await main
       .getByRole("list", { name: english.series_books_list })

@@ -6,14 +6,16 @@
   } from "#lib/components/ui/item/index.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
+  import { isIpad } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { bookListWords } from "#lib/series-sections/book-number-words.ts";
 
   import { bookAcknowledgement } from "./book-acknowledgement.svelte.ts";
-  import { bookSummary, justReadWords, progressOf } from "./book-reading";
+  import { justReadWords, progressOf } from "./book-reading";
   import BookMarks from "./BookMarks.svelte";
   import BookProgress from "./BookProgress.svelte";
   import JustReadBadge from "./JustReadBadge.svelte";
+  import { rowSummary } from "./row-summary.ts";
 
   let {
     book,
@@ -31,7 +33,7 @@
 
   const acknowledgement = bookAcknowledgement();
   const summary = $derived(
-    isJustRead ? justReadWords(book.pageCount) : bookSummary(book),
+    isJustRead ? justReadWords(book.pageCount) : rowSummary(book),
   );
   const endsWithTag = $derived(isNotConnected && currentPlatform() === "ios");
   const progressPlace = $derived(
@@ -40,9 +42,10 @@
   const hasStrip = $derived(
     progressPlace === "below" && progressOf(book) !== undefined,
   );
-  const summaryLook = $derived(
-    isJustRead ? "wrap-anywhere text-native-on-row-current" : "truncate",
-  );
+  const summaryLook = $derived([
+    isJustRead || isIpad() ? "wrap-anywhere" : "truncate",
+    isJustRead && "text-native-on-row-current",
+  ]);
 </script>
 
 <ItemContent
