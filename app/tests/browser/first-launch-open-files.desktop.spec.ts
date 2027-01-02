@@ -7,7 +7,10 @@ function folder(kind: "home" | "linked", name: string) {
   return { id: name, kind, name, location: `~/${name}`, isAvailable: true };
 }
 
-for (const platform of ["linux", "macos"] as const) {
+for (const { platform, inset } of [
+  { platform: "linux", inset: 16 },
+  { platform: "macos", inset: 0 },
+] as const) {
   test.describe(`the choices step on ${platform}`, () => {
     test.use({
       platform,
@@ -31,7 +34,7 @@ for (const platform of ["linux", "macos"] as const) {
       const turn = await boxOf(row.getByRole("switch"));
       const whole = await boxOf(row);
 
-      expect(turn.x + turn.width).toBeCloseTo(whole.x + whole.width, 0);
+      expect(turn.x + turn.width).toBeCloseTo(whole.x + whole.width - inset, 0);
       expect(turn.x).toBeGreaterThan(words.x + words.width - 1);
       expect(turn.y).toBeLessThan(whole.y + whole.height / 2);
     });

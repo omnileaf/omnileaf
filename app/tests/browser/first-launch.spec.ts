@@ -2120,8 +2120,22 @@ for (const colorScheme of ["light", "dark"] as const) {
   }
 }
 
-for (const platform of ["ios", "android", "linux"] as const) {
-  test.describe(`the choices on ${platform}`, () => {
+const LEARNS_SPEED = {
+  android: true,
+  ios: false,
+  linux: true,
+  macos: true,
+  windows: true,
+} satisfies Record<Platform, boolean>;
+
+for (const platform of [
+  "android",
+  "ios",
+  "linux",
+  "macos",
+  "windows",
+] as const) {
+  test.describe(`the first launch on ${platform}`, () => {
     test.use({
       backend: {
         ...FIRST_LAUNCH_BACKEND,
@@ -2129,13 +2143,39 @@ for (const platform of ["ios", "android", "linux"] as const) {
       },
     });
 
-    test("offers Learn my reading speed only on Android", async ({ page }) => {
+    test("offers Learn my reading speed everywhere but on iPhone and iPad", async ({
+      page,
+    }) => {
       await goTo(page, "A few choices", platform);
-      await expect(
-        page
-          .getByRole("main")
-          .getByRole("switch", { name: "Learn my reading speed" }),
-      ).toHaveCount(platform === "android" ? 1 : 0);
+      const learns = page
+        .getByRole("main")
+        .getByRole("switch", { name: "Learn my reading speed" });
+
+      await expect(learns).toHaveCount(LEARNS_SPEED[platform] ? 1 : 0);
+      if (LEARNS_SPEED[platform]) {
+        await expect(learns).toBeChecked();
+        await expect(learns).toHaveAccessibleDescription(
+          "For time left and auto scroll at your pace.",
+        );
+      }
     });
   });
 }
+
+test("stands over the switch for files on a desktop and is kept", async ({
+  page,
+}) => {
+  await goTo(page, "A few choices");
+  const switches = page.getByRole("main").getByRole("switch");
+  await expect(switches).toHaveCount(2);
+  const learns = switches.first();
+  await expect(learns).toHaveAccessibleName("Learn my reading speed");
+
+  await learns.click();
+
+  await expect(learns).not.toBeChecked();
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: /^(Skip|Continue)/ }).click();
+  await expect(heading(page, "A few choices")).toBeVisible();
+  await expect(switches.first()).not.toBeChecked();
+});
