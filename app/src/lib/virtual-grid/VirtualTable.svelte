@@ -8,7 +8,7 @@
   import type { GridRows } from "./grid-keys";
   import { HeldFocus, type HeldRow, holdRow } from "./held-row";
   import { type DrawnRow, listReorder } from "./list-reorder";
-  import { rowWindow, type Seen } from "./row-window";
+  import { rowWindow, type Seen, withKeptRow } from "./row-window";
 
   let {
     items,
@@ -46,9 +46,23 @@
   const UNKNOWN_COUNT = -1;
   const HEADING_ROWS = 1;
 
+  /** Scroll anchoring moves the page a pixel as rows come and go, which ends a scroll under way in WebKit, and rows all as tall need no holding. */
+  const ROWS_LOOK = "scroll-anchor-none";
+
+  const SPACE_BEFORE = Symbol("before");
+  const SPACE_BETWEEN = Symbol("between");
+  const SPACE_AFTER = Symbol("after");
+
   let body = $state<HTMLTableSectionElement | null>(null);
   let rowStride: number | undefined = $state();
   let seen: Seen = $state({ top: 0, bottom: 0 });
+  /** The row with the focus stays drawn, for the keys that scroll and Tab work from it and a row taken away loses them. */
+  let focusedKey: string | undefined = $state();
+  let isMovingRows = false;
+
+  const indexByKey = $derived(
+    new Map(items.map((item, index) => [key(item), index] as const)),
+  );
 
   const shown = $derived(
     rowStride === undefined
@@ -60,9 +74,32 @@
           rowsTogether,
         ),
   );
-  const drawnItems = $derived(items.slice(shown.start, shown.end));
-  const spaceBefore = $derived((rowStride ?? 0) * shown.start);
-  const spaceAfter = $derived((rowStride ?? 0) * (items.length - shown.end));
+  const ranges = $derived(
+    withKeptRow(
+      shown,
+      focusedKey === undefined ? undefined : indexByKey.get(focusedKey),
+      { beside: EXTRA_ROWS, count: items.length },
+    ),
+  );
+  const drawnItems = $derived(
+    ranges.flatMap(({ start, end }) => items.slice(start, end)),
+  );
+  /** The keys of the rows drawn, and the spaces that stand where rows are left out. */
+  const places = $derived([
+    SPACE_BEFORE,
+    ...ranges.flatMap(({ start, end }, at) => [
+      ...(at === 0 ? [] : [SPACE_BETWEEN]),
+      ...items.slice(start, end).map(key),
+    ]),
+    SPACE_AFTER,
+  ]);
+  const rowsLeftOut = $derived(
+    new Map<symbol, number>([
+      [SPACE_BEFORE, ranges[0]?.start ?? 0],
+      [SPACE_BETWEEN, (ranges[1]?.start ?? 0) - (ranges[0]?.end ?? 0)],
+      [SPACE_AFTER, items.length - (ranges.at(-1)?.end ?? 0)],
+    ]),
+  );
 
   function firstRowHeight(
     laidOut: HTMLTableSectionElement,
@@ -106,9 +143,29 @@
     });
   }
 
-  const indexByKey = $derived(
-    new Map(items.map((item, index) => [key(item), index] as const)),
-  );
+  function keepFocusedRow({ target }: FocusEvent): void {
+    focusedKey =
+      body === null || !(target instanceof Node)
+        ? undefined
+        : rowsOf(body, drawnItems).find(({ element }) =>
+            element.contains(target),
+          )?.key;
+  }
+
+  /** The focus comes back to its row when the reader comes back to the window, and once the rows have moved into a new order. */
+  function letFocusedRowGo({ relatedTarget }: FocusEvent): void {
+    const staysInside =
+      relatedTarget instanceof Node && body?.contains(relatedTarget) === true;
+    if (!staysInside && !isMovingRows && document.hasFocus()) {
+      focusedKey = undefined;
+    }
+  }
+
+  $effect(() => {
+    if (focusedKey !== undefined && !indexByKey.has(focusedKey)) {
+      focusedKey = undefined;
+    }
+  });
 
   function drawAround(held: HeldRow, stride: number, scale: number): void {
     const index = indexByKey.get(held.key);
@@ -150,6 +207,7 @@
       return;
     }
     focus.note(body);
+    isMovingRows = true;
     const held = reorder
       .leave(body, rowsOf(body, lastDrawn), lastStart === 0)
       .find((row) => indexByKey.has(row.key));
@@ -165,6 +223,10 @@
   ): Promise<void> {
     await tick();
     focus.giveBack();
+    isMovingRows = false;
+    if (!laidOut.contains(document.activeElement)) {
+      focusedKey = undefined;
+    }
     if (held !== undefined) {
       await holdInPlace(laidOut, held);
       reorder.landed(laidOut, held);
@@ -251,19 +313,29 @@
   class={className}
 >
   {@render head()}
-  <TableBody bind:ref={body}>
-    {#if spaceBefore > 0}
-      <tr aria-hidden="true" style:overflow-anchor="none">
-        <td colspan={columns} style:block-size="{spaceBefore}px"></td>
-      </tr>
-    {/if}
-    {#each drawnItems as item, offset (key(item))}
-      {@render row(item, shown.start + offset + HEADING_ROWS + 1)}
+  <TableBody
+    bind:ref={body}
+    class={ROWS_LOOK}
+    onfocusin={keepFocusedRow}
+    onfocusout={letFocusedRowGo}
+  >
+    {#each places as place (place)}
+      {#if typeof place === "string"}
+        {const index = $derived(indexByKey.get(place))}
+        {const item = $derived(index === undefined ? undefined : items[index])}
+        {#if index !== undefined && item !== undefined}
+          {@render row(item, index + HEADING_ROWS + 1)}
+        {/if}
+      {:else}
+        {const height = $derived(
+          (rowsLeftOut.get(place) ?? 0) * (rowStride ?? 0),
+        )}
+        {#if height > 0}
+          <tr aria-hidden="true">
+            <td colspan={columns} style:block-size="{height}px"></td>
+          </tr>
+        {/if}
+      {/if}
     {/each}
-    {#if spaceAfter > 0}
-      <tr aria-hidden="true" style:overflow-anchor="none">
-        <td colspan={columns} style:block-size="{spaceAfter}px"></td>
-      </tr>
-    {/if}
   </TableBody>
 </Table>

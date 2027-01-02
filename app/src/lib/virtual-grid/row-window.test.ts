@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { type GridShape, rowWindow } from "./row-window";
+import { type GridShape, rowWindow, withKeptRow } from "./row-window";
 
 const ROW_STRIDE = 100;
 const TEN_ROWS_OF_THREE: GridShape = {
@@ -124,5 +124,55 @@ for (const count of [19, 20]) {
       start: 15,
       end: count,
     });
+  });
+}
+
+for (const { kept, drawn, where } of [
+  { where: "no row", kept: undefined, drawn: [{ start: 40, end: 60 }] },
+  {
+    where: "a row far above",
+    kept: 10,
+    drawn: [
+      { start: 8, end: 13 },
+      { start: 40, end: 60 },
+    ],
+  },
+  {
+    where: "a row far below",
+    kept: 90,
+    drawn: [
+      { start: 40, end: 60 },
+      { start: 88, end: 93 },
+    ],
+  },
+  { where: "a row in the middle", kept: 50, drawn: [{ start: 40, end: 60 }] },
+  { where: "the first row shown", kept: 40, drawn: [{ start: 38, end: 60 }] },
+  { where: "the last row shown", kept: 59, drawn: [{ start: 40, end: 62 }] },
+  {
+    where: "a row whose neighbours end where the shown ones start",
+    kept: 37,
+    drawn: [{ start: 35, end: 60 }],
+  },
+  {
+    where: "the list's first row",
+    kept: 0,
+    drawn: [
+      { start: 0, end: 3 },
+      { start: 40, end: 60 },
+    ],
+  },
+  {
+    where: "the list's last row",
+    kept: 99,
+    drawn: [
+      { start: 40, end: 60 },
+      { start: 97, end: 100 },
+    ],
+  },
+]) {
+  test(`draws ${where} kept beside the rows shown`, () => {
+    expect(
+      withKeptRow({ start: 40, end: 60 }, kept, { beside: 2, count: 100 }),
+    ).toEqual(drawn);
   });
 }

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -209,35 +209,49 @@ test("keeps a book that isn't connected from opening and tags it on a wide Andro
   }).toEqual({ links: 3, touched: ["Volume 3"] });
 });
 
-async function linuxTable(
-  given: {
-    readonly justRead?: BookId;
-    readonly books?: readonly SeriesBook[];
-    readonly selection?: Selection<BookId>;
-  } = {},
-  textScale = 1,
+interface GivenToTable {
+  readonly justRead?: BookId;
+  readonly books?: readonly SeriesBook[];
+  readonly selection?: Selection<BookId>;
+}
+
+async function linuxTable(given: GivenToTable = {}, textScale = 1) {
+  await wideTable(given, { platform: "linux", textScale });
+}
+
+async function wideTable(
+  given: GivenToTable,
+  {
+    platform,
+    textScale = 1,
+  }: {
+    readonly platform: "linux" | "macos" | "windows";
+    readonly textScale?: number;
+  },
 ) {
   await page.viewport(1280, 800);
-  followCorePlatform("linux");
+  followCorePlatform(platform);
   document.documentElement.style.setProperty("--text-scale", String(textScale));
   const column = document.createElement("main");
   column.style.inlineSize = "664px";
   document.body.append(column);
-  await render(BookTable, {
-    target: column,
-    props: {
-      books: BOOKS,
-      dates: new Intl.DateTimeFormat("en", { dateStyle: "medium" }),
-      isComplete: true,
-      onNearEnd: () => undefined,
-      selection: new Selection<BookId>(),
-      isPickingAll: false,
-      onPickAll: () => undefined,
-      onClear: () => undefined,
-      onMark: () => undefined,
-      ...given,
-    },
-  });
+  const props = {
+    books: BOOKS,
+    dates: new Intl.DateTimeFormat("en", { dateStyle: "medium" }),
+    isComplete: true,
+    onNearEnd: () => undefined,
+    selection: new Selection<BookId>(),
+    isPickingAll: false,
+    onPickAll: () => undefined,
+    onClear: () => undefined,
+    onMark: () => undefined,
+    ...given,
+  };
+  const screen = await render(BookTable, { target: column, props });
+  return {
+    showBooks: (books: readonly SeriesBook[]) =>
+      screen.rerender({ ...props, books }),
+  };
 }
 
 function twoFrames(): Promise<void> {
@@ -365,6 +379,10 @@ test("picks every book between two with Shift on Linux, also once the first is s
     page.getByRole("checkbox", { name: new RegExp(`${title}$`) });
 
   await tick("Volume 2").click();
+  const { activeElement } = document;
+  if (activeElement instanceof HTMLElement) {
+    activeElement.blur();
+  }
   await scrollToRow(40);
   expect(tick("Volume 2").elements()).toHaveLength(0);
   await tick("Volume 45").click({ modifiers: ["Shift"] });
@@ -372,33 +390,75 @@ test("picks every book between two with Shift on Linux, also once the first is s
   expect(selection.picked).toEqual(books.slice(1, 45).map(({ id }) => id));
 });
 
-for (const { way, keys, step, edge } of [
-  { way: "down", keys: "{Tab}", step: 1, edge: -1 },
-  { way: "up", keys: "{Shift>}{Tab}{/Shift}", step: -1, edge: 0 },
-]) {
-  test(`goes ${way} from row to row with the keyboard on Linux, past the rows first drawn`, async () => {
-    const ROWS_PASSED = 7;
-    await linuxTable({ books: manyBooks(200) });
-    await scrollToRow(40);
-    const focusedRow = () =>
-      Number(document.activeElement?.closest("tr")?.ariaRowIndex);
-    const edgeRow = rowsShown().at(edge);
-    const first = Number(edgeRow?.ariaRowIndex);
-    edgeRow?.querySelector<HTMLElement>("[role=checkbox]")?.focus();
-    const passed = [focusedRow()];
+test("numbers the rows a screen reader hears by their places, also beside a focused row scrolled away and once a book has left", async () => {
+  const books = manyBooks(200);
+  const { showBooks } = await wideTable({ books }, { platform: "linux" });
+  await scrollToRow(40);
+  rowsShown()[5]?.querySelector<HTMLElement>("[role=checkbox]")?.focus();
+  await scrollToRow(150);
+  const left = books.filter(({ position }) => position !== 3);
+  const numbersHeard = () =>
+    rowsShown().map((row) => [row.dataset["bookId"], row.ariaRowIndex]);
+  const numbersDue = (listed: readonly SeriesBook[]) =>
+    rowsShown().map(({ dataset }) => [
+      dataset["bookId"],
+      String(listed.findIndex(({ id }) => id === dataset["bookId"]) + 2),
+    ]);
 
-    while (passed.length < ROWS_PASSED) {
-      await userEvent.keyboard(keys);
-      await twoFrames();
-      if (focusedRow() !== passed.at(-1)) {
-        passed.push(focusedRow());
-      }
+  const before = { heard: numbersHeard(), due: numbersDue(books) };
+  await showBooks(left);
+  await twoFrames();
+
+  expect(before.heard).toEqual(before.due);
+  expect(numbersHeard()).toEqual(numbersDue(left));
+  expect(document.activeElement?.closest("tr")?.ariaRowIndex).toBe("42");
+  expect(document.querySelector("table")?.ariaRowCount).toBe("200");
+});
+
+/** Keeps every frame the page asks for waiting until the test lets them go. */
+function holdFrames(): () => void {
+  const waiting: FrameRequestCallback[] = [];
+  const held = vi
+    .spyOn(window, "requestAnimationFrame")
+    .mockImplementation((callback) => waiting.push(callback));
+  return () => {
+    held.mockRestore();
+    for (const callback of waiting) {
+      requestAnimationFrame(callback);
     }
+  };
+}
 
-    expect(passed).toEqual(
-      Array.from({ length: ROWS_PASSED }, (_, index) => first + index * step),
-    );
-  });
+for (const platform of ["linux", "macos", "windows"] as const) {
+  for (const { way, keys, step, edge } of [
+    { way: "down", keys: "{Tab}", step: 1, edge: -1 },
+    { way: "up", keys: "{Shift>}{Tab}{/Shift}", step: -1, edge: 0 },
+  ]) {
+    test(`goes ${way} from row to row with the keyboard on ${platform}, past the rows first drawn and with no frame between`, async () => {
+      const ROWS_PASSED = 7;
+      await wideTable({ books: manyBooks(200) }, { platform });
+      await scrollToRow(40);
+      const focusedRow = () =>
+        Number(document.activeElement?.closest("tr")?.ariaRowIndex);
+      const edgeRow = rowsShown().at(edge);
+      const first = Number(edgeRow?.ariaRowIndex);
+      const letFramesGo = holdFrames();
+      edgeRow?.querySelector<HTMLElement>("[role=checkbox]")?.focus();
+      const passed = [focusedRow()];
+
+      while (passed.length < ROWS_PASSED) {
+        await userEvent.keyboard(keys);
+        if (focusedRow() !== passed.at(-1)) {
+          passed.push(focusedRow());
+        }
+      }
+      letFramesGo();
+
+      expect(passed).toEqual(
+        Array.from({ length: ROWS_PASSED }, (_, index) => first + index * step),
+      );
+    });
+  }
 }
 
 test("marks the book just read on Linux until the page is left", async () => {
