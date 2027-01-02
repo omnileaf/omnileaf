@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -8,8 +9,13 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 
 import SettingsIndex from "./SettingsIndex.svelte";
 
+const IPHONE = { width: 430, height: 932 };
+/** Wide enough for a name and its summary on one line in any letters at 1.3 times the text. */
+const ROOMY_IPHONE = { width: 560, height: 932 };
+
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  document.documentElement.style.removeProperty("--text-scale");
 });
 
 const PROPS = {
@@ -222,3 +228,51 @@ test("marks each group of pages as a settings group on Android", async () => {
     groups.map((group) => group.querySelector("h2")?.textContent.trim()),
   ).toEqual(["App", "Reading", "Data and privacy", "About"]);
 });
+
+async function appearanceOnAnIphone(
+  textScale: number,
+  { width, height } = IPHONE,
+) {
+  followCorePlatform("ios");
+  await page.viewport(width, height);
+  document.documentElement.style.setProperty("--text-scale", String(textScale));
+  const screen = await render(SettingsIndex, PROPS);
+  const row = screen.getByRole("link", { name: /^Appearance/ });
+  return {
+    name: row.getByText("Appearance").element(),
+    summary: row.getByText("Follows the system").element(),
+  };
+}
+
+test("moves an iPhone's summary under its name, whole, where larger text leaves no room beside it", async () => {
+  const { name, summary } = await appearanceOnAnIphone(2);
+  const beside = name.getBoundingClientRect();
+  const below = summary.getBoundingClientRect();
+
+  expect(summary.scrollWidth).toBeLessThanOrEqual(summary.clientWidth);
+  expect(below.top).toBeGreaterThanOrEqual(beside.bottom);
+  expect(below.left).toBeCloseTo(beside.left, 0);
+});
+
+test("shows an iPhone's whole summary, beside its name or under it, at 1.3 times the text", async () => {
+  const { summary } = await appearanceOnAnIphone(1.3);
+
+  expect(summary.scrollWidth).toBeLessThanOrEqual(summary.clientWidth);
+});
+
+test.each([
+  { textScale: 1, screen: IPHONE },
+  { textScale: 1.3, screen: ROOMY_IPHONE },
+])(
+  "ends an iPhone's summary at the arrow beside its name at $textScale times the text",
+  async ({ textScale, screen }) => {
+    const { name, summary } = await appearanceOnAnIphone(textScale, screen);
+    const beside = name.getBoundingClientRect();
+    const value = summary.getBoundingClientRect();
+    const content = summary.parentElement?.getBoundingClientRect();
+
+    expect(summary.scrollWidth).toBeLessThanOrEqual(summary.clientWidth);
+    expect(value.top).toBeLessThan(beside.bottom);
+    expect(value.right).toBeCloseTo(content?.right ?? 0, 0);
+  },
+);

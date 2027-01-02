@@ -2,6 +2,7 @@
   import { Portal } from "bits-ui";
   import type { ComponentProps } from "svelte";
 
+  import { fitsSheetTitle } from "#lib/components/ui/drawer/crowded-title.ts";
   import { fadesInOverTitle } from "#lib/navigation/bar-trade.ts";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { takePhoneForm } from "#lib/page/breakpoints.ts";
@@ -40,6 +41,7 @@
     {@attach marksPickingBar}
     {@attach spansItsPage}
     {@attach fadesIn}
+    {@attach picking.stacksCrowdedTitle && fitsSheetTitle}
     class={[picking.overTopBar, picking.isDocked && androidPickingBar()]}
   >
     <BarControls controls={picking.leading} {...controls} />
@@ -48,11 +50,7 @@
       id={countId}
       tabindex="-1"
       aria-live="polite"
-      class={[
-        "flex-1 wrap-break-word min-inline-none",
-        NATIVE_TOP_BAR.barTitle,
-        picking.title,
-      ]}
+      class={["flex-1 wrap-break-word", NATIVE_TOP_BAR.barTitle, picking.title]}
     >
       {m.series_selected_count({ count })}
     </h2>

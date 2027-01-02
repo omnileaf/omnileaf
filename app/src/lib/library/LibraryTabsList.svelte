@@ -108,7 +108,7 @@
     android.isOn
       ? "min-block-native-row-two"
       : ios.isOn
-        ? "ps-native-row-start pe-xs min-block-native-row-two"
+        ? "py-xs ps-native-row-start pe-xs min-block-native-row-two"
         : "py-sm ps-xs pe-sm min-block-row",
   ]);
   const newCategoryLook = $derived(

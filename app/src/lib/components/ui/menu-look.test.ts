@@ -59,6 +59,7 @@ function style(element: Element): CSSStyleDeclaration {
 afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.tapTargets;
   document.documentElement.style.removeProperty("--text-scale");
   document.body.removeAttribute("style");
   document.body.replaceChildren();
@@ -78,6 +79,15 @@ test("draws iOS's menu as a 32 rounded glass card of 40 tall capsule rows", asyn
   expect(style(item("Mark read")).fontSize).toBe("17px");
   expect(style(item("Mark read")).color).toBe("rgb(0, 0, 0)");
   expect(style(item("Delete")).color).toBe("rgb(155, 44, 44)");
+});
+
+test("draws iOS's menu rows 52 tall with larger tap targets", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.tapTargets = "larger";
+
+  await openMenuOn("ios", "light");
+
+  expect(item("Mark read").getBoundingClientRect().height).toBeCloseTo(52, 0);
 });
 
 test("lights an iOS menu row in the pressed fill without recolouring its words", async () => {

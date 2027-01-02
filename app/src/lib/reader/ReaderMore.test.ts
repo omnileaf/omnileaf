@@ -33,7 +33,21 @@ async function openMore(
 afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  document.documentElement.style.removeProperty("--text-scale");
   document.body.replaceChildren();
+});
+
+test("keeps the iPhone's More menu on the narrowest screen at the largest text", async () => {
+  const narrow = { width: 320, height: 568 };
+  document.documentElement.style.setProperty("--text-scale", "2");
+  await openMore("ios", narrow, vi.fn());
+
+  await expect
+    .poll(() => {
+      const menu = page.getByRole("menu").element().getBoundingClientRect();
+      return menu.left >= 0 && menu.right <= narrow.width;
+    })
+    .toBe(true);
 });
 
 const LAYOUTS = [

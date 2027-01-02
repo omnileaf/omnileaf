@@ -95,18 +95,24 @@ export const TODAYS_ALERT_LOOK: AlertLook = {
 const IOS_ACTION =
   "ios:max-medium:rounded-full max-medium:bg-native-button-secondary max-medium:text-native-row-title max-medium:font-semibold max-medium:min-block-native-dialog-button max-medium:hover:bg-native-button-secondary max-medium:active:bg-native-button-secondary max-medium:active:tint-native-button-secondary-pressed";
 
+/** Lets the words scroll while a question's title and buttons stay in sight, as an iPhone's do. */
+const IOS_SCROLLED_WORDS =
+  "max-medium:overflow-y-auto max-medium:min-block-touch-target focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
+
 const IOS_LOOK: AlertLook = {
   ...TODAYS_ALERT_LOOK,
   scrim: "max-medium:bg-native-scrim",
   surface:
     "max-medium:inline-native-dialog max-medium:gap-none max-medium:border-none max-medium:p-lg max-medium:rounded-native-dialog max-medium:bg-native-dialog max-medium:backdrop-blur-glass max-medium:backdrop-saturate-180",
+  header: "max-medium:shrink-0",
   badge: "max-medium:hidden",
   title:
     "max-medium:pbs-sm max-medium:px-native-dialog-text-inline max-medium:text-native-row-title max-medium:font-semibold",
   body: "max-medium:gap-none",
-  description:
-    "max-medium:pbs-native-dialog-text-gap max-medium:px-native-dialog-text-inline",
-  actions: "max-medium:mbs-xl",
+  description: `max-medium:pbs-native-dialog-text-gap max-medium:px-native-dialog-text-inline ${IOS_SCROLLED_WORDS}`,
+  scrollsWords: true,
+  actions:
+    "max-medium:mbs-xl max-medium:flex max-medium:shrink-0 max-medium:flex-wrap-reverse max-medium:*:flex-1 max-medium:*:wrap-normal",
   cancel: `${IOS_ACTION} max-medium:text-foreground`,
   confirm: `${IOS_ACTION} max-medium:text-danger`,
   actionOrder: CANCEL_FIRST,
@@ -123,11 +129,14 @@ const IOS_ACTION_SHEET_LOOK: AlertLook = {
   scrim: IOS_LOOK.scrim,
   surface:
     "max-medium:inline-native-action-sheet max-medium:max-inline-full max-medium:mbe-native-action-sheet-bottom max-medium:gap-none max-medium:border-none max-medium:p-native-action-sheet-inset max-medium:rounded-native-dialog max-medium:bg-native-dialog max-medium:backdrop-blur-glass max-medium:backdrop-saturate-180",
+  header: IOS_LOOK.header,
   badge: IOS_LOOK.badge,
   title: `${IOS_ROW_TEXT} max-medium:pbs-sm max-medium:px-sm max-medium:font-semibold`,
   body: IOS_LOOK.body,
-  description: `${IOS_ROW_TEXT} max-medium:pbs-native-dialog-text-gap max-medium:px-sm`,
-  actions: "max-medium:mbs-xl max-medium:flex max-medium:flex-col",
+  description: `${IOS_ROW_TEXT} max-medium:pbs-native-dialog-text-gap max-medium:px-sm ${IOS_SCROLLED_WORDS}`,
+  scrollsWords: true,
+  actions:
+    "max-medium:mbs-xl max-medium:shrink-0 max-medium:flex max-medium:flex-col",
   cancel: `${IOS_ACTION_SHEET_ACTION} max-medium:mbs-sm max-medium:text-foreground medium:order-first`,
   confirm: `${IOS_ACTION_SHEET_ACTION} max-medium:text-native-on-button-destructive`,
   actionOrder: ["confirm", "cancel"],

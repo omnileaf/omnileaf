@@ -38,6 +38,7 @@ afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   delete document.documentElement.dataset.still;
+  document.documentElement.style.removeProperty("--text-scale");
   delete document.documentElement.dataset.systemMotion;
   document.body.replaceChildren();
 });
@@ -124,6 +125,28 @@ test("centres the count between the buttons on an iPhone", () => {
   expect(
     getComputedStyle(page.getByText("3 selected").element()).textAlign,
   ).toBe("center");
+});
+
+test("gives the count a line of its own on the narrowest iPhone at the largest text, and takes it back with room", async () => {
+  document.documentElement.style.setProperty("--text-scale", "2");
+  await page.viewport(320, 568);
+  renderHeader("ios");
+  const count = page.getByText("3 selected").element();
+  const done = page.getByRole("button", { name: "Done" }).element();
+  const buttonBottom = (): number => done.getBoundingClientRect().bottom;
+
+  await expect
+    .poll(() => count.getBoundingClientRect().top)
+    .toBeGreaterThanOrEqual(buttonBottom());
+  expect(count.getBoundingClientRect().height).toBeLessThan(
+    2 * Number.parseFloat(getComputedStyle(count).lineHeight),
+  );
+
+  await page.viewport(560, 568);
+
+  await expect
+    .poll(() => count.getBoundingClientRect().top)
+    .toBeLessThan(buttonBottom());
 });
 
 test("keeps the cancel button and no Done on an Android phone", async () => {

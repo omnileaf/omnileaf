@@ -265,6 +265,8 @@
   --native-leading-tab: calc(16 / 12);
   --native-weight-tab: var(--font-weight-medium);
   --native-tracking-tab: calc(0.5px * var(--shown-text-scale));
+  --native-text-bar-button-label: 1rem;
+  --native-text-bar-count: var(--text-caption);
   --native-text-tab-bar-label: calc(0.75rem * var(--tab-bar-label-growth) / var(--system-font-scale, 1));
   --native-tracking-tab-bar-label: calc(0.5px * var(--tab-bar-label-growth));
   --native-text-search-field: calc(1rem * var(--text-scale));

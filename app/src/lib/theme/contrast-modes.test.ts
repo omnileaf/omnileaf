@@ -265,6 +265,39 @@ for (const { platform, contrast } of CASES) {
   }
 }
 
+const IOS_MUTED_GROUNDS: readonly (readonly string[])[] = [
+  ["card"],
+  ["grouped-ground"],
+  ["grouped-sheet"],
+  ["grouped-ground", "button-outline"],
+  ["group", "button-secondary"],
+];
+
+function mutedRatios(): readonly number[] {
+  return IOS_MUTED_GROUNDS.map((grounds) => {
+    const [red = 0, green = 0, blue = 0] = paint(grounds);
+    return ratio(channels("--secondary-text"), [red, green, blue]);
+  });
+}
+
+for (const theme of THEMES) {
+  test(`draws an iPhone's and iPad's grey words more strongly with higher contrast in ${theme}`, () => {
+    followCorePlatform("ios");
+    document.documentElement.dataset.theme = theme;
+    const standard = mutedRatios();
+
+    followDisplayModes({ contrast: "more", transparency: undefined });
+
+    mutedRatios().forEach((raised, index) => {
+      const grounds = IOS_MUTED_GROUNDS[index]?.join(" under ");
+      expect(raised, grounds).toBeGreaterThan(
+        standard[index] ?? Number.POSITIVE_INFINITY,
+      );
+      expect(raised, grounds).toBeGreaterThanOrEqual(TEXT_RATIO);
+    });
+  });
+}
+
 const RISING_STEPS = [
   [undefined, "medium"],
   ["medium", "high"],

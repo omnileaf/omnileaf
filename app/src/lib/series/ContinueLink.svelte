@@ -10,6 +10,7 @@
   import { phoneAction } from "#lib/page/action-group.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { bookWords } from "#lib/series-sections/book-number-words.ts";
 
@@ -36,6 +37,7 @@
 
   const platform = currentPlatform();
   const width = new WindowWidth();
+  const textScale = new TextScale();
   const phone = $derived(phoneOf(platform, width.current));
   const find = $derived(
     marksBooksNotConnected(platform) && book.file.kind === "notConnected"
@@ -61,6 +63,12 @@
           action.fit,
         );
   });
+
+  const wordsLook = $derived(
+    phone === "ios" && textScale.isLarge
+      ? "line-clamp-3 wrap-break-word"
+      : "truncate",
+  );
 
   function goOn(book: SeriesBook): string {
     const { reading } = book;
@@ -113,6 +121,6 @@
     {:else}
       <Play size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
     {/if}
-    <span class="truncate">{shortLabel(book)}</span>
+    <span class={wordsLook}>{shortLabel(book)}</span>
   </a>
 {/if}

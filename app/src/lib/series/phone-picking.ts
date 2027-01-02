@@ -1,5 +1,9 @@
 import type { ComponentProps } from "svelte";
 
+import {
+  CROWDED_TITLE,
+  SHEET_HEAD,
+} from "#lib/components/ui/drawer/crowded-title.ts";
 import type { Button } from "#lib/components/ui/button/index.ts";
 import {
   DOCKED_BAR,
@@ -25,6 +29,7 @@ export interface PhonePicking {
   readonly endsWhenNonePicked: boolean;
   readonly hasDeselectAll: boolean;
   readonly title: string;
+  readonly stacksCrowdedTitle: boolean;
   readonly toolbar: string;
   readonly toolbarRow: string;
   readonly action: string;
@@ -50,7 +55,8 @@ const IOS_PICKING: PhonePicking = {
   trailing: ["done"],
   endsWhenNonePicked: false,
   hasDeselectAll: true,
-  title: "text-center",
+  title: `text-center min-inline-min ${CROWDED_TITLE}`,
+  stacksCrowdedTitle: true,
   toolbar: FLOATING_WIDE_BAR,
   toolbarRow:
     "flex items-center justify-between gap-2xs block-full max-inline-full",
@@ -64,7 +70,7 @@ const IOS_PICKING: PhonePicking = {
     look: "bar-button",
     class: `${IOS_BAR_CAPSULE} text-foreground`,
   },
-  overTopBar: `${TOP_BAR_PLACE} ps-page-start pe-page-end pbs-safe-top pbe-sm ${NATIVE_TOP_BAR.edge} ${NATIVE_TOP_BAR.scrolled}`,
+  overTopBar: `${TOP_BAR_PLACE} ${SHEET_HEAD} ps-page-start pe-page-end pbs-safe-top pbe-sm ${NATIVE_TOP_BAR.edge} ${NATIVE_TOP_BAR.scrolled}`,
 };
 
 export const ANDROID_PICKING = {
@@ -72,7 +78,8 @@ export const ANDROID_PICKING = {
   trailing: ["selectAll"],
   endsWhenNonePicked: true,
   hasDeselectAll: false,
-  title: "",
+  title: "min-inline-none",
+  stacksCrowdedTitle: false,
   toolbar: `fixed inset-x-none inset-be-none z-tab-bar rounded-ss-native-sheet rounded-se-native-sheet ps-safe-start pbe-safe-bottom ${DOCKED_BAR}`,
   toolbarRow: `flex items-center justify-evenly px-lg ${DOCKED_ROW} max-medium:px-md`,
   action:

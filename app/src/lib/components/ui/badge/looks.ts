@@ -1,10 +1,13 @@
 const HEADER =
   "flex shrink-0 items-center justify-center rounded-full block-header-badge inline-header-badge";
 
+const IOS_COUNT =
+  "inline-flex items-center justify-center rounded-full bg-native-bar-badge px-native-bar-badge-inline font-native-bar-badge text-native-on-bar-badge tabular-nums";
+
 export const BADGE_LOOKS = {
   count: "rounded-label-badge bg-accent font-medium text-on-accent",
-  "bar-count":
-    "inline-flex items-center justify-center rounded-full bg-native-bar-badge px-native-bar-badge-inline text-caption font-native-bar-badge text-native-on-bar-badge tabular-nums block-native-bar-badge min-inline-native-bar-badge",
+  "bar-count": `${IOS_COUNT} text-native-bar-count block-native-bar-badge min-inline-native-bar-badge`,
+  "row-count": `${IOS_COUNT} text-caption min-block-[max(var(--spacing-native-bar-badge),1lh)] min-inline-[max(var(--spacing-native-bar-badge),1lh)]`,
   "android-count":
     "inline-flex items-center justify-center rounded-full bg-danger-fill px-2xs text-native-count-badge/native-count-badge font-medium tracking-native-count-badge text-on-danger tabular-nums min-block-lh min-inline-[1lh]",
   condition:

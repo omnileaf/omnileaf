@@ -2,6 +2,11 @@
   import { SquareCheck, X } from "@lucide/svelte";
   import type { Snippet } from "svelte";
 
+  import {
+    CROWDED_TITLE,
+    fitsSheetTitle,
+    SHEET_HEAD,
+  } from "#lib/components/ui/drawer/crowded-title.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
@@ -129,13 +134,14 @@
   data-page-toolbar
   {@attach onIosPhone && marksPickingBar}
   {@attach onAndroidPhone ? fadesIn : reveal}
+  {@attach onIosPhone && fitsSheetTitle}
   class={[
     SELECTION_REVEAL_LOOK,
     onAndroidPhone
       ? [ANDROID_BAR, androidPickingBar()]
       : [
           "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex ps-page-start pe-page-end pbs-page-top pbe-xs in-toolbar:-inset-bs-title-gap in-toolbar:-ms-gutter in-toolbar:-mbs-title-gap in-toolbar:border-be in-toolbar:border-border in-toolbar:px-lg in-toolbar:pbs-none in-toolbar:pbe-none in-toolbar:min-block-toolbar",
-          onIosPhone ? "items-start" : "items-center",
+          onIosPhone ? [SHEET_HEAD, "items-start"] : "items-center",
           onIosTablet ? "flex-wrap justify-between" : "gap-sm",
           "bg-background",
         ],
@@ -177,9 +183,12 @@
   {:else if onIosPhone}
     {@render selectAll()}
     <p
-      class="flex-1 self-center wrap-anywhere min-inline-none {foldingBarLook(
-        platform,
-      ).title} {NATIVE_TOP_BAR.barTitle}"
+      class={[
+        "flex-1 self-center wrap-break-word min-inline-min",
+        foldingBarLook(platform).title,
+        NATIVE_TOP_BAR.barTitle,
+        CROWDED_TITLE,
+      ]}
       aria-live="polite"
     >
       {m.library_selected_series({ count })}

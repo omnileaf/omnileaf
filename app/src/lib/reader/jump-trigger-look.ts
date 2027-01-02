@@ -13,20 +13,23 @@ export interface JumpTriggerLook {
   readonly page: string;
   readonly chevron: string;
   readonly hasKitChevron: boolean;
-  readonly shortensPage: boolean;
+  readonly nameFloor: string;
+  /** Whether a cut name keeps the whole page beside it for as long as the name holds its floor. */
+  readonly keepsWholePage: boolean;
 }
 
 const IOS_LOOK: JumpTriggerLook = {
   button:
     "flex flex-1 flex-col items-center justify-center rounded-full text-center text-native-on-top-bar transition-control min-block-native-target min-inline-none focus-visible:focus-ring active:opacity-50",
   series: "truncate text-small font-semibold max-inline-full",
-  book: "flex items-center overflow-hidden text-caption font-medium text-muted max-inline-full",
-  named: "",
+  book: "relative flex items-center justify-center overflow-hidden text-caption font-medium text-muted inline-full",
+  named: "flex items-center gap-2xs min-inline-none",
   bookName: "truncate",
-  page: "ps-2xs",
+  page: "truncate ps-2xs shrink-0 max-inline-full",
   chevron: "shrink-0",
   hasKitChevron: false,
-  shortensPage: false,
+  nameFloor: "inline-reader-name-floor",
+  keepsWholePage: true,
 };
 
 const ANDROID_PHONE_LOOK: JumpTriggerLook = {
@@ -40,7 +43,8 @@ const ANDROID_PHONE_LOOK: JumpTriggerLook = {
   page: "truncate ps-2xs shrink-0 max-inline-full",
   chevron: "block-lg inline-lg shrink-0",
   hasKitChevron: true,
-  shortensPage: true,
+  nameFloor: "inline-xl",
+  keepsWholePage: false,
 };
 
 export function jumpTriggerLook(

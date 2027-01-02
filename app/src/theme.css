@@ -733,6 +733,17 @@
   --foreground: var(--native-color-on-surface);
 }
 
+[data-platform="ios"][data-contrast="more"],
+[data-platform="ios"][data-contrast="more"] [data-theme="light"],
+[data-platform="ios"][data-contrast="more"][data-theme="light"] {
+  --ios-secondary-label: oklch(0.38 0.01 286);
+}
+
+[data-platform="ios"][data-contrast="more"] [data-theme="dark"],
+[data-platform="ios"][data-contrast="more"][data-theme="dark"] {
+  --ios-secondary-label: oklch(0.86 0.01 286);
+}
+
 [data-platform="macos"],
 [data-platform="macos"] [data-theme] {
   --accent-fill: var(--native-color-button-primary);

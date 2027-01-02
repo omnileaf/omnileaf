@@ -40,7 +40,7 @@
     if (phone.isOn) {
       return "android-count";
     }
-    return iosPhone.isOn ? "bar-count" : "count";
+    return iosPhone.isOn ? "row-count" : "count";
   });
   const numbers = $derived(new Intl.NumberFormat(getLocale()));
 </script>

@@ -27,6 +27,9 @@ const COVERS = {
 afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.tapTargets;
+  delete document.documentElement.dataset.boldText;
+  document.documentElement.style.removeProperty("--text-scale");
   document.body.replaceChildren();
 });
 
@@ -57,3 +60,39 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+const UPRIGHT_IPADS = { "narrowest iPad": 744, "11 inch iPad": 834 } as const;
+const USUAL_TEXT_PX = 15;
+const MOST_GROWTH = 1.5;
+
+test.each(
+  Object.entries(UPRIGHT_IPADS).flatMap(([ipad, width]) =>
+    [1, 1.3, 2].map((textScale) => ({ ipad, width, textScale })),
+  ),
+)(
+  "shows every tab's whole name on the upright $ipad with every accessibility choice on at $textScale times the text",
+  async ({ width, textScale }) => {
+    await page.viewport(width, 1133);
+    followCorePlatform("ios");
+    const root = document.documentElement;
+    root.dataset.tapTargets = "larger";
+    root.dataset.boldText = "on";
+    root.style.setProperty("--text-scale", String(textScale));
+    await render(TopTabBarWithAppContext, {
+      screenshotMode: screenshotModeTurned("off"),
+      page: TopTabBar,
+      pageProps: { current: "library" },
+    });
+
+    for (const name of ["Library", "Browse", "History", "Settings"]) {
+      const words = page.getByText(name, { exact: true }).element();
+      expect(words.scrollWidth, name).toBeLessThanOrEqual(words.clientWidth);
+      expect(
+        Number.parseFloat(getComputedStyle(words).fontSize),
+        name,
+      ).toBeGreaterThanOrEqual(
+        USUAL_TEXT_PX * Math.min(textScale, MOST_GROWTH),
+      );
+    }
+  },
+);

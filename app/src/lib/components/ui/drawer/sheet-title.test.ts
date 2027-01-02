@@ -219,3 +219,19 @@ test.each([
     Math.abs(title.left + title.width / 2 - (row.left + row.width / 2)),
   ).toBeLessThanOrEqual(HALF_PIXEL);
 });
+
+test("shows an iPhone's whole line under a sheet's title with text at 1.3 times its size", async () => {
+  document.documentElement.style.setProperty("--text-scale", "1.3");
+  const row = await headOn("ios", PHONE, {
+    header: {
+      title: m.reader_jump_to_book(),
+      subtitle: "Harbour Lights of the North · 14 books",
+      doneLabel: m.reader_settings_done(),
+      onDone: () => undefined,
+    },
+  });
+  const line = row.querySelector("p");
+
+  expect(line?.scrollWidth).toBeLessThanOrEqual(line?.clientWidth ?? 0);
+  expect(line?.scrollHeight).toBeLessThanOrEqual(line?.clientHeight ?? 0);
+});

@@ -23,7 +23,7 @@ export const NATIVE_TOP_BAR = {
     "block truncate text-muted text-native-bar-subtitle/native-bar-subtitle font-native-bar-subtitle tracking-native-bar-subtitle",
   countLine:
     "text-native-collection-count/native-collection-count font-native-collection-count tracking-native-collection-count",
-  barButton: `shrink-0 rounded-full bg-native-bar-button font-native-bar-button text-native-on-bar-button shadow-native-bar-button-lift ios:backdrop-blur-ios block-native-target inline-native-target ${ANDROID_BAR_BUTTON}`,
+  barButton: `shrink-0 rounded-full bg-native-bar-button ios:text-native-bar-button-label font-native-bar-button text-native-on-bar-button shadow-native-bar-button-lift ios:backdrop-blur-ios block-native-target inline-native-target ${ANDROID_BAR_BUTTON}`,
   barButtonRow:
     "flex shrink-0 items-center gap-md ios:max-medium:min-block-native-target *:shrink-0 *:rounded-full *:bg-native-bar-button *:font-native-bar-button *:text-native-on-bar-button *:shadow-native-bar-button-lift *:block-native-target *:inline-native-target ios:*:backdrop-blur-ios android:gap-none android:*:mx-xs android:*:block-native-button android:*:inline-native-button *:native-target",
   edge: "border-be-(length:--native-spacing-hairline) ios:max-medium:border-0",
