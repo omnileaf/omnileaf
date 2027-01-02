@@ -27,6 +27,9 @@ const COVERS = {
 afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.tapTargets;
+  delete document.documentElement.dataset.boldText;
+  document.documentElement.style.removeProperty("--text-scale");
   document.body.replaceChildren();
 });
 
@@ -57,3 +60,25 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+test.each([1, 2])(
+  "shows every tab's whole name on an upright iPad with every accessibility choice on at %s times the text",
+  async (textScale) => {
+    await page.viewport(834, 1194);
+    followCorePlatform("ios");
+    const root = document.documentElement;
+    root.dataset.tapTargets = "larger";
+    root.dataset.boldText = "on";
+    root.style.setProperty("--text-scale", String(textScale));
+    await render(TopTabBarWithAppContext, {
+      screenshotMode: screenshotModeTurned("off"),
+      page: TopTabBar,
+      pageProps: { current: "library" },
+    });
+
+    for (const name of ["Library", "Browse", "History", "Settings"]) {
+      const words = page.getByText(name, { exact: true }).element();
+      expect(words.scrollWidth, name).toBeLessThanOrEqual(words.clientWidth);
+    }
+  },
+);

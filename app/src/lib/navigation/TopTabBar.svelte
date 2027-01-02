@@ -1,6 +1,7 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { DESTINATIONS } from "./destinations";
@@ -11,6 +12,8 @@
     current,
     isOverGlow = false,
   }: { current: Section; isOverGlow?: boolean } = $props();
+
+  const textScale = new TextScale();
 </script>
 
 <nav
@@ -31,7 +34,8 @@
           {href}
           aria-current={isSelected ? "page" : undefined}
           class={[
-            "relative flex flex-1 items-center justify-center rounded-full px-lg text-native-button/native-button font-native-bar-button tracking-native-button transition-tint min-inline-none before:absolute before:inset-x-none before:-inset-y-xs focus-visible:focus-ring focus-visible:-outline-offset-5 active:opacity-50",
+            "relative flex flex-1 items-center justify-center rounded-full text-native-button/native-button font-native-bar-button tracking-native-button transition-tint min-inline-none before:absolute before:inset-x-none before:-inset-y-xs focus-visible:focus-ring focus-visible:-outline-offset-5 active:opacity-50",
+            textScale.isLarge ? "px-sm" : "px-lg",
             isSelected
               ? "bg-native-tab-pill text-native-on-tab-pill"
               : "text-native-on-tab",
