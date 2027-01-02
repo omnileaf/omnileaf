@@ -737,29 +737,25 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
   });
 });
 
-test.describe(
-  "A volume's page on screens other than an Android phone",
-  { tag: "@native" },
-  () => {
-    test.use({ backend: sampleLibraryOn("linux") });
+test.describe("A volume's page on Windows", { tag: "@native" }, () => {
+  test.use({ backend: sampleLibraryOn("windows") });
 
-    test("keeps its top bar without a menu and its folder line as it was", async ({
-      page,
-      platform,
-    }) => {
-      test.skip(platform === "android", "the Android phone's own look");
-      await page.goto(VOLUME_PAGE);
-      const about = page.getByRole("region", { name: "About this volume" });
-      await expect(about.getByRole("heading", { level: 1 })).toBeVisible();
+  test("keeps its top bar without a menu and its folder line as it was", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform === "android", "the Android phone's own look");
+    await page.goto(VOLUME_PAGE);
+    const about = page.getByRole("region", { name: "About this volume" });
+    await expect(about.getByRole("heading", { level: 1 })).toBeVisible();
 
-      await expect(
-        page.getByRole("button", { name: "More for Volume 2", exact: true }),
-      ).toHaveCount(0);
-      await expect(about).toContainText(`${SERIES_FOLDER} › Volume 02`);
-      await expect(about).not.toContainText(SERIES_TITLE + " › ");
-    });
-  },
-);
+    await expect(
+      page.getByRole("button", { name: "More for Volume 2", exact: true }),
+    ).toHaveCount(0);
+    await expect(about).toContainText(`${SERIES_FOLDER} › Volume 02`);
+    await expect(about).not.toContainText(SERIES_TITLE + " › ");
+  });
+});
 
 function volumeTiles(page: Page): Locator {
   return page.getByRole("list", { name: "Volumes" }).getByRole("link");

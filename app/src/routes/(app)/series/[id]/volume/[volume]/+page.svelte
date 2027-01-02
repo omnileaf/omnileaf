@@ -6,12 +6,18 @@
   import { resolve } from "$app/paths";
   import { navigating } from "$app/state";
   import {
+    Breadcrumb,
+    BreadcrumbItem,
+    BreadcrumbPage,
+    BreadcrumbSeparator,
+  } from "#lib/components/ui/breadcrumb/index.ts";
+  import {
     commands,
     type ReadMark,
     type SeriesBook,
     type SeriesBookListing,
   } from "#lib/ipc/bindings.ts";
-  import { coverUrl } from "#lib/library/cover-url.ts";
+  import { coverUrl, pictureOf } from "#lib/library/cover-url.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { noticeNotConnected } from "#lib/library/missing-folder-notices.ts";
@@ -22,6 +28,7 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { IOS_GROUND_TO_THE_END } from "#lib/page/plates.ts";
+  import PageToolbar from "#lib/page/PageToolbar.svelte";
   import { phoneOf } from "#lib/page/platform.ts";
   import {
     sayNotShown,
@@ -32,7 +39,11 @@
   import { bookWords } from "#lib/series-sections/book-number-words.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
-  import { volumeBooksHeading } from "#lib/series/books-heading.ts";
+  import type { BooksControls } from "#lib/series/books-controls.ts";
+  import {
+    volumeBooksHeading,
+    volumeCountLine,
+  } from "#lib/series/books-heading.ts";
   import {
     type ContinueProgress,
     VOLUME_CONTINUE_WORDS,
@@ -66,11 +77,14 @@
     standInOverview,
     standInVolume,
   } from "#lib/series/series-stand-ins.ts";
+  import SeriesBand from "#lib/series/SeriesBand.svelte";
   import SeriesBar from "#lib/series/SeriesBar.svelte";
   import SeriesBooks from "#lib/series/SeriesBooks.svelte";
   import { watchTitleUnderBar } from "#lib/page/title-under-bar.ts";
   import VolumeAbout from "#lib/series/VolumeAbout.svelte";
+  import VolumeActions from "#lib/series/VolumeActions.svelte";
   import type { ListingChange } from "#lib/series-sections/section-listing.ts";
+  import { shortcutIfUnused } from "#lib/shortcut.ts";
 
   import type { PageProps } from "./$types";
 
@@ -140,6 +154,18 @@
   const isAndroidPhone = $derived(
     phoneOf(data.appInfo.platform, width.current) === "android",
   );
+  const isLinux = $derived(data.appInfo.platform === "linux");
+  const hasToolbar = $derived(isLinux && isWide);
+  const hasVolumeActions = $derived(isAndroidPhone || isLinux);
+  const controls: BooksControls | undefined = $derived(
+    isLinux
+      ? {
+          kind: "own",
+          countLine: volumeCountLine(data.volume),
+          findLabel: m.series_find_chapter(),
+        }
+      : undefined,
+  );
   const cover = $derived(
     (screenshotMode.isOn ? standInLook : realLook)(
       {
@@ -153,13 +179,17 @@
   let barHeight = $state(0);
   let isTitleUnderBar = $state(false);
 
+  function backToSeries(): Promise<void> {
+    return backGoesUp.followLinkTo(
+      resolve("/(app)/series/[id]", { id: seriesId }),
+    );
+  }
+
   async function leaveIfGone(): Promise<boolean> {
     const left = await commands.seriesVolume(seriesId, volumeNumber);
     const isGone = left.status === "ok" && left.data === null;
     if (isGone) {
-      await backGoesUp.followLinkTo(
-        resolve("/(app)/series/[id]", { id: seriesId }),
-      );
+      await backToSeries();
     }
     return isGone;
   }
@@ -262,13 +292,17 @@
     showBookFile(chapter.id, notices);
   }
 
+  function showFolder(): void {
+    void showChapterFolder();
+  }
+
   function choose(change: ListingChange): void {
     chosen = { volume: shownKey, change: { ...chosenHere, ...change } };
     listedBooks.startAgain();
   }
 
   $effect(() => {
-    if (barHeight === 0) {
+    if (barHeight === 0 || hasToolbar) {
       return undefined;
     }
     return watchTitleUnderBar(barHeight, (isUnder) => {
@@ -286,34 +320,86 @@
   });
 </script>
 
+<svelte:window
+  {@attach isLinux &&
+    shortcutIfUnused({
+      key: "Escape",
+      shift: false,
+      ignoresRepeats: true,
+      run: () => {
+        void backToSeries();
+      },
+    })}
+/>
+
+{#if hasToolbar}
+  <PageToolbar>
+    <Breadcrumb
+      aria-label={m.series_breadcrumb()}
+      class="flex items-center text-small text-muted min-inline-none"
+    >
+      <BreadcrumbItem class="shrink-0">
+        <a
+          href={resolve("/(app)")}
+          class="transition-control hover:text-foreground"
+        >
+          {m.series_back()}
+        </a>
+      </BreadcrumbItem>
+      <BreadcrumbSeparator />
+      <BreadcrumbItem class="min-inline-none">
+        <a
+          href={resolve("/(app)/series/[id]", { id: seriesId })}
+          data-back-link
+          aria-keyshortcuts="Escape Alt+ArrowLeft"
+          class="block truncate transition-control max-inline-creator-crumb hover:text-foreground"
+        >
+          {overview.title}
+        </a>
+      </BreadcrumbItem>
+      <BreadcrumbSeparator />
+      <BreadcrumbItem>
+        <BreadcrumbPage class="text-foreground">{volumeName}</BreadcrumbPage>
+      </BreadcrumbItem>
+    </Breadcrumb>
+  </PageToolbar>
+{/if}
 <div
   {@attach marksGroupedGround}
   data-ground="grouped"
   class={[
-    "@container relative isolate -me-page-end -mbs-page-top flex flex-1 flex-col pe-page-end max-medium:-ms-page-start max-medium:ps-page-start medium:-ms-gutter medium:ps-gutter touch:bg-native-grouped-ground",
+    "@container relative isolate -me-page-end flex flex-1 flex-col pe-page-end max-medium:-ms-page-start max-medium:ps-page-start medium:-ms-gutter medium:ps-gutter touch:bg-native-grouped-ground",
     IOS_GROUND_TO_THE_END,
+    hasToolbar ? "pbs-xl" : "-mbs-page-top",
   ]}
 >
-  <SeriesBar
-    title={volumeName}
-    {isTitleUnderBar}
-    bind:height={barHeight}
-    onMarkAll={isAndroidPhone ? markAll : undefined}
-    onLabel={undefined}
-    onEditDetails={undefined}
-    showFolder={{
-      label: showFolderLabel(data.appInfo.platform),
-      onShow: isAndroidPhone
-        ? () => {
-            void showChapterFolder();
-          }
-        : undefined,
-    }}
-    backToSeries={overview}
-    restingPlacement="folded"
-    markWords={VOLUME_MARK_ALL_WORDS}
-  />
-  <div class="flex flex-col gap-xl max-expanded:mbs-sm">
+  {#if isLinux}
+    <SeriesBand source={pictureOf(cover)} />
+  {/if}
+  {#if !hasToolbar}
+    <SeriesBar
+      title={volumeName}
+      {isTitleUnderBar}
+      bind:height={barHeight}
+      onMarkAll={hasVolumeActions ? markAll : undefined}
+      onLabel={undefined}
+      onEditDetails={undefined}
+      showFolder={{
+        label: showFolderLabel(data.appInfo.platform),
+        onShow: hasVolumeActions ? showFolder : undefined,
+      }}
+      backToSeries={overview}
+      restingPlacement={isLinux ? "band" : "folded"}
+      markWords={VOLUME_MARK_ALL_WORDS}
+    />
+  {/if}
+  <div
+    class={[
+      "flex flex-col gap-xl max-expanded:mbs-sm",
+      isLinux &&
+        "@series-split:flex-row @series-split:items-start @series-split:gap-2xl",
+    ]}
+  >
     {#snippet continueReading()}
       <ContinueCard
         {progress}
@@ -332,45 +418,69 @@
       {cover}
       {coverUrl}
       underHead={isAndroidPhone ? continueReading : undefined}
+      actions={hasToolbar ? volumeActions : undefined}
     />
-    {#if !isAndroidPhone}
-      {@render continueReading()}
-    {/if}
-    {#if books?.list.kind === "failed"}
-      <p class="text-body text-muted">{m.series_books_failed()}</p>
-    {:else if books?.list.kind === "loaded"}
-      <div class="contents" data-place-rows>
-        <SeriesBooks
-          books={screenshotMode.isOn
-            ? books.list.items.map(standInBook)
-            : books.list.items}
-          sections={[]}
-          seriesTitle={overview.title}
-          heading={volumeBooksHeading(data.volume)}
-          hasShownChoices={false}
-          {listing}
-          onListing={choose}
-          orderedBy={listedBooks.shownDirection}
-          isComplete={books.list.isComplete}
-          onNearEnd={() => {
-            void books.loadMore();
-          }}
-          onLoadAll={() => books.loadAll()}
-          onMark={bookCommands.mark}
-          onMarkWithUndo={bookCommands.markWithUndo}
-          onBookmark={bookCommands.bookmark}
-          onRemoveBookmarks={bookCommands.removeBookmarks}
-          onRemove={bookCommands.remove}
-          onShowInFolder={bookCommands.showFile}
-          onNotConnected={sayBookNotConnected}
-          onFindFolder={findBookFolder}
-          platform={data.appInfo.platform}
-          usesStandIns={screenshotMode.isOn}
-          {view}
-        />
+    {#if isLinux}
+      <div class="flex flex-1 flex-col gap-native-series-gap min-inline-none">
+        {@render continueReading()}
+        {@render chapters()}
       </div>
+    {:else}
+      {#if !isAndroidPhone}
+        {@render continueReading()}
+      {/if}
+      {@render chapters()}
     {/if}
   </div>
 </div>
+
+{#snippet volumeActions()}
+  <VolumeActions
+    {volume}
+    onMarkAll={markAll}
+    showFolder={{
+      label: showFolderLabel(data.appInfo.platform),
+      onShow: showFolder,
+    }}
+  />
+{/snippet}
+
+{#snippet chapters()}
+  {#if books?.list.kind === "failed"}
+    <p class="text-body text-muted">{m.series_books_failed()}</p>
+  {:else if books?.list.kind === "loaded"}
+    <div class="contents" data-place-rows>
+      <SeriesBooks
+        books={screenshotMode.isOn
+          ? books.list.items.map(standInBook)
+          : books.list.items}
+        sections={[]}
+        seriesTitle={overview.title}
+        heading={volumeBooksHeading(data.volume)}
+        hasShownChoices={false}
+        {listing}
+        onListing={choose}
+        orderedBy={listedBooks.shownDirection}
+        isComplete={books.list.isComplete}
+        onNearEnd={() => {
+          void books.loadMore();
+        }}
+        onLoadAll={() => books.loadAll()}
+        onMark={bookCommands.mark}
+        onMarkWithUndo={bookCommands.markWithUndo}
+        onBookmark={bookCommands.bookmark}
+        onRemoveBookmarks={bookCommands.removeBookmarks}
+        onRemove={bookCommands.remove}
+        onShowInFolder={bookCommands.showFile}
+        onNotConnected={sayBookNotConnected}
+        onFindFolder={findBookFolder}
+        platform={data.appInfo.platform}
+        usesStandIns={screenshotMode.isOn}
+        {view}
+        {controls}
+      />
+    </div>
+  {/if}
+{/snippet}
 
 <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />

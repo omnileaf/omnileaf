@@ -40,6 +40,7 @@
     onSearch,
     isFinding = $bindable(false),
     shownInMenu,
+    findLabel = m.series_find_book(),
     children,
   }: {
     direction: SortDirection;
@@ -49,6 +50,7 @@
     isFinding?: boolean;
     /** The books shown now, where the menu is the only place to choose them. */
     shownInMenu?: BooksShown | undefined;
+    findLabel?: string | undefined;
     children?: Snippet;
   } = $props();
 
@@ -93,9 +95,9 @@
     </div>
     <Tooltip
       bind:ref={findButton}
-      label={m.series_find_book()}
+      label={findLabel}
       type="button"
-      aria-label={m.series_find_book()}
+      aria-label={findLabel}
       aria-expanded={isFieldShown}
       aria-controls={isFieldShown ? fieldId : undefined}
       onclick={() => {
@@ -186,8 +188,8 @@
         bind:ref={field}
         id={fieldId}
         type="search"
-        aria-label={m.series_find_book()}
-        placeholder={m.series_find_book()}
+        aria-label={findLabel}
+        placeholder={findLabel}
         value={search}
         class="no-search-cancel text-small text-foreground max-expanded:text-body"
         oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
