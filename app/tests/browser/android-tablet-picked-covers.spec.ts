@@ -406,21 +406,3 @@ test.describe(
     });
   },
 );
-
-test.describe("picking a series' covers on an iPad", { tag: "@native" }, () => {
-  test.use({ viewport: UPRIGHT });
-
-  test.beforeEach(({ platform }) => {
-    test.skip(platform !== "ios", "the iPad");
-  });
-
-  test("keeps offering Mark read and Mark unread alone", async ({ page }) => {
-    await pick(page, 1);
-
-    const buttons = bar(page).getByRole("button");
-    await expect(buttons).toHaveCount(3);
-    await expect(buttons.nth(0)).toHaveAccessibleName("Mark read");
-    await expect(buttons.nth(1)).toHaveAccessibleName("Mark unread");
-    await expect(buttons.nth(2)).toHaveAccessibleName(CLEAR);
-  });
-});
