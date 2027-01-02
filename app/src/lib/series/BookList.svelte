@@ -119,7 +119,7 @@
       swipeLooks: PLAIN_SWIPE_LOOKS,
     },
     android: {
-      plate: "-ms-page-start -me-page-end",
+      plate: "-mx-native-row-start",
       roomAbove: "mbs-xs",
       surface: "bg-native-grouped-ground",
       progress: "below",

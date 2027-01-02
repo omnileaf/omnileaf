@@ -229,7 +229,7 @@
   );
   const listing: SeriesBookListing = $derived({
     ...EVERY_BOOK_IN_ORDER,
-    direction: firstDirection(sections, phone),
+    direction: firstDirection(sections, data.appInfo.platform),
     ...chosenHere,
   });
   const listed = $derived(

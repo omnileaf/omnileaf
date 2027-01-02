@@ -210,7 +210,7 @@ test.describe("Find a book on an Android tablet", { tag: "@native" }, () => {
     await page.setViewportSize(TABLET);
     await page.goto("/");
     await openSeries(page);
-    await expect(page.getByRole("group", { name: "Show" })).toBeVisible();
+    await expect(showChoices(page)).toBeVisible();
     await expect(searchField(page)).toBeHidden();
     await findBook(page).click();
     await expect(searchField(page)).toBeFocused();
@@ -776,7 +776,7 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     expect(more.x + more.width).toBeLessThanOrEqual(NARROWEST_WINDOW.width);
   });
 
-  test("keeps today's books, Show choices and sheet on a tablet", async ({
+  test("keeps the phone's books and Show choices on an Android tablet, and today's on an iPad", async ({
     page,
     platform,
   }) => {
@@ -785,13 +785,21 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
       return;
     }
     await page.setViewportSize(TABLET);
+    const isAndroid = platform === "android";
 
     await openSeries(page);
     await bookMore(page, 1).click();
 
-    await expect(page.locator("[data-book-plate]")).toHaveCount(0);
+    await expect(page.locator("[data-book-plate]")).toHaveCount(
+      isAndroid ? 1 : 0,
+    );
     await expect(
-      page.getByRole("group", { name: "Show" }).getByRole("radio"),
+      page
+        .getByRole(isAndroid ? "radiogroup" : "group", {
+          name: "Show",
+          includeHidden: true,
+        })
+        .getByRole("radio", { includeHidden: true }),
     ).toHaveCount(3);
     await expect(
       page.getByRole("dialog", { name: shelf.titleOf(1) }),

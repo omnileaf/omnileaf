@@ -5,7 +5,6 @@ import type {
   SortDirection,
 } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
-import type { PhonePlatform } from "#lib/page/platform.ts";
 
 import { sectionTabsLook } from "./section-tabs-look";
 
@@ -28,9 +27,9 @@ export function isChaptersOnly(sections: readonly BookSection[]): boolean {
 
 export function firstDirection(
   sections: readonly BookSection[],
-  phone: PhonePlatform | undefined,
+  platform: Platform,
 ): SortDirection {
-  return phone === "android" && isChaptersOnly(sections)
+  return platform === "android" && isChaptersOnly(sections)
     ? "descending"
     : "ascending";
 }

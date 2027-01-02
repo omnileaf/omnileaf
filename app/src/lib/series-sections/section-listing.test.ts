@@ -1,7 +1,10 @@
 import { describe, expect, test } from "vitest";
 
-import type { BookSection, SeriesBookListing } from "#lib/ipc/bindings.ts";
-import type { PhonePlatform } from "#lib/page/platform.ts";
+import type {
+  BookSection,
+  Platform,
+  SeriesBookListing,
+} from "#lib/ipc/bindings.ts";
 
 import {
   firstDirection,
@@ -288,18 +291,19 @@ test("keeps the books list for chapters only and for unsorted books", () => {
   ]).toEqual(["books", "books"]);
 });
 
-test("lists a series of chapters only newest first on an Android phone", () => {
+test("lists a series of chapters only newest first on Android", () => {
   expect(firstDirection(["chapters"], "android")).toBe("descending");
 });
 
-test.each<[readonly BookSection[], PhonePlatform | undefined]>([
+test.each<[readonly BookSection[], Platform]>([
   [["chapters"], "ios"],
-  [["chapters"], undefined],
+  [["chapters"], "linux"],
+  [["chapters"], "windows"],
   [["volumes"], "android"],
   [["volumes", "chapters"], "android"],
   [[], "android"],
-])("lists %j in order on %s", (sections, phone) => {
-  expect(firstDirection(sections, phone)).toBe("ascending");
+])("lists %j in order on %s", (sections, platform) => {
+  expect(firstDirection(sections, platform)).toBe("ascending");
 });
 
 test("keeps the books list for volumes in a narrow window", () => {

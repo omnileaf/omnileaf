@@ -37,16 +37,10 @@ const PICKED = [
   {
     what: "rows",
     backend: { ...DEFAULT_BACKEND, ...rows.backend() },
-    pick: async (page: Page, isTable: boolean) => {
+    pick: async (page: Page) => {
       await page
         .getByRole("heading", { name: "12 books" })
         .scrollIntoViewIfNeeded();
-      if (isTable) {
-        await page
-          .getByRole("checkbox", { name: `Select ${rows.titleOf(0)}` })
-          .check();
-        return;
-      }
       await page
         .getByRole("button", { name: `More for ${rows.titleOf(0)}` })
         .click();
@@ -79,9 +73,9 @@ test.describe("the actions for a series' picked books", () => {
         test(
           "are in the page's main landmark and stay over its end as it scrolls",
           { tag: "@native" },
-          async ({ page, platform }) => {
+          async ({ page }) => {
             await page.goto(`/series/${SERIES_ID}`);
-            await pick(page, platform === "android" && held === "sideways");
+            await pick(page);
             const actions = actionsIn(page.getByRole("main"));
             await expect(actions).toBeVisible();
             await settle(actions);

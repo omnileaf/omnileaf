@@ -11,6 +11,8 @@ const shelf = new FakeShelf([
   { state: "notStarted" },
 ]);
 
+const PINNED_BAR_HEIGHT = 56;
+
 test.use({ backend: shelf.backend() });
 
 function navigationBar(page: Page): Locator {
@@ -90,21 +92,36 @@ test.describe(
   },
 );
 
-for (const look of [
-  { platform: "ios", viewport: { width: 390, height: 844 } },
-  { platform: "android", viewport: { width: 820, height: 1180 } },
-] as const) {
-  test.describe(`Find a book on ${look.platform} at ${String(look.viewport.width)} pixels`, () => {
-    test.use(look);
+async function roomAboveFindABook(page: Page): Promise<number> {
+  await page.goto(`/series/${SERIES_ID}`);
+  await page.getByRole("button", { name: "Find a book" }).click();
+  return page
+    .locator("[data-slot=input-group]", {
+      has: page.getByRole("searchbox", { name: "Find a book" }),
+    })
+    .evaluate((field) =>
+      Number.parseFloat(getComputedStyle(field).scrollMarginBlockStart),
+    );
+}
 
-    test("keeps no room for a pinned bar above the field", async ({ page }) => {
-      await page.goto(`/series/${SERIES_ID}`);
-      await page.getByRole("button", { name: "Find a book" }).click();
+test.describe("Find a book on an iPhone", () => {
+  test.use({ platform: "ios", viewport: { width: 390, height: 844 } });
 
-      const field = page.locator("[data-slot=input-group]", {
-        has: page.getByRole("searchbox", { name: "Find a book" }),
-      });
-      await expect(field).toHaveCSS("scroll-margin-block-start", "0px");
+  test("keeps no room for a pinned bar above the field", async ({ page }) => {
+    expect(await roomAboveFindABook(page)).toBe(0);
+  });
+});
+
+for (const viewport of [
+  { width: 360, height: 800 },
+  { width: 800, height: 360 },
+  { width: 820, height: 1180 },
+]) {
+  test.describe(`Find a book on Android at ${String(viewport.width)} pixels`, () => {
+    test.use({ platform: "android", viewport });
+
+    test("keeps room for the pinned bar above the field", async ({ page }) => {
+      expect(await roomAboveFindABook(page)).toBeGreaterThan(PINNED_BAR_HEIGHT);
     });
   });
 }

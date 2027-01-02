@@ -18,18 +18,7 @@ const ANDROID_PHONE = {
   platform: "android",
   viewport: { width: 360, height: 800 },
 } as const;
-const TURNS = [
-  {
-    viewport: { width: 700, height: 360 },
-    sort: "Sort: In order",
-    first: /Chapter 1\b/u,
-  },
-  {
-    viewport: ANDROID_PHONE.viewport,
-    sort: "Sort: Newest first",
-    first: /Chapter 30\b/u,
-  },
-] as const;
+const TURNS = [{ width: 700, height: 360 }, ANDROID_PHONE.viewport] as const;
 const UNNUMBERED_CHAPTER = "Sample Series 04 Extra.cbz";
 const SECOND_SERIES = {
   id: "0190a3e4-0000-8000-8000-0000000000a1",
@@ -202,17 +191,17 @@ test.describe(
       await expect(bookLinks(page).first()).toContainText(/Chapter 1\b/u);
     });
 
-    test("lists the rows in the order Sort names as the phone turns past the compact width and back", async ({
+    test("keeps the newest chapter first as the phone turns past the compact width and back", async ({
       page,
     }) => {
       await openSeries(page);
 
-      for (const turn of TURNS) {
-        await page.setViewportSize(turn.viewport);
+      for (const turned of TURNS) {
+        await page.setViewportSize(turned);
         await bookList(page).scrollIntoViewIfNeeded();
 
-        await expect(sort(page)).toHaveAccessibleName(turn.sort);
-        await expect(bookLinks(page).first()).toContainText(turn.first);
+        await expect(sort(page)).toHaveAccessibleName("Sort: Newest first");
+        await expect(bookLinks(page).first()).toContainText(/Chapter 30\b/u);
       }
     });
 

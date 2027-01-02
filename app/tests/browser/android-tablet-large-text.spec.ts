@@ -61,21 +61,22 @@ test.describe(
         test.describe(`${String(viewport.width)}px wide at ${String(scale)}`, () => {
           test.use({ viewport });
 
-          test("keeps a chapter's name, date, pages and progress apart", async ({
+          test("keeps a chapter's name, pages and progress apart", async ({
             page,
           }) => {
             await openAt(page, CHAPTERS, scale);
-            const row = page.getByRole("row").filter({
-              has: page.getByRole("link", { name: "Chapter 1", exact: true }),
-            });
+            const row = page
+              .getByRole("list", { name: "Books" })
+              .getByRole("listitem")
+              .filter({ has: page.getByRole("link") })
+              .first();
             await row.scrollIntoViewIfNeeded();
+            const name = row.getByText(/^Chapter \d+$/u);
+
+            await expect(row).toContainText(/Page \d+ of \d+/u);
             expect(await overlappingLines(row)).toEqual([]);
-            expect(
-              await isCut(
-                row.getByRole("link", { name: "Chapter 1", exact: true }),
-              ),
-            ).toBe(false);
-            await expect(row).toContainText(/2026/u);
+            expect(await isCut(name)).toBe(false);
+            expect(await linesOf(name)).toHaveLength(1);
           });
         });
       }
