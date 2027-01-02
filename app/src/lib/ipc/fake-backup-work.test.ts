@@ -49,6 +49,19 @@ test.each([
   },
 );
 
+test("a file being checked can still be given up, as in the core", async () => {
+  const work = new FakeBackupWork();
+  const { chooseBackup } = work.tracking({ ...NOTHING, chooseBackup: waiting });
+  const chosen = chooseBackup();
+  work.reach("gettingFile", "checking");
+
+  const wasTaken = work.commands.cancelBackupFetch(1);
+
+  expect(wasTaken).toBe(true);
+  expect(await chosen).toEqual({ kind: "givenUp" });
+  expect(work.commands.backupWork().works).toEqual([]);
+});
+
 test.each([
   ["saved", ["saving", "picking", "saving", "saving"]],
   ["cancelled", ["saving", "picking"]],

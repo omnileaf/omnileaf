@@ -1049,3 +1049,22 @@ test("a file given up keeps the backup already previewed", async () => {
   expect(flow.step).toBe(before);
   expect(at.discarded).toEqual([]);
 });
+
+test("a file given up as it is checked leaves no preview of the one before, which the core let go of", async () => {
+  const at = app();
+  const flow = at.restoreFlow();
+  await flow.choose({ kind: "file" });
+  const before = flow.step;
+  at.hold();
+  const choosing = flow.choose({ kind: "file" });
+  at.work.reach("gettingFile", "gettingFile");
+  at.work.reach("gettingFile", "checking");
+
+  at.works.cancel(at.works.underWay[0]?.id ?? 0);
+  await choosing;
+  await settled();
+
+  expect(before.kind).toBe("preview");
+  expect(flow.step.kind).toBe("idle");
+  expect(at.shown).toEqual([]);
+});

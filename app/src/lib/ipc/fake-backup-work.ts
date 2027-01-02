@@ -25,17 +25,24 @@ type Tracked = Pick<
   | "chooseBackupsFolder"
 >;
 
+type LeftChoice = Extract<Chosen, { kind: "cancelled" | "givenUp" }>;
+
 interface Held {
   readonly source: Source;
   readonly isSafetyCopy: boolean;
   readonly previewed: Previewed | null;
 }
 
+/** Whether the person gave up choosing a backup, so none is held. */
+function isLeft(chosen: Chosen): chosen is LeftChoice {
+  return chosen.kind === "cancelled" || chosen.kind === "givenUp";
+}
+
 /** Whether the person ended the work themselves, so nothing waits to be told, as in the core. */
 function tellsNothing(outcome: Outcome): boolean {
   return (
     outcome.kind === "automaticRunEnded" ||
-    (outcome.kind === "chosen" && outcome.chosen.kind === "cancelled") ||
+    (outcome.kind === "chosen" && isLeft(outcome.chosen)) ||
     (outcome.kind === "copySaved" && outcome.outcome.kind === "cancelled")
   );
 }
@@ -46,7 +53,7 @@ export class FakeBackupWork {
   #lastId = 0;
   #backingUp: Promise<unknown> | undefined;
   readonly #held = new Map<string, Held>();
-  readonly #fetches = new Map<number, () => void>();
+  readonly #fetches = new Map<number, (as: LeftChoice["kind"]) => void>();
 
   constructor(
     private readonly tell: (
@@ -71,14 +78,14 @@ export class FakeBackupWork {
       return isThere;
     },
     cancelBackupFetch: (id) => {
-      const canCancel = this.#list.works.some(
+      const fetching = this.#list.works.find(
         (work) =>
           work.id === id &&
           work.outcome === null &&
-          work.stage === "gettingFile",
+          (work.stage === "gettingFile" || work.stage === "checking"),
       );
-      const cancel = canCancel ? this.#fetches.get(id) : undefined;
-      cancel?.();
+      const cancel = fetching && this.#fetches.get(id);
+      cancel?.(fetching?.stage === "checking" ? "givenUp" : "cancelled");
       return cancel !== undefined;
     },
   };
@@ -251,8 +258,8 @@ export class FakeBackupWork {
       source.kind === "file" ? "picking" : "gettingFile",
     );
     const cancelled = new Promise<Chosen>((cancel) => {
-      this.#fetches.set(id, () => {
-        cancel({ kind: "cancelled" });
+      this.#fetches.set(id, (kind) => {
+        cancel({ kind });
       });
     });
     return this.#follow(
@@ -267,7 +274,7 @@ export class FakeBackupWork {
   }
 
   #hold(source: Source, chosen: Chosen): void {
-    if (chosen.kind === "cancelled" || chosen.kind === "refused") {
+    if (isLeft(chosen) || chosen.kind === "refused") {
       return;
     }
     this.#held.set(chosen.handle, {

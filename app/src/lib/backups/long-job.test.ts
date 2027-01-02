@@ -220,6 +220,27 @@ test("a stage is told once, however many bytes arrive in it", async () => {
   expect(told).toEqual(["Checking…"]);
 });
 
+test("Cancel stays with its focus while the file is checked, and gives it up", async () => {
+  const onCancel = vi.fn();
+  const screen = await render(LongJobHarness, {
+    underWay: [fetching({ beganAtMs: 0 })],
+    onCancel,
+  });
+  const cancel = screen.getByRole("button", { name: "Cancel" });
+  cancel.element().focus();
+
+  await screen.rerender({
+    underWay: [fetching({ beganAtMs: 0, stage: "checking" })],
+  });
+
+  await expect
+    .element(screen.getByRole("progressbar", { name: "Checking" }))
+    .toBeVisible();
+  await expect.element(cancel).toHaveFocus();
+  await cancel.click();
+  expect(onCancel).toHaveBeenCalledExactlyOnceWith(1);
+});
+
 test("Cancel gives up a file being fetched and nothing else", async () => {
   const onCancel = vi.fn();
   const screen = await render(LongJobHarness, {
@@ -229,7 +250,6 @@ test("Cancel gives up a file being fetched and nothing else", async () => {
   const cancel = screen.getByRole("button", { name: "Cancel" });
   await cancel.click();
   const others: Partial<BackupWork>[] = [
-    { stage: "checking" },
     {
       kind: {
         kind: "gettingFile",
@@ -280,7 +300,7 @@ describe("the offer of a notification", () => {
       button.element().getBoundingClientRect(),
     );
     await screen.rerender({
-      underWay: [fetching({ beganAtMs: 0, stage: "checking" })],
+      underWay: [fetching({ ...RESTORING, beganAtMs: 0 })],
     });
 
     expect(second?.top).toBe(first?.top);
@@ -315,7 +335,7 @@ describe("the offer of a notification", () => {
     cancel.element().focus();
 
     await screen.rerender({
-      underWay: [fetching({ beganAtMs: 0, stage: "checking" })],
+      underWay: [fetching({ ...RESTORING, beganAtMs: 0 })],
     });
 
     await expect.element(cancel).not.toBeInTheDocument();
@@ -337,7 +357,7 @@ describe("the offer of a notification", () => {
     offer.element().focus();
 
     await screen.rerender({
-      underWay: [fetching({ beganAtMs: 0, stage: "checking" })],
+      underWay: [fetching({ ...RESTORING, beganAtMs: 0 })],
     });
 
     await expect
@@ -364,7 +384,7 @@ test("the words' space stays when only the words go", async () => {
 describe("where the focus goes once Cancel is gone", () => {
   const ENDINGS = [
     ["the fetch is given up", []],
-    ["the file is checked", [fetching({ stage: "checking" })]],
+    ["a restore takes its place", [fetching(RESTORING)]],
   ] as const;
 
   for (const [ending, underWay] of ENDINGS) {
