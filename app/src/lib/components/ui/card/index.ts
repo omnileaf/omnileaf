@@ -6,3 +6,4 @@ export { default as CardFooter } from "./card-footer.svelte";
 export { default as CardHeader } from "./card-header.svelte";
 export { default as CardTitle } from "./card-title.svelte";
 export { default as TallCard } from "./tall-card.svelte";
+export { default as TallCardShadow } from "./tall-card-shadow.svelte";

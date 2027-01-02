@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TallCardShadow } from "#lib/components/ui/card/index.ts";
   import { m } from "#lib/paraglide/messages.js";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingsGround from "#lib/settings/SettingsGround.svelte";
@@ -37,13 +38,20 @@
         >
           {licence.licence}
         </h2>
-        <p
-          lang="en"
-          dir="ltr"
-          class="rounded-list border border-border bg-card p-lg text-footnote whitespace-pre-wrap select-text linux:border-0 linux:shadow-card-rest ios-grouped:rounded-native-group ios-grouped:border-0 ios-grouped:bg-native-group"
-        >
-          {licence.text}
-        </p>
+        <TallCardShadow rows={licence.text.split("\n").length}>
+          {#snippet children(shadow: string)}
+            <p
+              lang="en"
+              dir="ltr"
+              class={[
+                "rounded-list border border-border bg-card p-lg text-footnote whitespace-pre-wrap select-text linux:border-0 ios-grouped:rounded-native-group ios-grouped:border-0 ios-grouped:bg-native-group",
+                shadow,
+              ]}
+            >
+              {licence.text}
+            </p>
+          {/snippet}
+        </TallCardShadow>
       </section>
     {/each}
   </div>
