@@ -53,6 +53,7 @@
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { writerStandIn } from "#lib/screenshot-mode/stand-ins.ts";
   import { CREATOR_SERIES } from "#lib/series/creator-series.ts";
+  import { IPHONE_COVERS_TRACK } from "#lib/series/iphone-covers.ts";
   import { rolesWording } from "#lib/series/creator-role.ts";
   import { barChip, SERIES_CHIP } from "#lib/series/series-chip.ts";
   import { SERIES_CONTROL } from "#lib/series/series-control.ts";
@@ -76,9 +77,8 @@
   const width = new WindowWidth();
   const isWide = $derived(width.current === "expanded");
   const platform = $derived(data.appInfo.platform);
-  const isAndroidPhone = $derived(
-    phoneOf(platform, width.current) === "android",
-  );
+  const phone = $derived(phoneOf(platform, width.current));
+  const isAndroidPhone = $derived(phone === "android");
   const isAndroid = $derived(platform === "android");
   const isOnPhone = $derived(isPhone(platform, width.current));
   const hasTabsAtTop = $derived(hasTopTabBar(platform, width.current));
@@ -283,6 +283,7 @@
                 isAndroidPhone ? "gap-x-sm pbs-sm" : "gap-x-md",
               ],
         ]}
+        style={phone === "ios" ? IPHONE_COVERS_TRACK : undefined}
       >
         {#each found as series (series.id)}
           {const shown = $derived(look(series))}

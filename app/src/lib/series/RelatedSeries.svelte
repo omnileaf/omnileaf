@@ -14,11 +14,16 @@
   import { ANDROID_PLAIN_TILE } from "#lib/library/plain-tile-look.ts";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, hasTopTabBar } from "#lib/page/platform.ts";
+  import {
+    currentPlatform,
+    hasTopTabBar,
+    phoneOf,
+  } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { coversGrid } from "#lib/series-sections/section-tile.ts";
 
+  import { IPHONE_COVERS_TRACK } from "./iphone-covers.ts";
   import { shownRelated } from "./related-shown.ts";
   import { ANDROID_SECTION_TITLE } from "./series-about-layout.ts";
 
@@ -44,6 +49,11 @@
     hasTopTabBar(platform, width.current)
       ? coversGrid(platform, width.current)
       : undefined,
+  );
+  const track = $derived(
+    phoneOf(platform, width.current) === "ios"
+      ? IPHONE_COVERS_TRACK
+      : booksGrid?.track,
   );
   const headingId = $props.id();
   const look = $derived(usesStandIns ? standInLook : realLook);
@@ -116,10 +126,7 @@
     >
       {m.series_related()}
     </h2>
-    <ul
-      class={["grid", booksGrid?.gap ?? TODAYS_LIST]}
-      style={booksGrid?.track}
-    >
+    <ul class={["grid", booksGrid?.gap ?? TODAYS_LIST]} style={track}>
       {#each shown as series (series.id)}
         {const named = $derived(look(series))}
         {const veiled = $derived(isVeiled(series))}
