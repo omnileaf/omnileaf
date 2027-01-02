@@ -154,6 +154,7 @@ test.describe("picked book rows", { tag: "@native" }, () => {
       await page
         .getByRole("button", { name: `More for ${rows.titleOf(first)}` })
         .click();
+      await panelAtRest(page);
       await page
         .getByRole("dialog", { name: rows.titleOf(first) })
         .getByRole("button", { name: "Select", exact: true })

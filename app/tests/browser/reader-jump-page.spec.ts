@@ -8,9 +8,11 @@ import {
   framesPassed,
   LARGEST_TEXT_SCALE,
   setTextScale,
+  settle,
   test,
 } from "./fixtures.ts";
 import { jump, openJump } from "./jump-to-page.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   NEXT_BOOK,
@@ -251,6 +253,7 @@ test.describe("jumping to a page", { tag: "@native" }, () => {
           : expect(error).toBeEmpty());
       }
 
+      await settle(dialog);
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await expect(dialog).toBeHidden();
       await openJump(page);
@@ -509,6 +512,7 @@ test.describe(
       const more = page.getByRole("button", { name: READER_MORE });
       const { x, y, width, height } = await boxOf(more);
       await page.touchscreen.tap(x + width / 2, y + height / 2);
+      await panelAtRest(page);
       await page
         .getByRole("menuitem", { name: "Jump to page" })
         .tap({ timeout: 2500 });
