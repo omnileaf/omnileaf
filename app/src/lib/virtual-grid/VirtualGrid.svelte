@@ -563,12 +563,7 @@
     stopWaitingForMenu?.();
     stopWaitingForMenu = undefined;
     const grid = list;
-    const item = grid === null ? undefined : focusedItemIn(grid);
-    if (
-      grid !== null &&
-      item?.hasAttribute("data-kept") === true &&
-      opensOverlay(event)
-    ) {
+    if (grid !== null && !isFocusedInView(grid) && opensOverlay(event)) {
       bringFocusedItemIn(grid);
       stopWaitingForMenu = onceScrollRests(() => {
         bringFocusedItemIn(grid);

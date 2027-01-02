@@ -769,6 +769,40 @@ for (const { then, key, comes } of [
   });
 }
 
+for (const { rows, edge } of [
+  { rows: 1, edge: "top" },
+  { rows: 2, edge: "top" },
+  { rows: 1, edge: "bottom" },
+  { rows: 2, edge: "bottom" },
+]) {
+  test(`brings a focused item ${String(rows)} past the ${edge} of the screen back for its menu`, async () => {
+    const { list } = await renderGrid({ columns: 1 });
+    await scrolledToRow(MIDDLE_ROW);
+    const focused = buttonOf(list, MIDDLE_ROW + 3);
+    focused.focus({ preventScroll: true });
+    const { top, bottom } = focused.getBoundingClientRect();
+    const past = (rows - 1) * STRIDE + GAP;
+    window.scrollBy(
+      0,
+      edge === "top" ? bottom + past : top - window.innerHeight - past,
+    );
+    await settled();
+    await untilRested();
+    const isInRun = inRun(list).some((item) => item.contains(focused));
+
+    let isInViewForMenu = false;
+    focused.addEventListener("keydown", () => {
+      const box = focused.getBoundingClientRect();
+      isInViewForMenu = box.top >= 0 && box.bottom <= window.innerHeight;
+    });
+
+    await userEvent.keyboard("{ContextMenu}");
+
+    expect(isInRun).toBe(true);
+    expect(isInViewForMenu).toBe(true);
+  });
+}
+
 test("lets the items of a list inside a dialog go once the focus leaves it for the rest of that dialog", async () => {
   const { list, frame } = await renderGrid();
   const dialog = document.createElement("div");
