@@ -22,7 +22,7 @@
     leadFor,
   } from "./lead";
   import { type DrawnRow, listReorder } from "./list-reorder";
-  import { isOpenedOver, onceFocusMovesOn } from "./opened-over";
+  import { isOpenedOver, onceFocusMovesOn, opensOverlay } from "./opened-over";
   import {
     type Anchor,
     anchorOf,
@@ -540,13 +540,25 @@
     }
   }
 
-  function isFocusInView(grid: HTMLUListElement): boolean {
-    const focused = document.activeElement;
+  function focusedItemIn(grid: HTMLUListElement): Element | undefined {
+    const offset = itemsPlaced.findIndex((item) => key(item) === focusedKey);
+    return grid.children[offset];
+  }
+
+  function isFocusedInView(grid: HTMLUListElement): boolean {
+    const item = focusedItemIn(grid);
     return (
-      focused !== null &&
-      grid.contains(focused) &&
-      isIn(areaOf(scrollerOf(grid)), focused.getBoundingClientRect())
+      item !== undefined &&
+      isIn(areaOf(scrollerOf(grid)), item.getBoundingClientRect())
     );
+  }
+
+  /** A menu stays hidden while what it opens beside is off the screen, and a hidden one takes no focus. */
+  function bringItemToItsMenu(event: KeyboardEvent): void {
+    const item = list === null ? undefined : focusedItemIn(list);
+    if (item?.hasAttribute("data-kept") === true && opensOverlay(event)) {
+      item.scrollIntoView({ block: "nearest" });
+    }
   }
 
   $effect(() => {
@@ -655,7 +667,7 @@
     }
     await dropShift(
       shownFrame,
-      isSeenToMove || (list !== null && isFocusInView(list)),
+      isSeenToMove || (list !== null && isFocusedInView(list)),
     );
     return true;
   }
@@ -1235,6 +1247,7 @@
       : `${String(shown.before)}px`}
     onfocusin={keepFocusedItem}
     onfocusout={letFocusedItemGo}
+    onkeydowncapture={bringItemToItsMenu}
   >
     {#each itemsPlaced as item, offset (key(item))}
       {const index = $derived(indexPlaced(offset))}

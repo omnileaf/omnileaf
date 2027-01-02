@@ -671,6 +671,60 @@ for (const role of ["menu", "dialog", "alertdialog"]) {
   });
 }
 
+for (const { pressed, keys, popup, comes } of [
+  {
+    pressed: "Enter on a menu's button",
+    keys: "{Enter}",
+    popup: "menu",
+    comes: true,
+  },
+  {
+    pressed: "Space on a menu's button",
+    keys: "[Space]",
+    popup: "menu",
+    comes: true,
+  },
+  {
+    pressed: "the Menu key",
+    keys: "{ContextMenu}",
+    popup: undefined,
+    comes: true,
+  },
+  {
+    pressed: "Shift F10",
+    keys: "{Shift>}{F10}{/Shift}",
+    popup: undefined,
+    comes: true,
+  },
+  {
+    pressed: "Enter on any other button",
+    keys: "{Enter}",
+    popup: undefined,
+    comes: false,
+  },
+]) {
+  test(`${comes ? "comes back to" : "stays away from"} a focused item far away for ${pressed}`, async () => {
+    const { list } = await renderGrid();
+    const focused = buttonOf(list, 5);
+    if (popup !== undefined) {
+      focused.ariaHasPopup = popup;
+    }
+    focused.focus();
+    await scrolledToRow(FAR_ROW);
+    let wasInView = false;
+    focused.addEventListener("keydown", () => {
+      wasInView = focused.getBoundingClientRect().bottom > 0;
+    });
+
+    await userEvent.keyboard(keys);
+    await settled();
+
+    expect(wasInView).toBe(comes);
+    expect(kept(list).length > 0).toBe(!comes);
+    expect(document.activeElement).toBe(focused);
+  });
+}
+
 test("lets the items of a list inside a dialog go once the focus leaves it for the rest of that dialog", async () => {
   const { list, frame } = await renderGrid();
   const dialog = document.createElement("div");

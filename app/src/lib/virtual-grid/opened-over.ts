@@ -1,4 +1,18 @@
+import { isMenuKey } from "#lib/page/menu-keys.ts";
+
 const OVERLAYS = "[role=menu], [role=dialog], [role=alertdialog]";
+const OPENER = "[aria-haspopup]";
+const OPENING_KEYS: readonly string[] = ["Enter", " ", "ArrowDown"];
+
+/** Whether a key is about to open a menu or a dialog from the control it is pressed on. */
+export function opensOverlay(event: KeyboardEvent): boolean {
+  return (
+    isMenuKey(event) ||
+    (OPENING_KEYS.includes(event.key) &&
+      event.target instanceof Element &&
+      event.target.closest(OPENER) !== null)
+  );
+}
 
 /** Whether an element is in a menu or a dialog opened over a list, and not in one that holds the list itself. */
 export function isOpenedOver(list: Element, element: Element | null): boolean {
