@@ -193,8 +193,12 @@ fn write_book(path: &Path, seed: u64) {
     write_pages(path, seed, [0, 1, 2]);
 }
 
-/// Writes the pages of a book in the order given, which its ID doesn't tell.
 fn write_pages(path: &Path, seed: u64, order: [u32; PAGES]) {
+    write_packed(path, seed, order, Compression::Stored);
+}
+
+/// Writes the pages of a book in the order and the packing given, neither of which its ID tells.
+fn write_packed(path: &Path, seed: u64, order: [u32; PAGES], compression: Compression) {
     let entries: Vec<ArchiveEntry> = order
         .into_iter()
         .zip(1..)
@@ -204,7 +208,7 @@ fn write_pages(path: &Path, seed: u64, order: [u32; PAGES]) {
         })
         .collect();
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, cbz(&entries, Compression::Stored).unwrap()).unwrap();
+    fs::write(path, cbz(&entries, compression).unwrap()).unwrap();
 }
 
 fn shown_from(image: &[u8]) -> Resource {
@@ -418,14 +422,24 @@ fn date_anew(path: &Path) {
     file.set_modified(modified + AN_HOUR).unwrap();
 }
 
+/// Turns the pages round in a file of another size that says it is as old as before.
+fn repack_as_old(path: &Path) {
+    let before = path.metadata().unwrap();
+    write_packed(path, SEED, [2, 1, 0], Compression::Deflated);
+    let file = fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(before.modified().unwrap()).unwrap();
+    assert_ne!(file.metadata().unwrap().len(), before.len());
+}
+
 #[tokio::test]
 async fn takes_no_page_of_a_file_changed_since_the_scan_until_it_is_scanned_again() {
-    let shelf = Shelf::new("cover-page-reordered").await;
-    let changes: [(_, fn(&Path), _); 2] = [
+    let changes: [(_, fn(&Path), _); 3] = [
         (SERIES_01, turn_round, page(SEED, 2)),
         (SERIES_02, date_anew, page(OTHER_SEED, 0)),
+        (SERIES_01, repack_as_old, page(SEED, 2)),
     ];
     for (title, change, first_page_now) in changes {
+        let shelf = Shelf::new("cover-page-reordered").await;
         let (series, book) = (shelf.listed(title).await.id, shelf.book(title).await.id);
         let choice = |page| CoverChoice::Page {
             page,
