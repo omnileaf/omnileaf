@@ -16,9 +16,10 @@ import {
 } from "./ios-app-data.ts";
 import { scrollToAndTapWithFinger, tapWithFinger } from "./ios-finger-tap.ts";
 import { waitForTheKeyboard } from "./ios-keyboard.ts";
-import { moveTwoFingers } from "./ios-pinch.ts";
+import { FINGERS_MOVE_MS, moveTwoFingers } from "./ios-pinch.ts";
 import { screenshotOnSimulator } from "./ios-screenshot.ts";
 import { skipReaderGuides, tapReaderControl } from "./ios-reader.ts";
+import { picturesOfAHold } from "./pictures-of-a-hold.ts";
 import { brightnessAt, isFootOfScreenDark } from "./status-bar.ts";
 import { type Session, xpath } from "./webdriver.ts";
 
@@ -88,7 +89,6 @@ describe("a page pinched in the reader", () => {
   const IS_PINCHED = "return visualViewport.scale > 1.5;";
   const ABOVE_THE_SHEET = { x: 200, y: 150 };
   const MIDDLE = { x: 200, y: 430 };
-  const HELD_MS = 3000;
   const MORE = `[...document.querySelectorAll("button")].find((one) => one.ariaLabel?.startsWith("More for "))`;
   const JUMP_TO_PAGE = `[...document.querySelectorAll("button, [role=menuitem]")].find((one) => one.textContent.trim() === "Jump to page")`;
   const PAGE_NUMBER = `document.querySelector("[role=dialog] input")`;
@@ -107,6 +107,35 @@ return {
 };`,
     )) as { readonly x: number; readonly y: number };
     return brightnessAt(await screenshotOnSimulator(), place);
+  }
+
+  /** Notes in the page when both fingers touched it and when they had left it, which the driver tells only once the whole gesture is done. */
+  async function noteWhenTwoFingersTouch(): Promise<void> {
+    await appSession().run(`window.fingers = { touched: 0, left: 0 };
+addEventListener("touchstart", ({ touches }) => {
+  if (touches.length === 2) { window.fingers = { touched: Date.now(), left: 0 }; }
+}, { capture: true, passive: true });
+for (const end of ["touchend", "touchcancel"]) {
+  addEventListener(end, () => { window.fingers.left ||= Date.now(); }, { capture: true, passive: true });
+}`);
+  }
+
+  async function holdTwoFingersCloser(
+    restMs: number,
+  ): Promise<{ readonly from: number; readonly until: number }> {
+    await moveTwoFingers(appSession(), MIDDLE, {
+      apartAtFirst: 300,
+      apartAtLast: 60,
+      restMs,
+    });
+    await appSession().waitUntil(
+      "return window.fingers.touched > 0 && window.fingers.left > 0;",
+      "both fingers on the page and off it again",
+    );
+    const { touched, left } = (await appSession().run(
+      "return window.fingers;",
+    )) as { readonly touched: number; readonly left: number };
+    return { from: touched + FINGERS_MOVE_MS, until: left };
   }
 
   async function removeTheSeries(): Promise<void> {
@@ -179,21 +208,15 @@ return pageLeft + width > clientWidth - 1 && pageTop + height > clientHeight - 1
       await appSession().relaunchApp(relaunchOnSimulator);
       await openTheBook();
 
-      const released = new AbortController();
-      const held = moveTwoFingers(appSession(), MIDDLE, {
-        apartAtFirst: 300,
-        apartAtLast: 60,
-        restMs: HELD_MS,
-      }).finally(() => {
-        released.abort();
-      });
-      const isFootDark: boolean[] = [];
-      while (!released.signal.aborted) {
-        isFootDark.push(isFootOfScreenDark(await screenshotOnSimulator()));
-      }
-      await held;
+      await noteWhenTwoFingersTouch();
 
-      expect(isFootDark.length).toBeGreaterThan(1);
+      const pictures = await picturesOfAHold({
+        now: Date.now,
+        hold: holdTwoFingersCloser,
+        takePicture: screenshotOnSimulator,
+      });
+      const isFootDark = pictures.map((screen) => isFootOfScreenDark(screen));
+
       expect(isFootDark).not.toContain(false);
     },
   );

@@ -1,6 +1,6 @@
 import type { PointerSource, Session } from "./webdriver.ts";
 
-const MOVE_MS = 600;
+export const FINGERS_MOVE_MS = 600;
 const REST_MS = 150;
 
 interface Spread {
@@ -29,7 +29,7 @@ export async function moveTwoFingers(
       { type: "pointerDown", button: 0 },
       {
         type: "pointerMove",
-        duration: MOVE_MS,
+        duration: FINGERS_MOVE_MS,
         x: x + (side * apartAtLast) / 2,
         y,
       },
