@@ -54,7 +54,6 @@
     COMPACT_SIDE_QUERY,
     isPhoneOnItsSide,
   } from "#lib/page/breakpoints.ts";
-  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { drawForWidth } from "#lib/page/look-width.ts";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
@@ -1047,9 +1046,8 @@
     }
   });
   const isOffPages = $derived(turner.isPastEnd || leaving !== undefined);
-  const androidPhone = new AndroidPhoneEitherWay();
   const canUseAsCover = $derived(
-    androidPhone.isOn &&
+    platform === "android" &&
       book.isInLibrary &&
       !screenshotMode.isOn &&
       !reportCapture.isActive &&

@@ -24,7 +24,6 @@
     leaveOverlaysThen,
     optionsToCarry,
   } from "#lib/navigation/overlay-back.ts";
-  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
@@ -91,9 +90,8 @@
   const addingTag = new AddingTag();
   let editing = $state<DetailsBeingEdited | undefined>();
   let removed = $state.raw<RemovedDetail | undefined>();
-  const androidPhone = new AndroidPhoneEitherWay();
   const cover = new EditedCover(
-    () => (offersEditing && androidPhone.isOn ? series?.changing : undefined),
+    () => (offersEditing && isAndroid ? series?.changing : undefined),
     () => editing,
     { notices, offerUndo },
   );
