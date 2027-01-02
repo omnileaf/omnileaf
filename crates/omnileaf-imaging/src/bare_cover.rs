@@ -20,7 +20,7 @@ const JFIF_LENGTH: usize = 14;
 const LENGTH_BYTES: usize = 2;
 const EIGHT_BITS: u8 = 8;
 
-/// Whether bytes have the form of a cover as this app draws one, told without decoding it: a baseline JPEG of at most 800 × 1200 that codes each colour once, carries nothing but its picture and ends with it.
+/// Whether bytes have the form of a cover as this app draws one, told without decoding it: a baseline JPEG of at most 800 × 1200 whose scans hold as many colours as it has, whichever they are, that carries nothing but its picture and ends with it.
 #[must_use]
 pub fn has_bare_cover_form(jpeg: &[u8]) -> bool {
     bare_picture_size(jpeg).is_some_and(|size| {
@@ -44,7 +44,7 @@ struct Frame {
     colours_left: u8,
 }
 
-/// The size of a baseline JPEG that holds its picture alone and codes each colour once, as every scan costs a decoder a pass over the whole picture.
+/// The size of a baseline JPEG that holds its picture alone and whose scans hold as many colours as it has, as every scan costs a decoder a pass over the whole picture; only decoding tells which colours they hold.
 fn bare_picture_size(jpeg: &[u8]) -> Option<Size> {
     let mut rest = jpeg.strip_prefix(&[MARKER, 0xD8])?;
     let mut frame: Option<Frame> = None;
