@@ -18,7 +18,7 @@ import {
   reduceMotionInTheMediaQuery,
   removeAnimationsOnThePhone,
   TABLET,
-  transitionsOn,
+  transitionIn,
 } from "../../../tests/components/motion-states";
 
 import type { CoverPath } from "./cover-url";
@@ -41,11 +41,20 @@ let cutShort = 0;
 let pictures = 0;
 
 function noteFades(event: Event): void {
-  if (event instanceof TransitionEvent && event.target instanceof Element) {
-    fades.push(
-      ...transitionsOn(event.target).filter(({ name }) => name === "opacity"),
-    );
+  if (event instanceof TransitionEvent && event.propertyName === "opacity") {
+    fades.push(transitionIn(event));
   }
+}
+
+/** The fades begun so far, read a frame on because the browser tells of a transition only with its next frame. */
+async function fadesSoFar(): Promise<Played[]> {
+  await new Promise(requestAnimationFrame);
+  return fades;
+}
+
+async function forgetFades(): Promise<void> {
+  await fadesSoFar();
+  fades = [];
 }
 
 function noteCutShort(event: Event): void {
@@ -98,6 +107,7 @@ async function loaded(image: HTMLImageElement): Promise<void> {
   await expect
     .poll(() => image.complete && image.naturalWidth)
     .toBe(PICTURE_SIDE);
+  await expect.poll(() => shownCovers.isHeld(image.src)).toBe(true);
   await expect.poll(() => getComputedStyle(image).opacity).toBe("1");
 }
 
@@ -263,7 +273,7 @@ test("fades an Android phone's cover in over its placeholder on the fast effects
 
   await loaded(image);
 
-  expect(fades).toEqual([
+  expect(await fadesSoFar()).toEqual([
     {
       name: "opacity",
       ms: FAST_EFFECTS_MS,
@@ -280,7 +290,7 @@ test("shows an Android phone's cover at once under reduced motion", async () => 
 
   await loaded(image);
 
-  expect(fades).toEqual([]);
+  expect(await fadesSoFar()).toEqual([]);
 });
 
 test("shows an Android phone's cover at once once the phone removes animations", async () => {
@@ -289,7 +299,7 @@ test("shows an Android phone's cover at once once the phone removes animations",
 
   await loaded(image);
 
-  expect(fades).toEqual([]);
+  expect(await fadesSoFar()).toEqual([]);
 });
 
 test("shows an Android phone's cover at once with Loading and progress off", async () => {
@@ -298,25 +308,25 @@ test("shows an Android phone's cover at once with Loading and progress off", asy
 
   await loaded(image);
 
-  expect(fades).toEqual([]);
+  expect(await fadesSoFar()).toEqual([]);
 });
 
 test("shows a cover the browser already holds at once", async () => {
   const picture = newPicture();
   await loaded(await showCover(picture));
-  fades = [];
+  await forgetFades();
 
   const again = await showCover(picture);
 
   expect(getComputedStyle(again).opacity).toBe("1");
   await loaded(again);
-  expect(fades).toEqual([]);
+  expect(await fadesSoFar()).toEqual([]);
 });
 
 test("fades in a cover shown before that the browser has since let go of", async () => {
   const picture = newPicture();
   await loaded(await showCover(picture));
-  fades = [];
+  await forgetFades();
   const complete = vi
     .spyOn(HTMLImageElement.prototype, "complete", "get")
     .mockReturnValue(false);
@@ -327,7 +337,7 @@ test("fades in a cover shown before that the browser has since let go of", async
   complete.mockRestore();
   again.dispatchEvent(new Event("load"));
   await loaded(again);
-  expect(fades).toHaveLength(1);
+  expect(await fadesSoFar()).toHaveLength(1);
 });
 
 test("never hides an Android tablet's cover while it loads", async () => {
@@ -335,7 +345,7 @@ test("never hides an Android tablet's cover while it loads", async () => {
 
   expect(getComputedStyle(image).opacity).toBe("1");
   await loaded(image);
-  expect(fades).toEqual([]);
+  expect(await fadesSoFar()).toEqual([]);
 });
 
 test("keeps a decoded cover when its replacement fails, then drops it when the tile changes owner", async () => {
@@ -408,7 +418,7 @@ test.each([
     await expect.poll(() => image.isConnected).toBe(false);
     const replaced = shown.container.querySelector("img");
     expect(replaced?.src).toBe(replacement);
-    expect(fades).toEqual(
+    expect(await fadesSoFar()).toEqual(
       motion === "allowed"
         ? [
             {
@@ -437,12 +447,37 @@ test.each(OTHER_THAN_ANDROID_PHONES)(
     await expect
       .poll(() => layersIn(container).map(({ src }) => src))
       .toEqual([pictures.next]);
-    expect(fades.map(({ ms, from, to }) => [ms, from, to])).toEqual([
-      [FAST_EFFECTS_MS, "0", "1"],
-    ]);
+    expect(
+      (await fadesSoFar()).map(({ ms, from, to }) => [ms, from, to]),
+    ).toEqual([[FAST_EFFECTS_MS, "0", "1"]]);
     expect(frames.every(showsWholeCover)).toBe(true);
   },
 );
+
+test("leaves only the whole replacement, its fade noted, when the crossfade is over before a frame tells of it", async () => {
+  const { container, pictures, covers, show } = await showReplaceable();
+  const ended = holdFade(pictures.next, container).then((fade) => {
+    fade.finish();
+  });
+
+  await show(covers.next);
+  await ended;
+
+  await expect
+    .poll(() => layersIn(container))
+    .toEqual([
+      { src: pictures.next, opacity: "1", isVeiled: false, isDrawn: true },
+    ]);
+  expect(await fadesSoFar()).toEqual([
+    {
+      name: "opacity",
+      ms: FAST_EFFECTS_MS,
+      easing: easingToken("effects"),
+      from: "0",
+      to: "1",
+    },
+  ]);
+});
 
 test("starts the crossfade only once the replacement has decoded", async () => {
   const { container, original, pictures, covers, show } =
@@ -456,7 +491,7 @@ test("starts the crossfade only once the replacement has decoded", async () => {
   await expect.poll(() => decode.mock.calls.length).toBe(1);
   await framesPass(recordFrames(container));
 
-  expect(fades).toEqual([]);
+  expect(await fadesSoFar()).toEqual([]);
   expect(layersIn(container).map(({ src, opacity }) => [src, opacity])).toEqual(
     [
       [pictures.first, "1"],
@@ -466,7 +501,7 @@ test("starts the crossfade only once the replacement has decoded", async () => {
 
   decoded.resolve(undefined);
   await expect.poll(() => original.isConnected).toBe(false);
-  expect(fades).toHaveLength(1);
+  expect(await fadesSoFar()).toHaveLength(1);
 });
 
 test("keeps the current cover when its replacement can't be decoded", async () => {
@@ -482,7 +517,7 @@ test("keeps the current cover when its replacement can't be decoded", async () =
   await framesPass(recordFrames(container));
 
   expect(original.isConnected && getComputedStyle(original).opacity).toBe("1");
-  expect(fades).toEqual([]);
+  expect(await fadesSoFar()).toEqual([]);
 });
 
 test.each(["last", "first"] as const)(
@@ -504,7 +539,7 @@ test.each(["last", "first"] as const)(
     await framesPass(frames);
     expect(frames.filter((layers) => !showsWholeCover(layers))).toEqual([]);
     expect(cutShort).toBe(0);
-    expect(fades.map(({ from, to }) => [from, to])).toEqual([
+    expect((await fadesSoFar()).map(({ from, to }) => [from, to])).toEqual([
       ["0", "1"],
       ["0", "1"],
     ]);

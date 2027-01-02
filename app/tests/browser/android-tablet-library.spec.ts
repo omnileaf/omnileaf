@@ -14,7 +14,7 @@ import {
   testOnlyInItsWebview,
   tokenColour,
 } from "./fixtures.ts";
-import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
+import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { devToolsFinger } from "./touch-finger.ts";
 
@@ -36,13 +36,21 @@ const EVERY_MARK: OnCovers = {
   showsContinueButton: false,
 };
 
+const sample = freshSampleLibraryOn("android", { content: "designs" });
+
 function libraryWith(change: Partial<LibraryView>): FakeBackend {
-  const backend = sampleLibraryOn("android", { content: "designs" });
   return {
-    ...backend,
-    libraryView: async () => ({ ...(await backend.libraryView()), ...change }),
+    ...sample.backend,
+    libraryView: async () => ({
+      ...(await sample.backend.libraryView()),
+      ...change,
+    }),
   };
 }
+
+test.beforeEach(() => {
+  sample.startAfresh();
+});
 
 function tiles(page: Page): Locator {
   return page.locator("main [data-series-id]");
