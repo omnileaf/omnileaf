@@ -19,7 +19,7 @@ const TEST_TIMEOUT_MS = 180_000;
 const SYSTEM_TIMEOUT_MS = 30_000;
 const BACK_KEY = 4;
 
-const PICTURES = "/sdcard/Pictures/Omnileaf E2E cover";
+const PICTURES = "/sdcard/Pictures/omnileaf-e2e-cover";
 const PICTURE_SIZE = { width: 1000, height: 800 };
 /** The first picture of Android's photo picker, which lists the newest first. */
 const NEWEST_PICTURE = xpath(
@@ -162,10 +162,16 @@ describeOnEmulator(
       return { x, width, middle: { across, down } };
     }
 
+    /** The photo picker shows what Android's index of pictures holds. */
     async function pushAPicture(): Promise<void> {
       await pushNoisyPage(PICTURES, PICTURE_SIZE);
       await adbShell(
-        "content call --uri content://media --method scan_volume --arg external_primary",
+        "am",
+        "broadcast",
+        "-a",
+        "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+        "-d",
+        `file://${PICTURES}/001.png`,
       );
     }
 
