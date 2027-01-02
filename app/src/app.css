@@ -842,7 +842,7 @@
   --spacing-series-aside: 17.5rem;
   --spacing-book-menu: 12rem;
   --spacing-book-row-words: calc(6.75rem * var(--text-scale));
-  --spacing-book-menu-max: 20rem;
+  --spacing-book-menu-max: min(20rem, 100vw - 1rem);
   --spacing-two-lines: 2lh;
   --spacing-book-row: 4rem;
   --spacing-book-row-wide: 3.25rem;
