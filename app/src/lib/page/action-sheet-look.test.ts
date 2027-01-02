@@ -13,6 +13,13 @@ import ConfirmDialogHarness from "./ConfirmDialogHarness.svelte";
 const PHONE = { width: 390, height: 844 } as const;
 const TABLET = { width: 820, height: 1180 } as const;
 const NARROW_PHONE = { width: 320, height: 568 } as const;
+const LOW_PHONE = { width: 568, height: 375 } as const;
+const LARGEST_TEXT = "2";
+const ROUNDING_PX = 1;
+const LONG_MESSAGE =
+  "The details stay as they were before you opened Edit details. Your library and your reading progress stay too. ".repeat(
+    2,
+  );
 const SHEET_SIDE_MARGIN = 16;
 
 type Screen = { readonly width: number; readonly height: number };
@@ -22,6 +29,8 @@ async function openOn(
   screen: Screen,
   props: {
     iosPhoneLook?: IosPhoneConfirmLook;
+    phoneLook?: "sheet" | "dialog";
+    message?: string;
     tone?: "danger" | "accent";
   } = {},
 ) {
@@ -41,6 +50,7 @@ function buttonOf(name: string): HTMLElement {
 afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  document.documentElement.style.removeProperty("--text-scale");
 });
 
 test("draws iOS's action sheet 300 wide on 34 rounded glass, 14 in, 16 above the bottom edge", async () => {
@@ -118,6 +128,73 @@ test("sets the actions 8 apart and Cancel 8 further down, 24 below the message",
     24,
     0,
   );
+});
+
+test.each(["actionSheet", undefined] as const)(
+  "scrolls only the words of a question as %s on a low iPhone at the largest text, from their start",
+  async (iosPhoneLook) => {
+    document.documentElement.style.setProperty("--text-scale", LARGEST_TEXT);
+    const { dialog } = await openOn("ios", LOW_PHONE, {
+      ...(iosPhoneLook !== undefined && { iosPhoneLook }),
+      phoneLook: "dialog",
+      message: LONG_MESSAGE,
+    });
+    const title = page.getByRole("heading", { name: "Delete downloads?" });
+    const message = dialog.querySelector("p");
+    const words = message?.parentElement;
+    if (!message || !words) {
+      throw new Error("the question drew no message");
+    }
+    const box = dialog.getBoundingClientRect();
+    const titleBottom = title.element().getBoundingClientRect().bottom;
+
+    expect(words.scrollHeight).toBeGreaterThan(words.clientHeight);
+    expect(words.scrollTop).toBe(0);
+    expect(words.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      titleBottom - ROUNDING_PX,
+    );
+    expect(message.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      titleBottom,
+    );
+    for (const name of ["Delete", "Cancel"]) {
+      const button = buttonOf(name).getBoundingClientRect();
+      expect(button.top).toBeGreaterThanOrEqual(
+        words.getBoundingClientRect().bottom,
+      );
+      expect(button.bottom).toBeLessThanOrEqual(box.bottom);
+    }
+    await expect.poll(() => words.tabIndex).toBe(0);
+  },
+);
+
+test("sets an iPhone alert's two buttons side by side, as wide as each other", async () => {
+  await openOn("ios", NARROW_PHONE, { phoneLook: "dialog" });
+  const remove = buttonOf("Delete").getBoundingClientRect();
+  const cancel = buttonOf("Cancel").getBoundingClientRect();
+
+  expect(cancel.top).toBe(remove.top);
+  expect(cancel.right).toBeLessThan(remove.left);
+  expect(cancel.width).toBeCloseTo(remove.width, 0);
+});
+
+test("stacks an iPhone alert's buttons once larger text would break their names", async () => {
+  document.documentElement.style.setProperty("--text-scale", LARGEST_TEXT);
+  const { dialog } = await openOn("ios", NARROW_PHONE, { phoneLook: "dialog" });
+  const remove = buttonOf("Delete");
+  const cancel = buttonOf("Cancel");
+
+  expect(remove.getBoundingClientRect().bottom).toBeLessThan(
+    cancel.getBoundingClientRect().top,
+  );
+  for (const button of [remove, cancel]) {
+    const name = document.createRange();
+    name.selectNodeContents(button);
+    const lines = new Set([...name.getClientRects()].map(({ top }) => top));
+    expect(lines.size).toBe(1);
+    expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(
+      dialog.getBoundingClientRect().right,
+    );
+  }
 });
 
 test.each<Platform>(["android", "linux", "macos", "windows"])(

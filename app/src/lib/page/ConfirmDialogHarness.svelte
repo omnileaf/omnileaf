@@ -10,12 +10,14 @@
 
   let {
     phoneLook = "sheet",
+    message = "This removes 1.2 GB. Your library and progress stay.",
     tone = "danger",
     isBusy = false,
     iosPhoneLook,
     androidPhoneLook,
   }: {
     phoneLook?: "sheet" | "dialog";
+    message?: string;
     tone?: "danger" | "accent";
     isBusy?: boolean;
     iosPhoneLook?: IosPhoneConfirmLook | undefined;
@@ -37,5 +39,5 @@
   {iosPhoneLook}
   {androidPhoneLook}
 >
-  <p>This removes 1.2 GB. Your library and progress stay.</p>
+  <p>{message}</p>
 </ConfirmDialog>
