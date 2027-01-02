@@ -245,7 +245,7 @@ test.describe(
       { viewport: UPRIGHT, width: undefined },
     ]) {
       test.describe(`${String(viewport.width)}px wide`, () => {
-        test.use({ viewport });
+        test.use({ viewport, backend: sampleLibraryOn("android") });
 
         test("widens a notice with its words, within the page", async ({
           page,
