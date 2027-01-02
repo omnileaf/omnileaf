@@ -24,7 +24,7 @@ use crate::{
     Error,
     scratch::ScratchLibrary,
     store::{
-        CoverPicture, Store, cover_picture,
+        CoverOrigin, CoverPicture, Store, cover_picture,
         key::{Key, SeriesEditKey},
         local::LocalReplica,
         register, series_cover,
@@ -366,6 +366,37 @@ async fn pictures_take_only_the_room_left_and_picked_ones_go_first() {
     let first_by_name = PictureName::of(&page) < PictureName::of(&other_page);
     let second = if first_by_name { (2, 1) } else { (2, 2) };
     assert_eq!(told, [(1, 3), second, (3, 0)]);
+}
+
+#[tokio::test]
+async fn picked_pictures_go_first_once_there_are_128_mebibytes_of_them() {
+    let most = usize::try_from(MOST_COVER_PICTURES_BYTES).unwrap() / MOST_COVER_PICTURE_BYTES;
+    let mut pictures: Vec<_> = (0..=most)
+        .map(|number| numbered_picture(number, MOST_COVER_PICTURE_BYTES))
+        .map(|jpeg| CoverPicture::new(jpeg).unwrap())
+        .collect();
+    pictures.sort_by_key(CoverPicture::name);
+    let last_by_name = pictures.pop().unwrap();
+    let jpegs: Vec<_> = pictures.iter().map(CoverPicture::jpeg).collect();
+    let covers = (0..)
+        .zip(&jpegs)
+        .map(|(number, jpeg)| from_a_page(number, 1, jpeg))
+        .collect();
+    let data = with_covers(invented_library(SERIES), covers, &jpegs);
+    let (_folder, store) = store_with("backup-covers-128-mib", &data).await;
+    let (name, picked_series) = (last_by_name.name(), series(u32::try_from(most).unwrap()));
+    store
+        .write(move |writer| {
+            writer.choose_series_cover(picked_series, CoverOrigin::Picture, &last_by_name)
+        })
+        .await
+        .unwrap();
+
+    let exported = export_within(&store, FORMAT_LIMITS.budget).await;
+
+    let kept = parsed(&exported.out).unwrap().cover_pictures;
+    assert_eq!((kept.len(), exported.covers_left_out), (most, 1));
+    assert!(kept.iter().any(|picture| picture.name() == name));
 }
 
 #[tokio::test]
