@@ -40,8 +40,14 @@ async function sortsIntoTabs(page: Page): Promise<boolean> {
   return platform === "android" || platform === "ios";
 }
 
-/** Ends the rise of the settings just opened without waiting for a frame, which a test that stopped the page's clock never gets. */
+/** Ends the rise of the settings just opened, which stand still from the start where motion is reduced. */
 async function landSettings(page: Page): Promise<void> {
+  const isStill = await page.evaluate(
+    () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  if (isStill) {
+    return;
+  }
   const settings = page.locator("[data-reader-settings]");
   await expect
     .poll(() =>
