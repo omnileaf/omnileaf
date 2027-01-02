@@ -19,6 +19,9 @@ const KEYBOARD_HEIGHT = "--keyboard-height";
 
 const KEYBOARD_INSET = "--keyboard-inset";
 
+/** A row drawn around a field smaller than itself. */
+const TYPING_ROW = "[data-typing-row]";
+
 const RESTS_ON_KEYBOARD_MARK = "data-rests-on-keyboard";
 
 /** How much of the page's height the keyboard covers: nothing on a page zoomed in by two fingers, which shows less of itself without one and which the web view moves by itself. */
@@ -77,7 +80,8 @@ export function showWhatIsTyped(
       return;
     }
     const showsCaret = isCaretPlaced || isOutOfSight(field, viewport);
-    field.scrollIntoView({ block: "nearest" });
+    const row = field.closest(TYPING_ROW) ?? field;
+    row.scrollIntoView({ block: "nearest" });
     if (showsCaret && field instanceof HTMLTextAreaElement) {
       showCaretLine(field);
     }

@@ -44,8 +44,11 @@ const BAR = `["Close", "Save"].map((name) => {
   return [name, top, bottom];
 })`;
 
+const LEAST_ROOM_UNDER_A_FIELD = 8;
+
 /** What is wrong with the sheet while one types in it. */
-const FAULTS = `const field = document.activeElement.getBoundingClientRect();
+const FAULTS = `const typedIn = document.activeElement;
+const field = (typedIn.closest("[data-typing-row]") ?? typedIn).getBoundingClientRect();
 const bar = ${BAR};
 const faults = [];
 if (visualViewport.offsetTop !== 0) { faults.push("the page is " + visualViewport.offsetTop + " px up"); }
@@ -53,7 +56,7 @@ for (const [name, top, bottom] of bar) {
   if (top < 0 || bottom > visualViewport.height) { faults.push(name + " is out of sight, from " + top + " to " + bottom); }
 }
 if (field.top < bar[0][2]) { faults.push("the field is under the bar, from " + field.top); }
-if (field.bottom > visualViewport.height) { faults.push("the field is under the keyboard, down to " + field.bottom); }
+if (field.bottom + ${String(LEAST_ROOM_UNDER_A_FIELD)} > visualViewport.height) { faults.push("the field is under the keyboard or too near it, down to " + field.bottom); }
 return faults;`;
 
 const appSession = useAppSession(relaunchIntoTheLibrary);

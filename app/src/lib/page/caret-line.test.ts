@@ -56,6 +56,19 @@ test("leaves the page where it is when the caret's line is in sight", () => {
   expect(list.scrollTop).toBe(4);
 });
 
+test("keeps the room a field asks for under the caret's line", () => {
+  const room = 12;
+  const line = 20;
+  const caret = LINES.slice(0, line + 1).join("\n").length;
+  const { list, field } = write(LINES.join("\n"), caret);
+  field.style.scrollMarginBlockEnd = `${String(room)}px`;
+
+  showCaretLine(field);
+
+  const bottom = PADDING + (line + 1) * LINE - list.scrollTop;
+  expect(ROOM - bottom).toBe(room);
+});
+
 test("finds the caret's line in a field that keeps its height and scrolls inside itself", () => {
   const above = 300;
   const { list, field } = write(LINES.join("\n"), LINES.join("\n").length);

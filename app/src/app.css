@@ -2178,6 +2178,10 @@
 
 :root[data-rests-on-keyboard] {
   --keyboard-room: var(--keyboard-inset, 0px);
+
+  :is(input, textarea, [contenteditable], [data-typing-row]) {
+    scroll-margin-block-end: var(--spacing-md);
+  }
 }
 
 :root[dir="rtl"] {

@@ -626,6 +626,97 @@ test.describe("each place to type in an iPhone's reader", () => {
   }
 });
 
+const LEAST_ROOM_UNDER_A_FIELD = 8;
+
+/** How far the foot of the card a field stands in is over the keyboard. */
+function roomUnderItsCard(field: Locator, inSight: number): Promise<number> {
+  return field.evaluate((element, foot) => {
+    let card = element.parentElement;
+    while (
+      card !== null &&
+      getComputedStyle(card).backgroundColor === "rgba(0, 0, 0, 0)"
+    ) {
+      card = card.parentElement;
+    }
+    return foot - (card ?? element).getBoundingClientRect().bottom;
+  }, inSight);
+}
+
+test.describe("the row a field of Edit details stands in on an iPhone", () => {
+  const EACH = ["Title", "Add a tag", "Summary"] as const;
+
+  for (const { screen, keyboard, scale, names } of [
+    { screen: IPHONE, keyboard: KEYBOARD, scale: 1, names: EACH },
+    {
+      screen: IPHONE,
+      keyboard: KEYBOARD,
+      scale: LARGEST_TEXT_SCALE,
+      names: EACH,
+    },
+    { screen: LOW_IPHONE, keyboard: LOW_KEYBOARD, scale: 1, names: EACH },
+    {
+      screen: LOW_IPHONE,
+      keyboard: LOW_KEYBOARD,
+      scale: LARGEST_TEXT_SCALE,
+      names: ["Title", "Add a tag"],
+    },
+  ]) {
+    for (const name of names) {
+      test(`is whole over the keyboard with a little room under it while typing in ${name} at ${String(screen.width)} points and ${String(scale)} times the text @native`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(screen);
+        await setTextScale(page, scale);
+        const sheet = await openDetails(page);
+        if (name === "Add a tag") {
+          await sheet.getByRole("button", { name }).click();
+        }
+        const field = sheet.getByRole("textbox", { name });
+        await field.click();
+
+        await showKeyboard(page, keyboard);
+
+        await expect(field).toBeFocused();
+        await expect
+          .poll(() => roomUnderItsCard(field, screen.height - keyboard))
+          .toBeGreaterThanOrEqual(LEAST_ROOM_UNDER_A_FIELD);
+        expect((await boxOf(field)).y).toBeGreaterThanOrEqual(
+          await footOf(
+            sheet.getByRole("button", { name: "Save", exact: true }),
+          ),
+        );
+      });
+    }
+  }
+
+  test("leaves a little room under the last line of a summary too tall for what the keyboard leaves of a low screen @native", async ({
+    page,
+  }) => {
+    await page.setViewportSize(LOW_IPHONE);
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    const sheet = await openDetails(page);
+    const summary = sheet.getByRole("textbox", { name: "Summary" });
+    await summary.click();
+    await summary.evaluate((field: HTMLTextAreaElement) => {
+      field.setSelectionRange(field.value.length, field.value.length);
+    });
+
+    await showKeyboard(page, LOW_KEYBOARD);
+
+    await expect
+      .poll(() =>
+        summary.evaluate(
+          (field, foot) =>
+            foot -
+            field.getBoundingClientRect().bottom +
+            Number.parseFloat(getComputedStyle(field).paddingBottom),
+          LOW_IN_SIGHT,
+        ),
+      )
+      .toBeGreaterThanOrEqual(LEAST_ROOM_UNDER_A_FIELD);
+  });
+});
+
 const LARGER_TEXT_SCALE = 1.3;
 const LONG_NOTE = "The keeper counts the evening boats. ".repeat(14).trim();
 

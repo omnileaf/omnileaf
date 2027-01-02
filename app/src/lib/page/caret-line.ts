@@ -58,6 +58,7 @@ export function showCaretLine(field: HTMLTextAreaElement): void {
     top: `${String(top + lineTop)}px`,
     height: `${String(line)}px`,
     padding: "0",
+    scrollMarginBlockEnd: drawn.scrollMarginBlockEnd,
   });
   copy.scrollIntoView({ block: "nearest", inline: "nearest" });
   scrollsWithField.remove();
