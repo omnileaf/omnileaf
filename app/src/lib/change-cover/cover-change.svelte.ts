@@ -72,6 +72,9 @@ const WHY_NOT_SET = {
 
 type BookId = SeriesBook["id"];
 
+/** Whether the books have a screen of their own or share one with the pages of the book chosen. */
+export type BooksPlace = "alone" | "besidePages";
+
 const pickPicture = leavingTheApp(commands.pickCoverPicture);
 
 /** One way through changing a series' cover, from the sheet to the cover placed. */
@@ -91,6 +94,7 @@ export class CoverChange {
   /** Counts what was asked for, so an answer to something since left is told apart. */
   #asked = 0;
   #isPicking = false;
+  #booksPlace: BooksPlace = "alone";
   /** The screen whose cover is being set, which can't be left until that is answered. */
   #beingSet: CoverStep | undefined;
   /** The offer of another picture last made, which goes with the page it was made on. */
@@ -125,6 +129,17 @@ export class CoverChange {
     this.steps = [{ kind: "sheet" }];
   }
 
+  /** Follows the window, and opens a book where the books would otherwise stand beside no pages. */
+  layBooks(place: BooksPlace): void {
+    if (place === this.#booksPlace) {
+      return;
+    }
+    this.#booksPlace = place;
+    if (this.shown?.kind === "books") {
+      void this.#openFirstBook();
+    }
+  }
+
   place(source: CoverSource): void {
     this.problem = undefined;
     this.steps = [...this.steps, { kind: "placing", source }];
@@ -150,6 +165,28 @@ export class CoverChange {
       return;
     }
     this.steps = [...this.steps, { kind: "books" }];
+    await this.#openFirstBook();
+  }
+
+  async #openFirstBook(): Promise<void> {
+    if (this.#booksPlace === "alone") {
+      return;
+    }
+    const asked = this.#asked;
+    if (this.books?.list.kind !== "loaded") {
+      await this.books?.load();
+    }
+    const list = this.books?.list;
+    const first =
+      list?.kind === "loaded"
+        ? list.items.find(
+            ({ id, file }) =>
+              file.kind === "present" && !this.away.includes(id),
+          )
+        : undefined;
+    if (asked === this.#asked && first !== undefined) {
+      await this.choosePage(first);
+    }
   }
 
   async choosePage(book: SeriesBook): Promise<void> {
@@ -159,7 +196,9 @@ export class CoverChange {
   /** Shows a book's pages, or goes back to the books where it can't. */
   async #listPages(book: SeriesBook): Promise<Listing> {
     const asked = ++this.#asked;
-    const before = this.steps;
+    const before = this.#arePagesBesideBooks
+      ? this.steps.slice(0, -1)
+      : this.steps;
     this.steps = [...before, { kind: "pages", book, listed: undefined }];
     const listed = await commands.coverPages(book.id).catch(reportFailure);
     if (asked !== this.#asked) {
@@ -352,7 +391,7 @@ export class CoverChange {
       return;
     }
     this.#letGoOfPicture();
-    this.#leave(this.steps.slice(0, -1));
+    this.#leave(this.steps.slice(0, this.#arePagesBesideBooks ? -2 : -1));
   }
 
   /** Leaves every screen with nothing changed. */
@@ -370,6 +409,14 @@ export class CoverChange {
       this.#notices.withdraw(this.#offer);
       this.#offer = undefined;
     }
+  }
+
+  get #arePagesBesideBooks(): boolean {
+    return (
+      this.#booksPlace === "besidePages" &&
+      this.shown?.kind === "pages" &&
+      this.steps.at(-2)?.kind === "books"
+    );
   }
 
   get #isShownBeingSet(): boolean {
