@@ -56,6 +56,12 @@ function covers(page: Page, section: string) {
   return page.getByRole("list", { name: section }).getByRole("link");
 }
 
+async function scrollToCovers(page: Page, section: string): Promise<void> {
+  await page.getByRole("list", { name: section }).evaluate((list) => {
+    list.scrollIntoView({ block: "center" });
+  });
+}
+
 function heldHeightOf(page: Page): Promise<string> {
   return page
     .getByRole("tabpanel")
@@ -1283,7 +1289,9 @@ test.describe(
         await expect(
           page.getByRole("searchbox", { name: "Find a book" }),
         ).toHaveValue("2");
+        await scrollToCovers(page, "Volumes");
         await expect(covers(page, "Volumes")).toHaveCount(1);
+        await expect(covers(page, "Volumes")).toBeInViewport();
       }
     });
 
