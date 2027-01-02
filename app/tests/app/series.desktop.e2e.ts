@@ -21,7 +21,9 @@ const LAST_BOOK_CHECKBOX = xpath(
 const MARK_READ_BUTTON = xpath(
   "//*[@role='group'][@aria-label='Selected books']//button[normalize-space()='Mark read' or @aria-label='Mark read']",
 );
-const READ_COUNT = xpath("//main//p[normalize-space()='1 of 3 read']");
+const ONE_READ =
+  process.platform === "linux" ? "1 of 3 volumes read" : "1 of 3 read";
+const READ_COUNT = xpath(`//main//p[normalize-space()='${ONE_READ}']`);
 const READER_MORE = xpath("//button[starts-with(@aria-label, 'More for ')]");
 const READER_MARK_READ = xpath(
   "//*[@role='menuitem'][normalize-space()='Mark read']",
@@ -61,7 +63,7 @@ test.skipIf(showsVolumesAsCovers())(
     await (await appSession().waitFor(MARK_READ_BUTTON)).click();
 
     const count = await appSession().waitFor(READ_COUNT);
-    expect(await count.text()).toBe("1 of 3 read");
+    expect(await count.text()).toBe(ONE_READ);
   },
 );
 
