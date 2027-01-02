@@ -30,7 +30,7 @@
     type RowsShown,
     shiftDue,
   } from "./row-shift";
-  import type { Seen } from "./row-window";
+  import { outsideOf, type Seen, withThoseBeside } from "./row-window";
   import { scrollAlong } from "./scroll-along";
   import { onceScrollRests } from "./scroll-rest";
   import { scrollerOf } from "./scroller";
@@ -106,6 +106,7 @@
   const MOST_LOOKS_IN_A_FRAME = 4;
   const SAME_SIZE_PX = 0.1;
   const FEWEST_ROWS_CHANGING_AT_ONCE = 2;
+  const ITEMS_BESIDE_FOCUS = 2;
 
   /** How the grid is laid out, the strides being those expected of rows not measured yet. */
   interface Measure {
@@ -185,6 +186,8 @@
     $state.raw();
   let keepingDone: Promise<void> | undefined;
   const focus = new HeldFocus();
+  /** The item with the focus stays drawn, for the keys that scroll and Tab work from it and an item taken away loses them. */
+  let focusedKey: string | undefined = $state();
 
   const knownTotal = $derived(
     total !== undefined && total >= items.length ? total : undefined,
@@ -252,6 +255,70 @@
   const firstDrawn = $derived(drawn.start);
   const endDrawn = $derived(drawn.end);
   const drawnItems = $derived(items.slice(firstDrawn, endDrawn));
+  /** The items around the focused one that the page has scrolled away from, each placed where it belongs beside the run of those drawn, so the run is laid out as if they were gone. */
+  const kept = $derived.by(() => {
+    const index =
+      focusedKey === undefined ? undefined : indexByKey.get(focusedKey);
+    if (index === undefined) {
+      return undefined;
+    }
+    const outside = outsideOf(
+      { start: firstDrawn, end: firstDrawn + drawnItems.length },
+      withThoseBeside(index, {
+        beside: ITEMS_BESIDE_FOCUS,
+        count: items.length,
+      }),
+    );
+    const isAllInRun =
+      outside.before.start === outside.before.end &&
+      outside.after.start === outside.after.end;
+    return isAllInRun ? undefined : outside;
+  });
+  const itemsPlaced = $derived(
+    kept === undefined
+      ? drawnItems
+      : [
+          ...items.slice(kept.before.start, kept.before.end),
+          ...drawnItems,
+          ...items.slice(kept.after.start, kept.after.end),
+        ],
+  );
+
+  function indexPlaced(offset: number): number {
+    if (kept === undefined) {
+      return firstDrawn + offset;
+    }
+    const { before, after } = kept;
+    const inRun = offset - (before.end - before.start);
+    if (inRun < 0) {
+      return before.start + offset;
+    }
+    const past = inRun - drawnItems.length;
+    return past < 0 ? firstDrawn + inRun : after.start + past;
+  }
+
+  /** Where an item kept out of the run stands from the start of the list, which stays the same as the run moves on, or nothing for one in the run. */
+  function keptPlace(
+    index: number,
+  ): { top: number; columns: string } | undefined {
+    if (
+      kept === undefined ||
+      measure === undefined ||
+      (index >= firstDrawn && index < firstDrawn + drawnItems.length)
+    ) {
+      return undefined;
+    }
+    const column = (index % measure.columns) + 1;
+    return {
+      top: placeOf(index, measure).top,
+      columns: `${String(column)} / ${String(column + 1)}`,
+    };
+  }
+
+  /** The elements of the run of items drawn, without those kept beside it for the focus. */
+  function runIn(grid: HTMLUListElement): Element[] {
+    return [...grid.children].filter((item) => !item.hasAttribute("data-kept"));
+  }
 
   const positions = $derived(listedPositions(items));
   const setSize = $derived(
@@ -297,7 +364,7 @@
   /** The rows drawn, told apart by the columns the grid now has, which are not always the ones the rows were chosen for. */
   function readDrawn(grid: HTMLUListElement, scale: number): Reading {
     const columns = columnsOf(grid);
-    const drawnItemElements = [...grid.children];
+    const drawnItemElements = runIn(grid);
     const firsts = drawnItemElements.filter((_, at) => at % columns === 0);
     const firstRow = drawn.start / columns;
     const endsList =
@@ -425,28 +492,40 @@
     stopWaitingToDropLead = isRestingLead(lead)
       ? undefined
       : afterScrolling(() => {
-          if (!isDrawnAhead(document.activeElement)) {
-            lead = LEAD_AT_REST;
-          }
+          lead = LEAD_AT_REST;
         });
   }
 
-  /** Whether an element is in one of the rows that go once the page rests, which would take the focus with them. */
-  function isDrawnAhead(element: Element | null): boolean {
-    const atRest = shownWith(LEAD_AT_REST);
-    if (list === null || element === null || atRest === undefined) {
-      return false;
-    }
-    const offset = [...list.children].findIndex((row) => row.contains(element));
-    const index = drawn.start + offset;
-    return offset !== -1 && (index < atRest.start || index >= atRest.end);
+  function keepFocusedItem({ target }: FocusEvent): void {
+    const offset =
+      list === null || !(target instanceof Node)
+        ? -1
+        : [...list.children].findIndex((item) => item.contains(target));
+    const item = itemsPlaced[offset];
+    focusedKey = item === undefined ? undefined : key(item);
   }
 
-  function dropLeadAsFocusLeaves({ relatedTarget }: FocusEvent): void {
-    if (!(relatedTarget instanceof Element && isDrawnAhead(relatedTarget))) {
-      dropLeadAtRest();
+  /** The focus comes back to its item when the reader comes back to the window, and once the items have moved. */
+  function letFocusedItemGo({ relatedTarget }: FocusEvent): void {
+    const staysInside =
+      relatedTarget instanceof Node && list?.contains(relatedTarget) === true;
+    if (!staysInside && !focus.isNoted && document.hasFocus()) {
+      focusedKey = undefined;
     }
   }
+
+  function giveFocusBack(grid: HTMLUListElement): void {
+    focus.giveBack();
+    if (!grid.contains(document.activeElement)) {
+      focusedKey = undefined;
+    }
+  }
+
+  $effect(() => {
+    if (focusedKey !== undefined && !indexByKey.has(focusedKey)) {
+      focusedKey = undefined;
+    }
+  });
 
   /** Asks for more items as the page moves on past the start of the list, and not before, so a list at rest reads no more than it shows. */
   function askScreensAhead({ top, bottom }: Seen): void {
@@ -575,7 +654,11 @@
   function keepRow(row: HeldRow): Promise<void> {
     const grid = list;
     const scale = grid === null ? undefined : measurableScaleOf(grid);
-    if (grid === null || scale === undefined) {
+    if (grid === null) {
+      return Promise.resolve();
+    }
+    if (scale === undefined) {
+      giveFocusBack(grid);
       return Promise.resolve();
     }
     keeping = { row, scale };
@@ -591,7 +674,7 @@
     let asked: typeof keeping;
     try {
       await tick();
-      focus.giveBack();
+      giveFocusBack(grid);
       do {
         asked = keeping;
         await redrawAroundKept(grid);
@@ -601,7 +684,7 @@
             const index = indexByKey.get(rowKey);
             return index === undefined
               ? undefined
-              : grid.children[index - drawn.start];
+              : runIn(grid)[index - drawn.start];
           },
           redraw: () => redrawAroundKept(grid),
         });
@@ -860,7 +943,7 @@
     if (!grid.isConnected) {
       return undefined;
     }
-    const item = grid.children.item(index - drawn.start);
+    const item = runIn(grid)[index - drawn.start];
     if (!(item instanceof HTMLElement)) {
       return undefined;
     }
@@ -879,7 +962,7 @@
   let lastSettled = 0;
 
   function rowsOf(grid: HTMLUListElement, { items: shownItems }: Drawn) {
-    return [...grid.children].flatMap((element, offset): DrawnRow[] => {
+    return runIn(grid).flatMap((element, offset): DrawnRow[] => {
       const item = shownItems[offset];
       return item === undefined || !(element instanceof HTMLElement)
         ? []
@@ -921,7 +1004,7 @@
     const settled = lastSettled;
     if (held === undefined) {
       await tick();
-      focus.giveBack();
+      giveFocusBack(grid);
     } else {
       await keepRow(held);
       reorder.landed(grid, held);
@@ -1100,7 +1183,8 @@
 <div
   bind:this={frame}
   class="virtual-rows"
-  style:--rows-before={shown === undefined
+  data-keeps={kept === undefined ? undefined : ""}
+  style:--rows-before={shown === undefined || kept !== undefined
     ? undefined
     : `${String(shown.before)}px`}
   style:--rows-size={shown === undefined
@@ -1114,9 +1198,15 @@
     aria-label={label}
     class={["grid", className]}
     {style}
-    onfocusout={dropLeadAsFocusLeaves}
+    style:padding-block-start={shown === undefined || kept === undefined
+      ? undefined
+      : `${String(shown.before)}px`}
+    onfocusin={keepFocusedItem}
+    onfocusout={letFocusedItemGo}
   >
-    {#each drawnItems as item, offset (key(item))}
+    {#each itemsPlaced as item, offset (key(item))}
+      {const index = $derived(indexPlaced(offset))}
+      {const place = $derived(keptPlace(index))}
       <li
         id={listbox === undefined ? undefined : optionId(listbox.id, key(item))}
         role={listbox === undefined ? undefined : "option"}
@@ -1138,10 +1228,15 @@
           : (event) => {
               event.preventDefault();
             }}
-        aria-posinset={positions.at[drawn.start + offset]}
+        aria-posinset={positions.at[index]}
         data-heading={isHeadingItem(item) || undefined}
         aria-setsize={isHeadingItem(item) ? undefined : setSize}
         class={itemClass}
+        data-kept={place === undefined ? undefined : ""}
+        style:inset-block-start={place === undefined
+          ? undefined
+          : `${String(place.top)}px`}
+        style:grid-column={place?.columns}
       >
         {@render cell(item)}
       </li>

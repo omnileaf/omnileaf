@@ -225,3 +225,41 @@ test("looks at many lists by the ones in view, not by all there are", async () =
   expect(measured.mock.calls.length).toBeLessThan(100);
   expect(styled.mock.calls.length).toBeLessThan(20);
 });
+
+/** The rows an action measures, as it does to find the one the reader is looking at. */
+function rowsMeasuredBy(action: () => void): number {
+  const measure = vi.spyOn(HTMLLIElement.prototype, "getBoundingClientRect");
+  action();
+  const { length } = measure.mock.calls;
+  measure.mockRestore();
+  return length;
+}
+
+test("keeps its place through a change with the focus left on a cover kept far from the screen", async () => {
+  const list = fakeList("all", sampleSeries(1000), 500);
+  const { screen, place } = placeOver([list]);
+  screen.scrollTo(0, ROW_PX * 3);
+  await untilLooked();
+  const looked = rowsMeasuredBy(() => {
+    place.hold("view");
+  });
+  const kept = document.createElement("li");
+  kept.dataset.kept = "";
+  kept.style.position = "absolute";
+  const cell = document.createElement("div");
+  cell.dataset.seriesId = sampleId(3);
+  cell.tabIndex = -1;
+  kept.append(cell);
+  list.grid.host.prepend(kept);
+  cell.focus({ preventScroll: true });
+
+  const lookedAgain = rowsMeasuredBy(() => {
+    place.hold("view");
+  });
+
+  expect(document.activeElement).toBe(cell);
+  expect({ looked: looked > 0, lookedAgain }).toEqual({
+    looked: true,
+    lookedAgain: 0,
+  });
+});

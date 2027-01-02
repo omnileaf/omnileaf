@@ -129,6 +129,10 @@ export async function holdRow(
 export class HeldFocus {
   #focused: HTMLElement | undefined;
 
+  get isNoted(): boolean {
+    return this.#focused !== undefined;
+  }
+
   note(list: HTMLElement): void {
     const active = document.activeElement;
     this.#focused =
