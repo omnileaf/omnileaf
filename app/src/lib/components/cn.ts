@@ -257,6 +257,7 @@ export const TOKEN_THEME = {
     "slider-cap",
     "slider-join",
     "small-control",
+    "step-list",
     "tile",
     "toast",
     "toast-action",

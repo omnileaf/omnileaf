@@ -106,13 +106,18 @@
 
   const isOnPlate = $derived(isNative && isOwnCard);
   const wrapsNames = $derived(isOnPlate && textScale.isLarge);
-  const detailLook = $derived(isOnPlate ? PLATE_DETAIL : look.detail);
+  const detailLook = $derived.by(() => {
+    if (isOnPlate) {
+      return PLATE_DETAIL;
+    }
+    return isOwnCard ? `${look.detail} linux:text-small` : look.detail;
+  });
 
   const glyphSize = $derived.by(() => {
     if (platform === "ios") {
       return IOS_ICON_SIZE;
     }
-    return platform === "linux" && !isOwnCard ? LINUX_ICON_SIZE : ICON_SIZE;
+    return platform === "linux" ? LINUX_ICON_SIZE : ICON_SIZE;
   });
 
   const status = $derived.by((): string | undefined => {
@@ -165,7 +170,7 @@
   class={[
     stacksActions && "flex-wrap",
     isOwnCard
-      ? "windows:py-md windows:pe-lg"
+      ? "windows:py-md windows:pe-lg linux:gap-list-row-block linux:py-list-row-block linux:ps-home-card linux:pe-icon-gap"
       : !android.isOn && "linux:py-md linux:ps-xl linux:pe-lg",
     android.isOn && ["flex-wrap gap-y-sm", androidRow],
   ]}
@@ -227,11 +232,11 @@
       : platform === "ios"
         ? "text-accent block-icon-tile inline-icon-tile"
         : [
-            "rounded-control block-icon-tile inline-icon-tile linux:rounded-tile",
+            "rounded-control block-icon-tile inline-icon-tile linux:rounded-tile linux:border linux:border-border",
             folder.kind === "home" ? "bg-accent-soft" : "bg-chip",
             isOwnCard
               ? "windows:bg-transparent"
-              : "linux:border linux:border-border linux:block-entry-tile linux:inline-entry-tile",
+              : "linux:block-entry-tile linux:inline-entry-tile",
           ]}
   >
     {#if folder.kind === "home"}
@@ -243,7 +248,10 @@
 {/snippet}
 
 {#snippet words()}
-  <ItemContent {@attach android.isOn ? countLines : undefined}>
+  <ItemContent
+    {@attach android.isOn ? countLines : undefined}
+    class={isOwnCard ? "linux:gap-2xs" : undefined}
+  >
     <ItemTitle
       class={[look.title, wrapsNames && "wrap-anywhere whitespace-normal"]}
     >
