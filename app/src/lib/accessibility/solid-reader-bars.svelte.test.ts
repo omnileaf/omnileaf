@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import type { Contrast } from "#lib/page/display-modes.ts";
 import { memoryPreferenceStore } from "#lib/preferences/memory-preference-store.ts";
@@ -10,6 +10,10 @@ function drawnAt(contrast: Contrast | undefined): {
 } {
   return { drawn: contrast };
 }
+
+afterEach(() => {
+  delete document.documentElement.dataset.readerBars;
+});
 
 test("leaves the reader's bars see-through until solid bars are chosen", () => {
   const bars = new SolidReaderBars(memoryPreferenceStore(), drawnAt(undefined));
@@ -62,3 +66,34 @@ test.each([undefined, "more"] as const)(
     expect(bars.isOn).toBe(false);
   },
 );
+
+test("marks the document while solid bars are chosen", () => {
+  const store = memoryPreferenceStore();
+  const bars = new SolidReaderBars(store, drawnAt(undefined));
+  const mark = () => document.documentElement.dataset.readerBars;
+
+  bars.choose(true);
+  expect(mark()).toBe("solid");
+
+  bars.choose(false);
+  expect(mark()).toBeUndefined();
+});
+
+test("marks a kept choice straight away", () => {
+  const store = memoryPreferenceStore();
+  new SolidReaderBars(store, drawnAt(undefined)).choose(true);
+  delete document.documentElement.dataset.readerBars;
+
+  new SolidReaderBars(store, drawnAt(undefined)).markDocument();
+
+  expect(document.documentElement.dataset.readerBars).toBe("solid");
+});
+
+test("tells bars turned off apart from bars never chosen", () => {
+  const store = memoryPreferenceStore();
+  expect(store.getItem("omnileaf.solidReaderBars")).toBeNull();
+
+  new SolidReaderBars(store, drawnAt(undefined)).choose(false);
+
+  expect(store.getItem("omnileaf.solidReaderBars")).toBe("off");
+});

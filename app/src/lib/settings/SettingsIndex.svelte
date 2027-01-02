@@ -14,7 +14,7 @@
   import { cn } from "#lib/components/cn.ts";
   import { ITEM_LOOKS, ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
   import ComingSoon from "#lib/reader/ComingSoon.svelte";
@@ -44,6 +44,7 @@
     orange: "ios:bg-ios-chip-orange",
   } satisfies Record<SectionChip, string>;
   const platform = currentPlatform();
+  const isTouch = !isPointer(platform);
   const headingId = $props.id();
   const android = androidListLook();
   const offersBackups = new OffersBackups();
@@ -80,7 +81,7 @@
           : `${headingId}-${String(index)}`}
         class={android.isOn ? FLUSH_LIST : [TODAYS_LIST, GROUP_PLATE]}
       >
-        {#each sectionsShown(group.sections, android.isOn, offersBackups.isOn) as section (section.route)}
+        {#each sectionsShown(group.sections, isTouch, offersBackups.isOn) as section (section.route)}
           {const summary = $derived(summaries[section.route])}
           <li
             class="relative ios:not-last:after:absolute ios:not-last:after:inset-s-ios-separator ios:not-last:after:inset-e-none ios:not-last:after:inset-be-none ios:not-last:after:border-be ios:not-last:after:border-ios-separator"

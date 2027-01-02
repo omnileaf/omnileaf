@@ -84,3 +84,15 @@ test("keeps no choice that matches the phone's Bold text", () => {
   expect(choice.isBold).toBe(false);
   expect(new BoldTextChoice(store).isBold).toBe(false);
 });
+
+test("keeps plain text chosen before the system's Bold text is known", () => {
+  const store = memoryPreferenceStore();
+  const first = new BoldTextChoice(store);
+  first.choose(true);
+  first.choose(false);
+  const next = new BoldTextChoice(store);
+
+  next.followSystem(true);
+
+  expect(next.isBold).toBe(false);
+});

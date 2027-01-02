@@ -75,9 +75,9 @@ test("lists every section in the order the Settings nav draws them", () => {
   ]);
 });
 
-test("shows Accessibility only where settings draws Android lists, and Backups only on an Android phone", () => {
-  const routesOf = (drawsAndroidLists: boolean, isAndroidPhone: boolean) =>
-    sectionsShown(SETTINGS_SECTIONS, drawsAndroidLists, isAndroidPhone).map(
+test("shows Accessibility only on phones and tablets, and Backups only on an Android phone", () => {
+  const routesOf = (isTouch: boolean, isAndroidPhone: boolean) =>
+    sectionsShown(SETTINGS_SECTIONS, isTouch, isAndroidPhone).map(
       ({ route }) => route,
     );
 

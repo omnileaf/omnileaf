@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
+import { isPointer } from "../../src/lib/page/platform.ts";
 import { SETTINGS_SECTIONS } from "../../src/lib/settings/sections.ts";
 import { hasWhatsNew } from "../../src/lib/whats-new/about-row.ts";
 import { ROUTE_PROJECTS } from "../visual/routes/route-projects.ts";
@@ -101,14 +102,16 @@ test("draws every baseline on at least one platform", () => {
   expect(unshot).toEqual([]);
 });
 
-test("draws a settings section the app lists only on Android only on Android", () => {
-  const androidOnly = SETTINGS_SECTIONS.filter(
-    ({ isAndroidOnly }) => isAndroidOnly === true,
+test("draws a settings section the app lists only on phones and tablets only there", () => {
+  const touchOnly = SETTINGS_SECTIONS.filter(
+    ({ isTouchOnly }) => isTouchOnly === true,
   ).flatMap(({ route }) => shotsUnder(route));
 
-  expect(androidOnly).not.toEqual([]);
-  for (const shot of androidOnly) {
-    expect(drawnOn(shot), shot.baseline).toEqual(["android"]);
+  expect(touchOnly).not.toEqual([]);
+  for (const shot of touchOnly) {
+    expect(drawnOn(shot), shot.baseline).toEqual(
+      ROUTE_PLATFORMS.filter((platform) => !isPointer(platform)),
+    );
   }
 });
 

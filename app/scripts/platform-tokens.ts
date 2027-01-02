@@ -90,6 +90,7 @@ const MODE_ATTRIBUTE = {
   "contrast-high": '[data-contrast="high"]',
   "contrast-more": '[data-contrast="more"]',
   "transparency-reduced": '[data-transparency="reduced"]',
+  "reader-bars-solid": '[data-reader-bars="solid"]',
   "colours-wallpaper": '[data-colours="wallpaper"]',
   "tap-targets-larger": '[data-tap-targets="larger"]',
   "text-size-larger": '[data-text-size="larger"]',

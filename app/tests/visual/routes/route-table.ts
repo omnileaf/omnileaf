@@ -180,8 +180,8 @@ export const SHOT_ROUTES = [
     route: "/(app)/settings/accessibility",
     heading: "Accessibility",
     shownOn: {
-      platforms: ["android"],
-      reason: "accessibility settings are offered on Android only",
+      platforms: ["android", "ios"],
+      reason: "accessibility settings are offered on phones and tablets only",
     },
   },
   {

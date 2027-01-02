@@ -3957,6 +3957,12 @@
   initial-value: 1;
 }
 
+@property --text-scale {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
 @property --scrolled-to {
   syntax: "<number>";
   inherits: false;
@@ -4046,6 +4052,8 @@
   }
 
   :root {
+    --ios-weight-medium: 510;
+    --ios-weight-semibold: 590;
     --text-scale: 1;
     --shown-text-scale: calc(var(--text-scale) * var(--system-font-scale, 1));
     --widest-rail: calc(20vw + var(--spacing-safe-start));
@@ -4062,6 +4070,13 @@
     touch-action: pan-x pan-y;
     -webkit-user-select: none;
     user-select: none;
+  }
+
+  :root:where([data-platform="ios"]) {
+    --text-scale: min(
+      2,
+      var(--system-text-scale, 1) * var(--native-scale-text)
+    );
   }
 
   :root[data-pinch-zoom] {
@@ -4252,8 +4267,8 @@
   }
 }
 
-:root[data-platform="android"][data-tap-targets="larger"],
-:root[data-platform="android"][data-tap-targets="larger"] [data-theme] {
+:root[data-tap-targets="larger"],
+:root[data-tap-targets="larger"] [data-theme] {
   --spacing-touch-target: var(--native-spacing-target);
 }
 
@@ -4274,6 +4289,16 @@
   }
 }
 
+:root[data-platform="ios"][data-bold-text] {
+  --ios-weight-medium: 700;
+  --ios-weight-semibold: 800;
+  --font-weight-regular: 600;
+  --font-weight-medium: 700;
+  --font-weight-semibold: 800;
+  --font-weight-bold: 900;
+  --font-weight-extrabold: 900;
+}
+
 :root[data-platform="android"][data-bold-text] {
   --font-weight-regular: 700;
   --font-weight-medium: 800;
@@ -4282,7 +4307,7 @@
   --font-weight-extrabold: 900;
 }
 
-:root[data-platform="android"][data-bold-text] body {
+:root[data-bold-text] body {
   font-weight: var(--font-weight-regular);
 }
 
