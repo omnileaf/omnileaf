@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import type { Placing } from "./cover-placing.ts";
 import { CoverTouch, type PlacedPart } from "./cover-touch.ts";
 
 const SIZE = { width: 2000, height: 3000 };
@@ -101,25 +102,30 @@ test("a picture still on its way takes no touch", () => {
   expect(touch.press(1, { x: 0.5, y: 0.5 })).toBe(false);
 });
 
-test("a finger lifted while the picture is held still is let go, and moves nothing by it", () => {
-  const now: { placed: PlacedPart | undefined } = {
-    placed: { size: SIZE, placing: HALF },
-  };
-  const touch = new CoverTouch(
-    () => now.placed,
-    (placing) => {
-      now.placed = { size: SIZE, placing };
-    },
-  );
-  touch.press(1, { x: 0.9, y: 0.5 });
-  now.placed = undefined;
-  touch.lift(1);
-  const whileHeld = now.placed;
-  now.placed = { size: SIZE, placing: HALF };
+test.each([
+  { goes: "lifted", letGo: "lift" },
+  { goes: "taken over by the system", letGo: "cancel" },
+] as const)(
+  "a finger $goes while the picture is held still is let go, and moves nothing by it",
+  ({ letGo }) => {
+    let placing: Placing = HALF;
+    let isHeld = false;
+    const touch = new CoverTouch(
+      () => (isHeld ? undefined : { size: SIZE, placing }),
+      (to) => {
+        placing = isHeld ? placing : to;
+      },
+    );
+    touch.press(1, { x: 0.9, y: 0.5 });
+    isHeld = true;
+    touch[letGo](1);
+    isHeld = false;
+    const afterwards = placing;
 
-  touch.press(2, { x: 0.5, y: 0.5 });
-  touch.move(2, { x: 0.75, y: 0.375 }, FRAME);
+    touch.press(2, { x: 0.5, y: 0.5 });
+    touch.move(2, { x: 0.75, y: 0.375 }, FRAME);
 
-  expect(whileHeld).toBeUndefined();
-  expect(now.placed.placing).toEqual({ left: 250, top: 875, width: 1000 });
-});
+    expect(afterwards).toEqual(HALF);
+    expect(placing).toEqual({ left: 250, top: 875, width: 1000 });
+  },
+);

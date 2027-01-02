@@ -52,10 +52,10 @@ afterEach(() => {
   clearMocks();
 });
 
-function editing(title: string): DetailsBeingEdited {
-  const opened = draftOf(DETAILS);
+function editing(title: string, details = DETAILS): DetailsBeingEdited {
+  const opened = draftOf(details);
   return {
-    details: DETAILS,
+    details,
     editor: 1 as DetailsBeingEdited["editor"],
     saving: false,
     countsAgeRatings: true,
@@ -129,8 +129,11 @@ const PLACED: PlacedCover = {
   placing: { left: 0, top: 0, width: 800 },
 };
 
-function withCover(cover: DetailsBeingEdited["draft"]["cover"]) {
-  const details = editing("The Harbour Gate");
+function withCover(
+  cover: DetailsBeingEdited["draft"]["cover"],
+  read = DETAILS,
+) {
+  const details = editing("The Harbour Gate", read);
   details.draft = { ...details.draft, cover };
   return details;
 }
@@ -186,8 +189,9 @@ test("says that the book of a placed page isn't connected, and keeps the cover p
 function savedWithCoverWhileTyping(
   cover: DetailsBeingEdited["draft"]["cover"],
   meanwhile: Partial<DetailsBeingEdited["draft"]> = {},
+  read = DETAILS,
 ) {
-  const details = withCover(cover);
+  const details = withCover(cover, read);
   save.mockImplementationOnce(() => {
     details.draft = {
       ...details.draft,
@@ -232,6 +236,22 @@ test("asks for the original cover when a placed one was left while it was being 
   expect(save.mock.calls[1]).toMatchObject([
     { submission: { cover: { kind: "original" } } },
   ]);
+});
+
+test("leaves the cover it kept when one placed over a chosen one was left meanwhile", async () => {
+  save.mockReturnValue(null);
+  const details = savedWithCoverWhileTyping(
+    PLACED,
+    { cover: undefined },
+    { ...DETAILS, hasChosenCover: true },
+  );
+  await saveDetails(SERIES, details, new Notices());
+  const left = details.draft.cover;
+
+  await saveDetails(SERIES, details, new Notices());
+
+  expect(left).toEqual(PLACED);
+  expect(save.mock.calls[1]).toMatchObject([{ submission: { cover: null } }]);
 });
 
 test.each([

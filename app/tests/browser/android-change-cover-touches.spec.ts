@@ -110,6 +110,31 @@ test.describe(
       await expect(page).toHaveURL(new RegExp(`/series/${COVER_SERIES}$`, "u"));
     });
 
+    test("has nothing to touch on the cover screen as it goes", async ({
+      context,
+    }) => {
+      const { page, covers } = await openCoverPhone(context);
+      const placer = await placePage(page, 3);
+      const setCover = placer.getByRole("button", { name: "Set cover" });
+      const at = await middleOf(setCover);
+      const isOnCoverScreen = () =>
+        page.evaluate(
+          ({ x, y }) =>
+            document.elementFromPoint(x, y)?.closest("[data-cover-step]") !=
+            null,
+          at,
+        );
+      const whileOpen = await isOnCoverScreen();
+      await slowDown(page);
+
+      await setCover.tap();
+      await expect.poll(() => covers.length).toBe(1);
+      await expect(placer).toHaveAttribute("data-state", "closed");
+
+      await expect(placer).toBeAttached();
+      expect([whileOpen, await isOnCoverScreen()]).toEqual([true, false]);
+    });
+
     test("closes the sheet with Back while an earlier cover is unanswered", async ({
       context,
     }) => {
