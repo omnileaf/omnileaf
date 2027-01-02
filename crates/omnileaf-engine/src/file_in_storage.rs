@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Weak},
 };
 
-use omnileaf_formats::{Book, FormatError, Limits, Storage, open_book_in};
+use omnileaf_formats::{Book, FormatError, Limits, Storage, StoredFile, open_book_in};
 use omnileaf_sync_proto::{BookId, Fingerprint};
 
 use crate::{
@@ -88,17 +88,29 @@ impl FileInStorage {
         Ok(is_the_book(&mut book, expected)?.then_some(book))
     }
 
-    /// The size and date the file of an opened book has now, or nothing when its storage doesn't tell its date.
-    pub(crate) fn stamp_of(&self, book: &Book) -> Result<Option<FileStamp>, FormatError> {
-        let now = self
-            .storage
-            .details_now(&self.path)
-            .and_then(|now| now.map_or_else(|| self.storage.details(&self.path), Ok))
-            .map_err(|source| FormatError::Read {
-                path: self.path.clone(),
-                source,
-            })?;
-        Ok(FileStamp::of(now, || Ok(page_bytes(book))).ok())
+    /// Whether the file of an opened book still has the size and date a scan found, or its size alone where only opening it would tell its date, which for a copy is when it was copied.
+    pub(crate) fn is_as_scanned(
+        &self,
+        book: &Book,
+        scanned: FileStamp,
+    ) -> Result<bool, FormatError> {
+        let unread = |source| FormatError::Read {
+            path: self.path.clone(),
+            source,
+        };
+        let now = match self.storage.details_now(&self.path).map_err(unread)? {
+            Some(now) => now,
+            None if self.storage.tells_details(&self.path) => {
+                self.storage.details(&self.path).map_err(unread)?
+            }
+            None => {
+                let size = book.file().map(StoredFile::size).transpose();
+                return Ok(size
+                    .map_err(unread)?
+                    .is_none_or(|size| size == scanned.size_bytes));
+            }
+        };
+        Ok(FileStamp::of(now, || Ok(page_bytes(book))).is_ok_and(|now| now == scanned))
     }
 }
 
@@ -122,7 +134,7 @@ mod tests {
     use std::{fs, path::Path, time::SystemTime};
 
     use omnileaf_formats::{
-        Details, Entry, LocalStorage, ServedFile, StoredFile, fingerprint_book, pages_digest,
+        Details, Entry, LocalStorage, ServedFile, fingerprint_book, pages_digest,
     };
     use omnileaf_testkit::{Compression, ScratchFolder, colliding_books};
 

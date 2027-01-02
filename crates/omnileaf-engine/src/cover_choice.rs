@@ -388,7 +388,7 @@ fn open_scanned(file: &FileInStorage, scanned: ScannedFile) -> Result<Book, Seri
             return Ok(None);
         };
         let is_unchanged = match scanned.stamp {
-            Some(_) => file.stamp_of(&book)? == scanned.stamp,
+            Some(stamp) => file.is_as_scanned(&book, stamp)?,
             None => true,
         };
         Ok(is_unchanged.then_some(book))

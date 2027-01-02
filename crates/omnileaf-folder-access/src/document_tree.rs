@@ -507,6 +507,9 @@ fn is_one_name(name: &str) -> bool {
 mod refused_scan_tests;
 
 #[cfg(test)]
+mod cover_page_tests;
+
+#[cfg(test)]
 mod tests {
     use std::{
         fs,
@@ -777,7 +780,7 @@ mod tests {
         }
     }
 
-    fn streamed(mut file: File) -> File {
+    pub(super) fn streamed(mut file: File) -> File {
         let (reader, mut writer) = io::pipe().unwrap();
         thread::spawn(move || {
             let mut bytes = Vec::new();
