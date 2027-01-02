@@ -12,6 +12,7 @@ import {
   expect,
   FAKE_APP_VERSION,
   framesPassed,
+  settle,
   test,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
@@ -115,6 +116,7 @@ test.describe(
       page,
     }) => {
       await page.goto("/");
+      await settle(whatsNew(page));
       await whatsNew(page).getByRole("button", { name: "Got it" }).click();
       await expect(whatsNew(page)).toHaveCount(0);
 
@@ -144,6 +146,7 @@ test.describe(
     }) => {
       await page.goto("/");
 
+      await settle(whatsNew(page));
       await whatsNew(page)
         .getByRole("button", { name: "See all changes" })
         .click();

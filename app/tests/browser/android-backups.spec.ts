@@ -828,6 +828,7 @@ test.describe(
       }) => {
         await backups(page);
         await page.getByRole("button", { name: "Save a copy…" }).tap();
+        await settle(page.getByRole("dialog", { name: "Save a copy" }));
         await page.getByRole("button", { name: "Save…" }).tap();
         const retry = page.getByRole("button", { name: "Try again" });
         await expect(retry).toBeVisible();
@@ -897,6 +898,7 @@ test.describe(
         await backups(page);
         await page.getByRole("button", { name: "Save a copy…" }).tap();
         const sheet = page.getByRole("dialog", { name: "Save a copy" });
+        await settle(sheet);
 
         await sheet.getByRole("button", { name: "Save…" }).tap();
 
@@ -969,6 +971,7 @@ test.describe(
         await backups(page);
         await page.getByRole("button", { name: "Save a copy…" }).tap();
         const sheet = page.getByRole("dialog", { name: "Save a copy" });
+        await settle(sheet);
         await sheet.getByRole("button", { name: "Save…" }).tap();
         await expect(
           sheet.getByRole("button", { name: "Saving…" }),
@@ -1869,6 +1872,7 @@ test.describe(
         await expect(sheet).toContainText(
           "Omnileaf lost track of the backups folder.",
         );
+        await settle(sheet);
         await sheet
           .getByRole("button", { name: "Choose the folder again" })
           .tap();
@@ -1956,6 +1960,7 @@ test.describe(
         await expect(sheet).toContainText(
           `Omnileaf can’t save to ${CHOSEN_FOLDER}.`,
         );
+        await settle(sheet);
 
         await sheet
           .getByRole("button", { name: "Choose the folder again" })

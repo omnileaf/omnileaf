@@ -5,6 +5,7 @@ import {
   accessibilityViolations,
   boxOf,
   expect,
+  settle,
   sidewaysOverflow,
   test,
 } from "./fixtures.ts";
@@ -178,9 +179,13 @@ for (const tablet of TABLETS) {
         await expect(choices).toBeInViewport({ ratio: 1 });
         const { x, width } = await boxOf(choices);
         expect(x + width / 2).toBeCloseTo(tablet.width / 2, 0);
-        await choices
-          .getByRole("radio", { name: "Unread", exact: true })
-          .click();
+        const unread = choices.getByRole("radio", {
+          name: "Unread",
+          exact: true,
+        });
+        await settle(choices);
+        await unread.click();
+        await expect(unread).toBeChecked();
         await page.keyboard.press("Escape");
 
         await expect(choices).toBeHidden();

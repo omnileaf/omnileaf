@@ -10,6 +10,7 @@ import {
   test,
   tokenColour,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import { CommandFailure, emitFakeEvent } from "./fake-backend.ts";
 import { pressControl, readerBook, servePages } from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
@@ -379,6 +380,7 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
     await page
       .getByRole("button", { name: `More for ${shelf.titleOf(READING)}` })
       .click();
+    await panelAtRest(page);
     await page
       .getByRole("dialog")
       .getByRole("button", { name: action, exact: true })
@@ -465,6 +467,7 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
     shelf.readTo(READING, PAGES);
     await openBook(page, READING, PAGES);
     await pressControl(page.getByRole("button", { name: /^More for / }));
+    await panelAtRest(page);
     await page
       .getByRole("dialog")
       .getByRole("menuitem", { name: "Mark read", exact: true })
@@ -499,6 +502,7 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
     await page
       .getByRole("button", { name: `More for ${shelf.titleOf(READING)}` })
       .click();
+    await panelAtRest(page);
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "Select", exact: true })

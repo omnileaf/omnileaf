@@ -7,6 +7,7 @@ import {
   boxOf,
   EXPANDED_MIN_WIDTH,
   expect,
+  settle,
   sidewaysOverflow,
   test,
   tokenColour,
@@ -697,7 +698,10 @@ test.describe(
 
       await page.getByRole("button", { name: "Sort and filter" }).click();
       const sheet = page.getByRole("dialog", { name: "Sort and filter" });
-      await sheet.getByRole("radio", { name: "Unread", exact: true }).click();
+      const unread = sheet.getByRole("radio", { name: "Unread", exact: true });
+      await settle(sheet);
+      await unread.click();
+      await expect(unread).toBeChecked();
       await page.keyboard.press("Escape");
 
       await expect(sheet).toBeHidden();
@@ -1096,7 +1100,10 @@ test.describe(
     async function showOnly(page: Page, shown: string): Promise<void> {
       await page.getByRole("button", { name: "Sort and filter" }).click();
       const sheet = page.getByRole("dialog", { name: "Sort and filter" });
-      await sheet.getByRole("radio", { name: shown, exact: true }).click();
+      const choice = sheet.getByRole("radio", { name: shown, exact: true });
+      await settle(sheet);
+      await choice.click();
+      await expect(choice).toBeChecked();
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
     }

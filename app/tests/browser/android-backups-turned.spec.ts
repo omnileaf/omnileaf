@@ -181,13 +181,14 @@ async function askForThePassword(
 ): Promise<void> {
   await button(page, "Restore…").tap();
   await held.finish("chooseBackup");
+  await settle(passwordDialog(page));
   await passwordDialog(page).getByLabel("Password").fill(PASSWORD);
 }
 
 async function preview(page: Page, held: HeldBackupWork): Promise<void> {
   await askForThePassword(page, held);
   await button(passwordDialog(page), "Open").tap();
-  await expect(previewDialog(page)).toBeVisible();
+  await settle(previewDialog(page));
 }
 
 async function expectRestoredOnce(page: Page): Promise<void> {
@@ -247,6 +248,7 @@ const OPENED: readonly Opened[] = [
     open: async (page) => {
       await button(page, "Save a copy…").tap();
       const sheet = copySheet(page);
+      await settle(sheet);
       await sheet.getByLabel("Password (optional)").fill(PASSWORD);
       await button(sheet, "Show the password").tap();
       await sheet.getByLabel("Confirm password").fill(PASSWORD);
@@ -274,6 +276,7 @@ const OPENED: readonly Opened[] = [
     name: "a copy being saved",
     open: async (page, held) => {
       await button(page, "Save a copy…").tap();
+      await settle(copySheet(page));
       await button(copySheet(page), "Save…").tap();
       await held.asked("saveBackupCopy");
     },

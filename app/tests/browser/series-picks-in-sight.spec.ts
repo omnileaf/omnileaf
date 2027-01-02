@@ -9,6 +9,7 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   chapters,
   SectionShelf,
@@ -364,7 +365,10 @@ test.describe("picked covers", { tag: "@native" }, () => {
   async function showOnly(page: Page, name: "All" | "Unread"): Promise<void> {
     await page.getByRole("button", { name: "Sort and filter" }).click();
     const sheet = page.getByRole("dialog", { name: "Sort and filter" });
-    await sheet.getByRole("radio", { name, exact: true }).click();
+    const choice = sheet.getByRole("radio", { name, exact: true });
+    await panelAtRest(page);
+    await choice.click();
+    await expect(choice).toBeChecked();
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
   }

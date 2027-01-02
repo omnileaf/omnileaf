@@ -4,6 +4,7 @@ import {
   accessibilityViolations,
   DEFAULT_BACKEND,
   expect,
+  settle,
   test,
 } from "./fixtures.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
@@ -72,7 +73,7 @@ async function openSheetOf(page: Page, index: number): Promise<Locator> {
     .getByRole("button", { name: `More for ${shelf.titleOf(index)}` })
     .click();
   const sheet = page.getByRole("dialog", { name: shelf.titleOf(index) });
-  await expect(sheet).toBeVisible();
+  await settle(sheet);
   return sheet;
 }
 

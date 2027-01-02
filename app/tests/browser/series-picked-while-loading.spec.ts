@@ -6,6 +6,7 @@ import {
   expect,
   framesPassed,
   selectByLongPress,
+  settle,
   test,
 } from "./fixtures.ts";
 import { followInApp } from "./follow-in-app.ts";
@@ -188,7 +189,10 @@ function volumeTwo(): string[] {
 async function showOnly(page: Page, name: "All" | "Unread"): Promise<void> {
   await page.getByRole("button", { name: "Sort and filter" }).click();
   const sheet = page.getByRole("dialog", { name: "Sort and filter" });
-  await sheet.getByRole("radio", { name, exact: true }).click();
+  const choice = sheet.getByRole("radio", { name, exact: true });
+  await settle(sheet);
+  await choice.click();
+  await expect(choice).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
 }
