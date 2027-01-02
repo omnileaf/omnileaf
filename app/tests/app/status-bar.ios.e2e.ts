@@ -1,6 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-
 import {
   afterAll,
   beforeAll,
@@ -17,8 +14,6 @@ import {
   openLibrarySettings,
   useAppSession,
 } from "./app-session.ts";
-import { capability } from "./app-under-test.ts";
-import { runExplained } from "./explained-command.ts";
 import {
   cancelPicker,
   closePickerLeftBy,
@@ -26,6 +21,7 @@ import {
   RECENT_TAB,
   warmUpFilesPicker,
 } from "./files-picker.ts";
+import { screenshotOnSimulator } from "./ios-screenshot.ts";
 import { segmentedOption } from "./segmented-control.ts";
 import { isMiddleOfScreenDark, readStatusBar } from "./status-bar.ts";
 import { xpath } from "./webdriver.ts";
@@ -37,11 +33,7 @@ const THEMES = [
 ] as const;
 const READABLE_CONTRAST = 0.5;
 const SCREEN_SETTLE_MS = 10_000;
-const SIMCTL_TIMEOUT_MS = 30_000;
 const PICKER_TEST_TIMEOUT_MS = 120_000;
-const SCREENSHOT = fileURLToPath(
-  new URL("../../test-results/status-bar.bmp", import.meta.url),
-);
 
 const SETTINGS_LINK = mainNavigationLink("Settings");
 const APPEARANCE_LINK = xpath(
@@ -58,29 +50,13 @@ async function chooseTheme(label: string): Promise<void> {
   await (await appSession().waitFor(segmentedOption("//main", label))).click();
 }
 
-async function screenshot(): Promise<Buffer> {
-  await runExplained(
-    "xcrun",
-    [
-      "simctl",
-      "io",
-      capability("appium:udid"),
-      "screenshot",
-      "--type=bmp",
-      SCREENSHOT,
-    ],
-    { timeout: SIMCTL_TIMEOUT_MS },
-  );
-  return readFile(SCREENSHOT);
-}
-
 async function settledScreenshot(
   isSettled: (shot: Buffer) => boolean,
 ): Promise<Buffer> {
   const deadline = performance.now() + SCREEN_SETTLE_MS;
-  let shot = await screenshot();
+  let shot = await screenshotOnSimulator();
   while (!isSettled(shot) && performance.now() < deadline) {
-    shot = await screenshot();
+    shot = await screenshotOnSimulator();
   }
   return shot;
 }
