@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -48,6 +48,7 @@ afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.documentElement.style.removeProperty("--text-scale");
+  window.scrollTo(0, 0);
   document.body.replaceChildren();
 });
 
@@ -212,6 +213,7 @@ async function linuxTable(
   given: {
     readonly justRead?: BookId;
     readonly books?: readonly SeriesBook[];
+    readonly selection?: Selection<BookId>;
   } = {},
   textScale = 1,
 ) {
@@ -235,6 +237,16 @@ async function linuxTable(
       onMark: () => undefined,
       ...given,
     },
+  });
+}
+
+function twoFrames(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        resolve();
+      });
+    });
   });
 }
 
@@ -276,6 +288,118 @@ test("gives Linux's table a header for every column, the tick 8px in from its ro
       (tick?.getBoundingClientRect().left ?? 0),
   ).toBe(8);
 });
+
+const LINUX_ROW_HEIGHT = 52;
+
+function manyBooks(count: number): SeriesBook[] {
+  return Array.from({ length: count }, (_, index) => bookNumbered(index + 1));
+}
+
+function rowsShown(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>("tbody tr[data-book-id]")];
+}
+
+async function scrollToRow(row: number): Promise<void> {
+  window.scrollTo(0, row * LINUX_ROW_HEIGHT);
+  await twoFrames();
+}
+
+test("changes Linux's rows three at a time while scrolled a row at a time", async () => {
+  const ROWS_SCROLLED = 12;
+  await linuxTable({ books: manyBooks(200) });
+  const shownAt: string[] = [];
+
+  for (let scrolled = 0; scrolled <= ROWS_SCROLLED; scrolled += 1) {
+    await scrollToRow(40 + scrolled);
+    shownAt.push(rowsShown()[0]?.dataset["bookId"] ?? "");
+  }
+
+  expect(new Set(shownAt).size - 1).toBe(ROWS_SCROLLED / 3);
+});
+
+test("keeps each book's place, stripe and rule on Linux while the rows around it change", async () => {
+  await linuxTable({ books: manyBooks(200) });
+
+  for (let scrolled = 0; scrolled <= 6; scrolled += 1) {
+    await scrollToRow(40 + scrolled);
+    const shown = rowsShown().map((row) => {
+      const place = Number(row.dataset["bookId"]?.slice(-3)) + 1;
+      return {
+        place: row.ariaRowIndex === String(place),
+        stripe: row.dataset["stripe"] === String(place % 2 === 0),
+        rule: getComputedStyle(row).borderBlockEndWidth,
+      };
+    });
+
+    expect(shown.length).toBeGreaterThan(10);
+    expect(shown).toEqual(
+      shown.map(() => ({ place: true, stripe: true, rule: "1px" })),
+    );
+  }
+});
+
+for (const count of [198, 199, 200]) {
+  test(`ends a Linux list of ${String(count)} books at its last one, with no rule under it`, async () => {
+    await linuxTable({ books: manyBooks(count) });
+    await scrollToRow(count);
+
+    const [beforeLast, last] = rowsShown().slice(-2);
+    if (beforeLast === undefined || last === undefined) {
+      throw new Error("the table drew no last rows");
+    }
+
+    expect(last.ariaRowIndex).toBe(String(count + 1));
+    expect(last.nextElementSibling).toBeNull();
+    expect([
+      getComputedStyle(beforeLast).borderBlockEndWidth,
+      getComputedStyle(last).borderBlockEndWidth,
+    ]).toEqual(["1px", "0px"]);
+  });
+}
+
+test("picks every book between two with Shift on Linux, also once the first is scrolled away", async () => {
+  const books = manyBooks(200);
+  const selection = new Selection<BookId>();
+  await linuxTable({ books, selection });
+  const tick = (title: string) =>
+    page.getByRole("checkbox", { name: new RegExp(`${title}$`) });
+
+  await tick("Volume 2").click();
+  await scrollToRow(40);
+  expect(tick("Volume 2").elements()).toHaveLength(0);
+  await tick("Volume 45").click({ modifiers: ["Shift"] });
+
+  expect(selection.picked).toEqual(books.slice(1, 45).map(({ id }) => id));
+});
+
+for (const { way, keys, step, edge } of [
+  { way: "down", keys: "{Tab}", step: 1, edge: -1 },
+  { way: "up", keys: "{Shift>}{Tab}{/Shift}", step: -1, edge: 0 },
+]) {
+  test(`goes ${way} from row to row with the keyboard on Linux, past the rows first drawn`, async () => {
+    const ROWS_PASSED = 7;
+    await linuxTable({ books: manyBooks(200) });
+    await scrollToRow(40);
+    const focusedRow = () =>
+      Number(document.activeElement?.closest("tr")?.ariaRowIndex);
+    const edgeRow = rowsShown().at(edge);
+    const first = Number(edgeRow?.ariaRowIndex);
+    edgeRow?.querySelector<HTMLElement>("[role=checkbox]")?.focus();
+    const passed = [focusedRow()];
+
+    while (passed.length < ROWS_PASSED) {
+      await userEvent.keyboard(keys);
+      await twoFrames();
+      if (focusedRow() !== passed.at(-1)) {
+        passed.push(focusedRow());
+      }
+    }
+
+    expect(passed).toEqual(
+      Array.from({ length: ROWS_PASSED }, (_, index) => first + index * step),
+    );
+  });
+}
 
 test("marks the book just read on Linux until the page is left", async () => {
   const [first, second] = BOOKS;

@@ -51,6 +51,7 @@ async function renderTable(
     isComplete?: boolean;
     onNearEnd?: () => void;
     row?: typeof row;
+    rowsTogether?: number;
     baseElement?: HTMLElement;
   } = {},
 ) {
@@ -65,6 +66,9 @@ async function renderTable(
       ...(options.onNearEnd === undefined
         ? {}
         : { onNearEnd: options.onNearEnd }),
+      ...(options.rowsTogether === undefined
+        ? {}
+        : { rowsTogether: options.rowsTogether }),
       head,
       row: options.row ?? row,
     },
@@ -124,6 +128,25 @@ test("lays out the rows scrolled to", async () => {
   const names = bodyRows(table).map((tableRow) => tableRow.textContent);
   expect(names).toContain("Sample 5001");
   expect(names).not.toContain("Sample 1");
+});
+
+test("swaps its rows a group at a time while scrolled a row at a time", async () => {
+  const ROWS_SCROLLED = 12;
+  const table = await renderTable(TEN_THOUSAND, {
+    row: fixedRow,
+    rowsTogether: 3,
+  });
+  await nextFrame();
+  const starts: string[] = [];
+
+  for (let scrolled = 0; scrolled <= ROWS_SCROLLED; scrolled += 1) {
+    window.scrollTo(0, (100 + scrolled) * ROW_HEIGHT);
+    await nextFrame();
+    await nextFrame();
+    starts.push(bodyRows(table)[0]?.textContent ?? "");
+  }
+
+  expect(new Set(starts).size - 1).toBe(ROWS_SCROLLED / 3);
 });
 
 test("gives each row its place in the whole table, counting the heading row", async () => {

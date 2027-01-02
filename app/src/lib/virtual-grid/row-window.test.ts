@@ -85,3 +85,44 @@ test("lays out nothing for an empty grid", () => {
 
   expect(window).toEqual({ firstRow: 0, rows: 0, start: 0, end: 0 });
 });
+
+const TWENTY_ROWS: GridShape = { count: 20, columns: 1, rowStride: ROW_STRIDE };
+const THREE_TOGETHER = 3;
+
+function rowsAt(top: number): { start: number; end: number } {
+  const { start, end } = rowWindow(
+    TWENTY_ROWS,
+    { top, bottom: top + 250 },
+    1,
+    THREE_TOGETHER,
+  );
+  return { start, end };
+}
+
+test("keeps the same rows until a whole group has come or gone", () => {
+  const scrolled = [400, 450, 499, 500, 550].map(rowsAt);
+
+  expect(scrolled).toEqual(scrolled.map(() => ({ start: 3, end: 9 })));
+});
+
+test("swaps a whole group of rows at once", () => {
+  expect(rowsAt(700)).toEqual({ start: 6, end: 12 });
+});
+
+for (const count of [19, 20]) {
+  test(`ends at the last of ${String(count)} rows, though its group isn't full`, () => {
+    const window = rowWindow(
+      { ...TWENTY_ROWS, count },
+      { top: (count - 3) * ROW_STRIDE, bottom: count * ROW_STRIDE },
+      1,
+      THREE_TOGETHER,
+    );
+
+    expect(window).toEqual({
+      firstRow: 15,
+      rows: count,
+      start: 15,
+      end: count,
+    });
+  });
+}

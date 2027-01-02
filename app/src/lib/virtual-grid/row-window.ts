@@ -20,15 +20,24 @@ export function rowWindow(
   shape: GridShape,
   seen: Seen,
   extraRows: number,
+  rowsTogether = 1,
 ): RowWindow {
   const rows = Math.ceil(shape.count / shape.columns);
   const firstRow = clamp(
-    Math.floor(seen.top / shape.rowStride) - extraRows,
+    groupsOf(
+      rowsTogether,
+      Math.floor(seen.top / shape.rowStride) - extraRows,
+      Math.floor,
+    ),
     0,
     rows,
   );
   const endRow = clamp(
-    Math.ceil(seen.bottom / shape.rowStride) + extraRows,
+    groupsOf(
+      rowsTogether,
+      Math.ceil(seen.bottom / shape.rowStride) + extraRows,
+      Math.ceil,
+    ),
     firstRow,
     rows,
   );
@@ -38,6 +47,14 @@ export function rowWindow(
     start: firstRow * shape.columns,
     end: Math.min(shape.count, endRow * shape.columns),
   };
+}
+
+function groupsOf(
+  rowsTogether: number,
+  row: number,
+  round: (groups: number) => number,
+): number {
+  return round(row / rowsTogether) * rowsTogether;
 }
 
 function clamp(value: number, lowest: number, highest: number): number {

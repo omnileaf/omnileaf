@@ -45,6 +45,9 @@
 
   const COLUMNS = 6;
 
+  /** WebKitGTK scrolls a long table about 1.6 times as fast without a graphics card when three rows change at once; four gain more there, but make the longest frame with a card longer. */
+  const LINUX_ROWS_TOGETHER = 3;
+
   let {
     books,
     dates,
@@ -190,6 +193,7 @@
         {isComplete}
         {onNearEnd}
         {orderedBy}
+        rowsTogether={isLinux ? LINUX_ROWS_TOGETHER : 1}
         onRowsReady={(rows: GridRows) => {
           foundBook?.rowsReady(rows);
         }}

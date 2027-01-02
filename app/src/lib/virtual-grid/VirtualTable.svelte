@@ -22,6 +22,7 @@
     class: className,
     orderedBy,
     onRowsReady,
+    rowsTogether = 1,
   }: {
     items: readonly Item[];
     key: (item: Item) => string;
@@ -35,6 +36,8 @@
     /** The order the items came in; when it changes with them, the rows move around the item being looked at. */
     orderedBy?: string | undefined;
     onRowsReady?: ((rows: GridRows) => void) | undefined;
+    /** How many rows come and go at once while scrolling; WebKitGTK draws the whole page again each time a table's rows change. */
+    rowsTogether?: number;
   } = $props();
 
   const ROWS_BEFORE_MEASURING = 24;
@@ -54,6 +57,7 @@
           { count: items.length, columns: 1, rowStride },
           seen,
           EXTRA_ROWS,
+          rowsTogether,
         ),
   );
   const drawnItems = $derived(items.slice(shown.start, shown.end));
