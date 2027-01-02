@@ -131,6 +131,46 @@ test("lays out the rows scrolled to", async () => {
   expect(names).not.toContain("Sample 1");
 });
 
+const ruledRow = createRawSnippet(
+  (sample: () => Sample, rowIndex: () => number) => ({
+    render: () =>
+      `<tr aria-rowindex="${String(rowIndex())}" style="block-size: ${String(ROW_HEIGHT)}px; border-block-end: 1px solid"><td>${sample().name}</td></tr>`,
+  }),
+);
+
+/** A ruled table that starts halfway down a pixel has its rows drawn a pixel lower or higher as others come and go. */
+function halfwayDownAPixel(): HTMLElement {
+  const place = document.createElement("div");
+  place.style.paddingBlockStart = "300.5px";
+  document.body.append(place);
+  onTestFinished(() => {
+    place.remove();
+  });
+  return place;
+}
+
+test("leaves the page where it's scrolled up to as rows come and go", async () => {
+  await renderTable(TEN_THOUSAND, {
+    row: ruledRow,
+    baseElement: halfwayDownAPixel(),
+  });
+  await nextFrame();
+  window.scrollTo(0, 100 * ROW_HEIGHT);
+  await nextFrame();
+  await nextFrame();
+  const moves: number[] = [];
+
+  for (let scrolled = 0; scrolled < 24; scrolled += 1) {
+    window.scrollBy(0, -2 * ROW_HEIGHT - 7);
+    const scrolledTo = window.scrollY;
+    await nextFrame();
+    await nextFrame();
+    moves.push(window.scrollY - scrolledTo);
+  }
+
+  expect(moves).toEqual(moves.map(() => 0));
+});
+
 test("swaps its rows a group at a time while scrolled a row at a time", async () => {
   const ROWS_SCROLLED = 12;
   const table = await renderTable(TEN_THOUSAND, {

@@ -46,6 +46,9 @@
   const UNKNOWN_COUNT = -1;
   const HEADING_ROWS = 1;
 
+  /** Scroll anchoring moves the page a pixel as rows come and go, which ends a scroll under way in WebKit, and rows all as tall need no holding. */
+  const ROWS_LOOK = "scroll-anchor-none";
+
   const SPACE_BEFORE = Symbol("before");
   const SPACE_BETWEEN = Symbol("between");
   const SPACE_AFTER = Symbol("after");
@@ -312,6 +315,7 @@
   {@render head()}
   <TableBody
     bind:ref={body}
+    class={ROWS_LOOK}
     onfocusin={keepFocusedRow}
     onfocusout={letFocusedRowGo}
   >
@@ -327,7 +331,7 @@
           (rowsLeftOut.get(place) ?? 0) * (rowStride ?? 0),
         )}
         {#if height > 0}
-          <tr aria-hidden="true" style:overflow-anchor="none">
+          <tr aria-hidden="true">
             <td colspan={columns} style:block-size="{height}px"></td>
           </tr>
         {/if}
