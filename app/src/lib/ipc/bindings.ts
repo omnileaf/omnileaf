@@ -683,7 +683,9 @@ export type CheckedForUpdates = {
 };
 
 /**  How choosing a backup to restore ended; a handle names the backup the restore then uses. */
-export type ChosenBackup = { kind: "cancelled" } | { kind: "refused"; refusal: Refusal } | { kind: "needsPassword"; handle: string } | { kind: "preview"; handle: string; preview: RestorePreview } | { kind: "safetyCopy"; handle: string; preview: RestorePreview };
+export type ChosenBackup = { kind: "cancelled" } | 
+/**  Cancelled as its file was checked, before which any backup chosen earlier was let go of. */
+{ kind: "givenUp" } | { kind: "refused"; refusal: Refusal } | { kind: "needsPassword"; handle: string } | { kind: "preview"; handle: string; preview: RestorePreview } | { kind: "safetyCopy"; handle: string; preview: RestorePreview };
 
 export type ChosenHomeFolder = {
 	location: string,

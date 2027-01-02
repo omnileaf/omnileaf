@@ -102,6 +102,8 @@ pub(crate) enum CopyFailure {
 )]
 pub(crate) enum ChosenBackup {
     Cancelled,
+    /// Cancelled as its file was checked, before which any backup chosen earlier was let go of.
+    GivenUp,
     Refused {
         refusal: Refusal,
     },
@@ -152,7 +154,7 @@ impl ChosenBackup {
             Self::NeedsPassword { handle }
             | Self::Preview { handle, .. }
             | Self::SafetyCopy { handle, .. } => Some(handle),
-            Self::Cancelled | Self::Refused { .. } => None,
+            Self::Cancelled | Self::GivenUp | Self::Refused { .. } => None,
         }
     }
 }
@@ -195,6 +197,7 @@ pub(crate) struct SafetyCopyId {
 fn read_checked_safety_copy(
     mut source: impl std::io::Read + std::io::Seek,
     kept: &KeptBackup,
+    is_stopped: &dyn Fn() -> bool,
 ) -> Result<LibraryBackup, Refusal> {
     if !kept
         .matches_safety_copy(&mut source)
@@ -203,7 +206,7 @@ fn read_checked_safety_copy(
         return Err(Refusal::Damaged);
     }
     source.rewind().map_err(|_| Refusal::Unreadable)?;
-    LibraryBackup::read(source).map_err(|error| refusal_of(&error))
+    LibraryBackup::read_unless(source, None, is_stopped).map_err(|error| refusal_of(&error))
 }
 
 /// How a restore ended; every outcome but a restore and a failure keeps the chosen backup for another try.
@@ -836,13 +839,14 @@ mod tests {
         )
         .unwrap();
         let path = data.path().join(PRIVATE_FOLDER).join(&kept.file);
-        let parsed = read_checked_safety_copy(File::open(&path).unwrap(), &kept).unwrap();
+        let parsed =
+            read_checked_safety_copy(File::open(&path).unwrap(), &kept, &|| false).unwrap();
         let mut chosen = Chosen::<_, ()>::default();
         let now = Instant::now();
         chosen.hold("confirmed".into(), Choice::SafetyCopy(parsed), now);
 
         fs::write(&path, replacement).unwrap();
-        assert!(read_checked_safety_copy(File::open(&path).unwrap(), &kept).is_err());
+        assert!(read_checked_safety_copy(File::open(&path).unwrap(), &kept, &|| false).is_err());
         let Some(Choice::SafetyCopy(held)) = chosen.take("confirmed", now) else {
             panic!("the validated safety copy must be bound to its handle");
         };

@@ -215,12 +215,14 @@ export class RestoreFlow {
       this.step = before;
       return;
     }
+    this.step = IDLE;
+    if (chosen?.kind === "givenUp") {
+      return;
+    }
     if (claim === "letGo") {
-      this.step = IDLE;
       this.#warn(m.backups_choose_again());
       return;
     }
-    this.step = IDLE;
     this.#arrived(outcome);
   }
 
@@ -245,6 +247,7 @@ export class RestoreFlow {
   #show(chosen: ChosenBackup): void {
     switch (chosen.kind) {
       case "cancelled":
+      case "givenUp":
         return;
       case "refused":
         this.step = IDLE;
