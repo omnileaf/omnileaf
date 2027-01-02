@@ -66,6 +66,7 @@
   } = $props();
 
   const isAndroid = currentPlatform() === "android";
+  const isLinux = currentPlatform() === "linux";
   const iosPhone = new IosPhone();
   const isFoundBesideACount = $derived(isAndroid && adding.isAdding);
   const countingLook = usesSetupPages(currentPlatform())
@@ -216,7 +217,7 @@
       {countingLook}
       {isFoundEmpty}
       {isWaiting}
-      unavailableLine={isAndroid || iosPhone.isOn
+      unavailableLine={isAndroid || isLinux || iosPhone.isOn
         ? m.first_launch_ready_unreadable_folder()
         : undefined}
     >
