@@ -12,7 +12,7 @@ import {
   MAY_LAPSE,
   noticeFailure,
 } from "#lib/notices/notice-failure.ts";
-import type { Notices } from "#lib/notices/notices.ts";
+import type { Notice, Notices } from "#lib/notices/notices.ts";
 import { leavingTheApp } from "#lib/page/own-excursions.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { directionOfBook } from "#lib/reader/reading-direction.svelte.ts";
@@ -62,6 +62,14 @@ export type CoverStep =
     }
   | { readonly kind: "placing"; readonly source: CoverSource };
 
+const WHY_NOT_SET = {
+  failed: m.cover_change_failed,
+  notConnected: m.reader_not_connected,
+  pictureGone: m.cover_picture_failed,
+  pageGone: m.cover_change_failed,
+  pageUnsupported: m.cover_page_unsupported,
+} satisfies Record<Exclude<CoverOutcome, "set">, () => string>;
+
 type BookId = SeriesBook["id"];
 
 const pickPicture = leavingTheApp(commands.pickCoverPicture);
@@ -83,6 +91,8 @@ export class CoverChange {
   /** Counts what was asked for, so an answer to something since left is told apart. */
   #asked = 0;
   #isPicking = false;
+  /** The offer of another picture last made, which goes with the page it was made on. */
+  #offer: Notice | undefined;
 
   constructor(
     series: () => CoverSeries | undefined,
@@ -114,6 +124,7 @@ export class CoverChange {
   }
 
   place(source: CoverSource): void {
+    this.problem = undefined;
     this.steps = [...this.steps, { kind: "placing", source }];
   }
 
@@ -188,7 +199,7 @@ export class CoverChange {
   }
 
   async choosePicture(): Promise<void> {
-    if (this.#isPicking) {
+    if (this.#isPicking || this.#series() === undefined) {
       return;
     }
     const asked = ++this.#asked;
@@ -221,7 +232,7 @@ export class CoverChange {
 
   #offerAnotherPicture(): void {
     this.end();
-    this.#notices.show({
+    this.#offer = {
       ...failureNotice(m.cover_picture_failed(), MAY_LAPSE),
       action: {
         label: m.cover_choose_another(),
@@ -229,7 +240,8 @@ export class CoverChange {
           void this.choosePicture();
         },
       },
-    });
+    };
+    this.#notices.show(this.#offer);
   }
 
   /** Leaves a page or picture that turned out not to show, for another to be chosen. */
@@ -249,10 +261,15 @@ export class CoverChange {
   }
 
   async set(cover: PlacedCover): Promise<void> {
-    if (this.isSetting) {
+    const placing = this.shown;
+    if (this.isSetting || placing?.kind !== "placing") {
       return;
     }
     const outcome = await this.#setting(cover);
+    if (this.shown !== placing) {
+      this.#sayNotSet(cover, outcome);
+      return;
+    }
     switch (outcome) {
       case "set":
         this.#leave([]);
@@ -271,6 +288,17 @@ export class CoverChange {
       case "notConnected":
         this.problem = outcome;
     }
+  }
+
+  /** Says why a cover wasn't set once the screen that would say so has closed. */
+  #sayNotSet({ choice }: PlacedCover, outcome: CoverOutcome): void {
+    if (outcome === "set") {
+      return;
+    }
+    if (choice.kind === "picture") {
+      forget(choice.picture);
+    }
+    noticeFailure(this.#notices, WHY_NOT_SET[outcome](), MAY_LAPSE);
   }
 
   /** Lists the pages of the page's book as they are now, or leaves a page that was not chosen from them. */
@@ -292,7 +320,7 @@ export class CoverChange {
   }
 
   async useOriginal(): Promise<void> {
-    if (this.isSetting) {
+    if (this.isSetting || this.shown?.kind !== "sheet") {
       return;
     }
     this.end();
@@ -329,6 +357,15 @@ export class CoverChange {
       this.#letGoOfPicture();
     }
     this.#leave([]);
+  }
+
+  /** Leaves every screen and every offer made, once the page they belong to goes. */
+  close(): void {
+    this.end();
+    if (this.#offer !== undefined) {
+      this.#notices.withdraw(this.#offer);
+      this.#offer = undefined;
+    }
   }
 
   #leave(steps: readonly CoverStep[]): void {

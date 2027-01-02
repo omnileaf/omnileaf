@@ -63,6 +63,7 @@ function started(
   );
   const notices = new Notices();
   const show = vi.spyOn(notices, "show").mockReturnValue(undefined);
+  const withdraw = vi.spyOn(notices, "withdraw").mockReturnValue(undefined);
   const set = vi.fn<SetCover>().mockResolvedValue(outcome);
   let offered: CoverSeries | undefined = series;
   const change = new CoverChange(() => offered, notices, set);
@@ -71,6 +72,7 @@ function started(
     change,
     set,
     show,
+    withdraw,
     forgotten,
     stopOffering: () => {
       offered = undefined;
@@ -499,4 +501,139 @@ test("offers another picture for a picked one that doesn't show", async () => {
       action: expect.objectContaining({ label: "Choose another" }) as unknown,
     }),
   );
+});
+
+test("sets a cover once, however often it is asked while its screen goes", async () => {
+  const { change, set, show } = started();
+  await change.choosePicture();
+  const cover = placing(change);
+
+  await change.set(cover);
+  await change.set(cover);
+
+  expect(set).toHaveBeenCalledOnce();
+  expect(show).not.toHaveBeenCalled();
+});
+
+test("puts the original back once, however often it is asked while the sheet goes", async () => {
+  const { change, set } = started();
+
+  await change.useOriginal();
+  await change.useOriginal();
+
+  expect(set).toHaveBeenCalledOnce();
+});
+
+test.each([
+  { outcome: "failed", said: "Couldn’t change the cover. Try again." },
+  { outcome: "notConnected", said: "This book isn’t connected" },
+  { outcome: "pageGone", said: "Couldn’t change the cover. Try again." },
+  { outcome: "pageUnsupported", said: "This page can’t be used as a cover." },
+  { outcome: "pictureGone", said: "This picture couldn’t be opened" },
+] as const)(
+  "says at once that a cover wasn't set when its screen closed meanwhile, for $outcome",
+  async ({ outcome, said }) => {
+    const setting = Promise.withResolvers<CoverOutcome>();
+    const { change, set, show } = started();
+    set.mockReturnValue(setting.promise);
+    await change.choosePicture();
+    const done = change.set(placing(change));
+
+    change.end();
+    setting.resolve(outcome);
+    await done;
+    await change.choosePicture();
+
+    expect(
+      show.mock.calls.map(([{ title, action }]) => [title, action]),
+    ).toEqual([[said, undefined]]);
+    expect(change.problem).toBeUndefined();
+  },
+);
+
+test("lets go of a picture that couldn't be set once its screen closed", async () => {
+  const setting = Promise.withResolvers<CoverOutcome>();
+  const { change, set, forgotten } = started();
+  set.mockReturnValue(setting.promise);
+  await change.choosePicture();
+  const done = change.set(placing(change));
+
+  change.end();
+  const whileSetting = forgotten.mock.calls.length;
+  setting.resolve("failed");
+  await done;
+
+  expect(whileSetting).toBe(0);
+  await vi.waitFor(() => {
+    expect(forgotten.mock.calls).toEqual([[PICTURE.path]]);
+  });
+});
+
+test("leaves the screens opened since alone once an earlier cover is set", async () => {
+  const setting = Promise.withResolvers<CoverOutcome>();
+  const { change, set } = started();
+  set.mockReturnValue(setting.promise);
+  await change.choosePicture();
+  const done = change.set(placing(change));
+  change.end();
+  change.open();
+
+  setting.resolve("set");
+  await done;
+
+  expect(kinds(change)).toEqual(["sheet"]);
+});
+
+test("shows no earlier problem over the next cover placed", async () => {
+  const { change } = started({}, { outcome: "failed" });
+  await change.chooseBook();
+  await change.choosePage(book(1));
+  change.placePage("pages/1" as PagePath);
+  await change.set(placing(change));
+
+  change.placePage("pages/2" as PagePath);
+
+  expect(change.problem).toBeUndefined();
+});
+
+test("withdraws the offer of another picture once the page it came from goes", async () => {
+  const pick = vi.fn(() => ({ kind: "cannotBeOpened" }) as const);
+  const { change, show, withdraw } = started({ pickCoverPicture: pick });
+  await change.choosePicture();
+  const notice = show.mock.calls[0]?.[0];
+
+  change.close();
+
+  expect(notice?.title).toBe("This picture couldn’t be opened");
+  expect(withdraw.mock.calls).toEqual([[notice]]);
+});
+
+test("lets go of a picture that comes once the page it was asked from is gone", async () => {
+  const picked = Promise.withResolvers<{
+    kind: "picked";
+    picture: typeof PICTURE;
+  }>();
+  const { change, forgotten } = started({
+    pickCoverPicture: () => picked.promise,
+  });
+
+  const choosing = change.choosePicture();
+  change.close();
+  picked.resolve({ kind: "picked", picture: PICTURE });
+  await choosing;
+
+  expect(kinds(change)).toEqual([]);
+  await vi.waitFor(() => {
+    expect(forgotten).toHaveBeenCalledWith(PICTURE.path);
+  });
+});
+
+test("opens no picker where the cover can no longer be changed", async () => {
+  const pick = vi.fn(() => ({ kind: "cancelled" }) as const);
+  const { change, stopOffering } = started({ pickCoverPicture: pick });
+  stopOffering();
+
+  await change.choosePicture();
+
+  expect(pick).not.toHaveBeenCalled();
 });

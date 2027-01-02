@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Dialog } from "bits-ui";
-  import { tick, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { on } from "svelte/events";
 
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -19,6 +19,7 @@
   import { keepOwnForm } from "#lib/page/breakpoints.ts";
   import DialogPageBar from "#lib/page/DialogPageBar.svelte";
   import { m } from "#lib/paraglide/messages.js";
+  import { readerTapWindow } from "#lib/reader/double-tap-window.ts";
   import { bookListWords } from "#lib/series-sections/book-number-words.ts";
   import {
     DISABLED_ICON,
@@ -45,17 +46,29 @@
 
   const ROW_ICON_SIZE = 20;
 
+  /** What a screen is drawn for, so that none is ever reused for another. */
+  function keyOf(step: PageStep): unknown {
+    switch (step.kind) {
+      case "books":
+        return step.kind;
+      case "pages":
+        return step.book;
+      case "placing":
+        return step.source;
+    }
+  }
+
   keepOwnForm();
   const phone = new AndroidPhoneEitherWay();
   const pages = $derived(
-    change.steps.flatMap((step, at): { step: PageStep; at: number }[] =>
-      step.kind === "sheet" ? [] : [{ step, at }],
+    change.steps.flatMap((step): PageStep[] =>
+      step.kind === "sheet" ? [] : [step],
     ),
   );
   /** The screens last shown, drawn while the page they are on fades away. */
   let closing: typeof pages = $state.raw([]);
   const drawn = $derived(pages.length > 0 ? pages : closing);
-  const top = $derived(drawn.at(-1)?.step);
+  const top = $derived(drawn.at(-1));
   let heading: HTMLHeadingElement | null = $state(null);
 
   $effect.pre(() => {
@@ -81,9 +94,13 @@
   $effect(() => {
     if (change.series === undefined) {
       untrack(() => {
-        change.end();
+        change.close();
       });
     }
+  });
+
+  onDestroy(() => {
+    change.close();
   });
 
   $effect(() =>
@@ -99,6 +116,24 @@
     }
     depth = pages.length;
   });
+
+  const taps = readerTapWindow();
+  let depthTapped = 0;
+
+  /** Stops the second of two quick taps from choosing on a screen that the first one opened. */
+  function stopRepeatedTap(event: MouseEvent): void {
+    const { timeStamp: at, clientX: x, clientY: y } = event;
+    if (event.detail === 0) {
+      return;
+    }
+    if (change.steps.length > depthTapped && taps.isSecondTap({ at, x, y })) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    depthTapped = change.steps.length;
+    taps.lifted({ at, x, y }, at);
+  }
 
   function returnFocus(event: Event): void {
     event.preventDefault();
@@ -132,6 +167,8 @@
 >
   <DrawerContent
     keepsPhoneForm
+    inert={change.shown?.kind !== "sheet"}
+    onclickcapture={stopRepeatedTap}
     onDismiss={() => {
       change.goBack();
     }}
@@ -198,6 +235,8 @@
 >
   <DialogContent
     data-report-capture-refuses="editing"
+    inert={pages.length === 0}
+    onclickcapture={stopRepeatedTap}
     class={CONTENT_DIALOG_PAGE}
     onOpenAutoFocus={(event: Event) => {
       event.preventDefault();
@@ -216,7 +255,7 @@
       />
     {/if}
     <div class="relative -ms-safe-start flex-1 min-block-none">
-      {#each drawn as { step, at } (at)}
+      {#each drawn as step (keyOf(step))}
         {const isShown = $derived(step === top)}
         <div
           data-cover-step={step.kind}
