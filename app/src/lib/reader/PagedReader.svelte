@@ -3130,7 +3130,7 @@
     }
   }
 
-  /** Chromium starts a fling from a swipe that the page's touch-action blocks and then swallows a tap that lands while it runs, so the reader consumes the moves of a finger that swipes across, listening on its whole screen since Android's web view asks the topmost thing drawn there, even one that lets touches through. */
+  /** Chromium starts a fling from a swipe that the page's touch-action blocks and then swallows a tap that lands while it runs, so the reader consumes the moves of a finger that swipes across. Whatever is drawn over the pages listens as well, since Android's web view asks only the topmost thing under a finger, even one that lets touches through. */
   const consumesSwipeMoves: Attachment<HTMLElement> = (element) =>
     on(
       element,
@@ -3142,8 +3142,17 @@
       },
       { passive: false },
     );
+  const hearsSwipes = $derived(consumesSwipes && consumesSwipeMoves);
+
+  function letGoOfSwipe(event: TouchEvent): void {
+    if (event.touches.length === 0) {
+      isSwipingAcross = false;
+    }
+  }
 
   const swipeEvents = {
+    ontouchend: letGoOfSwipe,
+    ontouchcancel: letGoOfSwipe,
     onclickcapture: swallowClickOfASwipe,
     onpointerdown: onSwipeStart,
     onpointermove: onSwipeMove,
@@ -3398,6 +3407,9 @@
         return readerHeight;
       },
       entrance,
+      get hearsSwipes() {
+        return hearsSwipes;
+      },
     },
     pages: {
       get shown() {
@@ -3819,7 +3831,6 @@
   <main
     bind:this={readerScreen}
     {@attach zoomsOnWheel}
-    {@attach consumesSwipes && consumesSwipeMoves}
     bind:clientHeight={readerHeight}
     data-theme={look.controls === "dark" ? "dark" : undefined}
     class={[
@@ -3863,6 +3874,7 @@
       style:bottom={pageBottom}
       style:transition-property={growsBack ? "transform" : undefined}
       {...isStripShown ? {} : swipeEvents}
+      {@attach hearsSwipes}
       {@attach ownsPinch && followsTwoFingers}
       {@attach givesWay && givesAtPageEdges}
     >
@@ -3978,6 +3990,7 @@
         aria-hidden="true"
         class="pointer-events-none absolute inset-none"
         {@attach bookLift.holds}
+        {@attach hearsSwipes}
       ></div>
     {/if}
     {#if statusBarOverPage || statusBarOverOverlay || statusBarOverControls}
@@ -3991,10 +4004,12 @@
           statusBarOverControls &&
             edgeToEdgeBarFill(chrome.hasSolidBars ? "solid" : "seeThrough"),
         ]}
+        {@attach hearsSwipes}
       ></div>
     {/if}
     {#if lockedProgress !== undefined && !isOffPages && !showsBars && !isPagePanning}
       <div
+        {@attach hearsSwipes}
         class="pointer-events-none absolute inset-x-none inset-bs-reader-zoom-badge flex justify-center"
       >
         <span
@@ -4026,6 +4041,7 @@
         style:translate={sheetHeight > 0
           ? `0 -${String(sheetHeight)}px`
           : undefined}
+        {@attach hearsSwipes}
       >
         <span data-reader-resting-count class={countLook.pill}>
           {#if countLook.wording === "bookAndPage"}
@@ -4042,6 +4058,7 @@
     {/if}
     {#if isPagePanning || isZoomedIn(shownZoom)}
       <div
+        {@attach hearsSwipes}
         aria-hidden="true"
         class="pointer-events-none absolute inset-x-none inset-bs-reader-zoom-badge flex justify-center"
       >
@@ -4130,14 +4147,16 @@
         onDone={seeStripFound}
       />
     {:else if showsReaderGuide}
-      <ReaderGuide
-        {isStrip}
-        direction={reading.direction}
-        zones={look.tapZones}
-        customZones={look.customTapZones}
-        isTouch={!isPointer(platform)}
-        onDone={closeReaderGuide}
-      />
+      <div {@attach hearsSwipes}>
+        <ReaderGuide
+          {isStrip}
+          direction={reading.direction}
+          zones={look.tapZones}
+          customZones={look.customTapZones}
+          isTouch={!isPointer(platform)}
+          onDone={closeReaderGuide}
+        />
+      </div>
     {/if}
     <ReadingSettings
       takesFocus={panelTakesFocus}
@@ -4190,6 +4209,7 @@
         ]}
         style:margin-bottom="{guidanceOffset}px"
         inert={coversPage}
+        {@attach hearsSwipes}
       >
         <div
           bind:clientHeight={guideHeight}

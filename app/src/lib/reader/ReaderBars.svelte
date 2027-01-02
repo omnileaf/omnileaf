@@ -272,6 +272,7 @@
   ]}
   {...controlEvents}
   {@attach place.entrance.bar}
+  {@attach place.hearsSwipes}
   {@attach keepsToastsBelowTopBar}
   {@attach keepsNoticesOffBar(place.areShown && !settings.isTryingPreset)}
 >
@@ -399,6 +400,7 @@
   inert={place.isPageCovered || settings.isTryingPreset || place.areAway}
   {...controlEvents}
   {@attach place.entrance.bar}
+  {@attach place.hearsSwipes}
   {@attach makesToastRoom}
   {@attach keepsNoticesOffBar(
     place.areShown && !place.isPageCovered && !settings.isTryingPreset,

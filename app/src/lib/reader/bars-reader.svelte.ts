@@ -30,6 +30,8 @@ interface BarsPlace {
   readonly panelRoom: string | false;
   readonly readerHeight: number;
   readonly entrance: ReaderEntrance;
+  /** Lets a swipe that begins on a bar turn the page, where the reader takes swipes itself. */
+  readonly hearsSwipes: Attachment<HTMLElement> | false;
 }
 
 interface BarsPages {
