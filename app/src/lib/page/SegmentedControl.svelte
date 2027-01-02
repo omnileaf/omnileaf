@@ -137,6 +137,9 @@
   const ANDROID_WRAPPED_CORNER =
     "rounded-[calc(var(--spacing-touch-target)/2)]";
 
+  const IOS_WRAPPED_TRACK_CORNER =
+    "rounded-[calc(var(--spacing-touch-target)/2+var(--spacing-native-segmented-inset))]";
+
   const ANDROID_PHONE_SMALL_FACE =
     "max-medium:gap-sm max-medium:px-lg max-medium:text-native-segment max-medium:leading-native-segment max-medium:tracking-native-segment";
 
@@ -372,6 +375,7 @@
       ? [
           NATIVE_LOOK.track,
           isMacosSmall && MACOS_SMALL.track,
+          platform === "ios" && !isOneRow && IOS_WRAPPED_TRACK_CORNER,
           isPillRows && PILL_ROWS.track,
         ]
       : isWindows

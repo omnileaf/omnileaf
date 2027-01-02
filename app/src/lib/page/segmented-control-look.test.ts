@@ -231,6 +231,29 @@ test("keeps the board's 16 either side, a 48 target and every name whole once an
   }
 });
 
+function cornerRadius(element: HTMLElement): number {
+  const { height } = element.getBoundingClientRect();
+  return Math.min(
+    Number.parseFloat(getComputedStyle(element).borderTopLeftRadius),
+    height / 2,
+  );
+}
+
+test("keeps the chosen segment inside iOS's track once its row wraps", async () => {
+  followCorePlatform("ios");
+  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await renderThemeChoice("light");
+
+  await squeezeTo(labelsWidth());
+  await expect.poll(rowsOfThemeChoice).toBeGreaterThan(1);
+
+  const inset = Number.parseFloat(getComputedStyle(track()).paddingTop);
+  expect(cornerRadius(track())).toBeCloseTo(
+    cornerRadius(segment("Light")) + inset,
+    0,
+  );
+});
+
 const SHELVES = ["any", "unread", "long", "read"] as const;
 
 const SHELF_LABELS = {
