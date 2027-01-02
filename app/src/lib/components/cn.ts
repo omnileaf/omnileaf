@@ -33,6 +33,7 @@ export const TOKEN_THEME = {
     "iphone-empty",
     "label",
     "lead",
+    "native-bar-button-label",
     "native-bar-subtitle",
     "native-bar-title",
     "native-books-heading",

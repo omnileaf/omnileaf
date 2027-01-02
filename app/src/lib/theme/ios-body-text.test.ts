@@ -54,6 +54,7 @@ const LOOKS: readonly {
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  document.documentElement.style.removeProperty("--text-scale");
   document.body.replaceChildren();
 });
 
@@ -69,5 +70,29 @@ test.each(LOOKS)(
     const drawn = getComputedStyle(text);
 
     expect({ size: drawn.fontSize, line: drawn.lineHeight }).toEqual(body);
+  },
+);
+
+test.each([
+  { textScale: 1, size: "16px", line: "24px" },
+  { textScale: 2, size: "32px", line: "48px" },
+])(
+  "grows a button that names no size of its own at $textScale times the text",
+  async ({ textScale, size, line }) => {
+    await page.viewport(PHONE.width, PHONE.height);
+    followCorePlatform("ios");
+    document.documentElement.style.setProperty(
+      "--text-scale",
+      String(textScale),
+    );
+    const button = document.createElement("button");
+    button.textContent = "Add a folder";
+    document.body.replaceChildren(button);
+    const drawn = getComputedStyle(button);
+
+    expect({ size: drawn.fontSize, line: drawn.lineHeight }).toEqual({
+      size,
+      line,
+    });
   },
 );

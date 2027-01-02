@@ -339,6 +339,7 @@
   --native-leading-tab: var(--text-tab--line-height);
   --native-weight-tab: var(--font-weight-semibold);
   --native-tracking-tab: 0;
+  --native-text-bar-button-label: 1rem;
   --native-text-tab-bar-label: var(--text-tab);
   --native-tracking-tab-bar-label: 0;
   --native-text-search-field: var(--text-body);

@@ -272,6 +272,7 @@
   --native-leading-tab: calc(12 / 10);
   --native-weight-tab: var(--ios-weight-semibold);
   --native-tracking-tab: 0;
+  --native-text-bar-button-label: 1rem;
   --native-text-tab-bar-label: 0.625rem;
   --native-tracking-tab-bar-label: 0;
   --native-text-search-field: 1.0625rem;

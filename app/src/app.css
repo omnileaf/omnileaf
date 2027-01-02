@@ -4079,6 +4079,10 @@
     );
   }
 
+  :root:where([data-platform="ios"]) body {
+    font-size: calc(1rem * var(--text-scale));
+  }
+
   :root[data-pinch-zoom] {
     touch-action: manipulation;
   }

@@ -134,6 +134,26 @@ test("blurs nothing behind Android's bare bar buttons", async () => {
   expect(getComputedStyle(backLink()).backdropFilter).toBe("none");
 });
 
+test.each([1, 2])(
+  "keeps an iPhone's bar button at 16 points at %s times the text",
+  (textScale) => {
+    onPlatformInLight("ios");
+    document.documentElement.style.setProperty(
+      "--text-scale",
+      String(textScale),
+    );
+    const button = document.createElement("button");
+    button.className = NATIVE_TOP_BAR.barButton;
+    button.textContent = "Done";
+    document.body.append(button);
+    const size = getComputedStyle(button).fontSize;
+    button.remove();
+    document.documentElement.style.removeProperty("--text-scale");
+
+    expect(size).toBe("16px");
+  },
+);
+
 test("spaces Android's top bar action buttons with 4px margins and no gap", () => {
   onPlatformInLight("android");
   const container = document.createElement("div");
