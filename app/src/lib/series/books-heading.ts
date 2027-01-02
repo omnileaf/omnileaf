@@ -44,6 +44,21 @@ export function volumeBooksHeading({
   };
 }
 
+/** A heading and the line under it on one line. */
+export function countLineOf({ title, line }: BooksHeading): string {
+  return m.series_count_line({ count: title, line });
+}
+
+export function volumeCountLine({
+  bookCount,
+  readCount,
+}: Pick<SeriesVolume, "bookCount" | "readCount">): string {
+  return countLineOf({
+    title: m.series_chapter_count({ count: bookCount }),
+    line: m.series_read_only({ read: readCount }),
+  });
+}
+
 export interface ChapterCounts {
   readonly bookCount: number;
   readonly chapterCount: number;

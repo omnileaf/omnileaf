@@ -319,6 +319,19 @@ test.each<BookSection>(["volumes", "chapters", "specials"])(
   },
 );
 
+test("keeps the covers of a Linux series whose volumes are made of chapters", () => {
+  const screen = { ...LINUX_WINDOW, holdsChapterVolumes: true };
+
+  expect(sectionView(IN_ORDER, ["volumes"], screen)).toBe("covers");
+  expect(sectionListing(IN_ORDER, ["volumes"], screen).shown).toBe("all");
+});
+
+test("keeps the books list for volumes made of chapters in a narrow window", () => {
+  const screen = { ...NARROW_LINUX_WINDOW, holdsChapterVolumes: true };
+
+  expect(sectionView(IN_ORDER, ["volumes"], screen)).toBe("books");
+});
+
 test("keeps a macOS series of volumes alone as covers", () => {
   expect(sectionView(IN_ORDER, ["volumes"], MACOS_WINDOW)).toBe("covers");
 });

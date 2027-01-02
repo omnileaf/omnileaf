@@ -14,7 +14,7 @@
   import NoShownBooks from "#lib/series/NoShownBooks.svelte";
   import type { CoverBookCommands } from "#lib/series/picked-books.svelte.ts";
 
-  import { type ChapterVolumes, foldsChapterVolumes } from "./chapter-volumes";
+  import type { ChapterVolumes } from "./chapter-volumes";
   import type { ListedBooks } from "./listed-books";
   import PickedCovers from "./PickedCovers.svelte";
   import type { SectionView } from "./section-listing";
@@ -45,7 +45,7 @@
     onNotConnected,
     onPickedCount,
     children,
-    phone,
+    foldsVolumes: foldsVolumesHere,
     emptyLook,
     onClearSearch,
     onShowAll,
@@ -66,7 +66,7 @@
     onNotConnected: (book: SeriesBook) => void;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
     children: Snippet;
-    phone: PhonePlatform | undefined;
+    foldsVolumes: boolean;
     emptyLook: PhonePlatform | undefined;
     onClearSearch: () => void;
     onShowAll: () => void;
@@ -74,9 +74,7 @@
 
   const isSearching = $derived(search.trim() !== "");
   let foldHeldWhilePicking: boolean | undefined = $state();
-  const foldsVolumes = $derived(
-    foldHeldWhilePicking ?? foldsChapterVolumes(phone),
-  );
+  const foldsVolumes = $derived(foldHeldWhilePicking ?? foldsVolumesHere);
 
   function holdFoldWhilePicking(isPicking: boolean): void {
     foldHeldWhilePicking = isPicking ? foldsVolumes : undefined;

@@ -40,6 +40,8 @@ export interface SectionScreen {
   readonly width: WidthClass;
   readonly isTablet: boolean;
   readonly isIpad: boolean;
+  /** Whether the series files chapters in volumes, each of which is one cover with its own page. */
+  readonly holdsChapterVolumes?: boolean;
 }
 
 /** Where a series of one kind of book is a table whichever kind that is. */
@@ -102,7 +104,9 @@ export function sectionView(
 ): SectionView {
   const section = shownSection(listing, sections);
   const isTabled =
-    TABLED_WHEN_ALONE.includes(screen.platform) && sections.length === 1;
+    TABLED_WHEN_ALONE.includes(screen.platform) &&
+    sections.length === 1 &&
+    screen.holdsChapterVolumes !== true;
   return section === undefined || isTabled
     ? "books"
     : (sectionViews(screen)?.[section] ?? "books");

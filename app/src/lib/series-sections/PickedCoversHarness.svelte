@@ -11,6 +11,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
+  import { foldsChapterVolumes } from "./chapter-volumes";
   import SectionPanel from "./SectionPanel.svelte";
 
   let {
@@ -87,7 +88,7 @@
       },
     }}
     {onNotConnected}
-    {phone}
+    foldsVolumes={foldsChapterVolumes(currentPlatform(), width.current)}
     emptyLook={phone}
     onClearSearch={() => undefined}
     onShowAll={() => undefined}

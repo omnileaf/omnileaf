@@ -4,6 +4,7 @@ import {
   chaptersOnlyHeading,
   seriesBooksHeading,
   volumeBooksHeading,
+  volumeCountLine,
 } from "./books-heading.ts";
 
 test("heads a series' books with their count and how many are read", () => {
@@ -47,6 +48,12 @@ test("heads with how many are read the chapters of a volume their file names num
   });
 
   expect(heading).toEqual({ title: "4 chapters", line: "1 read" });
+});
+
+test("counts a volume's chapters and those read on one line", () => {
+  expect(volumeCountLine({ bookCount: 8, readCount: 2 })).toBe(
+    "8 chapters · 2 read",
+  );
 });
 
 test("heads a series of chapters alone with their count, newest first", () => {

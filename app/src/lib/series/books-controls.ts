@@ -18,6 +18,7 @@ export type BooksControls =
       readonly kind: "beside";
       readonly search: string;
       readonly onClearSearch: () => void;
+      readonly heading?: BooksHeading | undefined;
     };
 
 export const OWN_CONTROLS: BooksControls = { kind: "own" };

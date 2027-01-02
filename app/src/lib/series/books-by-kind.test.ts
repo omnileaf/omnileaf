@@ -1,6 +1,9 @@
 import { expect, test } from "vitest";
 
-import { booksByKind } from "./books-by-kind.ts";
+import type { Platform } from "#lib/ipc/bindings.ts";
+import type { WidthClass } from "#lib/page/breakpoints.ts";
+
+import { booksByKind, countsByKind } from "./books-by-kind.ts";
 
 test("counts a series of volumes, chapters and specials kind by kind", () => {
   const counted = booksByKind({
@@ -71,3 +74,18 @@ test("counts books when some books are placed by no number", () => {
 
   expect(counted).toBe("5 books");
 });
+
+test.each<[Platform, WidthClass, boolean]>([
+  ["android", "compact", true],
+  ["android", "expanded", true],
+  ["linux", "expanded", true],
+  ["linux", "medium", false],
+  ["windows", "expanded", false],
+  ["macos", "expanded", false],
+  ["ios", "compact", false],
+])(
+  "says whether %s counts by kind in a %s window",
+  (platform, width, counts) => {
+    expect(countsByKind(platform, width)).toBe(counts);
+  },
+);

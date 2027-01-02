@@ -145,7 +145,7 @@
     | { readonly kind: "pickedAll"; readonly count: number };
 
   const shownHeading = $derived(
-    (controls.kind === "own" ? controls.heading : undefined) ?? seriesHeading,
+    (controls.kind === "above" ? undefined : controls.heading) ?? seriesHeading,
   );
   const selection = new Selection<BookId>();
   const width = new WindowWidth();

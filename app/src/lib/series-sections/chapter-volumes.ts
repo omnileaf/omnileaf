@@ -1,6 +1,7 @@
 import type { ResolvedPathname } from "$app/types";
-import type { ChapterVolume, SeriesBook } from "#lib/ipc/bindings.ts";
-import type { PhonePlatform } from "#lib/page/platform.ts";
+import type { ChapterVolume, Platform, SeriesBook } from "#lib/ipc/bindings.ts";
+import { phoneOf } from "#lib/page/platform.ts";
+import type { WidthClass } from "#lib/page/breakpoints.ts";
 
 export interface ChapterVolumes {
   readonly counts: readonly ChapterVolume[];
@@ -12,10 +13,20 @@ export interface ChapterVolumes {
 }
 
 const FOLDS_CHAPTER_VOLUMES = {
-  android: true,
-  ios: false,
-} as const satisfies Record<PhonePlatform, boolean>;
+  android: "onPhones",
+  ios: "never",
+  linux: "always",
+  macos: "never",
+  windows: "never",
+} as const satisfies Record<Platform, "always" | "onPhones" | "never">;
 
-export function foldsChapterVolumes(phone: PhonePlatform | undefined): boolean {
-  return phone !== undefined && FOLDS_CHAPTER_VOLUMES[phone];
+export function foldsChapterVolumes(
+  platform: Platform,
+  width: WidthClass,
+): boolean {
+  const folds = FOLDS_CHAPTER_VOLUMES[platform];
+  return (
+    folds === "always" ||
+    (folds === "onPhones" && phoneOf(platform, width) !== undefined)
+  );
 }
