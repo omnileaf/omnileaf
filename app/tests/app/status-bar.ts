@@ -92,6 +92,19 @@ export function isFootOfScreenDark(screenshot: Buffer): boolean {
   return isDarkIn(screenshot, FOOT_AREA);
 }
 
+/** How bright the screen is at a place given in shares of its width and height, from 0 to 255. */
+export function brightnessAt(
+  screenshot: Buffer,
+  { x, y }: { readonly x: number; readonly y: number },
+): number {
+  const bitmap = readBitmap(screenshot);
+  return luminanceAt(
+    bitmap,
+    Math.floor(bitmap.width * x),
+    Math.floor(bitmap.height * y),
+  );
+}
+
 export interface StatusBarReading {
   readonly contrast: number;
   readonly isPageDark: boolean;

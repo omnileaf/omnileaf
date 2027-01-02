@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import {
+  brightnessAt,
   isFootOfScreenDark,
   isMiddleOfScreenDark,
   readStatusBar,
@@ -73,6 +74,21 @@ test("sees a dark page behind the clock", () => {
 test("sees a light page behind the clock", () => {
   expect(readStatusBar(bitmap(LIGHT_PAGE, BLACK)).isPageDark).toBe(false);
 });
+
+test.each([
+  { stored: "from the top row down", isTopDown: true },
+  { stored: "from the bottom row up", isTopDown: false },
+])(
+  "reads how bright one place of a picture stored $stored is",
+  ({ isTopDown }) => {
+    const screen = bitmap(WHITE, BLACK, isTopDown);
+
+    expect([
+      brightnessAt(screen, { x: 0.15, y: 0.03 }),
+      brightnessAt(screen, { x: 0.15, y: 0.5 }),
+    ]).toEqual([0, 255]);
+  },
+);
 
 test("sees a dark middle of the screen", () => {
   expect(isMiddleOfScreenDark(bitmap(DARK_PAGE, WHITE))).toBe(true);

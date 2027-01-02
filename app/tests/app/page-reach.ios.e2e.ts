@@ -19,7 +19,7 @@ import { waitForTheKeyboard } from "./ios-keyboard.ts";
 import { moveTwoFingers } from "./ios-pinch.ts";
 import { screenshotOnSimulator } from "./ios-screenshot.ts";
 import { skipReaderGuides, tapReaderControl } from "./ios-reader.ts";
-import { isFootOfScreenDark } from "./status-bar.ts";
+import { brightnessAt, isFootOfScreenDark } from "./status-bar.ts";
 import { type Session, xpath } from "./webdriver.ts";
 
 const SCAN_TIMEOUT_MS = 60_000;
@@ -92,7 +92,22 @@ describe("a page pinched in the reader", () => {
   const MORE = `[...document.querySelectorAll("button")].find((one) => one.ariaLabel?.startsWith("More for "))`;
   const JUMP_TO_PAGE = `[...document.querySelectorAll("button, [role=menuitem]")].find((one) => one.textContent.trim() === "Jump to page")`;
   const PAGE_NUMBER = `document.querySelector("[role=dialog] input")`;
+  const SAME_BRIGHTNESS = 8;
   const appSession = useAppSession(relaunchIntoTheLibrary);
+
+  /** How bright the picture of the screen is in the middle of what shows of the page-number field. */
+  async function brightnessOfTheField(): Promise<number> {
+    const place = (await appSession().run(
+      `const { left, right, top, bottom } = ${PAGE_NUMBER}.getBoundingClientRect();
+const { offsetLeft, offsetTop, width, scale } = visualViewport;
+const middle = (Math.max(left, offsetLeft) + Math.min(right, offsetLeft + width)) / 2;
+return {
+  x: ((middle - offsetLeft) * scale) / screen.width,
+  y: (((top + bottom) / 2 - offsetTop) * scale) / screen.height,
+};`,
+    )) as { readonly x: number; readonly y: number };
+    return brightnessAt(await screenshotOnSimulator(), place);
+  }
 
   async function removeTheSeries(): Promise<void> {
     await rm(join(await onMyIphoneOmnileaf(), SERIES), {
@@ -202,6 +217,7 @@ return pageLeft + width > clientWidth - 1 && pageTop + height > clientHeight - 1
       );
       await tapWithFinger(appSession(), PAGE_NUMBER, "the page number");
       await waitForTheKeyboard(appSession());
+      const fieldBefore = await brightnessOfTheField();
 
       await moveTwoFingers(appSession(), ABOVE_THE_SHEET, {
         apartAtFirst: 100,
@@ -225,10 +241,13 @@ return top > offsetTop - 1 && bottom < offsetTop + height + 1;`,
 return document.activeElement === ${PAGE_NUMBER} && height * scale < screen.height - 200;`,
       );
 
+      const fieldAfter = await brightnessOfTheField();
+
       expect({ isInSight, isTyping }).toEqual({
         isInSight: true,
         isTyping: true,
       });
+      expect(Math.abs(fieldAfter - fieldBefore)).toBeLessThan(SAME_BRIGHTNESS);
     },
   );
 });
