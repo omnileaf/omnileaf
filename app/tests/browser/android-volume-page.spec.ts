@@ -29,6 +29,7 @@ import {
   type HeldReads,
   releaseEvery,
 } from "./held-reads.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   forgetPlayedMotions,
   notePlayedMotions,
@@ -50,6 +51,7 @@ const PARTS_OF_A_ROW = 2;
 
 async function startPickingFrom(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: `More for ${title}` }).click();
+  await panelAtRest(page);
   await page
     .getByRole("dialog", { name: title })
     .getByRole("button", { name: "Select", exact: true })

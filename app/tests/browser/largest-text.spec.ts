@@ -23,6 +23,7 @@ import {
   testOnlyInItsWebview,
   MEDIUM_MIN_WIDTH,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
 import { isTabletSized } from "./reading-settings-tabs.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
@@ -527,6 +528,7 @@ for (const platform of PLATFORMS) {
           await firstBook.check();
         } else {
           await more.click();
+          await panelAtRest(page);
           await page
             .getByRole("dialog")
             .getByRole("button", { name: "Select", exact: true })

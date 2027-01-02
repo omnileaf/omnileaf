@@ -26,6 +26,7 @@ import {
   NOTCH,
   pressedUnderNotch,
 } from "./iphone-sideways.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import { BOOKS_PER_PAGE, FakeShelf, SERIES_ID } from "./series-shelf.ts";
 import { titleLinesBesideShow } from "./show-row-fit.ts";
 import {
@@ -199,6 +200,7 @@ async function isUnderPickingBar(page: Page, y: number): Promise<boolean> {
 
 async function startPickingFrom(page: Page, index: number): Promise<void> {
   await bookMore(page, index).click();
+  await panelAtRest(page);
   await page
     .getByRole("dialog", { name: shelf.titleOf(index) })
     .getByRole("button", { name: "Select", exact: true })

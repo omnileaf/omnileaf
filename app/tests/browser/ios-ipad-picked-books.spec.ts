@@ -9,6 +9,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 
 const SHELF = new FakeShelf([{ state: "notStarted" }, { state: "read" }]);
@@ -36,6 +37,7 @@ async function pickFirstBook(page: Page): Promise<void> {
     .first()
     .getByRole("button", { name: /^More for/u })
     .click();
+  await panelAtRest(page);
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Select", exact: true })

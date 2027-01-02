@@ -26,6 +26,7 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const CATEGORY = { id: "manga", name: "Manga" } as LibraryCategory;
@@ -524,6 +525,7 @@ test.describe("removing books that the core refuses to remove", () => {
       await first.click();
     } else {
       await more.click();
+      await panelAtRest(page);
       await page
         .getByRole("dialog", { name: shelf.titleOf(0) })
         .getByRole("button", { name: "Select", exact: true })

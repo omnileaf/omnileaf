@@ -13,6 +13,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   chapters,
   notPlacedYet,
@@ -1239,6 +1240,7 @@ test.describe(
       await page
         .getByRole("button", { name: /^More for Chapter 13\b/u })
         .click();
+      await panelAtRest(page);
       await page
         .getByRole("button", { name: "Select", exact: true })
         .or(page.getByRole("menuitem", { name: "Select", exact: true }))

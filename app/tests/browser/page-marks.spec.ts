@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import type { BackSwipe } from "../../src/lib/ipc/bindings.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import type { FakeChannel } from "./fake-backend.ts";
-import { expect, test } from "./fixtures.ts";
+import { expect, settle, test } from "./fixtures.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { stopTheClock } from "./stopped-clock.ts";
 
@@ -95,7 +95,7 @@ async function openVolumePage(page: Page): Promise<void> {
 
 async function openBookSheet(page: Page): Promise<void> {
   await page.getByRole("button", { name: `More for ${CHAPTER_SEVEN}` }).click();
-  await expect(page.getByRole("dialog", { name: CHAPTER_SEVEN })).toBeVisible();
+  await settle(page.getByRole("dialog", { name: CHAPTER_SEVEN }));
 }
 
 async function startPicking(page: Page): Promise<void> {

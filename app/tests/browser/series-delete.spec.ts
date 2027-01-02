@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import type { FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 
 type Asked = {
@@ -55,6 +56,7 @@ async function pickTwoBooks(page: Page): Promise<void> {
   await expect(first.or(more).first()).toBeVisible();
   if (!(await first.isVisible())) {
     await more.click();
+    await panelAtRest(page);
     await page
       .getByRole("dialog", { name: shelf.titleOf(0) })
       .getByRole("button", { name: "Select", exact: true })
