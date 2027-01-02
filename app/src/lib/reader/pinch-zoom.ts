@@ -1,3 +1,5 @@
+import { isZoomedIn } from "./reader-zoom.ts";
+
 const SCALE_LOCKS = new Set(["maximum-scale", "user-scalable"]);
 
 function withoutScaleLocks(content: string): string {
@@ -16,8 +18,7 @@ function limitScale(viewport: HTMLMetaElement, content: string): void {
   added.remove();
 }
 
-/** Lets the page be pinched to zoom while the reader is open, and returns what locks the interface's scale again. */
-export function allowPinchZoom(): () => void {
+function unlockScale(): () => void {
   const root = document.documentElement;
   const viewport = document.querySelector<HTMLMetaElement>(
     'meta[name="viewport"]',
@@ -35,6 +36,27 @@ export function allowPinchZoom(): () => void {
   };
 }
 
+let lockLeftToTheNextReader: (() => void) | undefined;
+
+function takeLockLeft(): (() => void) | undefined {
+  const lock = lockLeftToTheNextReader;
+  lockLeftToTheNextReader = undefined;
+  return lock;
+}
+
+/** Lets the page be pinched to zoom while the reader is open, and returns what locks the interface's scale again, unless a reader that opens in the same task takes the page over at its own size, as each change lays the whole page out. */
+export function allowPinchZoom(): () => void {
+  const lock = takeLockLeft() ?? unlockScale();
+  return () => {
+    if (isZoomedIn(window.visualViewport?.scale ?? 1)) {
+      lock();
+      return;
+    }
+    lockLeftToTheNextReader = lock;
+    queueMicrotask(() => takeLockLeft()?.());
+  };
+}
+
 /** Settles a pinched page back to its fitted size by locking the scale for a frame, as the webview has no call to reset a pinch. */
 export function fitPinch(): void {
   const viewport = document.querySelector<HTMLMetaElement>(
@@ -43,8 +65,8 @@ export function fitPinch(): void {
   if (viewport === null) {
     return;
   }
-  const allowed = viewport.content;
-  limitScale(viewport, `${allowed}, maximum-scale=1`);
+  const allowed = withoutScaleLocks(viewport.content);
+  limitScale(viewport, `${viewport.content}, maximum-scale=1`);
   requestAnimationFrame(() => {
     if (document.documentElement.dataset.pinchZoom !== undefined) {
       limitScale(viewport, allowed);
