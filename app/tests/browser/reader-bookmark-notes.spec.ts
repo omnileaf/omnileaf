@@ -835,6 +835,29 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     expect(reads).toContain(0);
   });
 
+  test("reads a note again when its row comes back after its first answer came too late", async ({
+    page,
+  }) => {
+    for (let index = 0; index < 60; index += 1) saved.set(index, PRIVATE_NOTE);
+    const late = Promise.withResolvers<string>();
+    delayedRead = late;
+    await openBook(page);
+    await openNotes(page);
+    const first = savedPage(page, 2);
+    await expect.poll(() => reads).toContain(1);
+    await savedPage(page, 50).scrollIntoViewIfNeeded();
+    await expect(first).not.toBeInViewport();
+    await expect.poll(() => reads).toContain(49);
+    delayedRead = undefined;
+    late.resolve(UNSAVED);
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
+
+    await first.scrollIntoViewIfNeeded();
+    await expect(first).toContainText(PRIVATE_NOTE);
+  });
+
   test("only loads notes for the current page and nearby bookmarks", async ({
     page,
   }) => {
