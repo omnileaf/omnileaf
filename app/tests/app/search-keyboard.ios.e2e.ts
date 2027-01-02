@@ -85,6 +85,10 @@ test(
       `return ${SEARCH_FIELD} !== null;`,
       "the search field",
     );
+    await appSession().waitUntil(
+      `return ${PAGE_TITLE} !== undefined;`,
+      "the page's title",
+    );
     const titleTop = await appSession().run(TITLE_TOP);
     await watchThePageMove(appSession());
 
