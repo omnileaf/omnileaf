@@ -1,27 +1,35 @@
 import type { Locator, Page } from "@playwright/test";
 
 import {
+  COVER_SERIES,
+  coverFrame,
   coverPage,
   openCoverBooks,
   openCoverPhone,
   openCoverSheet,
+  openSeriesMenu,
   placing,
 } from "./change-cover.ts";
 import {
   accessibilityViolations,
   boxOf,
   expect,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
   settle,
   sidewaysOverflow,
   test,
 } from "./fixtures.ts";
+import { readRightToLeft } from "./right-to-left.ts";
 import { pressBack } from "./shell-backs.ts";
+import { overlaps, textClippedUnmarked } from "./text-fit.ts";
 
 const SIDEWAYS = { width: 1280, height: 800 };
 const UPRIGHT = { width: 800, height: 1280 };
 const WIDEST_DIALOG = 560;
 const BUTTONS_WIDTH = 470;
 const BOOKS_WIDTH = 320;
+const COVER_HEIGHT_PER_WIDTH = 1.5;
 
 function pages(page: Page): Locator {
   return page.getByRole("list", { name: "Pages" });
@@ -49,6 +57,30 @@ async function openPagesBesideBooks(page: Page): Promise<void> {
   await sheet.getByRole("button", { name: "Choose a page" }).tap();
   await settle(coverPage(page, "Choose a page"));
   await expect(pages(page).getByRole("button").first()).toBeVisible();
+}
+
+async function placeFirstPage(page: Page): Promise<void> {
+  await openPagesBesideBooks(page);
+  await pages(page).getByRole("button", { name: "Page 1", exact: true }).tap();
+  await placing(page);
+}
+
+const SCREENS = [
+  { screen: "the dialog", open: openCoverSheet },
+  { screen: "the books and pages", open: openPagesBesideBooks },
+  { screen: "the placing", open: placeFirstPage },
+] as const;
+
+async function openEditDialog(page: Page): Promise<Locator> {
+  await page.goto(`/series/${COVER_SERIES}`);
+  await (
+    await openSeriesMenu(page)
+  )
+    .getByRole("menuitem", { name: "Edit details…" })
+    .tap();
+  const editor = page.getByRole("dialog", { name: "Edit details" });
+  await settle(editor);
+  return editor;
 }
 
 test.describe(
@@ -156,6 +188,93 @@ test.describe(
 
       await expect(coverPage(page, "Choose a page")).toBeVisible();
       await expect(pages(page)).toBeVisible();
+    });
+
+    for (const { screen, open } of SCREENS) {
+      test(`keeps every word of ${screen} whole at the largest text`, async ({
+        context,
+      }) => {
+        const { page } = await openCoverPhone(context);
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+
+        await open(page);
+
+        expect(await sidewaysOverflow(page, "[role=dialog]")).toEqual([]);
+        expect(await textClippedUnmarked(page)).toEqual([]);
+        expect(await overlaps(page)).toEqual([]);
+      });
+    }
+
+    test("keeps the frame a cover's shape and Set cover in reach at the largest text", async ({
+      context,
+    }) => {
+      const { page } = await openCoverPhone(context);
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+
+      await placeFirstPage(page);
+
+      const { width, height } = await boxOf(coverFrame(page));
+      expect(height / width).toBeCloseTo(COVER_HEIGHT_PER_WIDTH, 2);
+      const set = page.getByRole("button", { name: "Set cover" });
+      await set.scrollIntoViewIfNeeded();
+      await expect(set).toBeInViewport({ ratio: 1 });
+    });
+
+    test("puts the books on the right of their pages when read right to left", async ({
+      context,
+    }) => {
+      const { page } = await openCoverPhone(context);
+      await readRightToLeft(page);
+      await openPagesBesideBooks(page);
+
+      const book = await boxOf(bookRow(page, /^Volume 1/u));
+      const first = await boxOf(pages(page).getByRole("button").first());
+      const second = await boxOf(pages(page).getByRole("button").nth(1));
+
+      expect(book.x).toBeGreaterThanOrEqual(SIDEWAYS.width - BOOKS_WIDTH);
+      expect(first.x + first.width).toBeLessThan(book.x);
+      expect(second.x).toBeLessThan(first.x);
+      expect(await sidewaysOverflow(page, "[role=dialog]")).toEqual([]);
+    });
+
+    test("keeps a placed cover with the other edits in the Edit details dialog, until Save", async ({
+      context,
+    }) => {
+      const { page, covers } = await openCoverPhone(context);
+      const editor = await openEditDialog(page);
+      await editor
+        .getByRole("textbox", { name: "Title" })
+        .fill("The Harbour Gate");
+      const field = editor.getByRole("group", { name: "Cover" });
+      await field.getByRole("button", { name: "Change cover" }).tap();
+      await coverPage(page, "Change cover")
+        .getByRole("button", { name: "Choose a page" })
+        .tap();
+      await settle(coverPage(page, "Choose a page"));
+      await pages(page)
+        .getByRole("button", { name: "Page 2", exact: true })
+        .tap();
+      await (
+        await placing(page)
+      )
+        .getByRole("button", { name: "Set cover" })
+        .tap();
+
+      await expect(coverPage(page, "Place the cover")).toHaveCount(0);
+      await expect(field.getByText("Edited")).toBeVisible();
+      await expect(editor.getByRole("textbox", { name: "Title" })).toHaveValue(
+        "The Harbour Gate",
+      );
+      expect(covers).toEqual([]);
+      expect(await accessibilityViolations(page)).toEqual([]);
+      await editor.getByRole("button", { name: "Save", exact: true }).tap();
+      await expect(editor).toHaveCount(0);
+
+      await expect(
+        (await openEditDialog(page))
+          .getByRole("group", { name: "Cover" })
+          .getByText("Edited"),
+      ).toBeVisible();
     });
   },
 );
