@@ -204,10 +204,7 @@
           {/if}
         </div>
         <div
-          class={cn(
-            "mbs-xs grid grid-cols-2 gap-sm ios:max-medium:flex ios:max-medium:flex-wrap ios:max-medium:*:flex-dialog-half",
-            look.actions,
-          )}
+          class={cn("mbs-xs grid grid-cols-2 gap-sm", look.actions)}
           {@attach marksActionRow}
         >
           {#each look.actionOrder as action (action)}

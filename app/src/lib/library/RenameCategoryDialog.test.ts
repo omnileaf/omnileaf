@@ -245,3 +245,18 @@ for (const textScale of ["1", "2"]) {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
   });
 }
+
+test.each([402, 375])(
+  "puts Rename over Cancel once larger text stacks them on a %s wide iPhone",
+  async (width) => {
+    followCorePlatform("ios");
+    await page.viewport(width, 844);
+    document.documentElement.style.setProperty("--text-scale", "2");
+    await showFor("Plan to read");
+
+    const cancel = page.getByRole("button", { name: "Cancel" }).element();
+    expect(
+      renameButton().element().getBoundingClientRect().bottom,
+    ).toBeLessThan(cancel.getBoundingClientRect().top);
+  },
+);
