@@ -414,7 +414,7 @@
     grid: HTMLUListElement,
     scale: number,
   ): number | undefined {
-    const row = grid.querySelector(":scope > :not([data-heading])");
+    const row = grid.querySelector(":scope > :not([data-heading], [data-kept])");
     return row === null ? undefined : strideFrom(row, null, scale);
   }
 
