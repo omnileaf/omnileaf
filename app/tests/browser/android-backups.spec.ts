@@ -1462,7 +1462,7 @@ test.describe(
         tried = Promise.withResolvers<undefined>();
       });
 
-      test("keeps the app and the dialog open for every Back pressed at once, with nothing beneath the page", async ({
+      test("keeps the app and the dialog open for every Back pressed at once and a tap outside, with nothing beneath the page", async ({
         page,
       }) => {
         await backups(page);
@@ -1475,6 +1475,7 @@ test.describe(
         await asked.getByRole("button", { name: "Open" }).tap();
 
         const stayed = await pressBack(page, 3);
+        await page.touchscreen.tap(8, 8);
 
         expect(stayed).toEqual([true, true, true]);
         await expect(asked).toBeVisible();
