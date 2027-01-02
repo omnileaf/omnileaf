@@ -6,6 +6,7 @@ import {
   openCoverPhone,
   placedPicture,
   placing,
+  zoomSlider,
 } from "./change-cover.ts";
 import { type FakeBackend, fakeProtocolRoute } from "./fake-backend.ts";
 import { expect, settle, test } from "./fixtures.ts";
@@ -25,6 +26,7 @@ interface Opening {
   readonly size: Size;
   readonly direction?: Direction;
   readonly startPage?: number;
+  readonly layout?: "one" | "two";
   /** What the pages are drawn from, where it isn't a picture of their own size. */
   readonly picture?: { readonly contentType: string; readonly body: Buffer };
 }
@@ -37,6 +39,7 @@ interface Reader {
 
 const READ_BOOK = sampleBookId(4, 3);
 const PHONE = { width: 412, height: 892 };
+const TABLET = { width: 1280, height: 800 };
 const WIDE = { width: 2400, height: 1500 };
 const WIDE_DRAWN_SMALLER = { width: 300, height: 188 };
 const UPRIGHT = { width: 1200, height: 1800 };
@@ -65,6 +68,7 @@ async function openReader(
     size,
     direction = "leftToRight",
     startPage = 0,
+    layout = "one",
     picture = drawn(size),
   }: Opening,
 ): Promise<Reader> {
@@ -87,6 +91,9 @@ async function openReader(
   await page.addInitScript((series) => {
     localStorage.setItem(`omnileaf.directionFound.${series}`, "seen");
   }, COVER_SERIES);
+  await page.addInitScript((look) => {
+    localStorage.setItem("omnileaf.readerSettings.all", look);
+  }, JSON.stringify({ layout }));
   await page.route(fakeProtocolRoute("omni"), (route) =>
     route.fulfill(picture),
   );
@@ -278,6 +285,73 @@ test.describe(
       });
       expect(width).toBeCloseTo(1, 2);
       expect(height).toBeCloseTo(COVER_HEIGHT_PER_WIDTH, 2);
+    });
+  },
+);
+
+test.describe(
+  "using one of two pages side by side as the cover on a tablet",
+  { tag: "@native" },
+  () => {
+    test.use({ viewport: TABLET });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android tablets");
+    });
+
+    for (const { direction, first, other } of [
+      { direction: "leftToRight", first: "Left page", other: "Right page" },
+      { direction: "rightToLeft", first: "Right page", other: "Left page" },
+    ] as const) {
+      test(`starts on the page read first ${direction}, and changes to the other`, async ({
+        context,
+      }) => {
+        const { page, cover } = await openReader(context, {
+          size: UPRIGHT,
+          direction,
+          startPage: 1,
+          layout: "two",
+        });
+
+        const placer = await placeFromTheReader(page);
+        await expect(placer.getByRole("radio", { name: first })).toBeChecked();
+        await placer.getByRole("radio", { name: other }).tap();
+        await expect(placer.getByRole("radio", { name: other })).toBeChecked();
+        await placing(page);
+        await placer.getByRole("button", { name: "Set cover" }).tap();
+
+        await expect.poll(cover).toMatchObject({
+          kind: "page",
+          page: expect.stringMatching(/-3$/u),
+        });
+      });
+    }
+
+    test("keeps where each page was placed while the other is looked at", async ({
+      context,
+    }) => {
+      const { page } = await openReader(context, {
+        size: UPRIGHT,
+        startPage: 1,
+        layout: "two",
+      });
+      const placer = await placeFromTheReader(page);
+      await placer.getByRole("button", { name: "Zoom in" }).tap();
+      await expect(zoomSlider(page)).toHaveAttribute("aria-valuetext", "125%");
+
+      await placer.getByRole("radio", { name: "Right page" }).tap();
+      await expect(zoomSlider(page)).toHaveAttribute("aria-valuetext", "100%");
+      await placer.getByRole("radio", { name: "Left page" }).tap();
+
+      await expect(zoomSlider(page)).toHaveAttribute("aria-valuetext", "125%");
+    });
+
+    test("offers no sides for a page shown alone", async ({ context }) => {
+      const { page } = await openReader(context, { size: UPRIGHT });
+
+      const placer = await placeFromTheReader(page);
+
+      await expect(placer.getByRole("radio")).toHaveCount(0);
     });
   },
 );
