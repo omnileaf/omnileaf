@@ -2,10 +2,9 @@
   import { Tabs as TabsPrimitive } from "bits-ui";
 
   import { cn } from "#lib/components/cn.ts";
-  import { lookWidth } from "#lib/page/look-width.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
-  import { tabsLook } from "./looks.ts";
+  import { TABS_LOOKS } from "./looks.ts";
 
   let {
     ref = $bindable(null),
@@ -14,9 +13,7 @@
     ...restProps
   }: TabsPrimitive.TriggerProps = $props();
 
-  const platform = currentPlatform();
-  const width = lookWidth();
-  const look = $derived(tabsLook(platform, width.current));
+  const look = TABS_LOOKS[currentPlatform()];
 </script>
 
 <TabsPrimitive.Trigger

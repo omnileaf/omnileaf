@@ -37,7 +37,6 @@ export function firstDirection(
 export interface SectionScreen {
   readonly platform: Platform;
   readonly width: WidthClass;
-  readonly isTablet: boolean;
   readonly isIpad: boolean;
   /** Whether the series files chapters in volumes, each of which is one cover with its own page. */
   readonly holdsChapterVolumes?: boolean;
@@ -144,8 +143,7 @@ export function hasSectionHeading(
   screen: SectionScreen,
 ): boolean {
   return (
-    sectionTabsLook(screen.platform, screen.width, screen.isTablet).controls ===
-      "heading" &&
+    sectionTabsLook(screen.platform, screen.width).controls === "heading" &&
     (sectionTabs(sections, screen).length > 0 ||
       isOneKindOfCovers(sections, screen))
   );

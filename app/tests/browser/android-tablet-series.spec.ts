@@ -276,6 +276,25 @@ for (const tablet of TABLETS) {
         ).toHaveCount(0);
       });
 
+      test("shares the whole column between the phone's underlined tabs", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        const tabs = page.getByRole("tablist", { name: "Kinds of book" });
+        const [row, grid, first, second] = await Promise.all([
+          boxOf(tabs),
+          boxOf(page.getByRole("list", { name: "Volumes" })),
+          boxOf(tabs.getByRole("tab").first()),
+          boxOf(tabs.getByRole("tab").last()),
+        ]);
+
+        expect(row.x).toBeCloseTo(grid.x, 0);
+        expect(row.width).toBeCloseTo(grid.width, 0);
+        expect(first.width).toBeCloseTo(row.width / 2, 0);
+        expect(second.width).toBeCloseTo(row.width / 2, 0);
+        await expect(tabs).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      });
+
       test("lists the chapters in the phone's rows, each with its own sheet", async ({
         page,
       }) => {

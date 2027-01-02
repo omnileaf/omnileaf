@@ -4,4 +4,4 @@ area: series
 credit: [kaiserbh]
 ---
 
-On Android tablets, and on a phone held on its side, a series' chapters are now the phone's rows instead of a table, each with its own sheet of actions. A series of chapters only starts with the newest.
+On Android tablets and phones held sideways, a series lists its chapters in the phone's rows, each with its own actions, and its Volumes, Chapters and Specials tabs fill the column. A series with only chapters starts with the newest, and turning the phone keeps Find a book and Sort and filter open.
