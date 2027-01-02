@@ -3,36 +3,24 @@
   import type { HTMLAttributes } from "svelte/elements";
 
   import { cn } from "#lib/components/cn.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
 
   import Card from "./card.svelte";
-
-  const TALL_FROM_ROWS = 8;
+  import TallCardShadow from "./tall-card-shadow.svelte";
 
   let {
     rows,
     class: className,
-    children,
+    children: content,
     ...restProps
   }: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
     rows: number;
   } = $props();
-
-  const isLinux = currentPlatform() === "linux";
-  const isTall = $derived(rows >= TALL_FROM_ROWS);
 </script>
 
-{#if isLinux}
-  <div class="relative isolate">
-    {#if isTall}
-      <div aria-hidden="true" class="tall-card-shadow"></div>
-    {/if}
-    <Card class={cn(className, isTall && "linux:shadow-none")} {...restProps}>
-      {@render children?.()}
+<TallCardShadow {rows}>
+  {#snippet children(shadow: string)}
+    <Card class={cn(className, shadow)} {...restProps}>
+      {@render content?.()}
     </Card>
-  </div>
-{:else}
-  <Card class={className} {...restProps}>
-    {@render children?.()}
-  </Card>
-{/if}
+  {/snippet}
+</TallCardShadow>
