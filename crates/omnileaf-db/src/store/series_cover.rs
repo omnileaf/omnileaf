@@ -1,4 +1,6 @@
-use omnileaf_sync_proto::{BookId, ChosenCover, CoverPlacement, PictureName, PictureNameError};
+use omnileaf_sync_proto::{
+    BookId, ChosenCover, CoverPlacement, PictureName, PictureNameError, SeriesId,
+};
 use rusqlite::{Connection, OptionalExtension, Row, types::Type};
 
 use crate::{Error, limits::MAX_COVER_PICTURE_BYTES};
@@ -6,6 +8,8 @@ use crate::{Error, limits::MAX_COVER_PICTURE_BYTES};
 const KEEP: &str = "INSERT OR IGNORE INTO series_cover_picture (name, jpeg) VALUES (?1, ?2)";
 const KEPT: &str = "SELECT jpeg FROM series_cover_picture WHERE name = ?1";
 const IS_KEPT: &str = "SELECT EXISTS (SELECT 1 FROM series_cover_picture WHERE name = ?1)";
+const SHOWN: &str = "SELECT name, jpeg FROM series_cover_picture
+    WHERE name = (SELECT picture FROM series_cover WHERE series_id = ?1)";
 const FORGET_UNLESS_SHOWN: &str = "DELETE FROM series_cover_picture WHERE name = ?1
     AND NOT EXISTS (SELECT 1 FROM series_cover WHERE series_cover.picture = name)";
 const FORGET_ALL_NOT_SHOWN: &str = "DELETE FROM series_cover_picture
@@ -27,6 +31,14 @@ pub enum CoverOrigin {
 pub struct CoverPicture {
     name: PictureName,
     jpeg: Vec<u8>,
+}
+
+/// What a series is to be shown by from now on.
+#[derive(Clone, PartialEq, Eq)]
+pub enum SeriesCoverChange {
+    /// The cover of its own files.
+    Original,
+    Chosen(CoverOrigin, CoverPicture),
 }
 
 impl CoverPicture {
@@ -93,6 +105,20 @@ pub(crate) fn keep(connection: &Connection, picture: &CoverPicture) -> Result<()
         .prepare_cached(KEEP)?
         .execute((picture.name.as_bytes(), &picture.jpeg))?;
     Ok(())
+}
+
+/// The picture shown for a series whose cover was chosen, while this library holds it.
+pub(crate) fn shown(
+    connection: &Connection,
+    series: SeriesId,
+) -> Result<Option<CoverPicture>, Error> {
+    let found = connection
+        .prepare_cached(SHOWN)?
+        .query_row([series.as_bytes()], |row| {
+            Ok((stored_picture_name(row, "name")?, row.get("jpeg")?))
+        })
+        .optional()?;
+    Ok(found.and_then(|(name, jpeg)| Some(CoverPicture { name: name?, jpeg })))
 }
 
 pub(crate) fn forget_unless_shown(connection: &Connection, name: PictureName) -> Result<(), Error> {

@@ -10,6 +10,17 @@ impl HandedDocumentCopies {
     pub(crate) fn in_folder(folder: std::path::PathBuf) -> Self {
         Self(folder)
     }
+
+    pub(crate) fn of_books(&self) -> omnileaf_folder_access::HandedCopies {
+        omnileaf_folder_access::HandedCopies::of_books(self.0.clone())
+    }
+
+    pub(crate) fn of_pictures(&self) -> omnileaf_folder_access::HandedCopies {
+        omnileaf_folder_access::HandedCopies {
+            folder: self.0.clone(),
+            most_bytes: omnileaf_engine::MAX_PICKED_PICTURE_BYTES,
+        }
+    }
 }
 
 #[cfg(target_os = "android")]
@@ -22,8 +33,7 @@ pub(crate) async fn queue(app: &AppHandle, uri: String) -> Result<(), IpcError> 
     let copies = app
         .try_state::<HandedDocumentCopies>()
         .ok_or_else(|| IpcError::internal(&std::io::Error::from(std::io::ErrorKind::NotFound)))?
-        .0
-        .clone();
+        .of_books();
     let document =
         tauri::async_runtime::spawn_blocking(move || access.open_handed_document(&uri, copies))
             .await

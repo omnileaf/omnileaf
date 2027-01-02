@@ -2,7 +2,7 @@ use std::error::Error;
 
 use omnileaf_engine::{
     CrashReportError, DropError, HomeFolderError, LibraryError, NameLimit, OpenBookError,
-    OpenFileError, describe_error, has_timed_out,
+    OpenFileError, SeriesCoverError, describe_error, has_timed_out,
 };
 use serde::Serialize;
 use specta::Type;
@@ -41,6 +41,16 @@ pub(crate) enum IpcErrorCode {
     DevelopmentBuildOnly,
     SeriesNotFound,
     DetailSubmissionUnavailable,
+    CoverPageGone,
+    /// The page is a GIF, BMP or AVIF picture, which the reader shows and no cover can be drawn from.
+    CoverPageUnsupported,
+    PickedPictureGone,
+    /// No picture can be picked for a cover on this platform yet.
+    #[cfg_attr(
+        not(target_os = "ios"),
+        expect(dead_code, reason = "only iOS offers no picker for a cover yet")
+    )]
+    CoverPickerUnavailable,
     TagsChanged,
     SearchTooLong,
     CursorForAnotherList,
@@ -201,6 +211,14 @@ impl IpcError {
         }
     }
 
+    #[cfg(target_os = "ios")]
+    pub(crate) const fn cover_picker_unavailable() -> Self {
+        Self {
+            code: IpcErrorCode::CoverPickerUnavailable,
+            message: "no picture can be picked for a cover here yet",
+        }
+    }
+
     #[cfg(not(target_os = "android"))]
     pub(crate) const fn backups_unavailable() -> Self {
         Self {
@@ -289,6 +307,10 @@ impl From<LibraryError> for IpcError {
                 IpcErrorCode::DetailSubmissionUnavailable,
                 "that details submission is no longer available",
             ),
+            LibraryError::CoverPageGone => (
+                IpcErrorCode::CoverPageGone,
+                "that page has changed since it was listed",
+            ),
             LibraryError::TagsChanged { .. } => (
                 IpcErrorCode::TagsChanged,
                 "the series' tags changed since they were read",
@@ -332,6 +354,35 @@ impl From<LibraryError> for IpcError {
             | LibraryError::ReadingStopped => return Self::internal(&error),
         };
         tracing::warn!(error = %describe_error(&error), "library command refused");
+        Self { code, message }
+    }
+}
+
+impl From<SeriesCoverError> for IpcError {
+    fn from(error: SeriesCoverError) -> Self {
+        let (code, message) = match error {
+            SeriesCoverError::PictureGone => (
+                IpcErrorCode::PickedPictureGone,
+                "the picked picture is no longer held",
+            ),
+            SeriesCoverError::PageKindUnsupported { .. } => (
+                IpcErrorCode::CoverPageUnsupported,
+                "no cover can be drawn from that kind of page",
+            ),
+            SeriesCoverError::Page(ref source) if has_timed_out(source) => TOOK_TOO_LONG,
+            SeriesCoverError::Page(_) | SeriesCoverError::Draw(_) => {
+                (IpcErrorCode::BookUnreadable, "the page could not be read")
+            }
+            SeriesCoverError::Library(error) => return error.into(),
+            SeriesCoverError::CoversClosed
+            | SeriesCoverError::PictureTooLarge { .. }
+            | SeriesCoverError::PictureUnread(_)
+            | SeriesCoverError::Randomness(_)
+            | SeriesCoverError::Placement(_)
+            | SeriesCoverError::Lane(_)
+            | SeriesCoverError::Interrupted(_) => return Self::internal(&error),
+        };
+        tracing::warn!(error = %describe_error(&error), "changing a cover refused");
         Self { code, message }
     }
 }
@@ -478,7 +529,7 @@ impl IpcError {
 mod tests {
     use std::{io, path::PathBuf};
 
-    use omnileaf_engine::{BookId, FileType, FolderId, LaneStopped, SeriesId};
+    use omnileaf_engine::{BookId, FileType, FolderId, LaneStopped, PageFormat, SeriesId};
     use omnileaf_formats::{FormatError, UnsupportedArchive};
 
     use super::*;
@@ -532,6 +583,40 @@ mod tests {
                 IpcErrorCode::NameTooLong,
                 IpcErrorCode::NameEmpty,
                 IpcErrorCode::TextTooLong,
+                IpcErrorCode::Internal,
+            ]
+        );
+    }
+
+    #[test]
+    fn tells_the_interface_why_a_cover_was_not_changed() {
+        let unread = |kind: io::ErrorKind| {
+            SeriesCoverError::Page(FormatError::Read {
+                path: PathBuf::from("/media/Sample Library/v01.cbz"),
+                source: kind.into(),
+            })
+        };
+
+        let codes = [
+            SeriesCoverError::Library(LibraryError::CoverPageGone),
+            SeriesCoverError::PageKindUnsupported {
+                format: PageFormat::Gif,
+            },
+            SeriesCoverError::PictureGone,
+            unread(io::ErrorKind::TimedOut),
+            unread(io::ErrorKind::NotFound),
+            SeriesCoverError::PictureTooLarge { max: 1 },
+        ]
+        .map(|error| IpcError::from(error).code);
+
+        assert_eq!(
+            codes,
+            [
+                IpcErrorCode::CoverPageGone,
+                IpcErrorCode::CoverPageUnsupported,
+                IpcErrorCode::PickedPictureGone,
+                IpcErrorCode::BookTookTooLong,
+                IpcErrorCode::BookUnreadable,
                 IpcErrorCode::Internal,
             ]
         );

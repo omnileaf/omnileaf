@@ -8,7 +8,7 @@ use std::{
 };
 
 use crate::{helper_reads::ProviderFiles, streamed_copy::StreamedCopies, tree_messages::one_name};
-use omnileaf_formats::{Details, Entry, Storage, StoredFile};
+use omnileaf_formats::{Details, Entry, Limits, Storage, StoredFile};
 
 const CONTENT_SCHEME: &str = "content://";
 const UNNAMED_DOCUMENT: &str = "Comic";
@@ -16,6 +16,13 @@ const UNNAMED_DOCUMENT: &str = "Comic";
 /// The address of one document a request handed to the app.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DocumentUri(String);
+
+/// Where a handed document is copied to, and how large it may be.
+#[derive(Clone, Debug)]
+pub struct HandedCopies {
+    pub folder: PathBuf,
+    pub most_bytes: u64,
+}
 
 /// A document a request handed to the app, copied into a private file so it outlives the request's grant.
 #[derive(Debug)]
@@ -51,19 +58,32 @@ impl DocumentUri {
     }
 }
 
+impl HandedCopies {
+    /// Copies of books, as large as the app reads one.
+    #[must_use]
+    pub fn of_books(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            most_bytes: Limits::default().max_total_bytes,
+        }
+    }
+}
+
 impl HandedDocument {
-    /// Copies the document into `copies`, since the provider may stream it and the grant ends with the request.
+    /// Copies the document into `copies`, since the provider may stream it and the grant ends with the request, and stops with an error once it is over the limit.
     pub fn copied(
         uri: &DocumentUri,
         name: Option<&str>,
         document: File,
-        copies: PathBuf,
+        copies: HandedCopies,
     ) -> io::Result<Self> {
         let name = match name {
             Some(name) if !name.is_empty() => one_name(name),
             Some(_) | None => UNNAMED_DOCUMENT.to_owned(),
         };
-        let copy = StreamedCopies::new(ProviderFiles::of(uri.as_str()), copies).copy(document)?;
+        let copy = StreamedCopies::new(ProviderFiles::of(uri.as_str()), copies.folder)
+            .limited_to(copies.most_bytes)
+            .copy(document)?;
         Ok(Self { name, copy })
     }
 
@@ -129,7 +149,7 @@ mod tests {
     fn handed(name: Option<&str>) -> Handed {
         let folder = ScratchFolder::new("handed");
         let document = File::open(folder.write("source", BOOK)).unwrap();
-        let copies = folder.path().join("copies");
+        let copies = HandedCopies::of_books(folder.path().join("copies"));
         let (storage, path) = HandedDocument::copied(&uri(), name, document, copies)
             .unwrap()
             .into_storage();
@@ -215,12 +235,28 @@ mod tests {
     fn leaves_no_copy_in_the_folder_it_copied_into() {
         let folder = ScratchFolder::new("handed-copies");
         let document = File::open(folder.write("source", BOOK)).unwrap();
-        let copies = folder.path().join("copies");
+        let copies = HandedCopies::of_books(folder.path().join("copies"));
 
         let _kept =
             HandedDocument::copied(&uri(), Some("a.cbz"), document, copies.clone()).unwrap();
 
-        assert_eq!(std::fs::read_dir(copies).unwrap().count(), 0);
+        assert_eq!(std::fs::read_dir(copies.folder).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn copies_a_document_up_to_the_size_asked_for_and_none_larger() {
+        let folder = ScratchFolder::new("handed-limits");
+        let source = folder.write("source", BOOK);
+        let copied = |most_bytes| {
+            let copies = HandedCopies {
+                folder: folder.path().join("copies"),
+                most_bytes,
+            };
+            HandedDocument::copied(&uri(), None, File::open(&source).unwrap(), copies)
+        };
+
+        assert!(copied(4).is_ok());
+        assert_eq!(copied(3).unwrap_err().kind(), io::ErrorKind::FileTooLarge);
     }
 
     #[test]

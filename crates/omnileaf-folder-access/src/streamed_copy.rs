@@ -60,6 +60,15 @@ impl StreamedCopies {
         }
     }
 
+    /// Copies nothing larger than `most_bytes`, the limit of a book otherwise.
+    #[cfg(any(target_os = "android", target_os = "linux"))]
+    pub(crate) fn limited_to(self, most_bytes: u64) -> Self {
+        Self {
+            limit: most_bytes,
+            ..self
+        }
+    }
+
     /// Everything asked of the provider, which its other calls are to be asked through too.
     pub(crate) fn questions(&self) -> &Questions {
         &self.questions

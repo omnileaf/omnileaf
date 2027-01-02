@@ -42,7 +42,7 @@ pub use android::{FolderAccess, init};
 pub use document_tree::{Document, DocumentId, DocumentTree, Documents};
 pub use grants::{PersistedGrant, grants_to_release};
 #[cfg(any(target_os = "android", target_os = "linux"))]
-pub use handed_document::{DocumentUri, HandedDocument};
+pub use handed_document::{DocumentUri, HandedCopies, HandedDocument};
 #[cfg(target_os = "ios")]
 pub use ios::{FolderAccess, HandOverScreen, init};
 pub use reply::{HandOver, PickedFolder, ReopenedFolder};

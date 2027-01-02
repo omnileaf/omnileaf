@@ -1,5 +1,5 @@
 use omnileaf_db::{
-    catalog::{self, Numbering, PersonRole, PersonSeries, SeriesFileDetails},
+    catalog::{self, Numbering, PersonRole, PersonSeries, SeriesCover, SeriesFileDetails},
     store::SeriesEdits,
 };
 use std::path::Path;
@@ -32,6 +32,9 @@ pub struct SeriesOverview {
     pub bookmark_count: u32,
     pub connection: SeriesConnection,
     pub cover: Option<CoverPath>,
+    /// Whether the cover is one a person chose, so the series' own can be shown again.
+    #[specta(optional)]
+    pub has_chosen_cover: bool,
     pub folder: Option<String>,
     pub folder_path: Vec<String>,
     /// The book reading goes on from, absent once every book is read.
@@ -278,6 +281,7 @@ impl SeriesOverview {
             read_count: overview.read_count,
             bookmark_count: overview.bookmark_count,
             connection: SeriesConnection::of(overview.book_count, overview.books_not_connected),
+            has_chosen_cover: matches!(overview.cover, Some(SeriesCover::Chosen(_))),
             cover: overview.cover.map(CoverPath),
             folder: overview
                 .folder

@@ -14,8 +14,8 @@ use books::write_book_with;
 use omnileaf_engine::{
     AdultContent, AdultTreatment, CreditRole, DetailEdits, DetailField, DetailSubmission,
     FoundDetail, Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch,
-    LibrarySeries, LibrarySort, LibrarySortBy, LibraryUndoOutcome, SeriesId, SeriesPerson,
-    SortDirection,
+    LibrarySeries, LibrarySort, LibrarySortBy, LibraryUndoOutcome, SeriesCoverError, SeriesId,
+    SeriesPerson, SortDirection,
 };
 use support::{FixedClock, ScratchFolder};
 
@@ -633,6 +633,7 @@ async fn retrying_a_saved_submission_returns_its_receipt_and_keeps_an_intervenin
         editor: library.begin_detail_edit(series).await.unwrap(),
         revision: 1,
         fields: vec![DetailField::Title],
+        cover: None,
         edits: DetailEdits {
             title: Some("First title".into()),
             ..nothing_edited()
@@ -640,8 +641,8 @@ async fn retrying_a_saved_submission_returns_its_receipt_and_keeps_an_intervenin
     };
 
     let (saved, duplicate) = tokio::join!(
-        library.edit_series_details_undoable(series, requested.clone()),
-        library.edit_series_details_undoable(series, requested.clone())
+        library.edit_series_details_undoable(None, series, requested.clone()),
+        library.edit_series_details_undoable(None, series, requested.clone())
     );
     let saved = saved.unwrap().unwrap();
     assert!(Some(saved) == duplicate.unwrap());
@@ -656,7 +657,7 @@ async fn retrying_a_saved_submission_returns_its_receipt_and_keeps_an_intervenin
         .await
         .unwrap();
     let retry = library
-        .edit_series_details_undoable(series, requested)
+        .edit_series_details_undoable(None, series, requested)
         .await
         .unwrap()
         .unwrap();
@@ -690,12 +691,14 @@ async fn undo_details_restores_only_fields_written_and_keeps_later_writes_on_ret
     let editor = library.begin_detail_edit(series).await.unwrap();
     let undo = library
         .edit_series_details_undoable(
+            None,
             series,
             DetailSubmission {
                 editor,
                 revision: 1,
                 edits: title,
                 fields: vec![DetailField::Title],
+                cover: None,
             },
         )
         .await
@@ -743,12 +746,14 @@ async fn undo_details_restores_only_fields_written_and_keeps_later_writes_on_ret
     assert!(
         library
             .edit_series_details_undoable(
+                None,
                 series,
                 DetailSubmission {
                     editor,
                     revision: 2,
                     edits: later,
-                    fields: vec![DetailField::Title]
+                    fields: vec![DetailField::Title],
+                    cover: None,
                 }
             )
             .await
@@ -766,6 +771,7 @@ async fn retries_a_no_op_and_refuses_reusing_its_identity_with_different_edits()
         editor: library.begin_detail_edit(series).await.unwrap(),
         revision: 1,
         fields: vec![DetailField::Title],
+        cover: None,
         edits: nothing_edited(),
     };
     let later = DetailEdits {
@@ -775,7 +781,7 @@ async fn retries_a_no_op_and_refuses_reusing_its_identity_with_different_edits()
 
     assert!(
         library
-            .edit_series_details_undoable(series, submission.clone())
+            .edit_series_details_undoable(None, series, submission.clone())
             .await
             .unwrap()
             .is_none()
@@ -786,7 +792,7 @@ async fn retries_a_no_op_and_refuses_reusing_its_identity_with_different_edits()
         .unwrap();
     assert!(
         library
-            .edit_series_details_undoable(series, submission.clone())
+            .edit_series_details_undoable(None, series, submission.clone())
             .await
             .unwrap()
             .is_none()
@@ -794,6 +800,7 @@ async fn retries_a_no_op_and_refuses_reusing_its_identity_with_different_edits()
     assert!(matches!(
         library
             .edit_series_details_undoable(
+                None,
                 series,
                 DetailSubmission {
                     edits: later,
@@ -801,7 +808,9 @@ async fn retries_a_no_op_and_refuses_reusing_its_identity_with_different_edits()
                 }
             )
             .await,
-        Err(LibraryError::DetailSubmissionUnavailable)
+        Err(SeriesCoverError::Library(
+            LibraryError::DetailSubmissionUnavailable
+        ))
     ));
     assert_eq!(
         library
@@ -816,9 +825,11 @@ async fn retries_a_no_op_and_refuses_reusing_its_identity_with_different_edits()
     library.end_undo_session();
     assert!(matches!(
         library
-            .edit_series_details_undoable(series, submission)
+            .edit_series_details_undoable(None, series, submission)
             .await,
-        Err(LibraryError::DetailSubmissionUnavailable)
+        Err(SeriesCoverError::Library(
+            LibraryError::DetailSubmissionUnavailable
+        ))
     ));
 }
 
@@ -832,6 +843,7 @@ async fn refuses_submissions_for_another_series_or_an_evicted_editor() {
         editor: library.begin_detail_edit(series).await.unwrap(),
         revision: 1,
         fields: vec![DetailField::Title],
+        cover: None,
         edits: DetailEdits {
             title: Some("First title".into()),
             ..nothing_edited()
@@ -840,16 +852,22 @@ async fn refuses_submissions_for_another_series_or_an_evicted_editor() {
 
     assert!(matches!(
         library
-            .edit_series_details_undoable(other, request.clone())
+            .edit_series_details_undoable(None, other, request.clone())
             .await,
-        Err(LibraryError::DetailSubmissionUnavailable)
+        Err(SeriesCoverError::Library(
+            LibraryError::DetailSubmissionUnavailable
+        ))
     ));
     for _ in 0..32 {
         library.begin_detail_edit(series).await.unwrap();
     }
     assert!(matches!(
-        library.edit_series_details_undoable(series, request).await,
-        Err(LibraryError::DetailSubmissionUnavailable)
+        library
+            .edit_series_details_undoable(None, series, request)
+            .await,
+        Err(SeriesCoverError::Library(
+            LibraryError::DetailSubmissionUnavailable
+        ))
     ));
     assert!(
         library

@@ -1,8 +1,8 @@
-use std::{fs::File, io, path::PathBuf};
+use std::{fs::File, io};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{DocumentUri, HandedDocument, descriptor::OpenedDocument};
+use crate::{DocumentUri, HandedCopies, HandedDocument, descriptor::OpenedDocument};
 
 #[derive(Debug, Serialize)]
 pub(crate) struct HandedRequest<'a> {
@@ -26,7 +26,7 @@ impl HandedReply {
     pub(crate) fn into_document(
         self,
         uri: &DocumentUri,
-        copies: PathBuf,
+        copies: HandedCopies,
     ) -> io::Result<HandedDocument> {
         let document = File::try_from(self.opened)?;
         HandedDocument::copied(uri, self.name.as_deref(), document, copies)
@@ -35,7 +35,7 @@ impl HandedReply {
 
 #[cfg(test)]
 mod tests {
-    use std::{io::Read, os::fd::IntoRawFd};
+    use std::{io::Read, os::fd::IntoRawFd, path::PathBuf};
 
     use omnileaf_testkit::ScratchFolder;
 
@@ -64,7 +64,7 @@ mod tests {
         let uri = DocumentUri::parse("content://documents.test/document/42".to_owned()).unwrap();
 
         let document = reply
-            .into_document(&uri, folder.path().join("copies"))
+            .into_document(&uri, HandedCopies::of_books(folder.path().join("copies")))
             .unwrap();
 
         let (storage, path) = document.into_storage();

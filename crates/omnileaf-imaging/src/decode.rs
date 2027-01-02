@@ -132,6 +132,26 @@ impl<'bytes> Source<'bytes> {
         }
     }
 
+    /// How the stored pixels are turned to be shown, upright where the file tells nothing that can be read.
+    pub(crate) fn turned_as(&self) -> Orientation {
+        let told = guarded(self.format, || {
+            Ok(match self.format {
+                ImageFormat::Jpeg => jpeg_orientation(self.bytes),
+                ImageFormat::Png => png_decoder(self.bytes, PNG_METADATA_BUDGET)
+                    .read_info()
+                    .ok()
+                    .and_then(|reader| exif_orientation(reader.info().exif_metadata.as_deref()?)),
+                ImageFormat::Webp => {
+                    let mut decoder = webp_decoder(self.bytes)?;
+                    decoder.set_memory_limit(MAX_PANEL_EXIF_BYTES);
+                    let exif = decoder.exif_metadata().ok().flatten();
+                    exif.and_then(|exif| exif_orientation(&exif))
+                }
+            })
+        });
+        told.ok().flatten().unwrap_or(Orientation::Upright)
+    }
+
     pub(crate) fn crop_pixels(&self) -> Result<Pixels, ImagingError> {
         guarded(self.format, || match self.format {
             ImageFormat::Jpeg => jpeg_pixels(self.bytes, self.size),
@@ -750,6 +770,13 @@ impl Orientation {
             8 => Self::ThreeQuarterTurn,
             _ => return None,
         })
+    }
+
+    pub(crate) const fn is_sideways(self) -> bool {
+        matches!(
+            self,
+            Self::Transposed | Self::QuarterTurn | Self::Transversed | Self::ThreeQuarterTurn
+        )
     }
 
     pub(crate) const fn shown_size(self, Size { width, height }: Size) -> Size {

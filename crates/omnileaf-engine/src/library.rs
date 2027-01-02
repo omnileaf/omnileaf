@@ -423,6 +423,8 @@ pub enum LibraryError {
     FolderNotFound { id: FolderId },
     #[error("series {id} isn't in the library")]
     SeriesNotFound { id: SeriesId },
+    #[error("show a series by a page that has changed or left it since it was listed")]
+    CoverPageGone,
     #[error("save a detail submission whose editor or revision is no longer available")]
     DetailSubmissionUnavailable,
     #[error("remove tags from series {id}, whose tags changed since the editor read them")]

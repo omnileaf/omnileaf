@@ -16,6 +16,9 @@ class OwnScreensTest {
                 Intent.ACTION_SEND,
                 Intent.ACTION_SEND_MULTIPLE,
                 Intent.ACTION_CHOOSER,
+                "android.provider.action.PICK_IMAGES",
+                "androidx.activity.result.contract.action.PICK_IMAGES",
+                "com.google.android.gms.provider.action.PICK_IMAGES",
             ).map(::isOwnScreen)
 
         assertEquals(List(own.size) { true }, own)

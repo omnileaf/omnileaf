@@ -77,6 +77,10 @@ export const commands = {
 	editSeriesDetails: (series: string & { readonly __brand: "SeriesId" }, edits: DetailEdits) => typedError<null, IpcError>(__TAURI_INVOKE("edit_series_details", { series, edits })),
 	beginDetailEdit: (series: string & { readonly __brand: "SeriesId" }) => typedError<number & { readonly __brand: "DetailEditId" }, IpcError>(__TAURI_INVOKE("begin_detail_edit", { series })),
 	editSeriesDetailsUndoable: (series: string & { readonly __brand: "SeriesId" }, submission: DetailSubmission) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("edit_series_details_undoable", { series, submission })),
+	changeSeriesCover: (series: string & { readonly __brand: "SeriesId" }, cover: CoverChoice) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("change_series_cover", { series, cover })),
+	coverPages: (book: string & { readonly __brand: "BookId" }) => typedError<CoverPages, IpcError>(__TAURI_INVOKE("cover_pages", { book })),
+	pickCoverPicture: () => typedError<CoverPicturePick, IpcError>(__TAURI_INVOKE("pick_cover_picture")),
+	forgetCoverPicture: (picture: string & { readonly __brand: "PickedPicturePath" }) => __TAURI_INVOKE<void>("forget_cover_picture", { picture }),
 	libraryTags: () => typedError<LibraryTag[], IpcError>(__TAURI_INVOKE("library_tags")),
 	renameLibraryTag: (tag: string, to: string) => typedError<null, IpcError>(__TAURI_INVOKE("rename_library_tag", { tag, to })),
 	renameLibraryTagUndoable: (tag: string, to: string) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("rename_library_tag_undoable", { tag, to })),
@@ -728,6 +732,33 @@ export type CopyFailure =
 /**  The library holds more than a backup may. */
 "tooLarge" | "passwordEmpty" | "passwordTooLong";
 
+/**  What a series is to be shown by, as a person picks it. */
+export type CoverChoice = 
+/**  The cover of the series' own files. */
+{ kind: "original" } | { kind: "page"; page: string & { readonly __brand: "PagePath" }; placement: CoverPlacement } | { kind: "picture"; picture: string & { readonly __brand: "PickedPicturePath" }; placement: CoverPlacement };
+
+export type CoverPage = {
+	path: string & { readonly __brand: "PagePath" },
+	thumbnail: string & { readonly __brand: "PageThumbnailPath" },
+};
+
+/**  The pages of a book a cover can be chosen from. */
+export type CoverPages = 
+/**  The book's file can't be reached, as when its drive isn't connected. */
+{ kind: "outOfReach" } | { kind: "listed"; pages: CoverPage[] };
+
+/**  What came of asking a person for a picture to show a series by. */
+export type CoverPicturePick = { kind: "cancelled" } | 
+/**  The file is no JPEG, PNG or WebP picture, is too large or couldn't be read. */
+{ kind: "cannotBeOpened" } | { kind: "picked"; picture: PickedPicture };
+
+/**  The part of an upright page or picture a cover shows, in millionths of its width and height; a cover is half as high again as wide, which gives the height. */
+export type CoverPlacement = {
+	left: number,
+	top: number,
+	width: number,
+};
+
 export type CoversPerRow = {
 	phone: number,
 	tablet: number,
@@ -771,6 +802,8 @@ export type DetailSubmission = {
 	revision: number,
 	edits: DetailEdits,
 	fields: DetailField[],
+	/**  Absent to leave the cover as it is. */
+	cover?: CoverChoice | null,
 };
 
 export type DropMode = 
@@ -1063,7 +1096,11 @@ export type IpcError = {
 	message: string,
 };
 
-export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "homeFolderDriveUnfit" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "nameTooLong" | "nameEmpty" | "textTooLong" | "bookNotFound" | "bookUnreadable" | "bookTookTooLong" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | 
+export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "homeFolderDriveUnfit" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "coverPageGone" | 
+/**  The page is a GIF, BMP or AVIF picture, which the reader shows and no cover can be drawn from. */
+"coverPageUnsupported" | "pickedPictureGone" | 
+/**  No picture can be picked for a cover on this platform yet. */
+"coverPickerUnavailable" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "nameTooLong" | "nameEmpty" | "textTooLong" | "bookNotFound" | "bookUnreadable" | "bookTookTooLong" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | 
 /**  The Backups screens' commands are not offered on this platform yet, or Android's side of them could not be reached. */
 "backupsUnavailable" | "internal" | "bookmarkNoteContainsNul" | "bookmarkNotesUnavailable" | "bookmarkNotePageOutOfRange" | "bookmarkChangeUnavailable";
 
@@ -1421,6 +1458,13 @@ export type PanelPreviewRequest = {
 /**  How far clockwise the reader had turned the page when its crop was opened. */
 export type PanelTurn = "upright" | "quarter" | "half" | "threeQuarters";
 
+/**  A picture picked for a cover and held until it is used, with the size the whole of it has upright. */
+export type PickedPicture = {
+	path: string & { readonly __brand: "PickedPicturePath" },
+	width: number,
+	height: number,
+};
+
 export type Platform = "android" | "ios" | "macos" | "windows" | "linux";
 
 /**  A backup as its confirmation showed it, with the handle it is kept under should the restore be refused for now. */
@@ -1727,6 +1771,8 @@ export type SeriesDetails = {
 	isMarkedAdult: boolean,
 	/**  The files rate the series 18+, so the mark has nothing to add. */
 	isRatedAdult: boolean,
+	/**  Shown by a cover a person chose rather than by its files' own. */
+	hasChosenCover?: boolean,
 };
 
 export type SeriesFormat = "comic" | "manga" | "book";
@@ -1779,6 +1825,8 @@ export type SeriesOverview = {
 	bookmarkCount: number,
 	connection: SeriesConnection,
 	cover: string & { readonly __brand: "CoverPath" } | null,
+	/**  Whether the cover is one a person chose, so the series' own can be shown again. */
+	hasChosenCover?: boolean,
 	folder: string | null,
 	folderPath: string[],
 	/**  The book reading goes on from, absent once every book is read. */

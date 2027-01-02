@@ -29,7 +29,8 @@ use omnileaf_db::{
     history::{HistoryOf, history_page},
     limits::MAX_COVER_PICTURE_BYTES,
     store::{
-        Continuity, CoverOrigin, CoverPicture, SessionPlace, Store, cover_picture,
+        Continuity, CoverOrigin, CoverPicture, LibraryUndo, RestoredChange, SeriesCoverChange,
+        SeriesEditKey, SeriesEdits, SessionPlace, Store, cover_picture,
         portable_backup::{BackupMaking, PortableBackup},
     },
 };
@@ -609,6 +610,186 @@ async fn lets_go_of_every_chosen_cover_when_a_backup_without_them_is_restored() 
 
     assert_eq!(library.shown().await, BTreeMap::new());
     assert_eq!(library.kept().await, BTreeSet::new());
+}
+
+fn chosen(jpeg: &[u8]) -> SeriesCoverChange {
+    SeriesCoverChange::Chosen(CoverOrigin::Picture, picture(jpeg))
+}
+
+impl Library {
+    async fn change(&self, series: &str, change: SeriesCoverChange) -> Option<LibraryUndo> {
+        let series = id_of(series);
+        self.store
+            .write(move |writer| writer.change_series_cover_undoable(series, &change))
+            .await
+            .unwrap()
+    }
+
+    async fn undo(&self, undo: LibraryUndo) -> RestoredChange {
+        self.store
+            .write(move |writer| writer.restore(&undo))
+            .await
+            .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn undoing_a_change_shows_what_was_there_before() {
+    let library = Library::open("chosen-cover-undo").await;
+    let first = library.change(SERIES[0], chosen(b"first")).await.unwrap();
+    let second = library.change(SERIES[0], chosen(b"second")).await.unwrap();
+    assert_eq!(library.kept().await, keeping([b"second"]));
+
+    let to_the_first = library.undo(second).await;
+    assert_eq!(library.shown().await, showing([(SERIES[0], b"first")]));
+    assert_eq!(library.kept().await, keeping([b"first"]));
+    let cleared = library.change(SERIES[0], SeriesCoverChange::Original).await;
+    assert_eq!(library.kept().await, BTreeSet::new());
+    let to_the_first_again = library.undo(cleared.unwrap()).await;
+
+    assert_eq!(
+        [to_the_first, to_the_first_again],
+        [RestoredChange::Restored; 2]
+    );
+    assert_eq!(library.shown().await, showing([(SERIES[0], b"first")]));
+    assert_eq!(library.kept().await, keeping([b"first"]));
+    assert_eq!(library.undo(first).await, RestoredChange::Unavailable);
+}
+
+#[tokio::test]
+async fn undoing_the_first_change_shows_the_original_and_keeps_nothing() {
+    let library = Library::open("chosen-cover-undo-first").await;
+    let first = library.change(SERIES[0], chosen(b"first")).await.unwrap();
+
+    assert_eq!(library.undo(first).await, RestoredChange::Restored);
+
+    assert_eq!(library.shown().await, BTreeMap::new());
+    assert_eq!(library.kept().await, BTreeSet::new());
+}
+
+#[tokio::test]
+async fn undoing_a_change_puts_back_what_a_later_version_added_to_the_cover() {
+    let library = Library::open("cover-undo-added-to").await;
+    let added_to = with_later_items(ChosenCover::Picture(name_of(b"first")));
+    for (change, changed) in [
+        (chosen(b"second"), showing([(SERIES[0], b"second")])),
+        (SeriesCoverChange::Original, BTreeMap::new()),
+    ] {
+        library.choose(SERIES[0], b"first").await;
+        library.receive_at(SERIES[0], added_to.clone(), 1).await;
+
+        let undo = library.change(SERIES[0], change).await.unwrap();
+        assert_eq!(library.shown().await, changed);
+        library.undo(undo).await;
+
+        assert_eq!(library.registers().await, [added_to.to_cbor()]);
+        assert_eq!(library.shown().await, showing([(SERIES[0], b"first")]));
+        assert_eq!(library.kept().await, keeping([b"first"]));
+    }
+}
+
+#[tokio::test]
+async fn leaves_a_later_change_alone_when_an_earlier_one_is_undone() {
+    let library = Library::open("chosen-cover-undo-late").await;
+    library.choose(SERIES[0], b"first").await;
+    let second = library.change(SERIES[0], chosen(b"second")).await.unwrap();
+    library.choose(SERIES[0], b"third").await;
+
+    assert_eq!(library.undo(second).await, RestoredChange::Unavailable);
+
+    assert_eq!(library.shown().await, showing([(SERIES[0], b"third")]));
+    assert_eq!(library.kept().await, keeping([b"third"]));
+}
+
+#[tokio::test]
+async fn offers_no_undo_for_a_cover_shown_already_and_none_for_a_series_without_books() {
+    let library = Library::open("chosen-cover-undo-same").await;
+    library.choose(SERIES[0], b"cover").await;
+
+    let same = library.change(SERIES[0], chosen(b"cover")).await.unwrap();
+    let original = library.change(SERIES[1], SeriesCoverChange::Original).await;
+    let unknown = library
+        .change("Sample Series Unknown", chosen(b"cover"))
+        .await;
+
+    assert!(same.is_empty() && original.unwrap().is_empty());
+    assert!(unknown.is_none());
+    assert_eq!(library.shown().await, showing([(SERIES[0], b"cover")]));
+}
+
+#[tokio::test]
+async fn changes_a_cover_and_other_details_at_once_and_takes_them_back_at_once() {
+    let library = Library::open("chosen-cover-undo-details").await;
+    library.choose(SERIES[0], b"first").await;
+    let series = id_of(SERIES[0]);
+
+    let undo = library
+        .store
+        .write(move |writer| {
+            let edits = SeriesEdits {
+                title: Some("Sample Series Renamed".to_owned()),
+                ..SeriesEdits::default()
+            };
+            let fields = [SeriesEditKey::Title(series)];
+            writer.edit_series_undoable(series, edits, &fields, Some(&chosen(b"second")))
+        })
+        .await
+        .unwrap();
+    let changed = library.shown().await;
+    let restored = library.undo(undo.unwrap()).await;
+
+    assert_eq!(changed, showing([("Sample Series Renamed", b"second")]));
+    assert_eq!(restored, RestoredChange::Restored);
+    assert_eq!(library.shown().await, showing([(SERIES[0], b"first")]));
+}
+
+#[tokio::test]
+async fn undoing_other_details_keeps_no_picture_of_a_cover_they_left_alone() {
+    let library = Library::open("chosen-cover-undo-unchanged").await;
+    library.choose(SERIES[0], b"first").await;
+    let series = id_of(SERIES[0]);
+    let undo = library
+        .store
+        .write(move |writer| {
+            let edits = SeriesEdits {
+                title: Some("Sample Series Renamed".to_owned()),
+                ..SeriesEdits::default()
+            };
+            let fields = [SeriesEditKey::Title(series)];
+            writer.edit_series_undoable(series, edits, &fields, Some(&chosen(b"first")))
+        })
+        .await
+        .unwrap();
+    library.use_original(SERIES[0]).await;
+
+    let restored = library.undo(undo.unwrap()).await;
+
+    assert_eq!(restored, RestoredChange::Restored);
+    assert_eq!(library.kept().await, BTreeSet::new());
+}
+
+#[tokio::test]
+async fn tells_whether_a_listed_page_is_still_that_page() {
+    let library = Library::open("chosen-cover-page").await;
+    let [first, second] = [SERIES[0], SERIES[1]];
+    let asked = |series: &'static str, book: &'static str, rev: u32| {
+        library
+            .store
+            .write(move |writer| writer.still_holds_page(id_of(series), book_of(book), rev))
+    };
+    let listed = asked(first, first, 1).await.unwrap();
+    let of_another_series = asked(second, first, 1).await.unwrap();
+
+    library.scan(first, 200).await;
+    let changed = [
+        asked(first, first, 1).await.unwrap(),
+        asked(first, first, 2).await.unwrap(),
+    ];
+    library.take_away(first).await;
+    let gone = asked(first, first, 2).await.unwrap();
+
+    assert_eq!((listed, of_another_series), (true, false));
+    assert_eq!((changed, gone), ([false, true], false));
 }
 
 #[test]

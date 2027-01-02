@@ -9,6 +9,7 @@ mod back_swipe;
 mod commands;
 #[cfg(test)]
 mod content_policy;
+mod cover_picture;
 mod crash_reporting;
 mod default_viewer;
 mod document_handover;
@@ -218,6 +219,7 @@ fn with_android_plugins(app: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
         .plugin(system_settings::plugin())
         .plugin(report_downloads::plugin())
         .plugin(panel_export::plugin())
+        .plugin(cover_picture::plugin())
         .plugin(icon_actions::plugin())
         .plugin(volume_keys::plugin())
         .plugin(open_with::plugin())

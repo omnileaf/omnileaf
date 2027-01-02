@@ -399,6 +399,7 @@ async fn writes_no_people_when_only_unread_lines_would_differ() {
                     ..SeriesEdits::default()
                 },
                 &[SeriesEditKey::Title(series())],
+                None,
             )
         })
         .await

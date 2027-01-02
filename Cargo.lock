@@ -3661,6 +3661,7 @@ dependencies = [
 name = "omnileaf-engine"
 version = "0.0.0"
 dependencies = [
+ "getrandom 0.4.4",
  "notify",
  "omnileaf-cache",
  "omnileaf-db",

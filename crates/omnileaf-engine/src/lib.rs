@@ -15,6 +15,7 @@ mod catalog_turns;
 mod chapter_volumes;
 mod clock;
 mod content_digests;
+mod cover_choice;
 mod cover_path;
 mod cover_thumbnails;
 mod crash_report;
@@ -76,6 +77,7 @@ mod page_thumbnail_path;
 mod pages;
 mod panel_file_name;
 mod per_app;
+mod picked_picture;
 mod placement;
 mod problem_report;
 mod project_link;
@@ -128,6 +130,7 @@ pub use bookmark_access::ResolvedBookmark;
 pub use books_removal::BooksRemoval;
 pub use chapter_volumes::ChapterVolume;
 pub use clock::SystemClock;
+pub use cover_choice::{CoverChoice, CoverPage, CoverPages, CoverPlacement, SeriesCoverError};
 pub use cover_path::{CoverPath, MalformedCoverPath, path_for_logs};
 pub use crash_report::{
     CrashOrigin, CrashReport, CrashReportError, CrashReportFile, CrashReportId, CrashReportOffers,
@@ -215,7 +218,8 @@ pub use omnileaf_db::catalog::{AndroidTree, AppleBookmark, RootLocator, TreeUri}
 pub use omnileaf_db::saved_panels::SavedPanel;
 pub use omnileaf_db::store::{BookmarkNote, Changed, Clock};
 pub use omnileaf_imaging::{
-    CropTurn, ImagingError, PanelCrop, PanelCropError, PanelPng, PanelRect, Size as PanelCropSize,
+    CropTurn, ImagingError, PageFormat, PanelCrop, PanelCropError, PanelPng, PanelRect,
+    Size as PanelCropSize,
 };
 pub use opened_book::{
     BookDamage, BookFile, BookPage, BookPlace, DamageCause, OpenedBook, PageDimensions,
@@ -231,6 +235,10 @@ pub use page_path::{MalformedPagePath, PageCrop, PagePath};
 pub use page_thumbnail_path::{MalformedPageThumbnailPath, PageThumbnailPath};
 pub use pages::OpenBookError;
 pub use panel_file_name::PLAIN_PANEL_FILE_NAME;
+pub use picked_picture::{
+    CoverPick, MAX_PICKED_PICTURE_BYTES, MalformedPickedPicturePath, PickedPicture,
+    PickedPicturePath,
+};
 pub use problem_report::{ProblemReport, ProblemReportPreview};
 pub use project_link::ProjectLink;
 pub use reading_progress::{ReadingArrival, ReadingSaved};

@@ -991,6 +991,7 @@ function compareTagSpellings(left: string, right: string): number {
 }
 
 type DetailSubmission = Parameters<FakeBackend["editSeriesDetailsUndoable"]>[1];
+type CoverChoice = Parameters<FakeBackend["changeSeriesCover"]>[1];
 
 interface DetailEditor {
   readonly series: string;
@@ -1001,10 +1002,16 @@ interface DetailEditor {
   };
 }
 
+const SAMPLE_ARTS = 9;
+const SAMPLE_PICTURE_SIZE = { width: 1600, height: 2400 } as const;
 const DETAIL_EDITOR_LIMIT = 32;
 const MAX_DETAIL_EDIT_NUMBER = 2 ** 32 - 1;
 
-function detailSubmissionContents({ edits, fields }: DetailSubmission): string {
+function detailSubmissionContents({
+  edits,
+  fields,
+  cover,
+}: DetailSubmission): string {
   return JSON.stringify([
     fields,
     edits.title,
@@ -1012,6 +1019,7 @@ function detailSubmissionContents({ edits, fields }: DetailSubmission): string {
     edits.tags,
     edits.summary,
     edits.isMarkedAdult,
+    cover ?? null,
   ]);
 }
 
@@ -1267,6 +1275,70 @@ export function sampleBackend(
       people: edits.people === null ? null : cleanDetailPeople(edits.people),
       tags: edits.tags === null ? null : cleanDetailTags(edits.tags),
     };
+  }
+
+  const chosenCovers = new Map<number, string>();
+  let pickedPictures = 0;
+  let heldPicture: string | undefined;
+  const coverVersions = new Map<number, number>();
+
+  const shownCoverOf = (series: SampleSeries): string | null =>
+    chosenCovers.get(series.number) ?? seriesCoverOf(series);
+
+  function pickedCoverOf(
+    series: SampleSeries,
+    choice: CoverChoice,
+  ): string | undefined {
+    switch (choice.kind) {
+      case "original": {
+        return undefined;
+      }
+      case "page": {
+        const page = Number(
+          choice.page.slice(choice.page.lastIndexOf("-") + 1),
+        );
+        return `covers/${String(series.number)}-${String((series.art + page) % SAMPLE_ARTS)}-${String(page)}`;
+      }
+      case "picture": {
+        if (choice.picture !== heldPicture) {
+          throw failure(
+            "pickedPictureGone",
+            "the picked picture is no longer held",
+          );
+        }
+        return `covers/${String(series.number)}-${String((series.art + 1) % SAMPLE_ARTS)}-1`;
+      }
+    }
+  }
+
+  /** Shows the series by another cover and gives what undoes it, which does nothing once the cover was changed again. */
+  function writeCover(
+    number: number,
+    cover: string | undefined,
+  ): (() => boolean) | undefined {
+    const before = chosenCovers.get(number);
+    if (cover === before) {
+      return undefined;
+    }
+    const version = (coverVersions.get(number) ?? 0) + 1;
+    coverVersions.set(number, version);
+    setCover(number, cover);
+    return () => {
+      const isLatest = coverVersions.get(number) === version;
+      if (isLatest) {
+        coverVersions.set(number, version + 1);
+        setCover(number, before);
+      }
+      return isLatest;
+    };
+  }
+
+  function setCover(number: number, cover: string | undefined) {
+    if (cover === undefined) {
+      chosenCovers.delete(number);
+    } else {
+      chosenCovers.set(number, cover);
+    }
   }
 
   const titleOf = (series: SampleSeries): string =>
@@ -1826,7 +1898,7 @@ export function sampleBackend(
       volumeCount: volumeCountOf(series.books.map(bookNumberingOf)),
       chapterCount: chapterCountOf(series.books.map(bookNumberingOf)),
       unreadCount: unreadCountOf(series),
-      cover: seriesCoverOf(series),
+      cover: shownCoverOf(series),
       language: languageOf(series),
       hasDownloads: hasDownloads(series),
       isConnected: isConnected(series),
@@ -2158,7 +2230,7 @@ export function sampleBackend(
           : ("fileName" as const),
       volume: bookNumberingOf(book).volume,
       file: wireFileState(series, book),
-      cover: coverOf(series),
+      cover: shownCoverOf(series) ?? coverOf(series),
       isAdult: isAdult(series),
     };
   }
@@ -2708,7 +2780,63 @@ export function sampleBackend(
         language: languageNamed(series),
         isMarkedAdult: edits?.isMarkedAdult ?? false,
         isRatedAdult: content.adultSeries.has(series.number),
+        hasChosenCover: chosenCovers.has(series.number),
       };
+    },
+    changeSeriesCover: async (id, choice) => {
+      await seriesReady();
+      const series = seriesWith(id);
+      const undoCover = writeCover(
+        series.number,
+        pickedCoverOf(series, choice),
+      );
+      if (choice.kind === "picture") {
+        heldPicture = undefined;
+      }
+      if (undoCover === undefined) {
+        return null;
+      }
+      events.emit("library-changed", null);
+      return keepUndo(() => {
+        if (!undoCover()) {
+          return "unavailable";
+        }
+        events.emit("library-changed", null);
+        return "restored";
+      });
+    },
+    coverPages: (id) => {
+      const { series, index } = bookWith(id);
+      const book = series.books[index];
+      if (
+        book === undefined ||
+        book.file === "missing" ||
+        !isConnected(series) ||
+        isBookAway(series, book)
+      ) {
+        return { kind: "outOfReach" };
+      }
+      const slot = slotOf(series, index);
+      return {
+        kind: "listed",
+        pages: Array.from({ length: book.pageCount }, (_, page) => {
+          const path = `pages/${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
+          return { path, thumbnail: `thumbnails/${path}` };
+        }),
+      };
+    },
+    pickCoverPicture: () => {
+      pickedPictures += 1;
+      heldPicture = `pages/0-3-1-${String(pickedPictures)}`;
+      return {
+        kind: "picked",
+        picture: { path: heldPicture, ...SAMPLE_PICTURE_SIZE },
+      };
+    },
+    forgetCoverPicture: (picture) => {
+      if (picture === heldPicture) {
+        heldPicture = undefined;
+      }
     },
     editSeriesDetails: async (id, edits) => {
       await seriesReady();
@@ -2737,7 +2865,7 @@ export function sampleBackend(
     },
     editSeriesDetailsUndoable: async (id, submission: DetailSubmission) => {
       await seriesReady();
-      const { editor, revision, edits, fields } = submission;
+      const { editor, revision, edits, fields, cover } = submission;
       const session = detailEditors.get(editor);
       const latest = session?.latest;
       const contents = detailSubmissionContents(submission);
@@ -2762,13 +2890,19 @@ export function sampleBackend(
       if (booksOf(series).length === 0) {
         throw failure("seriesNotFound", "that series isn't in the library");
       }
+      const picked = cover == null ? undefined : pickedCoverOf(series, cover);
       const before = detailEdits.get(series.number) ?? NO_DETAIL_EDITS;
+      const undoCover =
+        cover == null ? undefined : writeCover(series.number, picked);
+      if (cover?.kind === "picture") {
+        heldPicture = undefined;
+      }
       const changed = writeDetails(
         series.number,
         cleanedDetails(edits),
         fields.map((field) => DETAIL_KEYS[field]),
       );
-      if (changed.size === 0) {
+      if (changed.size === 0 && undoCover === undefined) {
         session.latest = { revision, contents, receipt: null };
         return null;
       }
@@ -2780,6 +2914,9 @@ export function sampleBackend(
           booksOf(present).length === 0 ||
           [...changed].some(([key, version]) => versions?.get(key) !== version)
         ) {
+          return "unavailable";
+        }
+        if (undoCover !== undefined && !undoCover()) {
           return "unavailable";
         }
         writeDetails(series.number, before, changed.keys());
@@ -3356,7 +3493,8 @@ export function sampleBackend(
         bookmarkCount: booksOf(series).filter((book) => book.isBookmarked)
           .length,
         connection: connectionOf(series),
-        cover: seriesCoverOf(series),
+        hasChosenCover: chosenCovers.has(series.number),
+        cover: shownCoverOf(series),
         folder: folderOf(series)?.name ?? content.libraryFolder.name,
         folderPath: [series.title],
         upNext: booksOf(series).length === 0 ? null : upNextOf(series),
@@ -3378,7 +3516,7 @@ export function sampleBackend(
               id: sampleSeriesId(number),
               localNumber: number,
               title: titleOf(other),
-              cover: coverOf(other),
+              cover: shownCoverOf(other) ?? coverOf(other),
               bookCount: other.books.length,
               readCount: other.books.filter(isRead).length,
               reason,
@@ -3443,7 +3581,7 @@ export function sampleBackend(
         id: sampleSeriesId(series.number),
         localNumber: series.number,
         title: titleOf(series),
-        cover: coverOf(series),
+        cover: shownCoverOf(series) ?? coverOf(series),
         roles:
           peopleOf(series).find(({ name }) => name === creator)?.roles ?? [],
       })),

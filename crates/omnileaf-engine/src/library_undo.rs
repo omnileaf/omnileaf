@@ -16,8 +16,8 @@ use specta::{Type, Types, datatype::DataType};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::{
-    DetailEditId, DetailSubmission, LibraryError, SeriesId, ipc_brand::branded_number,
-    reading_progress::ReadingProgress,
+    DetailEditId, DetailSubmission, LibraryError, SeriesId, cover_choice::DrawnCover,
+    ipc_brand::branded_number, reading_progress::ReadingProgress,
 };
 
 const RECENT_UNDO_LIMIT: usize = 32;
@@ -182,11 +182,22 @@ impl RecentUndo {
         recent.begin_edit(series, profile)
     }
 
+    /// Whether a submission is the one its editor saved last, sent again.
+    pub(crate) async fn has_saved(&self, request: &DetailSubmission) -> bool {
+        let mut recent = self.recent.lock().await;
+        recent.retain_session(self.session());
+        recent
+            .editors
+            .get(&request.editor)
+            .and_then(|editor| editor.saved.as_ref())
+            .is_some_and(|saved| saved.request == *request)
+    }
+
     pub(crate) async fn save_details(
         &self,
         store: &Store,
         series: SeriesId,
-        request: DetailSubmission,
+        (request, cover): (DetailSubmission, Option<DrawnCover>),
     ) -> Result<Option<LibraryUndoId>, LibraryError> {
         let session = self.session();
         let mut recent = Arc::clone(&self.recent).lock_owned().await;
@@ -226,7 +237,15 @@ impl RecentUndo {
                     if let Some(replay) = replay {
                         return Ok(Ok(DetailSave::Replay(replay)));
                     }
-                    let written = writer.edit_series_undoable(series.0, edits.stored(), &fields)?;
+                    let change = match &cover {
+                        Some(cover) => match cover.current(writer, series)? {
+                            Some(change) => Some(change),
+                            None => return Ok(Err(LibraryError::CoverPageGone)),
+                        },
+                        None => None,
+                    };
+                    let written =
+                        writer.edit_series_undoable(series.0, edits.stored(), &fields, change)?;
                     Ok(
                         written.map_or(Err(LibraryError::SeriesNotFound { id: series }), |undo| {
                             Ok(DetailSave::Written((!undo.is_empty()).then_some(undo)))
