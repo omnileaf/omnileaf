@@ -4125,7 +4125,7 @@
     );
   }
 
-  :root:where([data-platform="ios"]) body {
+  :root:where([data-platform="ios"], [data-platform="android"]) body {
     font-size: calc(1rem * var(--text-scale));
   }
 

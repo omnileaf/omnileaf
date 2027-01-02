@@ -74,13 +74,15 @@ test.each(LOOKS)(
 );
 
 test.each([
-  { textScale: 1, size: "16px", line: "24px" },
-  { textScale: 2, size: "32px", line: "48px" },
-])(
-  "grows a button that names no size of its own at $textScale times the text",
-  async ({ textScale, size, line }) => {
+  { platform: "ios", textScale: 1, size: "16px", line: "24px" },
+  { platform: "ios", textScale: 2, size: "32px", line: "48px" },
+  { platform: "android", textScale: 1, size: "16px", line: "24px" },
+  { platform: "android", textScale: 2, size: "32px", line: "48px" },
+] as const)(
+  "grows $platform's button that names no size of its own at $textScale times the text",
+  async ({ platform, textScale, size, line }) => {
     await page.viewport(PHONE.width, PHONE.height);
-    followCorePlatform("ios");
+    followCorePlatform(platform);
     document.documentElement.style.setProperty(
       "--text-scale",
       String(textScale),
