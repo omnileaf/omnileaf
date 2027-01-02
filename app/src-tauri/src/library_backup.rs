@@ -727,7 +727,7 @@ fn refusal_of(error: &LibraryError) -> Refusal {
             | BackupRefusal::PasswordEmpty
             | BackupRefusal::PasswordTooLong,
         ) => Refusal::Damaged,
-        None => Refusal::Unreadable,
+        Some(BackupRefusal::Stopped) | None => Refusal::Unreadable,
     }
 }
 
@@ -742,6 +742,7 @@ fn not_opened(error: &LibraryError) -> OpenedBackup {
         Some(BackupRefusal::PasswordEmpty) => OpenedBackup::PasswordEmpty,
         Some(BackupRefusal::PasswordTooLong) => OpenedBackup::PasswordTooLong,
         Some(BackupRefusal::NeedsMoreMemory) => OpenedBackup::NeedsMoreMemory,
+        Some(BackupRefusal::Stopped) => OpenedBackup::Expired,
         Some(
             BackupRefusal::NotABackup
             | BackupRefusal::Damaged

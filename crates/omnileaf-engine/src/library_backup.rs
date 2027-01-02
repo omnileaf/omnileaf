@@ -112,6 +112,8 @@ pub enum BackupRefusal {
     NeedsMoreMemory,
     PasswordEmpty,
     PasswordTooLong,
+    /// Whoever asked for the file had its reading stopped.
+    Stopped,
 }
 
 /// Why sealing a backup with a password was refused, told apart so each can be worded on its own.
@@ -147,6 +149,17 @@ impl LibraryBackup {
         password: &BackupPassword,
     ) -> Result<Self, LibraryError> {
         Ok(Self(PortableBackup::read_with_password(source, password)?))
+    }
+
+    /// Reads and checks a whole backup, sealed or not, asking before every record whether to stop; `BackupRefusal::Stopped` tells that it did.
+    pub fn read_unless(
+        source: impl Read,
+        password: Option<&BackupPassword>,
+        is_stopped: &dyn Fn() -> bool,
+    ) -> Result<Self, LibraryError> {
+        Ok(Self(PortableBackup::read_unless(
+            source, password, is_stopped,
+        )?))
     }
 
     /// Reads only a backup's header, unchecked, which is enough to list a backup by when and where it was made.
@@ -328,6 +341,7 @@ impl LibraryError {
             Self::Database(omnileaf_db::Error::BackupPasswordTooLong) => {
                 Some(BackupRefusal::PasswordTooLong)
             }
+            Self::Database(omnileaf_db::Error::BackupReadStopped) => Some(BackupRefusal::Stopped),
             _ => None,
         }
     }
@@ -367,6 +381,44 @@ mod tests {
         assert!(unwritable(&cut));
         assert!(unwritable(&corrupt));
         assert!(unwritable(b"not a backup"));
+    }
+
+    #[tokio::test]
+    async fn a_reading_stopped_midway_says_so_and_leaves_the_library_as_it_was() {
+        let folder = omnileaf_testkit::ScratchFolder::new("backup-read-stopped");
+        let library = crate::Library::open(folder.path().to_path_buf(), crate::SystemClock)
+            .await
+            .unwrap();
+        let chosen: &[u8] =
+            include_bytes!("../../omnileaf-db/tests/fixtures/library-backup-v4.omnileaf-backup");
+        library
+            .restore_backup(LibraryBackup::parse(chosen).unwrap())
+            .await
+            .unwrap();
+        let held = async || {
+            let making = BackupMaking {
+                app_version: "0.1.0".into(),
+                device: "Sample Phone".into(),
+                made_at_ms: 1,
+                utc_offset_minutes: 0,
+                tells_counts: true,
+            };
+            library.export_backup(making, Vec::new()).await.unwrap().out
+        };
+        let before = held().await;
+        let asked = std::cell::Cell::new(0);
+
+        let read = LibraryBackup::read_unless(chosen, None, &|| {
+            asked.set(asked.get() + 1);
+            asked.get() > 3
+        });
+
+        assert!(matches!(
+            read.map_err(|error| error.backup_refusal()),
+            Err(Some(BackupRefusal::Stopped))
+        ));
+        assert_eq!(asked.get(), 4);
+        assert_eq!(held().await, before);
     }
 
     #[tokio::test]
