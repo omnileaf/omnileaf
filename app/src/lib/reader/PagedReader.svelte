@@ -3130,7 +3130,7 @@
     }
   }
 
-  /** Chromium starts a fling from a swipe that the page's touch-action blocks and then swallows a tap that lands while it runs, so the reader consumes the moves of a finger that swipes across. */
+  /** Chromium starts a fling from a swipe that the page's touch-action blocks and then swallows a tap that lands while it runs, so the reader consumes the moves of a finger that swipes across, listening on its whole screen since Android's web view asks the topmost thing drawn there, even one that lets touches through. */
   const consumesSwipeMoves: Attachment<HTMLElement> = (element) =>
     on(
       element,
@@ -3819,6 +3819,7 @@
   <main
     bind:this={readerScreen}
     {@attach zoomsOnWheel}
+    {@attach consumesSwipes && consumesSwipeMoves}
     bind:clientHeight={readerHeight}
     data-theme={look.controls === "dark" ? "dark" : undefined}
     class={[
@@ -3862,7 +3863,6 @@
       style:bottom={pageBottom}
       style:transition-property={growsBack ? "transform" : undefined}
       {...isStripShown ? {} : swipeEvents}
-      {@attach consumesSwipes && consumesSwipeMoves}
       {@attach ownsPinch && followsTwoFingers}
       {@attach givesWay && givesAtPageEdges}
     >

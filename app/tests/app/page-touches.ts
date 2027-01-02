@@ -10,6 +10,15 @@ const REST_MS = 150;
 const TAP_MS = 40;
 const BETWEEN_TAPS_MS = 70;
 
+/** How long a finger takes from one place to another, and how long it rests there before it lifts. */
+interface Pace {
+  readonly moveMs: number;
+  readonly restMs: number;
+}
+
+const DRAG: Pace = { moveMs: SPREAD_MS, restMs: REST_MS };
+const SWIPE: Pace = { moveMs: 200, restMs: 0 };
+
 /** Where a gesture is made, as shares of the web view's width and height. */
 export interface Place {
   readonly across: number;
@@ -80,6 +89,7 @@ export async function dragOnThePage(
   session: Session,
   from: Place,
   to: Place,
+  { moveMs, restMs }: Pace = DRAG,
 ): Promise<void> {
   await session.inNativeContext(async () => {
     const view = await (await session.waitFor(WEB_VIEW)).rect();
@@ -96,10 +106,24 @@ export async function dragOnThePage(
       finger([
         moveTo(from, 0),
         { type: "pointerDown", button: 0 },
-        moveTo(to, SPREAD_MS),
-        { type: "pause", duration: REST_MS },
+        moveTo(to, moveMs),
+        { type: "pause", duration: restMs },
         { type: "pointerUp", button: 0 },
       ]),
     ]);
   });
+}
+
+/** Swipes across the middle of the web view with a finger, between two shares of its width. */
+export function swipeAcross(
+  session: Session,
+  from: number,
+  to: number,
+): Promise<void> {
+  return dragOnThePage(
+    session,
+    { ...MIDDLE, across: from },
+    { ...MIDDLE, across: to },
+    SWIPE,
+  );
 }
