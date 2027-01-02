@@ -45,6 +45,10 @@ import { pressBack } from "./shell-backs.ts";
 import { devToolsFinger, twoFingersOn } from "./touch-finger.ts";
 
 const READ_BOOK = sampleBookId(4, 3);
+const BOOK_AWAY = {
+  code: "bookNotConnected",
+  message: "the book's folder isn't there",
+} as const;
 const PHONE = { width: 412, height: 892 };
 const NARROW_PHONE = { width: 320, height: 640 };
 const PHONE_ON_ITS_SIDE = { width: 800, height: 360 };
@@ -479,6 +483,49 @@ test.describe(
         await page.getByRole("button", { name: "Choose another" }).tap();
         await placing(page);
       });
+
+      test("goes back to the cover before a page no cover can be made of, and keeps every other edit", async ({
+        context,
+      }) => {
+        const { page } = await openCoverPhone(context, () => ({
+          editSeriesDetailsUndoable: () => {
+            throw new CommandFailure({
+              code: "coverPageUnsupported",
+              message: "no cover can be drawn from that kind of page",
+            });
+          },
+        }));
+        await page.goto(`/series/${COVER_SERIES}/edit`);
+        await titleField(page).fill("The Harbour Gate");
+        const field = await placePickedCover(page);
+
+        await page.getByRole("button", { name: "Save" }).tap();
+
+        await expect(
+          page.getByText("This page can’t be used as a cover."),
+        ).toBeVisible();
+        await expect(field.getByText("Edited")).toHaveCount(0);
+        await expect(titleField(page)).toHaveValue("The Harbour Gate");
+      });
+
+      test("keeps the cover placed and every other edit while the page's book isn't connected", async ({
+        context,
+      }) => {
+        const { page } = await openCoverPhone(context, () => ({
+          editSeriesDetailsUndoable: () => {
+            throw new CommandFailure(BOOK_AWAY);
+          },
+        }));
+        await page.goto(`/series/${COVER_SERIES}/edit`);
+        await titleField(page).fill("The Harbour Gate");
+        const field = await placePickedCover(page);
+
+        await page.getByRole("button", { name: "Save" }).tap();
+
+        await expect(page.getByText("This book isn’t connected")).toBeVisible();
+        await expect(field.getByText("Edited")).toBeVisible();
+        await expect(titleField(page)).toHaveValue("The Harbour Gate");
+      });
     });
 
     test("closes as the app is locked", async ({ context }) => {
@@ -537,6 +584,56 @@ test.describe(
       const notice = page.getByText("This page can’t be used as a cover.");
       await expect(notice).toBeVisible();
       await expect.poll(() => isUncovered(notice)).toBe(true);
+    });
+
+    test("says to scan the library when a book changed since it was last scanned", async ({
+      context,
+    }) => {
+      const { page } = await openCoverPhone(context, () => ({
+        coverPages: () => {
+          throw new CommandFailure({
+            code: "coverPageGone",
+            message: "the book's file changed since the last scan",
+          });
+        },
+      }));
+      const books = await openCoverBooks(page);
+
+      await books.getByRole("button", { name: /^Volume 1\b/u }).tap();
+
+      const notice = page.getByText(
+        "This book has changed. Scan your library, then choose again.",
+      );
+      await expect(notice).toBeVisible();
+      await expect.poll(() => isUncovered(notice)).toBe(true);
+      await expect(coverPage(page, "Choose a book")).toBeVisible();
+    });
+
+    test("keeps the page placed while its book isn't connected, and sets it once it is", async ({
+      context,
+    }) => {
+      const drive = { isAway: true };
+      const { page } = await openCoverPhone(context, (backend) => ({
+        changeSeriesCover: (series, cover) => {
+          if (drive.isAway) {
+            throw new CommandFailure(BOOK_AWAY);
+          }
+          return backend.changeSeriesCover(series, cover);
+        },
+      }));
+      const placer = await placePage(page, 3);
+      const setCover = placer.getByRole("button", { name: "Set cover" });
+
+      await setCover.tap();
+      await expect(placer.getByRole("status")).toHaveText(
+        "This book isn’t connected",
+      );
+      drive.isAway = false;
+      await setCover.tap();
+
+      await expect(
+        page.getByText("Cover changed", { exact: true }),
+      ).toBeVisible();
     });
 
     test("closes once its series is no longer shown", async ({ context }) => {

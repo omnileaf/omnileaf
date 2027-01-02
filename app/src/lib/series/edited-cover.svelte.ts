@@ -2,6 +2,7 @@ import {
   CoverChange,
   type CoverSeries,
 } from "#lib/change-cover/cover-change.svelte.ts";
+import type { CoverRefusal } from "#lib/change-cover/cover-refusal.ts";
 import type {
   PickedPicturePath,
   PlacedCover,
@@ -123,20 +124,19 @@ export class EditedCover {
     });
   }
 
-  /** Goes back to the cover there was before a picture that has been let go, and offers to pick another. */
-  pictureGone(): void {
-    this.#draw(this.#beforePictures);
-    this.change.pictureGone();
-  }
-
-  /** Goes back to the cover there was before any was placed, as the page placed is no longer in its book. */
-  pageGone(): void {
-    this.#leavePlaced(m.cover_change_failed());
-  }
-
-  /** Goes back to the cover there was before any was placed, as no cover can be made of the page placed. */
-  pageUnsupported(): void {
-    this.#leavePlaced(m.cover_page_unsupported());
+  /** Goes back to the cover there was before the picture or any page placed, which can't be kept. */
+  refused(refusal: CoverRefusal): void {
+    switch (refusal) {
+      case "pictureGone":
+        this.#draw(this.#beforePictures);
+        this.change.pictureGone();
+        return;
+      case "pageGone":
+        this.#leavePlaced(m.cover_change_failed());
+        return;
+      case "pageUnsupported":
+        this.#leavePlaced(m.cover_page_unsupported());
+    }
   }
 
   /** Lets go of every picture picked, once the details are closed. */

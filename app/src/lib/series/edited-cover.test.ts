@@ -119,7 +119,7 @@ test("goes back to the cover before any picture once the picture is gone, and of
   await placePicture(cover);
   await placePicture(cover);
 
-  cover.pictureGone();
+  cover.refused("pictureGone");
 
   expect(editing.draft.cover).toBeUndefined();
   expect(editing.draft.title).toBe("The Harbour Gate");
@@ -146,7 +146,7 @@ test.each([
       await cover.change.set(placedCover(source, SIZE, WHOLE));
     }
 
-    cover[refused]();
+    cover.refused(refused);
 
     expect(editing.draft.cover).toBe("original");
     expect(editing.draft.title).toBe("The Harbour Gate");

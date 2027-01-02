@@ -154,15 +154,25 @@ test("asks for the original cover once an edited one is taken back", async () =>
 });
 
 test.each([
-  { code: "pickedPictureGone", kind: "pictureGone" },
-  { code: "coverPageGone", kind: "pageGone" },
-  { code: "coverPageUnsupported", kind: "pageUnsupported" },
-])("tells $code from every other refusal", async ({ code, kind }) => {
+  { code: "pickedPictureGone", refusal: "pictureGone" },
+  { code: "coverPageGone", refusal: "pageGone" },
+  { code: "coverPageUnsupported", refusal: "pageUnsupported" },
+])("tells $code from every other refusal", async ({ code, refusal }) => {
   save.mockRejectedValueOnce({ code, message: "gone" });
   const details = withCover(PLACED);
 
   const saved = await saveDetails(SERIES, details, new Notices());
 
-  expect(saved).toEqual({ kind });
+  expect(saved).toEqual({ kind: "coverRefused", refusal });
   expect(details.draft.title).toBe("The Harbour Gate");
+});
+
+test("says that the book of a placed page isn't connected, and keeps the cover placed", async () => {
+  save.mockRejectedValueOnce({ code: "bookNotConnected", message: "away" });
+  const details = withCover(PLACED);
+
+  const saved = await saveDetails(SERIES, details, new Notices());
+
+  expect(saved).toEqual({ kind: "failed", said: "This book isn’t connected" });
+  expect(details.draft.cover).toEqual(PLACED);
 });

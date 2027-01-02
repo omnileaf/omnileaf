@@ -1,5 +1,9 @@
 import { CircleCheck } from "@lucide/svelte";
 
+import {
+  type CoverRefusal,
+  coverRefusalOf,
+} from "#lib/change-cover/cover-refusal.ts";
 import { touchResponse } from "#lib/haptics/touch-response.ts";
 import { isCoreFailure } from "#lib/errors/core-failure.ts";
 import {
@@ -40,12 +44,8 @@ export interface DetailsBeingEdited {
 
 export type DetailsSaved =
   | { readonly kind: "failed"; readonly said: string | undefined }
-  /** The picture placed as the cover was let go before it could be kept. */
-  | { readonly kind: "pictureGone" }
-  /** The book of the page placed as the cover is another than it was. */
-  | { readonly kind: "pageGone" }
-  /** No cover can be made of the kind of picture the page placed is. */
-  | { readonly kind: "pageUnsupported" }
+  /** Nothing was kept, as the cover placed can't be. */
+  | { readonly kind: "coverRefused"; readonly refusal: CoverRefusal }
   | { readonly kind: "saved" }
   | { readonly kind: "savedEarlierDraft" };
 
@@ -114,19 +114,19 @@ export async function saveDetails(
 
   const saved = await sendSubmission(id, editing, editing.submission.request);
   if (saved.status === "error") {
-    const refusal = isCoreFailure(saved.error) ? saved.error.code : undefined;
-    if (refusal === "pickedPictureGone") {
-      return { kind: "pictureGone" };
-    }
-    if (refusal === "coverPageGone") {
-      return { kind: "pageGone" };
-    }
-    if (refusal === "coverPageUnsupported") {
-      return { kind: "pageUnsupported" };
+    const code = isCoreFailure(saved.error) ? saved.error.code : undefined;
+    const refusal = code && coverRefusalOf(code);
+    if (refusal !== undefined) {
+      return { kind: "coverRefused", refusal };
     }
     return {
       kind: "failed",
-      said: failureTitleOf(saved.error, m.edit_details_save_failed()),
+      said: failureTitleOf(
+        saved.error,
+        code === "bookNotConnected"
+          ? m.reader_not_connected()
+          : m.edit_details_save_failed(),
+      ),
     };
   }
   editing.coverKept = draft.cover;

@@ -53,6 +53,7 @@ test.each([
   { code: "pickedPictureGone", outcome: "pictureGone" },
   { code: "coverPageGone", outcome: "pageGone" },
   { code: "coverPageUnsupported", outcome: "pageUnsupported" },
+  { code: "bookNotConnected", outcome: "notConnected" },
   { code: "internal", outcome: "failed" },
 ] as const)("answers $outcome to $code", async ({ code, outcome }) => {
   const { set, onChanged } = setter({

@@ -2945,6 +2945,7 @@
   "cover_picture_failed": "This picture couldn’t be opened",
   "cover_choose_another": "Choose another",
   "cover_page_unsupported": "This page can’t be used as a cover.",
+  "cover_book_changed": "This book has changed. Scan your library, then choose again.",
   "cover_change_failed": "Couldn’t change the cover. Try again.",
   "series_show_the_folder": "Show the folder",
   "series_tags_for": "Tags for {title}",

@@ -9,18 +9,12 @@ import { m } from "#lib/paraglide/messages.js";
 import type { SeriesId } from "#lib/series/series-id.ts";
 
 import type { CoverOutcome, SetCover } from "./cover-change.svelte.ts";
+import { coverRefusalOf } from "./cover-refusal.ts";
 
 function outcomeOf(refusal: IpcErrorCode): CoverOutcome {
-  switch (refusal) {
-    case "pickedPictureGone":
-      return "pictureGone";
-    case "coverPageGone":
-      return "pageGone";
-    case "coverPageUnsupported":
-      return "pageUnsupported";
-    default:
-      return "failed";
-  }
+  return refusal === "bookNotConnected"
+    ? "notConnected"
+    : (coverRefusalOf(refusal) ?? "failed");
 }
 
 /** Sets a series' cover at once, with an Undo to take it back where anything changed. */

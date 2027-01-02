@@ -270,7 +270,7 @@
       source={step.source}
       look={coverPlacerLook(phone.isOnItsSide)}
       isSetting={change.isSetting}
-      hasFailed={change.hasFailed}
+      problem={change.problem}
       onSet={(cover: PlacedCover) => {
         void change.set(cover);
       }}

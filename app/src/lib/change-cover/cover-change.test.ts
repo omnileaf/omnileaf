@@ -272,7 +272,7 @@ test("keeps the picture as placed when it couldn't be set, and can't be left whi
   expect(whileSetting).toEqual([true, true]);
   expect(change.isSetting).toBe(false);
   expect(change.shown).toBe(shown);
-  expect(change.hasFailed).toBe(true);
+  expect(change.problem).toBe("failed");
   expect(show).not.toHaveBeenCalled();
 });
 
@@ -280,20 +280,20 @@ test("says no more that a cover couldn't be changed once it is tried again or le
   const { change, set } = started({}, { outcome: "failed" });
   await change.choosePicture();
   await change.set(placing(change));
-  const afterFailing = change.hasFailed;
+  const afterFailing = change.problem;
 
   const again = Promise.withResolvers<CoverOutcome>();
   set.mockReturnValueOnce(again.promise);
   const trying = change.set(placing(change));
-  const whileTrying = change.hasFailed;
+  const whileTrying = change.problem;
   again.resolve("failed");
   await trying;
   change.goBack();
 
-  expect([afterFailing, whileTrying, change.hasFailed]).toEqual([
-    true,
-    false,
-    false,
+  expect([afterFailing, whileTrying, change.problem]).toEqual([
+    "failed",
+    undefined,
+    undefined,
   ]);
 });
 
@@ -376,7 +376,10 @@ test.each([
     code: "bookTookTooLong",
     said: "Couldn’t open this book. Try again later.",
   },
-  { code: "coverPageGone", said: "Couldn’t open this book. Try again later." },
+  {
+    code: "coverPageGone",
+    said: "This book has changed. Scan your library, then choose again.",
+  },
   { code: "internal", said: "Couldn’t open this book. Try again later." },
 ] as const)(
   "stays on the books when a book's pages can't be listed for $code",
@@ -395,6 +398,78 @@ test.each([
     expect(show.mock.calls.map(([{ title }]) => title)).toEqual([said]);
   },
 );
+
+test("says only why the pages can't be listed again after the one placed is gone", async () => {
+  const coverPages = vi
+    .fn<FakeBackend["coverPages"]>()
+    .mockReturnValueOnce({
+      kind: "listed",
+      pages: [PAGE],
+      readingDirection: null,
+    })
+    .mockImplementation(() => {
+      throw new CommandFailure({ code: "coverPageGone", message: "changed" });
+    });
+  const { change, show } = started({ coverPages }, { outcome: "pageGone" });
+  await change.chooseBook();
+  await change.choosePage(book(1));
+  change.placePage("pages/1" as PagePath);
+
+  await change.set(placing(change));
+
+  expect(kinds(change)).toEqual(["sheet", "books"]);
+  expect(show.mock.calls.map(([{ title }]) => title)).toEqual([
+    "This book has changed. Scan your library, then choose again.",
+  ]);
+});
+
+test("says that a book isn't connected when its pages can't be listed again", async () => {
+  const coverPages = vi
+    .fn<FakeBackend["coverPages"]>()
+    .mockReturnValueOnce({
+      kind: "listed",
+      pages: [PAGE],
+      readingDirection: null,
+    })
+    .mockReturnValue({ kind: "outOfReach" });
+  const { change, show } = started({ coverPages }, { outcome: "pageGone" });
+  await change.chooseBook();
+  await change.choosePage(book(1));
+  change.placePage("pages/1" as PagePath);
+
+  await change.set(placing(change));
+
+  expect(kinds(change)).toEqual(["sheet", "books"]);
+  expect([...change.away]).toEqual([book(1).id]);
+  expect(show.mock.calls.map(([{ title }]) => title)).toEqual([
+    "This book isn’t connected",
+  ]);
+});
+
+test("lists the only book when its pages are out of reach, so that its row can say so", async () => {
+  const { change } = started(
+    { coverPages: () => ({ kind: "outOfReach" }) },
+    { series: { ...SERIES, bookCount: 1 } },
+  );
+
+  await change.chooseBook();
+
+  expect(kinds(change)).toEqual(["sheet", "books"]);
+  expect([...change.away]).toEqual([book(1).id]);
+});
+
+test("keeps a page placed while its book isn't connected", async () => {
+  const { change, show } = started({}, { outcome: "notConnected" });
+  await change.chooseBook();
+  await change.choosePage(book(1));
+  change.placePage("pages/1" as PagePath);
+
+  await change.set(placing(change));
+
+  expect(kinds(change)).toEqual(["sheet", "books", "pages", "placing"]);
+  expect(change.problem).toBe("notConnected");
+  expect(show).not.toHaveBeenCalled();
+});
 
 test("goes back to the pages from one that doesn't show, and says so", async () => {
   const { change, show } = started();

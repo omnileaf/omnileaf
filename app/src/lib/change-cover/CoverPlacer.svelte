@@ -13,6 +13,7 @@
   import { PHONE_SETTING_SLIDERS } from "#lib/reader/setting-slider-look.ts";
 
   import type { CoverPlacerLook } from "./change-cover-look.ts";
+  import type { CoverProblem } from "./cover-change.svelte.ts";
   import {
     firstPlacing,
     isSmall,
@@ -36,7 +37,7 @@
     source,
     look,
     isSetting,
-    hasFailed,
+    problem,
     onSet,
     onCancel,
     onUnavailable,
@@ -44,14 +45,14 @@
     source: CoverSource;
     look: CoverPlacerLook;
     isSetting: boolean;
-    /** Whether the cover couldn't be set as placed. */
-    hasFailed: boolean;
+    /** Why the cover couldn't be set as placed. */
+    problem: CoverProblem | undefined;
     onSet: (cover: PlacedCover) => void;
     onCancel: () => void;
     onUnavailable: () => void;
   } = $props();
 
-  const PROBLEM_ICON_SIZE = 20;
+  const SAID_ICON_SIZE = 20;
   const slider = PHONE_SETTING_SLIDERS.android;
   const percent = $derived(
     new Intl.NumberFormat(getLocale(), { style: "percent" }),
@@ -64,11 +65,16 @@
       : Math.round(zoomOf(placed.placing, placed.size)),
   );
 
+  const PROBLEM_WORDS = {
+    failed: m.cover_change_failed,
+    notConnected: m.reader_not_connected,
+  } satisfies Record<CoverProblem, () => string>;
+
   /** What stands in the place of the hint. */
-  const problem = $derived.by(
+  const said = $derived.by(
     (): { readonly icon: IconName; readonly words: string } | undefined => {
-      if (hasFailed) {
-        return { icon: "circle-alert", words: m.cover_change_failed() };
+      if (problem !== undefined) {
+        return { icon: "circle-alert", words: PROBLEM_WORDS[problem]() };
       }
       return placed !== undefined && isSmall(placed.placing)
         ? { icon: "info", words: m.cover_place_small() }
@@ -116,13 +122,13 @@
 
 <div class={look.root}>
   <div class={look.words}>
-    {#if problem === undefined}
+    {#if said === undefined}
       <p>{m.cover_place_hint()}</p>
     {/if}
     <p role="status" class="flex items-center justify-center gap-sm">
-      {#if problem !== undefined}
-        <Icon name={problem.icon} size={PROBLEM_ICON_SIZE} class="shrink-0" />
-        {problem.words}
+      {#if said !== undefined}
+        <Icon name={said.icon} size={SAID_ICON_SIZE} class="shrink-0" />
+        {said.words}
       {/if}
     </p>
   </div>

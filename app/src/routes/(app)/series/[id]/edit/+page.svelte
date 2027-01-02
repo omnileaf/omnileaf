@@ -291,11 +291,8 @@
       return;
     }
     const saved = await saveDetails(series.id, editing, notices);
-    if (saved.kind === "pictureGone") {
-      cover.pictureGone();
-    }
-    if (saved.kind === "pageGone") {
-      cover.pageGone();
+    if (saved.kind === "coverRefused") {
+      cover.refused(saved.refusal);
     }
     if (saved.kind === "failed" && saved.said !== undefined) {
       noticeFailure(notices, saved.said, MAY_LAPSE);

@@ -20,6 +20,7 @@ import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
 import { seriesBookList } from "#lib/series/series-books.svelte.ts";
 import type { SeriesId } from "#lib/series/series-id.ts";
 
+import type { CoverRefusal } from "./cover-refusal.ts";
 import {
   type CoverSource,
   type PlacedCover,
@@ -39,8 +40,12 @@ export interface CoverSeries {
   readonly direction: ReadingDirection;
 }
 
-export type CoverOutcome =
-  "set" | "pictureGone" | "pageGone" | "pageUnsupported" | "failed";
+/** Why the cover placed couldn't be set for now, as it may be once it is tried again. */
+export type CoverProblem = "failed" | "notConnected";
+
+export type CoverOutcome = "set" | CoverRefusal | CoverProblem;
+
+type Listing = "listed" | "outOfReach" | "failed" | "left";
 
 /** Sets the cover placed, or the files' own again. */
 export type SetCover = (
@@ -67,8 +72,8 @@ export class CoverChange {
   /** The screens gone through, the one shown last. */
   steps: readonly CoverStep[] = $state.raw([]);
   isSetting = $state(false);
-  /** Whether the cover placed couldn't be set, until it is tried again or left. */
-  hasFailed = $state(false);
+  /** Why the cover placed couldn't be set, until it is tried again or left. */
+  problem: CoverProblem | undefined = $state();
   books: ReturnType<typeof seriesBookList> | undefined = $state.raw();
   /** Books whose pages couldn't be reached after they were listed. */
   away: readonly BookId[] = $state.raw([]);
@@ -136,31 +141,36 @@ export class CoverChange {
   }
 
   async choosePage(book: SeriesBook): Promise<void> {
+    await this.#listPages(book);
+  }
+
+  /** Shows a book's pages, or goes back to the books where it can't. */
+  async #listPages(book: SeriesBook): Promise<Listing> {
     const asked = ++this.#asked;
     const before = this.steps;
     this.steps = [...before, { kind: "pages", book, listed: undefined }];
     const listed = await commands.coverPages(book.id).catch(reportFailure);
     if (asked !== this.#asked) {
-      return;
+      return "left";
     }
     if (listed?.status === "ok" && listed.data.kind === "listed") {
       this.steps = [...before, { kind: "pages", book, listed: listed.data }];
-      return;
+      return "listed";
     }
-    this.steps = before;
     if (listed?.status === "ok") {
       this.away = [...this.away, book.id];
-      return;
+      this.steps = before.some(({ kind }) => kind === "books")
+        ? before
+        : [...before, { kind: "books" }];
+      return "outOfReach";
     }
-    const isDamaged =
-      listed?.status === "error" &&
-      isCoreFailure(listed.error) &&
-      listed.error.code === "bookUnreadable";
+    this.steps = before;
     noticeFailure(
       this.#notices,
-      isDamaged ? m.reader_unreadable() : m.reader_failed(),
+      whyNotListed(listed?.status === "error" ? listed.error : undefined),
       MAY_LAPSE,
     );
+    return "failed";
   }
 
   /** A wide page starts on the side its book is read from, else on the one its series is. */
@@ -258,7 +268,8 @@ export class CoverChange {
         noticeFailure(this.#notices, m.cover_page_unsupported(), MAY_LAPSE);
         return;
       case "failed":
-        this.hasFailed = true;
+      case "notConnected":
+        this.problem = outcome;
     }
   }
 
@@ -267,9 +278,16 @@ export class CoverChange {
     const pagesAt = this.steps.findLastIndex(({ kind }) => kind === "pages");
     const pages = this.steps[pagesAt];
     this.#leave(this.steps.slice(0, Math.max(0, pagesAt)));
-    noticeFailure(this.#notices, m.cover_change_failed(), MAY_LAPSE);
-    if (pages?.kind === "pages") {
-      await this.choosePage(pages.book);
+    const listing =
+      pages?.kind === "pages" ? await this.#listPages(pages.book) : "left";
+    if (listing !== "failed") {
+      noticeFailure(
+        this.#notices,
+        listing === "outOfReach"
+          ? m.reader_not_connected()
+          : m.cover_change_failed(),
+        MAY_LAPSE,
+      );
     }
   }
 
@@ -285,7 +303,7 @@ export class CoverChange {
 
   async #setting(cover: PlacedCover | "original"): Promise<CoverOutcome> {
     this.isSetting = true;
-    this.hasFailed = false;
+    this.problem = undefined;
     try {
       return await this.#set(cover);
     } catch (cause) {
@@ -315,7 +333,7 @@ export class CoverChange {
 
   #leave(steps: readonly CoverStep[]): void {
     this.#asked += 1;
-    this.hasFailed = false;
+    this.problem = undefined;
     this.steps = steps;
   }
 
@@ -324,6 +342,17 @@ export class CoverChange {
     if (shown?.kind === "placing" && shown.source.kind === "picture") {
       forget(shown.source.path);
     }
+  }
+}
+
+function whyNotListed(error: unknown): string {
+  switch (isCoreFailure(error) ? error.code : undefined) {
+    case "bookUnreadable":
+      return m.reader_unreadable();
+    case "coverPageGone":
+      return m.cover_book_changed();
+    default:
+      return m.reader_failed();
   }
 }
 
