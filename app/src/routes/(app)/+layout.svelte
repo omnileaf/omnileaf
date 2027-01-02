@@ -214,6 +214,9 @@
   });
   const device = new ThisDevice();
   const phone = $derived(phoneOf(data.appInfo.platform, width.current));
+  const tapsOpenTab = $derived(
+    phone !== undefined || data.appInfo.platform === "android",
+  );
   const isPaneCompact = new MediaQuery(
     paneFoldQuery(untrack(() => data.appInfo.platform)),
   );
@@ -373,7 +376,7 @@
             isCollapsed={isTabBarCollapsed}
             openSearch={bottomSearch.open}
             isAbovePage={androidBack.isLifted}
-            onOpenTabTap={phone === undefined ? undefined : tapOpenSection}
+            onOpenTabTap={tapsOpenTab ? tapOpenSection : undefined}
             historyMoves={backGoesUp}
             attention={isPointer(data.appInfo.platform) &&
             needsAttention.problems.length > 0

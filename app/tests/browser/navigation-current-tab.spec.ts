@@ -19,8 +19,8 @@ interface Look {
   readonly platform: Platform;
   readonly project: string;
   readonly settingsOpensOn: string;
-  /** A window low enough for the sample library to scroll in. */
-  readonly scrollsIn?: { readonly width: number; readonly height: number };
+  /** Whether choosing the open section again opens it again, where Android goes to its top instead. */
+  readonly opensAgain: boolean;
 }
 
 const LOOKS: readonly Look[] = [
@@ -29,31 +29,35 @@ const LOOKS: readonly Look[] = [
     platform: "android",
     project: "chromium-tablet",
     settingsOpensOn: SETTINGS_TOP,
-    scrollsIn: { width: 820, height: 900 },
+    opensAgain: false,
   },
   {
     name: "an iPad",
     platform: "ios",
     project: "webkit-tablet",
     settingsOpensOn: SETTINGS_TOP,
+    opensAgain: true,
   },
   {
     name: "Windows",
     platform: "windows",
     project: "chromium-desktop",
     settingsOpensOn: "/settings/general",
+    opensAgain: true,
   },
   {
     name: "macOS",
     platform: "macos",
     project: "webkit-desktop",
     settingsOpensOn: "/settings/general",
+    opensAgain: true,
   },
   {
     name: "Linux",
     platform: "linux",
     project: "webkit-desktop",
     settingsOpensOn: "/settings/general",
+    opensAgain: true,
   },
 ];
 
@@ -172,9 +176,7 @@ for (const look of LOOKS) {
       page,
     }, testInfo) => {
       onlyWhereItIsDrawn(look, testInfo);
-      if (look.scrollsIn !== undefined) {
-        await page.setViewportSize(look.scrollsIn);
-      }
+      test.skip(!look.opensAgain, "goes to its top instead");
       await page.goto("/");
       await libraryShown(page);
       await scrollLibraryDown(page);
