@@ -97,12 +97,21 @@ pub struct BackupMaking {
 impl PortableBackup {
     /// Reads a whole backup of any format this build knows, refusing it before anything is written when any part fails its check.
     pub fn read(source: impl Read) -> Result<Self, Error> {
-        Self::open(source, None, ReadFor::Restore)
+        Self::open(source, None, ReadFor::Restore, &|| false)
     }
 
     /// Reads a backup sealed with a password, or one without, which ignores the password.
     pub fn read_with_password(source: impl Read, password: &BackupPassword) -> Result<Self, Error> {
-        Self::open(source, Some(password), ReadFor::Restore)
+        Self::open(source, Some(password), ReadFor::Restore, &|| false)
+    }
+
+    /// Reads a backup as `read` and `read_with_password` do, asking before every record, and so before every picture it decodes, whether to stop.
+    pub fn read_unless(
+        source: impl Read,
+        password: Option<&BackupPassword>,
+        is_stopped: &dyn Fn() -> bool,
+    ) -> Result<Self, Error> {
+        Self::open(source, password, ReadFor::Restore, is_stopped)
     }
 
     /// Tells what a backup this app wrote holds, refusing it as a read does, except that its pictures are known by their names and not decoded, so nothing is handed back to restore.
@@ -110,19 +119,20 @@ impl PortableBackup {
         source: impl Read,
         password: Option<&BackupPassword>,
     ) -> Result<BackupSummary, Error> {
-        Self::open(source, password, ReadFor::Check).map(|backup| backup.summary())
+        Self::open(source, password, ReadFor::Check, &|| false).map(|backup| backup.summary())
     }
 
     fn open(
         mut source: impl Read,
         password: Option<&BackupPassword>,
         purpose: ReadFor,
+        is_stopped: &dyn Fn() -> bool,
     ) -> Result<Self, Error> {
         let format = read_format(&mut source)?;
         let (header, data) = match format {
             v1::VERSION => (None, v1::read(source)?),
             v2::FORMAT | v2::FORMAT_WITH_NOTES | v2::FORMAT_WITH_COVERS => {
-                let (header, data) = v2::read(source, password, format, purpose)?;
+                let (header, data) = v2::read(source, password, format, purpose, is_stopped)?;
                 (Some(header), data)
             }
             0 => return Err(Error::BackupDamaged),

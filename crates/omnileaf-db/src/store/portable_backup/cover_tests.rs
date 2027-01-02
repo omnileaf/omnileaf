@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{cell::Cell, collections::BTreeMap};
 
 use omnileaf_sync_proto::{
     ChosenCover, CoverPlacement, MergeClass, PICTURE_NAME_LENGTH, PictureName, Register, SeriesId,
@@ -6,7 +6,7 @@ use omnileaf_sync_proto::{
 };
 
 use super::{
-    ExportLimits, ExportedBackup, FORMAT_LIMITS, PortableBackup,
+    BackupPassword, ExportLimits, ExportedBackup, FORMAT_LIMITS, PortableBackup,
     format_tests::{making, restored, store_on, written},
     framing::MAGIC,
     model::{Cover, LibraryData},
@@ -353,6 +353,7 @@ async fn pictures_take_only_the_room_left_and_picked_ones_go_first() {
             None,
             v2::FORMAT_WITH_COVERS,
             v2::ReadFor::Restore,
+            &|| false,
         )
         .unwrap();
         assert_eq!(exported.history_left_out, None);
@@ -838,6 +839,51 @@ fn takes_as_many_covers_and_pictures_as_the_format_allows_and_none_more() {
         MOST_COVER_PICTURES + 1,
         small
     )));
+}
+
+/// Reads `file`, asked to stop once this many records were read, answering how it ended and how often it was asked.
+fn read_up_to(
+    file: &[u8],
+    password: Option<&BackupPassword>,
+    records: usize,
+) -> (Result<PortableBackup, Error>, usize) {
+    let asked = Cell::new(0);
+    let is_stopped = || {
+        asked.set(asked.get() + 1);
+        asked.get() > records
+    };
+    let read = PortableBackup::read_unless(file, password, &is_stopped);
+    (read, asked.get())
+}
+
+#[test]
+fn a_reader_stops_before_the_next_picture_once_told_to() {
+    let pictures = 100;
+    let file = file_of_many(pictures, pictures, FIRST.len() + 2);
+    let (whole, all) = read_up_to(&file, None, usize::MAX);
+    let preferences_and_end = 1 + 1;
+    let first_picture = all - preferences_and_end - pictures;
+
+    for read in [0, first_picture, first_picture + 50, all - 1] {
+        let (stopped, asked) = read_up_to(&file, None, read);
+        assert!(matches!(stopped, Err(Error::BackupReadStopped)), "{read}");
+        assert_eq!(asked, read + 1);
+    }
+    assert_eq!(whole.unwrap().data.cover_pictures.len(), pictures);
+}
+
+#[test]
+fn a_reader_of_a_sealed_backup_stops_once_told_to() {
+    let password = BackupPassword::new("sample password".into()).unwrap();
+    let file = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/library-backup-v4-sealed.omnileaf-backup"
+    ));
+
+    let (stopped, asked) = read_up_to(file, Some(&password), 3);
+
+    assert!(matches!(stopped, Err(Error::BackupReadStopped)));
+    assert_eq!(asked, 4);
 }
 
 #[test]

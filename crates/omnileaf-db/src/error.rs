@@ -12,6 +12,8 @@ pub enum Error {
     BackupDamaged,
     #[error("read library backup format {format}, which a newer build wrote")]
     BackupFromNewerApp { format: u8 },
+    #[error("stop reading a library backup as asked")]
+    BackupReadStopped,
     #[error("open a library backup sealed with a password without one")]
     BackupNeedsPassword,
     #[error("open a library backup with a password other than the one it was sealed with")]
