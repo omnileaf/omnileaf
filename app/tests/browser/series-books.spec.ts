@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 
+import { brokenWords } from "./broken-words.ts";
 import {
   accessibilityViolations,
   boxOf,
@@ -15,7 +16,7 @@ import {
 } from "./fixtures.ts";
 import { settleBarTitle } from "./series-bar.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
-import { fitPhoneToShowRow } from "./show-row-fit.ts";
+import { fitPhoneToShowRow, titleLinesBesideShow } from "./show-row-fit.ts";
 import { tapWhereDrawn, tapWithVerticalExcursion } from "./touch-finger.ts";
 
 const TABLET = { width: 820, height: 1180 };
@@ -357,21 +358,21 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
       name: "one line at the default text",
       scale: undefined,
       viewport: undefined,
-      lines: 1,
+      lines: { android: 1, ios: 1 },
       fitsShowRow: true,
     },
     {
       name: "two lines at the largest text",
       scale: LARGEST_TEXT_SCALE,
       viewport: undefined,
-      lines: 2,
+      lines: { android: 2, ios: 2 },
       fitsShowRow: false,
     },
     {
-      name: "today's one line on a tablet at the largest text",
+      name: "the phone's lines on an Android tablet at the largest text, and one on an iPad",
       scale: LARGEST_TEXT_SCALE,
       viewport: TABLET,
-      lines: 1,
+      lines: { android: titleLinesBesideShow, ios: 1 },
       fitsShowRow: false,
     },
   ]) {
@@ -398,9 +399,14 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
       const long = bookRows(page).nth(1).getByText(LONG_BOOK_TITLE);
       const short = bookRows(page).nth(2).getByText(shelf.titleOf(2));
 
-      await expect.poll(() => linesOf(long)).toBe(look.lines);
-      await expect.poll(() => linesOf(short)).toBe(look.lines);
+      const given = look.lines[platform];
+      await expect(async () => {
+        const lines = typeof given === "number" ? given : await given(page);
+        expect(await linesOf(long)).toBe(lines);
+        expect(await linesOf(short)).toBe(lines);
+      }).toPass({ timeout: 5000 });
       expect(await isCut(long)).toBe(true);
+      expect(await brokenWords(long)).toEqual([]);
     });
   }
 
