@@ -57,6 +57,21 @@ fn takes_everything_along_once_the_last_book_went_over_in_a_later_batch() {
 }
 
 #[test]
+fn takes_along_what_a_later_version_added_to_a_chosen_cover() {
+    let (_base, connections) = joined("carry-cover-added-to");
+    let [device] = Device::all(&connections);
+    let added_to = device.add_later_items_to_cover(folder_series(FOLDER));
+
+    device.rescan(&[FOLDER], Naming::Named);
+
+    assert_eq!(device.register_of("cover", named_series()).value, added_to);
+    assert_eq!(
+        device.cover_in_lists(named_series()),
+        Shown::everything().cover
+    );
+}
+
+#[test]
 fn ends_with_the_later_of_two_series_edits_on_devices_that_filed_them_in_either_order() {
     let base = Base::new("carry-latest", 2);
     let connections = base.open("one");
