@@ -266,7 +266,10 @@ export class Returning {
   async open(password: string): Promise<void> {
     const at = this.history.step();
     const damagedBefore = this.#damagedAtHome.length;
-    await this.#settleAfter(this.flow.open(password));
+    if (!(await this.flow.open(password))) {
+      return;
+    }
+    await this.#settleAfter(Promise.resolve(), at);
     if (
       this.#damagedAtHome.length > damagedBefore &&
       this.history.step() === at &&

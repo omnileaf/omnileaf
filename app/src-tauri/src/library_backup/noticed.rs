@@ -126,7 +126,7 @@ const fn has_failed(work: NoticedWork, outcome: &BackupWorkOutcome) -> Option<bo
 
 const fn refused(chosen: &ChosenBackup) -> Option<bool> {
     match chosen {
-        ChosenBackup::Cancelled => None,
+        ChosenBackup::Cancelled | ChosenBackup::GivenUp => None,
         ChosenBackup::Refused { .. } => Some(true),
         ChosenBackup::NeedsPassword { .. }
         | ChosenBackup::Preview { .. }

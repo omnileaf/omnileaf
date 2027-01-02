@@ -105,6 +105,25 @@ where
     None
 }
 
+/// Has `read` read the file in `staged`, asking it to stop once the work is cancelled; the file of a cancelled one goes and nothing read is handed over, and once one was read a cancel is refused.
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android reads a backup so far")
+)]
+pub(crate) async fn read_unless_cancelled<Read: Send + 'static>(
+    staged: Staged,
+    progress: &Progress,
+    read: impl FnOnce(&Staged, &dyn Fn() -> bool) -> Read + Send + 'static,
+) -> Result<Option<(Read, Staged)>, tokio::task::JoinError> {
+    let reading = progress.clone();
+    let read = tokio::task::spawn_blocking(move || {
+        let read = read(&staged, &|| reading.is_cancelled());
+        (read, staged)
+    })
+    .await?;
+    Ok(progress.was_read().then_some(read))
+}
+
 /// Copies `file`, which is the app's own, into `staged` unless the work is cancelled, answering whether it was copied whole.
 #[cfg_attr(
     not(any(target_os = "android", target_os = "linux")),
@@ -133,10 +152,12 @@ impl Drop for Staged {
 #[cfg(test)]
 mod tests {
     use std::{
+        cell::Cell,
         future::{pending, ready},
         time::Duration,
     };
 
+    use omnileaf_engine::{BackupRefusal, LibraryBackup};
     use omnileaf_testkit::ScratchFolder;
     use tokio::sync::{mpsc, oneshot};
 
@@ -254,7 +275,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn once_the_copy_answered_a_cancel_is_refused_whatever_it_answered() {
+    async fn once_the_copy_answered_a_cancel_still_ends_the_work_whatever_it_answered() {
         for answer in ["copied", "too large", "failed"] {
             let folder = ScratchFolder::new("backup-transfers-answered");
             let works = BackupWorks::default();
@@ -267,8 +288,97 @@ mod tests {
             let is_cancelled = works.cancel(id);
 
             assert_eq!(arrived.map(|(reply, _)| reply), Some(answer));
-            assert!(!is_cancelled, "{answer} was still cancelled");
+            assert!(is_cancelled, "{answer} could not be cancelled");
         }
+    }
+
+    /// A fetch whose file, a backup with covers, arrived and is about to be checked.
+    fn arrived(folder: &ScratchFolder, works: &BackupWorks) -> (Working, u32, Staged) {
+        let (fetching, id) = fetch(works);
+        fetching.reached(BackupStage::Checking);
+        let staged = Transfers::default()
+            .stage(folder.path(), "fetched")
+            .unwrap();
+        let backup = include_bytes!(
+            "../../../../crates/omnileaf-db/tests/fixtures/library-backup-v4.omnileaf-backup"
+        );
+        fs::write(staged.path(), backup).unwrap();
+        (fetching, id, staged)
+    }
+
+    fn read_backup(
+        staged: &Staged,
+        is_stopped: &dyn Fn() -> bool,
+    ) -> Result<LibraryBackup, Option<BackupRefusal>> {
+        let file = fs::File::open(staged.path()).unwrap();
+        LibraryBackup::read_unless(file, None, is_stopped).map_err(|error| error.backup_refusal())
+    }
+
+    #[tokio::test]
+    async fn a_cancel_while_the_file_is_read_stops_it_at_the_next_record() {
+        let folder = ScratchFolder::new("backup-transfers-stops");
+        let works = BackupWorks::default();
+        let (fetching, id, staged) = arrived(&folder, &works);
+        let path = staged.path().to_owned();
+        let cancelling = works.clone();
+        let (tell, told) = oneshot::channel();
+
+        let read = read_unless_cancelled(staged, &fetching, move |staged, is_stopped| {
+            let asked = Cell::new(0);
+            let backup = read_backup(staged, &|| {
+                asked.set(asked.get() + 1);
+                if asked.get() == 3 {
+                    assert!(cancelling.cancel(id));
+                }
+                is_stopped()
+            });
+            tell.send((asked.get(), backup.err())).unwrap();
+        })
+        .await
+        .unwrap();
+
+        assert!(read.is_none());
+        assert_eq!(told.await.unwrap(), (3, Some(Some(BackupRefusal::Stopped))));
+        assert!(!path.exists());
+        assert!(works.current().works.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_cancel_as_the_last_of_the_file_is_read_hands_over_nothing() {
+        let folder = ScratchFolder::new("backup-transfers-last-record");
+        let works = BackupWorks::default();
+        let (fetching, id, staged) = arrived(&folder, &works);
+        let path = staged.path().to_owned();
+        let cancelling = works.clone();
+
+        let read = read_unless_cancelled(staged, &fetching, move |staged, is_stopped| {
+            let backup = read_backup(staged, is_stopped);
+            assert!(cancelling.cancel(id));
+            backup.is_ok()
+        })
+        .await
+        .unwrap();
+
+        assert!(read.is_none());
+        assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn a_file_read_whole_is_handed_over_and_a_cancel_after_it_is_refused() {
+        let folder = ScratchFolder::new("backup-transfers-read");
+        let works = BackupWorks::default();
+        let (fetching, id, staged) = arrived(&folder, &works);
+
+        let read = read_unless_cancelled(staged, &fetching, read_backup)
+            .await
+            .unwrap();
+        let is_cancelled = works.cancel(id);
+
+        let (backup, staged) = read.unwrap();
+        assert!(backup.unwrap().preview().books > 0);
+        assert!(staged.path().exists());
+        assert!(!is_cancelled);
+        assert_eq!(works.current().works.len(), 1);
     }
 
     #[tokio::test]

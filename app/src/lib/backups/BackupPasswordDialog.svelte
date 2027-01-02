@@ -78,6 +78,13 @@
     }
   });
 
+  /** Back, Escape and a tap outside leave the dialog open while a password is tried; its Cancel doesn't. */
+  function dismiss(): void {
+    if (!isOpening) {
+      onCancel();
+    }
+  }
+
   function open(): void {
     if (typed !== "" && !isOpening) {
       onOpen(typed);
@@ -96,7 +103,7 @@
     () => isOpen,
     (open: boolean) => {
       if (!open) {
-        onCancel();
+        dismiss();
       }
     }
   }
@@ -107,7 +114,7 @@
     phoneClass={panel}
     phoneOverlayClass={look.scrim}
     wideOverlayClass={look.scrim}
-    onDismiss={onCancel}
+    onDismiss={dismiss}
   >
     <DialogTitle
       class={cn(

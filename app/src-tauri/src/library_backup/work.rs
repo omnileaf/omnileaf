@@ -1,7 +1,10 @@
 //! Every piece of backup work the app has under way or whose result nobody was told yet, kept here rather than with the page that began it, since a page can go while the work goes on.
 
 use std::{
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Instant,
 };
 
@@ -267,7 +270,7 @@ impl BackupWorkOutcome {
             self,
             Self::AutomaticRunEnded
                 | Self::Chosen {
-                    chosen: ChosenBackup::Cancelled
+                    chosen: ChosenBackup::Cancelled | ChosenBackup::GivenUp
                 }
                 | Self::CopySaved {
                     outcome: SavedCopy::Cancelled
@@ -297,7 +300,16 @@ pub(crate) struct BackupWorks {
 struct Kept {
     list: BackupWorkList,
     last_id: u32,
-    stages_began: Vec<(u32, Instant)>,
+    running: Vec<Running>,
+}
+
+/// What is kept of work only while it runs.
+struct Running {
+    id: u32,
+    stage_began: Instant,
+    /// Its file was read, so it ends by its own result and no cancel.
+    is_read: bool,
+    is_cancelled: Arc<AtomicBool>,
 }
 
 impl Default for BackupWorks {
@@ -331,23 +343,27 @@ impl BackupWorks {
         Some(taken)
     }
 
-    /// Ends a fetch somebody asked for while its file arrives, answering whether it did; from then on the fetch notes nothing and its file is let go.
+    /// Ends a fetch somebody asked for while its file arrives or is checked, answering whether it did; from then on the fetch notes nothing and its file is let go.
     pub(crate) fn cancel(&self, id: u32) -> bool {
         let is_fetching = |work: &BackupWork| {
             work.id == id
                 && work.outcome.is_none()
-                && work.stage == BackupStage::GettingFile
+                && matches!(work.stage, BackupStage::GettingFile | BackupStage::Checking)
                 && work.kind.can_be_cancelled()
         };
         let mut kept = self.kept();
-        let Some(at) = kept.list.works.iter().position(is_fetching) else {
+        let fetching = kept.list.works.iter().position(is_fetching);
+        let running = kept
+            .running
+            .iter()
+            .position(|running| running.id == id && !running.is_read);
+        let (Some(at), Some(running)) = (fetching, running) else {
             return false;
         };
         let work = kept.list.works.remove(at);
-        if let Some(began) = kept.stages_began.iter().position(|(of, _)| *of == id) {
-            let (_, began) = kept.stages_began.swap_remove(began);
-            log_stage(&work, began);
-        }
+        let running = kept.running.swap_remove(running);
+        running.is_cancelled.store(true, Ordering::Relaxed);
+        log_stage(&work, running.stage_began);
         self.tell(kept);
         true
     }
@@ -372,7 +388,13 @@ impl BackupWorks {
         let mut kept = self.kept();
         kept.last_id = kept.last_id.saturating_add(1);
         let id = kept.last_id;
-        kept.stages_began.push((id, Instant::now()));
+        let is_cancelled = Arc::<AtomicBool>::default();
+        kept.running.push(Running {
+            id,
+            stage_began: Instant::now(),
+            is_read: false,
+            is_cancelled: Arc::clone(&is_cancelled),
+        });
         kept.list.works.push(BackupWork {
             id,
             kind,
@@ -387,6 +409,7 @@ impl BackupWorks {
         Working(Progress {
             works: self.clone(),
             id,
+            is_cancelled,
         })
     }
 
@@ -452,18 +475,16 @@ impl BackupWorks {
     /// Changes work that still runs, answering whether it does.
     fn change(&self, id: u32, change: impl FnOnce(&mut BackupWork, &mut Instant) -> bool) -> bool {
         let mut kept = self.kept();
-        let Kept {
-            list, stages_began, ..
-        } = &mut *kept;
-        let running = list
+        let Kept { list, running, .. } = &mut *kept;
+        let work = list
             .works
             .iter_mut()
             .find(|work| work.id == id && work.outcome.is_none());
-        let began = stages_began.iter_mut().find(|(of, _)| *of == id);
-        let (Some(work), Some((_, began))) = (running, began) else {
+        let running = running.iter_mut().find(|running| running.id == id);
+        let (Some(work), Some(running)) = (work, running) else {
             return false;
         };
-        if change(work, began) {
+        if change(work, &mut running.stage_began) {
             self.tell(kept);
         }
         true
@@ -471,20 +492,18 @@ impl BackupWorks {
 
     fn end(&self, id: u32, outcome: BackupWorkOutcome) {
         let mut kept = self.kept();
-        let Kept {
-            list, stages_began, ..
-        } = &mut *kept;
-        let running = list
+        let Kept { list, running, .. } = &mut *kept;
+        let at = list
             .works
             .iter()
             .position(|work| work.id == id && work.outcome.is_none());
-        let began = stages_began.iter().position(|(of, _)| *of == id);
-        let (Some(at), Some(began)) = (running, began) else {
+        let running_at = running.iter().position(|running| running.id == id);
+        let (Some(at), Some(running_at)) = (at, running_at) else {
             return;
         };
-        let (_, began) = stages_began.swap_remove(began);
+        let ended = running.swap_remove(running_at);
         let mut work = list.works.remove(at);
-        log_stage(&work, began);
+        log_stage(&work, ended.stage_began);
         if !outcome.tells_nothing() {
             work.outcome = Some(outcome);
             list.works.insert(at, work);
@@ -509,6 +528,7 @@ fn log_stage(work: &BackupWork, began: Instant) {
 pub(crate) struct Progress {
     works: BackupWorks,
     id: u32,
+    is_cancelled: Arc<AtomicBool>,
 }
 
 #[cfg_attr(
@@ -520,6 +540,21 @@ impl Progress {
     pub(crate) fn reached(&self, stage: BackupStage) -> bool {
         self.works
             .change(self.id, |work, began| work.reach(stage, began))
+    }
+
+    /// Whether the work was cancelled, which is asked as often as its file has records.
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.is_cancelled.load(Ordering::Relaxed)
+    }
+
+    /// Notes that the work's file was read, after which a cancel is refused, answering whether none came first.
+    pub(crate) fn was_read(&self) -> bool {
+        let mut kept = self.works.kept();
+        let running = kept
+            .running
+            .iter_mut()
+            .find(|running| running.id == self.id);
+        running.map(|running| running.is_read = true).is_some()
     }
 
     /// Waits until the work is past `stage`, or no longer runs.
@@ -857,7 +892,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fetch_is_cancelled_only_while_its_file_arrives_and_then_notes_nothing_more() {
+    fn a_fetch_is_cancelled_only_once_its_file_arrives_and_then_notes_nothing_more() {
         let works = BackupWorks::default();
         let fetch = works.begin(getting_file(), BackupStage::Picking);
         let id = works.current().works[0].id;
@@ -878,27 +913,50 @@ mod tests {
     }
 
     #[test]
-    fn a_cancel_that_comes_as_the_file_is_checked_changes_nothing() {
+    fn a_cancel_as_the_file_is_checked_ends_the_fetch_and_tells_whoever_checks_it() {
+        let works = BackupWorks::default();
+        let fetch = works.begin(getting_file(), BackupStage::GettingFile);
+        let checking = Progress::clone(&fetch);
+        let id = works.current().works[0].id;
+        fetch.reached(BackupStage::Checking);
+        let before = checking.is_cancelled();
+
+        let is_cancelled = works.cancel(id);
+        let after = works.current();
+        let was_read = checking.was_read();
+        fetch.ended(refused());
+
+        assert!(!before && is_cancelled && checking.is_cancelled());
+        assert!(!was_read);
+        assert!(after.works.is_empty());
+        assert_eq!(works.current(), after);
+    }
+
+    #[test]
+    fn a_cancel_once_the_file_was_read_is_refused_and_changes_nothing() {
         let works = BackupWorks::default();
         let fetch = works.begin(getting_file(), BackupStage::GettingFile);
         let id = works.current().works[0].id;
+        fetch.reached(BackupStage::Checking);
 
-        let is_checked = fetch.reached(BackupStage::Checking);
-        let while_checking = works.cancel(id);
+        let was_read = fetch.was_read();
+        let once_read = works.cancel(id);
+        let still_runs = fetch.reached(BackupStage::Checking);
         fetch.ended(refused());
         let once_ended = works.cancel(id);
 
-        assert!(is_checked);
-        assert!(!while_checking && !once_ended);
+        assert!(was_read && still_runs);
+        assert!(!once_read && !once_ended);
         assert_eq!(told(&works), [(BackupStage::Checking, Some(refused()))]);
     }
 
     #[test]
-    fn bytes_told_once_the_file_is_checked_do_not_open_it_to_a_cancel_again() {
+    fn bytes_told_once_the_file_was_read_do_not_open_it_to_a_cancel_again() {
         let works = BackupWorks::default();
         let fetch = works.begin(getting_file(), BackupStage::Picking);
         fetch.fetched(fetched(1));
         fetch.reached(BackupStage::Checking);
+        fetch.was_read();
         let checked = works.current();
 
         fetch.fetched(fetched(2));
@@ -943,15 +1001,27 @@ mod tests {
             BackupWorkKind::GettingFile {
                 source: BackupSource::Home { older_day: None },
             },
+            BackupWorkKind::Restoring {
+                source: BackupSource::File,
+                previewed: None,
+            },
             BackupWorkKind::Undoing { previewed: None },
             BackupWorkKind::BackingUp,
         ];
         for kind in kinds {
-            let works = BackupWorks::default();
-            let _working = works.begin(kind, BackupStage::GettingFile);
+            for stage in [
+                BackupStage::GettingFile,
+                BackupStage::Checking,
+                BackupStage::KeepingCopy,
+                BackupStage::Restoring,
+            ] {
+                let works = BackupWorks::default();
+                let working = works.begin(kind.clone(), stage);
 
-            assert!(!works.cancel(works.current().works[0].id));
-            assert_eq!(works.current().works.len(), 1);
+                assert!(!works.cancel(works.current().works[0].id));
+                assert!(!working.is_cancelled());
+                assert_eq!(works.current().works.len(), 1);
+            }
         }
     }
 

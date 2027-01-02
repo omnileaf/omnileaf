@@ -8,6 +8,8 @@ const LONGEST_VARINT: usize = 10;
 #[derive(Debug)]
 pub(super) enum ReadFailure {
     Damaged,
+    /// Whoever asked for the file no longer wants it.
+    Stopped,
     Source(io::Error),
 }
 

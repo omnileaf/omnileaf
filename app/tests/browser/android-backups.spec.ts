@@ -1462,7 +1462,7 @@ test.describe(
         tried = Promise.withResolvers<undefined>();
       });
 
-      test("keeps the app and the dialog open for every Back pressed at once, with nothing beneath the page", async ({
+      test("keeps the app and the dialog open for every Back pressed at once and a tap outside, with nothing beneath the page", async ({
         page,
       }) => {
         await backups(page);
@@ -1475,6 +1475,7 @@ test.describe(
         await asked.getByRole("button", { name: "Open" }).tap();
 
         const stayed = await pressBack(page, 3);
+        await page.touchscreen.tap(8, 8);
 
         expect(stayed).toEqual([true, true, true]);
         await expect(asked).toBeVisible();
@@ -1482,6 +1483,29 @@ test.describe(
         await expect(
           page.getByRole("alertdialog", { name: "Restore this backup?" }),
         ).toBeVisible();
+      });
+
+      test("Cancel gives the backup up while its password is tried, and a late answer opens nothing", async ({
+        page,
+      }) => {
+        await backups(page);
+        const restore = page.getByRole("button", { name: "Restore…" });
+        await restore.tap();
+        const asked = page.getByRole("dialog", {
+          name: "This backup has a password",
+        });
+        await settle(asked);
+        await asked.getByLabel("Password").fill("sample password");
+        await asked.getByRole("button", { name: "Open" }).tap();
+
+        await asked.getByRole("button", { name: "Cancel" }).tap();
+
+        await expect(asked).toHaveCount(0);
+        tried.resolve(undefined);
+        await restore.tap();
+        await expect(asked).toBeVisible();
+        await expect(page.getByRole("alertdialog")).toHaveCount(0);
+        await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
       });
     });
 

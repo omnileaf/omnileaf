@@ -464,6 +464,37 @@ test("keeps a backup on offer after a wrong password or a cancelled one", async 
   expect(shown).toEqual([]);
 });
 
+test("keeps the file chosen after a password was cancelled as it was tried, whatever that try answers late", async () => {
+  const tried = Promise.withResolvers<undefined>();
+  const answers: ChosenBackup[] = [
+    { kind: "needsPassword", handle: "sealed" },
+    chosen("plain"),
+  ];
+  const { returning, steps, discarded } = returningFrom("welcome-back", {
+    chooseBackup: () =>
+      Promise.resolve(ok(answers.shift() ?? { kind: "cancelled" })),
+    openSealedBackup: async () => {
+      await tried.promise;
+      return ok({ kind: "expired" });
+    },
+  });
+  await returning.chooseFile();
+  const trying = returning.open("sample password");
+
+  await returning.cancelPassword();
+  await returning.chooseFile();
+  tried.resolve(undefined);
+  await trying;
+
+  expect(steps.at(-1)).toBe("your-backup");
+  expect(returning.preview).toEqual(PREVIEW);
+  expect(returning.flow.step).toMatchObject({
+    kind: "preview",
+    handle: "plain",
+  });
+  expect(discarded.mock.calls).toEqual([["sealed"]]);
+});
+
 test("keeps a backup that could not be read just now on offer, in its own words", async () => {
   const { asked, answers } = sealedAtHome({
     "2026-10-12": refusedOnceOpened("unreadable"),

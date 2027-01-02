@@ -380,9 +380,16 @@ pub(super) fn read(
     password: Option<&BackupPassword>,
     format: u8,
     purpose: ReadFor,
+    is_stopped: &dyn Fn() -> bool,
 ) -> Result<(BackupHeader, LibraryData), Error> {
-    read_records(source, password, format, purpose, MOST_DECOMPRESSED_BYTES)
-        .map(|(header, data)| (header, data.unwrap_or_default()))
+    read_records(
+        source,
+        password,
+        format,
+        (purpose, is_stopped),
+        MOST_DECOMPRESSED_BYTES,
+    )
+    .map(|(header, data)| (header, data.unwrap_or_default()))
 }
 
 /// Reads as `read` does with another decompressed budget, so a test can reach the budget's edge with a small file.
@@ -392,8 +399,14 @@ pub(super) fn read_within(
     password: Option<&BackupPassword>,
     budget: u64,
 ) -> Result<(BackupHeader, LibraryData), Error> {
-    read_records(source, password, FORMAT, ReadFor::Restore, budget)
-        .map(|(header, data)| (header, data.unwrap_or_default()))
+    read_records(
+        source,
+        password,
+        FORMAT,
+        (ReadFor::Restore, &|| false),
+        budget,
+    )
+    .map(|(header, data)| (header, data.unwrap_or_default()))
 }
 
 /// Reads only the header record, which a sealed file holds only past its password.
@@ -402,11 +415,14 @@ pub(super) fn read_header(source: impl Read, format: u8) -> Result<BackupHeader,
         source,
         None,
         format,
-        ReadFor::Header,
+        (ReadFor::Header, &|| false),
         MOST_DECOMPRESSED_BYTES,
     )
     .map(|(header, _)| header)
 }
+
+/// What a file is read for, and what is asked before every record whether to stop.
+type Reading<'a> = (ReadFor, &'a dyn Fn() -> bool);
 
 /// What a file is read for, which tells how far and how closely.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -422,7 +438,7 @@ fn read_records(
     mut source: impl Read,
     password: Option<&BackupPassword>,
     format: u8,
-    purpose: ReadFor,
+    reading: Reading<'_>,
     budget: u64,
 ) -> Result<(BackupHeader, Option<LibraryData>), Error> {
     let mut settings = [0; 2];
@@ -437,14 +453,14 @@ fn read_records(
         failure: None,
     };
     if flags == NO_FLAGS {
-        let decoded = decode(&mut tracked, &preamble, purpose, budget);
+        let decoded = decode(&mut tracked, &preamble, reading, budget);
         return tracked.outcome(decoded);
     }
     let read = SealedHeader::read(&mut tracked);
     let sealed = tracked.outcome(read)?;
     let password = password.ok_or(Error::BackupNeedsPassword)?;
     let keys = Keys::derive(password, sealed.derivation, &sealed.salt)?;
-    read_opened(tracked, &preamble, &sealed, keys, purpose, budget)
+    read_opened(tracked, &preamble, &sealed, keys, reading, budget)
 }
 
 /// Checks the key check before opening any chunk, so a wrong password and a damaged body are never told as each other.
@@ -453,7 +469,7 @@ fn read_opened<R: Read>(
     preamble: &[u8],
     sealed: &SealedHeader,
     keys: Keys,
-    purpose: ReadFor,
+    reading: Reading<'_>,
     budget: u64,
 ) -> Result<(BackupHeader, Option<LibraryData>), Error> {
     if !keys.opens(preamble, sealed) {
@@ -462,7 +478,7 @@ fn read_opened<R: Read>(
     let decoded = decode(
         Opener::new(&mut tracked, sealed, keys),
         preamble,
-        purpose,
+        reading,
         budget,
     );
     tracked.outcome(decoded)
@@ -471,7 +487,7 @@ fn read_opened<R: Read>(
 fn decode(
     source: impl Read,
     preamble: &[u8],
-    purpose: ReadFor,
+    reading: Reading<'_>,
     budget: u64,
 ) -> Result<(BackupHeader, Option<LibraryData>), ReadFailure> {
     let mut source = source;
@@ -488,8 +504,8 @@ fn decode(
         .window_log_max(MOST_WINDOW_LOG)
         .map_err(ReadFailure::Source)?;
     let mut reader = RecordReader::new(decoder.take(budget), preamble);
-    let read = reader.read_all(purpose)?;
-    if purpose != ReadFor::Header {
+    let read = reader.read_all(reading)?;
+    if reading.0 != ReadFor::Header {
         let mut decoder = reader.source.into_inner();
         require_end_of_stream(&mut decoder)?;
         let mut rest = decoder.finish();
@@ -543,7 +559,10 @@ impl<R> Tracked<R> {
         if let Some(failure) = self.failure.take() {
             return Err(Error::BackupRead(failure));
         }
-        read.map_err(|_| Error::BackupDamaged)
+        read.map_err(|failure| match failure {
+            ReadFailure::Stopped => Error::BackupReadStopped,
+            ReadFailure::Damaged | ReadFailure::Source(_) => Error::BackupDamaged,
+        })
     }
 }
 
@@ -595,7 +614,7 @@ impl<R: Read> RecordReader<R> {
 
     fn read_all(
         &mut self,
-        purpose: ReadFor,
+        (purpose, is_stopped): Reading<'_>,
     ) -> Result<(BackupHeader, Option<LibraryData>), ReadFailure> {
         let format = self.format;
         let (kind, mut body) = self.next()?;
@@ -621,6 +640,9 @@ impl<R: Read> RecordReader<R> {
             picture_bytes_left: MOST_COVER_PICTURES_BYTES,
         };
         loop {
+            if is_stopped() {
+                return Err(ReadFailure::Stopped);
+            }
             let (kind, body) = self.next()?;
             if kind == Kind::End {
                 break;
@@ -744,6 +766,7 @@ impl From<ReadFailure> for Error {
     fn from(failure: ReadFailure) -> Self {
         match failure {
             ReadFailure::Damaged => Self::BackupDamaged,
+            ReadFailure::Stopped => Self::BackupReadStopped,
             ReadFailure::Source(error) => Self::BackupRead(error),
         }
     }
@@ -847,7 +870,7 @@ pub(super) mod test_sealing {
             &preamble(super::FORMAT, settings[0]),
             &sealed,
             keys,
-            ReadFor::Restore,
+            (ReadFor::Restore, &|| false),
             super::MOST_DECOMPRESSED_BYTES,
         )
         .map(|(header, data)| (header, data.unwrap_or_default()))

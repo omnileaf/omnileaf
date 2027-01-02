@@ -2,7 +2,7 @@ use std::{
     fs::File,
     io,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex, atomic::Ordering},
     time::Instant,
 };
 
@@ -25,7 +25,7 @@ use super::{
     noted::{self, Untold},
     own_files::{self, PickerStart, off_the_runtime},
     refusal_of,
-    transfers::{Staged, Transfers, copy_of, unless_cancelled},
+    transfers::{Staged, Transfers, copy_of, read_unless_cancelled, unless_cancelled},
     work::{
         BackupSource, BackupStage, BackupWorkKind, BackupWorkOutcome, BackupWorks, Fetched,
         Previewed, Progress, Working, lists_automatic_runs,
@@ -71,21 +71,25 @@ async fn stage<R: Runtime>(app: &AppHandle<R>) -> Result<Staged, IpcError> {
 }
 
 impl Staged {
-    fn read(&self, password: Option<&BackupPassword>) -> Result<LibraryBackup, LibraryError> {
+    fn read(
+        &self,
+        password: Option<&BackupPassword>,
+        is_stopped: &dyn Fn() -> bool,
+    ) -> Result<LibraryBackup, LibraryError> {
         let file = File::open(self.path()).map_err(|error| LibraryError::FolderUnreadable {
             path: self.path().to_owned(),
             source: error,
         })?;
-        let file = io::BufReader::new(file);
-        match password {
-            Some(password) => LibraryBackup::read_with_password(file, password),
-            None => LibraryBackup::read(file),
-        }
+        LibraryBackup::read_unless(io::BufReader::new(file), password, is_stopped)
     }
 
-    fn read_safety(&self, kept: &KeptBackup) -> Result<LibraryBackup, Refusal> {
+    fn read_safety(
+        &self,
+        kept: &KeptBackup,
+        is_stopped: &dyn Fn() -> bool,
+    ) -> Result<LibraryBackup, Refusal> {
         let file = File::open(self.path()).map_err(|_| Refusal::Unreadable)?;
-        super::read_checked_safety_copy(io::BufReader::new(file), kept)
+        super::read_checked_safety_copy(io::BufReader::new(file), kept, is_stopped)
     }
 }
 
@@ -431,7 +435,8 @@ async fn pick<R: Runtime>(
             .await
     };
     let copy = copied(app, staged, progress, copying).await?;
-    chosen_from(app, library, copy, (BackupSource::File, None)).await
+    let from = (BackupSource::File, None);
+    chosen_from(app, library, (copy, progress), from).await
 }
 
 /// Reads a backup Recent lists, which this device recorded writing, the way a chosen file is read.
@@ -465,7 +470,7 @@ async fn read_recent<R: Runtime>(
     let copy = copy_recorded(app, database_folder, &kept, progress).await?;
     let trusted = (kind == RecentKind::BeforeRestoring && kept.digest.is_some()).then_some(kept);
     let source = BackupSource::Recent { id: id.clone() };
-    chosen_from(app, library, copy, (source, trusted)).await
+    chosen_from(app, library, (copy, progress), (source, trusted)).await
 }
 
 /// Reads the newest backup an earlier install left in the home folder that opens, the way a chosen file is read.
@@ -500,7 +505,7 @@ async fn read_newest_at_home<R: Runtime>(
         let place = (BackupPlace::HomeBackups, left.tree, left.file);
         let copy = copy_from_folder(app, place, staged, progress).await?;
         let source = BackupSource::Home { older_day };
-        chosen_from(app, library, copy, (source, None)).await
+        chosen_from(app, library, (copy, progress), (source, None)).await
     })
     .await
 }
@@ -554,11 +559,11 @@ enum CopiedBackup {
     Refused(Refusal),
 }
 
-/// Reads a copied backup and holds it, letting go of any chosen before first, so two are never in memory at once.
+/// Reads a copied backup and holds it unless the work is cancelled by then, letting go of any chosen before first, so two are never in memory at once.
 async fn chosen_from<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
-    copy: CopiedFile,
+    (copy, progress): (CopiedFile, &Progress),
     (source, trusted): (BackupSource, Option<KeptBackup>),
 ) -> Result<ChosenBackup, IpcError> {
     let refused = |refusal| Ok(ChosenBackup::Refused { refusal });
@@ -573,24 +578,24 @@ async fn chosen_from<R: Runtime>(
     }
     with_chosen(app, Chosen::forget_all);
     forget_let_go(app);
-    let (read, staged) = tauri::async_runtime::spawn_blocking(move || {
-        let read = match trusted {
-            Some(kept) => match staged.read_safety(&kept) {
-                Ok(backup) => CopiedBackup::SafetyCopy(backup),
-                Err(refusal) => CopiedBackup::Refused(refusal),
-            },
-            None => match staged.read(None) {
-                Ok(backup) => CopiedBackup::Opened(backup),
-                Err(error) if error.backup_refusal() == Some(BackupRefusal::NeedsPassword) => {
-                    CopiedBackup::Sealed
-                }
-                Err(error) => CopiedBackup::Refused(refusal_of(&error)),
-            },
-        };
-        (read, staged)
+    let read = read_unless_cancelled(staged, progress, move |staged, is_stopped| match trusted {
+        Some(kept) => match staged.read_safety(&kept, is_stopped) {
+            Ok(backup) => CopiedBackup::SafetyCopy(backup),
+            Err(refusal) => CopiedBackup::Refused(refusal),
+        },
+        None => match staged.read(None, is_stopped) {
+            Ok(backup) => CopiedBackup::Opened(backup),
+            Err(error) if error.backup_refusal() == Some(BackupRefusal::NeedsPassword) => {
+                CopiedBackup::Sealed
+            }
+            Err(error) => CopiedBackup::Refused(refusal_of(&error)),
+        },
     })
     .await
     .map_err(|error| IpcError::internal(&error))?;
+    let Some((read, staged)) = read else {
+        return Ok(ChosenBackup::GivenUp);
+    };
     let handle = new_handle()?;
     match read {
         CopiedBackup::Opened(backup) => {
@@ -622,26 +627,35 @@ async fn chosen_from<R: Runtime>(
     }
 }
 
+/// Opens the sealed backup `handle` names with its password, unless it is let go of meanwhile, which ends the reading and holds nothing.
 pub(super) async fn open_sealed<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
     handle: String,
     password: String,
 ) -> Result<OpenedBackup, IpcError> {
-    let Some(choice) = take(app, &handle) else {
+    let Some((choice, is_let_go)) =
+        with_chosen(app, |chosen| chosen.take_to_open(&handle, Instant::now())).flatten()
+    else {
         return Ok(OpenedBackup::Expired);
+    };
+    let hold_again = |choice: Choice<Arrived, SealedFile>| {
+        with_chosen(app, |chosen| {
+            chosen.put_back_tried(handle.clone(), choice, &is_let_go, Instant::now());
+        });
+        expire_later(app);
     };
     let SealedFile { staged, source } = match choice {
         Choice::Opened(arrived) => {
             let preview = library.restore_preview(&arrived.backup).await;
-            put_back(app, handle.clone(), Choice::Opened(arrived));
+            hold_again(Choice::Opened(arrived));
             return Ok(OpenedBackup::Preview {
                 handle,
                 preview: preview?,
             });
         }
         safety @ Choice::SafetyCopy(_) => {
-            put_back(app, handle, safety);
+            hold_again(safety);
             return Ok(OpenedBackup::Expired);
         }
         Choice::Sealed(sealed) => sealed,
@@ -649,14 +663,17 @@ pub(super) async fn open_sealed<R: Runtime>(
     let password = match BackupPassword::new(password) {
         Ok(password) => password,
         Err(error) => {
-            put_back(app, handle, Choice::Sealed(SealedFile { staged, source }));
+            hold_again(Choice::Sealed(SealedFile { staged, source }));
             return Ok(not_opened(&LibraryError::from(error)));
         }
     };
-    let (read, staged) =
-        tauri::async_runtime::spawn_blocking(move || (staged.read(Some(&password)), staged))
-            .await
-            .map_err(|error| IpcError::internal(&error))?;
+    let was_let_go = Arc::clone(&is_let_go);
+    let (read, staged) = tauri::async_runtime::spawn_blocking(move || {
+        let is_stopped = || was_let_go.load(Ordering::Relaxed);
+        (staged.read(Some(&password), &is_stopped), staged)
+    })
+    .await
+    .map_err(|error| IpcError::internal(&error))?;
     match read {
         Ok(backup) => {
             drop(staged);
@@ -666,13 +683,13 @@ pub(super) async fn open_sealed<R: Runtime>(
                 preview: preview.clone(),
                 source,
             };
-            put_back(app, handle.clone(), Choice::Opened(arrived));
+            hold_again(Choice::Opened(arrived));
             Ok(OpenedBackup::Preview { handle, preview })
         }
         Err(error) => {
             let ended = not_opened(&error);
             if !matches!(ended, OpenedBackup::Refused { .. }) {
-                put_back(app, handle, Choice::Sealed(SealedFile { staged, source }));
+                hold_again(Choice::Sealed(SealedFile { staged, source }));
             }
             Ok(ended)
         }
@@ -1009,7 +1026,8 @@ async fn read_and_undo<R: Runtime>(
     else {
         return UndoOutcome::Failed;
     };
-    let read = tauri::async_runtime::spawn_blocking(move || staged.read_safety(&kept)).await;
+    let read =
+        tauri::async_runtime::spawn_blocking(move || staged.read_safety(&kept, &|| false)).await;
     let Ok(Ok(backup)) = read else {
         return UndoOutcome::Failed;
     };

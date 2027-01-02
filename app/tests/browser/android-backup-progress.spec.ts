@@ -118,7 +118,7 @@ test.describe(
         await workOn(page);
       }
 
-      test("says a file is being fetched, fills only with bytes of a size that holds, and checks it with no Cancel", async ({
+      test("says a file is being fetched, fills only with bytes of a size that holds, and keeps Cancel while it checks it", async ({
         page,
       }) => {
         await chooseAFile(page);
@@ -141,32 +141,39 @@ test.describe(
         held.work.reach("gettingFile", "checking");
         await expect(bar(status, "Checking")).toBeVisible();
         await expect(status).toContainText("Checking…");
-        await expect(button(status, "Cancel")).toHaveCount(0);
-        await expect(button(page, "Restore…")).toBeFocused();
+        await expect(button(status, "Cancel")).toBeFocused();
 
         await held.finish("chooseBackup");
         await preview(page, "Restore this backup?");
         await expect(status.getByRole("progressbar")).toHaveCount(0);
       });
 
-      test("Cancel gives the file up, says nothing, and a late answer opens nothing", async ({
-        page,
-      }) => {
-        await chooseAFile(page);
-        const status = statusBlock(page);
+      for (const [moment, stage] of [
+        ["as it arrives", "gettingFile"],
+        ["as it is checked", "checking"],
+      ] as const) {
+        test(`Cancel gives the file up ${moment}, says nothing, and a late answer opens nothing`, async ({
+          page,
+        }) => {
+          await chooseAFile(page);
+          held.work.reach("gettingFile", stage);
+          const status = statusBlock(page);
 
-        await button(status, "Cancel").tap();
+          await button(status, "Cancel").tap();
 
-        await expect(status.getByRole("progressbar")).toHaveCount(0);
-        await expect(button(page, "Restore…")).toBeEnabled();
-        await expect(button(page, "Restore…")).not.toHaveAttribute("aria-busy");
-        await expect(button(page, "Restore…")).toBeFocused();
-        await held.finish("chooseBackup");
-        await button(page, "Restore…").tap();
-        await held.asked("chooseBackup");
-        await expect(page.getByRole("alertdialog")).toHaveCount(0);
-        await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
-      });
+          await expect(status.getByRole("progressbar")).toHaveCount(0);
+          await expect(button(page, "Restore…")).toBeEnabled();
+          await expect(button(page, "Restore…")).not.toHaveAttribute(
+            "aria-busy",
+          );
+          await expect(button(page, "Restore…")).toBeFocused();
+          await held.finish("chooseBackup");
+          await button(page, "Restore…").tap();
+          await held.asked("chooseBackup");
+          await expect(page.getByRole("alertdialog")).toHaveCount(0);
+          await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+        });
+      }
 
       test("a backup from Recent is fetched in its own row", async ({
         page,
@@ -196,7 +203,7 @@ test.describe(
         await button(row, "Cancel").focus();
         held.work.reach("gettingFile", "checking");
         await expect(bar(row, "Checking")).toBeVisible();
-        await expect(backup).toBeFocused();
+        await expect(button(row, "Cancel")).toBeFocused();
       });
 
       test("a restore says a copy is kept first, then keeps its bar in place with no way to cancel", async ({

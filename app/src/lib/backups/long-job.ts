@@ -69,10 +69,10 @@ export function percentFetched(fetched: Fetched | null): number | undefined {
     : undefined;
 }
 
-/** A backup somebody chose can be given up while its file arrives, and nothing else can. */
+/** A backup somebody chose can be given up while its file arrives and is checked, and nothing else can. */
 function canCancel({ kind, stage }: BackupWork): boolean {
   return (
-    stage === "gettingFile" &&
+    (stage === "gettingFile" || stage === "checking") &&
     kind.kind === "gettingFile" &&
     kind.source.kind !== "home"
   );
