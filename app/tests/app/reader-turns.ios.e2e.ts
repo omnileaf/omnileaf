@@ -10,10 +10,8 @@ import {
   onMyIphoneOmnileaf,
   relaunchOnSimulator,
 } from "./ios-app-data.ts";
-import {
-  scrollToAndTapWithFinger,
-  tapWithFingerIfShown,
-} from "./ios-finger-tap.ts";
+import { scrollToAndTapWithFinger } from "./ios-finger-tap.ts";
+import { skipReaderGuides, tapReaderControl } from "./ios-reader.ts";
 import {
   pollUntil,
   type Session,
@@ -29,16 +27,11 @@ const SERIES = "Turned Series";
 const SERIES_TITLE = xpath(`//main//*[normalize-space()='${SERIES}']`);
 const FIRST_BOOK = xpath("//ul[@aria-label='Books']//a");
 const CONTROLS_TAB = xpath("//*[@role='tab'][normalize-space()='Controls']");
-const SHOW_CONTROLS = `document.querySelector("button[aria-label='Show the controls']")`;
 const READING_SETTINGS = `document.querySelector("button[aria-label='Reading settings']")`;
 const ORIENTATION = `document.querySelector("[data-reader-orientation] [role=combobox]")`;
 const orientationNamed = (name: string): string =>
   `[...document.querySelectorAll("[role=option]")].find((option) => option.textContent.trim() === "${name}")`;
 
-const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "strip", "zones.edges", "zones.lShape", "zones.kindle", "zones.sides"]) {
-  localStorage.setItem("omnileaf.readerGuide." + key, "seen");
-}
-return true;`;
 const LEAVE_THE_READER = `const isReading = location.pathname.startsWith("/read/");
 if (isReading) { history.back(); }
 return !isReading;`;
@@ -98,7 +91,7 @@ beforeAll(async () => {
   await rm(join(home, SERIES), { recursive: true, force: true });
   await copyNewBookInto(home, SERIES);
   await appSession().relaunchApp(relaunchOnSimulator);
-  await appSession().run(SKIP_READER_GUIDES);
+  await skipReaderGuides(appSession());
 });
 
 afterAll(async () => {
@@ -119,25 +112,17 @@ async function openTheBook(): Promise<void> {
   await appSession().waitUntil(PAGE_DRAWN, "the first page drawn");
 }
 
-/** The reader hides its controls by itself a few seconds after they show, so each look shows them again. */
-async function openReadingSettings(): Promise<void> {
-  await appSession().pollOnPage(
-    async () => {
-      await tapWithFingerIfShown(appSession(), SHOW_CONTROLS);
-      await tapWithFingerIfShown(appSession(), READING_SETTINGS);
-      return appSession().findWithin(CONTROLS_TAB, 2_000);
-    },
-    SYSTEM_TIMEOUT_MS,
-    "Reading settings open",
-  );
-}
-
 async function chooseOrientation(name: string): Promise<void> {
   expect(
     await callCommand<boolean>(appSession(), "screen_orientation_supported"),
     "the app can hold the screen",
   ).toBe(true);
-  await openReadingSettings();
+  await tapReaderControl(
+    appSession(),
+    READING_SETTINGS,
+    CONTROLS_TAB,
+    "Reading settings",
+  );
   await (await appSession().waitFor(CONTROLS_TAB)).click();
   await scrollToAndTapWithFinger(
     appSession(),

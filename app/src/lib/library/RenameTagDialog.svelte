@@ -99,7 +99,9 @@
         <div
           class={[
             "flex flex-col gap-md",
-            view === "wide" ? "" : "px-sheet-inline pbs-md pbe-sheet-bottom",
+            view === "wide"
+              ? ""
+              : "overflow-y-auto px-sheet-inline pbs-md pbe-sheet-bottom min-block-none",
           ]}
         >
           <DialogTitle class="text-title font-bold linux:text-dialog-title">

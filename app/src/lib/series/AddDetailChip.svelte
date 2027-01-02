@@ -114,7 +114,7 @@
 {/snippet}
 
 {#if isSheet && adding?.isOpen}
-  <div class={SHEET_ADD_ROW_TYPING}>
+  <div class={SHEET_ADD_ROW_TYPING} data-typing-row>
     {@render plusColumn()}
     {@render typing(adding, SHEET_ADD_ROW_FIELD)}
   </div>

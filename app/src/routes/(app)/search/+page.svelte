@@ -57,7 +57,7 @@
     NARROW_POINTER_QUERY,
     WindowWidth,
   } from "#lib/page/breakpoints.ts";
-  import { followKeyboard } from "#lib/page/keyboard-inset.ts";
+  import { followKeyboardOnIpad } from "#lib/page/keyboard-inset.ts";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -1089,13 +1089,7 @@
     void adultContent.load();
   });
 
-  $effect(() => {
-    const visual = window.visualViewport;
-    if (isIPhone && visual !== null) {
-      return followKeyboard(visual, document.documentElement);
-    }
-    return undefined;
-  });
+  $effect(() => (isIPhone ? followKeyboardOnIpad() : undefined));
 
   onMount(() =>
     listenForLibraryChanges(() => {

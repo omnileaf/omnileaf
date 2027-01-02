@@ -118,7 +118,8 @@
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import OwnForm from "#lib/page/OwnForm.svelte";
   import { SeenPage } from "#lib/page/seen-page.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { isIphone, WindowWidth } from "#lib/page/breakpoints.ts";
+  import { restsOnKeyboard } from "#lib/page/keyboard-inset.ts";
   import { followWindowBackdropOnceThemed } from "#lib/page/display-modes.ts";
   import { isPhone, isPointer, opensHandedFiles } from "#lib/page/platform.ts";
   import { followWindowActivity } from "#lib/page/window-activity.ts";
@@ -397,6 +398,12 @@
   $effect(() =>
     isPointer(data.appInfo.platform) ? undefined : followTouches(document),
   );
+  $effect(() => {
+    const visual = window.visualViewport;
+    return isIphone() && visual !== null
+      ? restsOnKeyboard(visual, document.documentElement)
+      : undefined;
+  });
   afterNavigate(({ type }) => {
     if (type === "enter") {
       void showOpeningPage(data.pageToRestore, data.appInfo.platform);

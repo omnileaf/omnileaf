@@ -141,7 +141,7 @@
     </div>
     <div
       class={cn(
-        "-m-sm flex flex-col gap-lg p-sm min-block-none android:max-medium:shrink-0",
+        "-m-sm flex flex-col gap-lg p-sm min-block-none ios:max-medium:overflow-y-auto android:max-medium:shrink-0",
         look.body,
       )}
     >

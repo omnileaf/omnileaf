@@ -77,7 +77,7 @@
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { keepsRound } from "#lib/components/ui/button/round-button.ts";
   import { TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
-  import { followKeyboard } from "#lib/page/keyboard-inset.ts";
+  import { followKeyboardOnIpad } from "#lib/page/keyboard-inset.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
@@ -504,12 +504,7 @@
       : undefined,
   );
 
-  $effect(() => {
-    const visual = window.visualViewport;
-    return ios.isOn && isSearching && visual !== null
-      ? followKeyboard(visual, document.documentElement)
-      : undefined;
-  });
+  $effect(() => (ios.isOn && isSearching ? followKeyboardOnIpad() : undefined));
 
   /** The books closed on the way back may not be saved yet, and would be listed as they were before. */
   async function catchUp(): Promise<void> {

@@ -16,7 +16,7 @@
   import { keepOwnForm, WindowWidth } from "#lib/page/breakpoints.ts";
   import { keepsFieldWhole } from "#lib/page/field-room.ts";
   import {
-    followKeyboard,
+    followKeyboardOnIpad,
     showsFieldOverKeyboard,
   } from "#lib/page/keyboard-inset.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
@@ -113,13 +113,7 @@
     event.preventDefault();
   }
 
-  function followsKeyboard(): (() => void) | undefined {
-    const viewport = window.visualViewport;
-    return isOpen && viewport !== null && isApple
-      ? followKeyboard(viewport, document.documentElement)
-      : undefined;
-  }
-  $effect(followsKeyboard);
+  $effect(() => (isOpen && isApple ? followKeyboardOnIpad() : undefined));
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();

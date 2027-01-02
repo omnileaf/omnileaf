@@ -12,6 +12,7 @@ const BLUE_WEIGHT = 0.0722;
 
 const CLOCK_AREA: Area = { left: 0.1, right: 0.3, top: 0.01, bottom: 0.06 };
 const MIDDLE_AREA: Area = { left: 0.1, right: 0.9, top: 0.4, bottom: 0.6 };
+const FOOT_AREA: Area = { left: 0.7, right: 0.98, top: 0.9, bottom: 0.98 };
 
 interface Area {
   readonly left: number;
@@ -79,9 +80,29 @@ function mostCommon(luminances: readonly number[]): number {
   return counts.indexOf(Math.max(...counts));
 }
 
+function isDarkIn(screenshot: Buffer, area: Area): boolean {
+  return mostCommon(luminancesIn(readBitmap(screenshot), area)) < MID_GREY;
+}
+
 export function isMiddleOfScreenDark(screenshot: Buffer): boolean {
-  const luminances = luminancesIn(readBitmap(screenshot), MIDDLE_AREA);
-  return mostCommon(luminances) < MID_GREY;
+  return isDarkIn(screenshot, MIDDLE_AREA);
+}
+
+export function isFootOfScreenDark(screenshot: Buffer): boolean {
+  return isDarkIn(screenshot, FOOT_AREA);
+}
+
+/** How bright the screen is at a place given in shares of its width and height, from 0 to 255. */
+export function brightnessAt(
+  screenshot: Buffer,
+  { x, y }: { readonly x: number; readonly y: number },
+): number {
+  const bitmap = readBitmap(screenshot);
+  return luminanceAt(
+    bitmap,
+    Math.floor(bitmap.width * x),
+    Math.floor(bitmap.height * y),
+  );
 }
 
 export interface StatusBarReading {

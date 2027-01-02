@@ -46,6 +46,11 @@ const isLowAndWide = new MediaQuery(
 /** Asks for the device's own sides, as an iPad's window can be made as low as a turned iPhone. */
 const hasPhoneScreen = new MediaQuery(PHONE_SCREEN_QUERY);
 
+/** Whether this is an iPhone, whichever way it is held, and not an iPad's window made as small as one. */
+export function isIphone(): boolean {
+  return currentPlatform() === "ios" && hasPhoneScreen.current;
+}
+
 /** Whether a phone is held sideways, which on Android takes a window wider than an upright phone's since the keyboard leaves that one lower than wide too. */
 export function isPhoneOnItsSide(platform: Platform): boolean {
   return platform === "ios"

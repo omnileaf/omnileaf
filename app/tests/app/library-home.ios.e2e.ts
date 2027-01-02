@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 
 import { openLibraryPage, useAppSession } from "./app-session.ts";
-import { capability } from "./app-under-test.ts";
 import {
   appContainer,
   copyNewBookInto,
   onMyIphoneOmnileaf,
+  ownDataFolder,
   relaunchOnSimulator,
 } from "./ios-app-data.ts";
 import { xpath } from "./webdriver.ts";
@@ -31,17 +31,10 @@ afterAll(async () => {
 });
 
 test("keeps the library database inside the app, out of the folder the Files app shows", async () => {
-  const bundleId = capability("appium:bundleId");
   const container = await appContainer();
 
   const inFiles = join(container, "Documents", LIBRARY_DATABASE);
-  const inApp = join(
-    container,
-    "Library",
-    "Application Support",
-    bundleId,
-    LIBRARY_DATABASE,
-  );
+  const inApp = join(await ownDataFolder(), LIBRARY_DATABASE);
 
   await expect(access(inFiles)).rejects.toThrow();
   await expect(access(inApp)).resolves.toBeUndefined();

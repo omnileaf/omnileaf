@@ -47,7 +47,7 @@ export const ACCENT_CONFIRM_FILL =
   "bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-pressed";
 
 export const CONTENT_DIALOG_PANEL =
-  "inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-dialog px-sheet-inline py-sheet-inline text-foreground fade-motion dialog-drop shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
+  "inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-dialog px-sheet-inline py-sheet-inline text-foreground fade-motion dialog-drop shadow-dialog block-fit inline-dialog max-block-dialog-over-keyboard max-inline-dialog-limit";
 
 export const ANDROID_DIALOG_TITLE =
   "text-native-large-title/native-large-title font-native-large-title tracking-native-large-title";
