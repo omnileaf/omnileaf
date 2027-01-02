@@ -14,6 +14,7 @@
   import { GROUPED_FOOTNOTE_TYPE } from "#lib/library/group-look.ts";
   import InlineProblem from "#lib/library/InlineProblem.svelte";
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
+  import { showsFieldOverKeyboard } from "#lib/page/keyboard-inset.ts";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import {
     MAY_LAPSE,
@@ -347,7 +348,7 @@
           {#if !look.hasScrollingHeader}
             {@render heading(look)}
           {/if}
-          <div class={look.body}>
+          <div {@attach showsFieldOverKeyboard} class={look.body}>
             {#if look.hasScrollingHeader}
               {@render heading(look)}
             {/if}

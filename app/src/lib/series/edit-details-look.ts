@@ -99,7 +99,7 @@ const ANDROID_LOOK: EditDetailsLook = {
   hasScrollingHeader: true,
   title: ANDROID_DIALOG_TITLE,
   subtitle: "text-native-row-subtitle text-muted",
-  body: "flex-1 overflow-y-auto min-block-none px-xl",
+  body: "flex-1 scroll-py-lg overflow-y-auto min-block-none px-xl",
   actions: `flex justify-end gap-sm px-xl pbs-lg pbe-xl ${STACKS_CONFIRM_ON_TOP}`,
   cancel: { variant: "plain", class: ANDROID_ALERT.cancel },
   save: { variant: "plain", class: ANDROID_ALERT.confirm },
@@ -112,7 +112,7 @@ const ANDROID_PHONE_LOOK: EditDetailsLook = {
   header: "flex flex-col gap-xs pbe-lg",
   title:
     "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
-  body: "flex-1 overflow-y-auto min-block-none px-lg",
+  body: "flex-1 scroll-py-lg overflow-y-auto min-block-none px-lg",
   actions: `flex justify-end gap-sm px-lg pbs-md pbe-native-sheet-foot-bottom ${STACKS_CONFIRM_ON_TOP}`,
 };
 
