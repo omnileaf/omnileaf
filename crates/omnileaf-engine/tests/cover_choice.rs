@@ -399,6 +399,44 @@ async fn refuses_a_page_of_a_file_replaced_since_it_was_listed_and_not_scanned_a
 }
 
 #[tokio::test]
+async fn says_a_page_is_out_of_reach_while_its_file_is_gone() {
+    let shelf = Shelf::new("cover-page-away").await;
+    let (series, original) = (shelf.series().await, shelf.cover().await);
+    let choice = CoverChoice::Page {
+        page: shelf.pages(SERIES_01).await[0].path,
+        placement: PLACEMENT,
+    };
+    let submission = shelf.submission(choice).await;
+    let file = book_in(shelf.comics.path(), SERIES_01);
+    let aside = shelf.comics.path().join("aside");
+    fs::rename(&file, &aside).unwrap();
+
+    let changed = shelf
+        .router
+        .change_series_cover(&shelf.library, series, choice)
+        .await;
+    let saved = shelf
+        .library
+        .edit_series_details_undoable(Some(&shelf.router), series, submission)
+        .await;
+    let while_gone = (shelf.cover().await, shelf.summary().await);
+    fs::rename(&aside, &file).unwrap();
+    let once_back = shelf
+        .router
+        .change_series_cover(&shelf.library, series, choice)
+        .await;
+
+    for refused in [changed.map(drop), saved.map(drop)] {
+        assert!(
+            matches!(refused, Err(SeriesCoverError::OutOfReach)),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(while_gone, (original, None));
+    assert!(matches!(once_back, Ok(Some(_))));
+}
+
+#[tokio::test]
 async fn tells_a_book_it_cannot_read_apart_from_one_out_of_reach() {
     let shelf = Shelf::new("cover-pages-damaged").await;
     let book = shelf.book(SERIES_01).await.id;

@@ -369,6 +369,10 @@ impl From<SeriesCoverError> for IpcError {
                 IpcErrorCode::CoverPageUnsupported,
                 "no cover can be drawn from that kind of page",
             ),
+            SeriesCoverError::OutOfReach => (
+                IpcErrorCode::BookNotConnected,
+                "the book's folder or drive isn't there",
+            ),
             SeriesCoverError::Page(ref source) if has_timed_out(source) => TOOK_TOO_LONG,
             SeriesCoverError::Page(_) | SeriesCoverError::Draw(_) => {
                 (IpcErrorCode::BookUnreadable, "the page could not be read")
@@ -603,6 +607,7 @@ mod tests {
                 format: PageFormat::Gif,
             },
             SeriesCoverError::PictureGone,
+            SeriesCoverError::OutOfReach,
             unread(io::ErrorKind::TimedOut),
             unread(io::ErrorKind::NotFound),
             SeriesCoverError::PictureTooLarge { max: 1 },
@@ -615,6 +620,7 @@ mod tests {
                 IpcErrorCode::CoverPageGone,
                 IpcErrorCode::CoverPageUnsupported,
                 IpcErrorCode::PickedPictureGone,
+                IpcErrorCode::BookNotConnected,
                 IpcErrorCode::BookTookTooLong,
                 IpcErrorCode::BookUnreadable,
                 IpcErrorCode::Internal,
