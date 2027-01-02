@@ -118,6 +118,7 @@ async function renderGrid({
     frame,
     reveal,
     rows,
+    leave: () => screen.unmount(),
     change: async (now: Partial<typeof given>) => {
       await screen.rerender({ ...given, ...now });
       await settled();
@@ -847,6 +848,93 @@ test("leaves the page where Tab put it while the next item is in view", async ()
 
   expect(focusedName()).toBe(`Sample ${String(MIDDLE_ROW + 5)}`);
   expect(window.scrollY).toBe(scrolled);
+});
+
+/** Follows which listeners for these events stay on the page. */
+function listenersLeft(...types: string[]): () => string[] {
+  const left: { type: string; listener: unknown }[] = [];
+  const added = vi.spyOn(document, "addEventListener");
+  const removed = vi.spyOn(document, "removeEventListener");
+  onTestFinished(() => {
+    added.mockRestore();
+    removed.mockRestore();
+  });
+  return () => {
+    left.splice(0, left.length);
+    const calls = [
+      ...added.mock.calls.map(([type, listener], at) => ({
+        type,
+        listener,
+        isAdded: true,
+        order: added.mock.invocationCallOrder[at] ?? 0,
+      })),
+      ...removed.mock.calls.map(([type, listener], at) => ({
+        type,
+        listener,
+        isAdded: false,
+        order: removed.mock.invocationCallOrder[at] ?? 0,
+      })),
+    ].toSorted((one, other) => one.order - other.order);
+    for (const { type, listener, isAdded } of calls) {
+      const at = left.findIndex(
+        (one) => one.type === type && one.listener === listener,
+      );
+      if (isAdded && at === -1) {
+        left.push({ type, listener });
+      } else if (!isAdded && at !== -1) {
+        left.splice(at, 1);
+      }
+    }
+    return left.map(({ type }) => type).filter((type) => types.includes(type));
+  };
+}
+
+test("waits for the focus to move on only once while a menu is open and the rows are held in place under it", async () => {
+  const { list, rows } = await renderGrid();
+  const opener = buttonOf(list, 5);
+  opener.focus();
+  await scrolledToRow(FAR_ROW);
+  const opened = document.createElement("div");
+  opened.setAttribute("role", "menu");
+  const choice = document.createElement("button");
+  opened.append(choice);
+  document.body.append(opened);
+  onTestFinished(() => {
+    opened.remove();
+  });
+  const left = listenersLeft("focusin");
+
+  choice.focus({ preventScroll: true });
+  await rows.keep({ key: String(FAR_ROW * 4), topFor: () => 120 });
+
+  expect(document.activeElement).toBe(choice);
+  expect(left()).toEqual(["focusin"]);
+});
+
+test("stops waiting for the scroll and for the focus once the list goes", async () => {
+  const { list, leave } = await renderGrid();
+  const opener = buttonOf(list, 5);
+  opener.ariaHasPopup = "menu";
+  opener.focus();
+  await scrolledToRow(FAR_ROW);
+  await untilRested();
+  const opened = document.createElement("div");
+  opened.setAttribute("role", "menu");
+  const choice = document.createElement("button");
+  opened.append(choice);
+  document.body.append(opened);
+  onTestFinished(() => {
+    opened.remove();
+  });
+  const left = listenersLeft("focusin", "wheel", "pointerdown");
+
+  await userEvent.keyboard("{Enter}");
+  choice.focus({ preventScroll: true });
+  const whileOpened = left();
+  await leave();
+
+  expect(whileOpened.toSorted()).toEqual(["focusin", "pointerdown", "wheel"]);
+  expect(left()).toEqual([]);
 });
 
 test("lets the items of a list inside a dialog go once the focus leaves it for the rest of that dialog", async () => {
