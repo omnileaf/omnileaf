@@ -8,27 +8,22 @@ export const TAP_COMES_WITHIN_MS = 500;
 
 interface Press {
   readonly pointer: number;
+  readonly x: number;
+  readonly y: number;
   readonly control: Element | null;
   readonly places: ReadonlyMap<Element, DOMRect>;
   liftedAt?: number;
 }
 
-function controlAt(target: EventTarget | null): Element | null {
-  const control = target instanceof Element ? target.closest(CONTROLS) : null;
-  return control instanceof HTMLLabelElement
-    ? (control.control ?? control)
-    : control;
+function touchedAt(target: EventTarget | null): Element | null {
+  return target instanceof Element ? target.closest(CONTROLS) : null;
 }
 
-function hasMoved(surface: Element, press: Press): boolean {
-  const before = press.places.get(surface);
-  const { x, y, width, height } = surface.getBoundingClientRect();
-  return (
-    before?.x !== x ||
-    before.y !== y ||
-    before.width !== width ||
-    before.height !== height
-  );
+/** What a touched part sets off, which for a label is the control it names. */
+function controlOf(touched: Element | null): Element | null {
+  return touched instanceof HTMLLabelElement
+    ? (touched.control ?? touched)
+    : touched;
 }
 
 /** Goes by the press, since WebKit says a finger's click came from a mouse, while a key, a screen reader or code makes one without any detail or long after. */
@@ -40,21 +35,50 @@ function isTapOf(press: Press, made: MouseEvent): boolean {
   );
 }
 
-/** A control drawn again under the finger is another element for the same thing, so only one still on the page tells where the finger came down. */
-function isAnotherControl(control: Element, press: Press): boolean {
-  return control !== press.control && press.control?.isConnected !== false;
+function hasMoved(before: DOMRect | undefined, now: DOMRect): boolean {
+  return (
+    before?.x !== now.x ||
+    before.y !== now.y ||
+    before.width !== now.width ||
+    before.height !== now.height
+  );
+}
+
+/** A part keeps its place in a sheet or menu that moves, so how far that went since the press tells where the part stood then. */
+function stoodUnder(
+  touched: Element,
+  { x, y }: Press,
+  before: DOMRect,
+  now: DOMRect,
+): boolean {
+  const { left, right, top, bottom } = touched.getBoundingClientRect();
+  const thenX = x + now.x - before.x;
+  const thenY = y + now.y - before.y;
+  return thenX >= left && thenX <= right && thenY >= top && thenY <= bottom;
+}
+
+/** Losing a tap is worse than taking one too many, so a press on no control counts against the tap only if the control certainly stood elsewhere, and one on a control drawn again since never does. */
+function beganElsewhere(
+  touched: Element,
+  press: Press,
+  before: DOMRect | undefined,
+  now: DOMRect,
+): boolean {
+  if (press.control !== null) {
+    return press.control !== controlOf(touched) && press.control.isConnected;
+  }
+  return before !== undefined && !stoodUnder(touched, press, before, now);
 }
 
 function isSlid({ target }: MouseEvent, press: Press): boolean {
-  const control = controlAt(target);
-  const surface = control?.closest(MOVING_SURFACES);
-  return (
-    control !== null &&
-    surface !== null &&
-    surface !== undefined &&
-    isAnotherControl(control, press) &&
-    hasMoved(surface, press)
-  );
+  const touched = touchedAt(target);
+  const surface = touched?.closest(MOVING_SURFACES) ?? null;
+  if (touched === null || surface === null) {
+    return false;
+  }
+  const before = press.places.get(surface);
+  const now = surface.getBoundingClientRect();
+  return hasMoved(before, now) && beganElsewhere(touched, press, before, now);
 }
 
 /** The browser gives a tap to whatever is under the finger as it lifts, so a sheet or menu that moves meanwhile would have a control chosen that nobody touched; the layer under a press on the veil still hears the refused tap, or it would take a later one for it and close. */
@@ -69,7 +93,9 @@ export function dropSlidTaps(root: Document): () => void {
       event.pointerType === "touch"
         ? {
             pointer: event.pointerId,
-            control: controlAt(event.target),
+            x: event.clientX,
+            y: event.clientY,
+            control: controlOf(touchedAt(event.target)),
             places: new Map(
               [...root.querySelectorAll(MOVING_SURFACES)].map((surface) => [
                 surface,

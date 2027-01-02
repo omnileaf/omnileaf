@@ -44,15 +44,23 @@ function letGo(pointerId = 1): void {
   );
 }
 
-function press(id: string, pointerType = "touch"): void {
+/** Comes down in the middle of a part unless told another place. */
+function press(id: string, pointerType = "touch", at = middleOf(id)): void {
   part(id).dispatchEvent(
     new PointerEvent("pointerdown", {
       bubbles: true,
+      clientX: at.x,
+      clientY: at.y,
       isPrimary: true,
       pointerId: 1,
       pointerType,
     }),
   );
+}
+
+function middleOf(id: string): { readonly x: number; readonly y: number } {
+  const { x, y, width, height } = part(id).getBoundingClientRect();
+  return { x: x + width / 2, y: y + height / 2 };
 }
 
 function move(by = 40): void {
@@ -195,6 +203,32 @@ test("drops a tap that began on the page before the sheet came over it", () => {
   lift("second");
 
   expect(chosen).toEqual([]);
+});
+
+test.each([
+  ["second", "second"],
+  ["label", "box"],
+])(
+  "takes a tap on a %s that stood where the finger came down, though something over it took the press",
+  (id, control) => {
+    press("heading", "touch", middleOf(id));
+    move(4);
+    lift(id);
+
+    expect(chosen).toContain(control);
+  },
+);
+
+test("takes a tap that began on no control before its sheet was there", () => {
+  const sheet = surface();
+  const at = middleOf("second");
+  sheet.remove();
+  document.body.insertAdjacentHTML("beforeend", "<p id='words-behind'>A</p>");
+  press("words-behind", "touch", at);
+  document.body.append(sheet);
+  lift("second");
+
+  expect(chosen).toEqual(["second"]);
 });
 
 test("drops a tap whose label belongs to another control than the one touched", () => {
