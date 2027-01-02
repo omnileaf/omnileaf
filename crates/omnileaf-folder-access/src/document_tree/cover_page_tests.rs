@@ -19,6 +19,8 @@ use super::{tests::streamed, *};
 
 const BOOK: &str = "Sample Series 01/Sample Series 01 v01.cbz";
 const PAGES: usize = 3;
+/// Whether providers stream here, which only Unix systems tell from handing over the file.
+const STREAMING: &[bool] = if cfg!(unix) { &[false, true] } else { &[false] };
 const AN_HOUR: Duration = Duration::from_hours(1);
 const PLACEMENT: CoverPlacement = CoverPlacement {
     left: 0,
@@ -218,10 +220,12 @@ fn write_book(scratch: &ScratchFolder, order: [u32; PAGES], compression: Compres
 }
 
 fn manners() -> impl Iterator<Item = Manner> {
-    (0..8_u8).map(|one| Manner {
-        tells_size: one & 1 == 0,
-        tells_date: one & 2 == 0,
-        streams: one & 4 != 0,
+    STREAMING.iter().flat_map(|&streams| {
+        (0..4_u8).map(move |one| Manner {
+            tells_size: one & 1 == 0,
+            tells_date: one & 2 == 0,
+            streams,
+        })
     })
 }
 
@@ -272,7 +276,7 @@ async fn a_page_of_a_file_of_another_size_is_refused_until_a_scan_whatever_its_p
 
 #[tokio::test]
 async fn a_page_of_a_file_changed_in_date_alone_is_refused_though_the_folder_was_listed_before() {
-    for streams in [false, true] {
+    for &streams in STREAMING {
         let shelf = Shelf::of(Manner {
             tells_size: true,
             tells_date: true,
