@@ -23,7 +23,6 @@ const SERIES: CoverSeries = {
   hasManySections: false,
   isOutOfReach: false,
   showsChosen: false,
-  direction: "leftToRight",
 };
 const PAGE = { path: "pages/1", thumbnail: "thumbnails/1" };
 const PICTURE = { path: "picked/1", width: 800, height: 1200 };
@@ -31,6 +30,7 @@ const SIZE = { width: 800, height: 1200 };
 const WHOLE = { left: 0, top: 0, width: 800 };
 
 afterEach(() => {
+  localStorage.clear();
   removeFakeIpc(window);
 });
 
@@ -141,19 +141,21 @@ test("goes back to the books when a book's pages are out of reach, and keeps tha
   expect([...change.away]).toEqual([book(2).id]);
 });
 
-test("starts a wide page on the side its book is read from, else on the side its series is", async () => {
+test("starts a wide page on the side the reader opens its book from", async () => {
   const sides: unknown[] = [];
-  for (const [readingDirection, direction] of [
+  for (const [readingDirection, chosen] of [
     ["rightToLeft", "leftToRight"],
+    ["rightToLeft", null],
     [null, "rightToLeft"],
-    [null, "leftToRight"],
+    [null, null],
   ] as const) {
-    const { change } = started(
-      {
-        coverPages: () => ({ kind: "listed", pages: [PAGE], readingDirection }),
-      },
-      { series: { ...SERIES, direction } },
-    );
+    localStorage.clear();
+    if (chosen !== null) {
+      localStorage.setItem(`omnileaf.readingDirection.${SERIES.id}`, chosen);
+    }
+    const { change } = started({
+      coverPages: () => ({ kind: "listed", pages: [PAGE], readingDirection }),
+    });
     await change.choosePage(book(1));
     change.placePage("pages/1" as PagePath);
     sides.push(change.shown);
@@ -161,6 +163,7 @@ test("starts a wide page on the side its book is read from, else on the side its
   }
 
   expect(sides).toMatchObject([
+    { source: { startsAt: "left" } },
     { source: { startsAt: "right" } },
     { source: { startsAt: "right" } },
     { source: { startsAt: "left" } },

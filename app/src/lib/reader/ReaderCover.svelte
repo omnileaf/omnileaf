@@ -34,7 +34,6 @@
             hasManySections: false,
             isOutOfReach: false,
             showsChosen: false,
-            direction,
           }
         : undefined,
     notices,

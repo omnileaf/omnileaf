@@ -1,5 +1,4 @@
 import type { SeriesOverview } from "#lib/ipc/bindings.ts";
-import { seriesReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
 
 import type { CoverSeries } from "./cover-change.svelte.ts";
 
@@ -12,6 +11,5 @@ export function coverSeriesOf(overview: SeriesOverview): CoverSeries {
     hasManySections: sections.length > 1,
     isOutOfReach: connection.kind === "notConnected",
     showsChosen: hasChosenCover === true,
-    direction: seriesReadingDirection(id, null, null).direction,
   };
 }

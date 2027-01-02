@@ -5,7 +5,6 @@ import {
   type CoverPage,
   type CoverPages,
   type CoverPicturePick,
-  type ReadingDirection,
   type SeriesBook,
 } from "#lib/ipc/bindings.ts";
 import {
@@ -16,6 +15,7 @@ import {
 import type { Notices } from "#lib/notices/notices.ts";
 import { leavingTheApp } from "#lib/page/own-excursions.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { directionOfBook } from "#lib/reader/reading-direction.svelte.ts";
 import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
 import { seriesBookList } from "#lib/series/series-books.svelte.ts";
 import type { SeriesId } from "#lib/series/series-id.ts";
@@ -37,7 +37,6 @@ export interface CoverSeries {
   readonly isOutOfReach: boolean;
   /** Whether the cover shown is another than the files' own. */
   readonly showsChosen: boolean;
-  readonly direction: ReadingDirection;
 }
 
 /** Why the cover placed couldn't be set for now, as it may be once it is tried again. */
@@ -173,17 +172,18 @@ export class CoverChange {
     return "failed";
   }
 
-  /** A wide page starts on the side its book is read from, else on the one its series is. */
+  /** A wide page starts on the side the reader opens its book from. */
   placePage(path: CoverPage["path"]): void {
-    const { shown } = this;
+    const { shown, series } = this;
+    if (series === undefined) {
+      return;
+    }
     const written =
       shown?.kind === "pages" ? shown.listed?.readingDirection : undefined;
     this.place({
       kind: "page",
       path,
-      startsAt: sideReadFirst(
-        written ?? this.#series()?.direction ?? "leftToRight",
-      ),
+      startsAt: sideReadFirst(directionOfBook(series.id, written ?? null)),
     });
   }
 
