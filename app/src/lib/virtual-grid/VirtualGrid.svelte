@@ -13,7 +13,15 @@
   import { followFingers } from "./fingers";
   import { beforeGliding, giveUpTheTop, isHeadedForTheTop } from "./go-to-top";
   import { columnsOf, type GridRows, optionId, type Reveal } from "./grid-keys";
-  import { areaOf, HeldFocus, type HeldRow, holdRow, isIn } from "./held-row";
+  import {
+    areaOf,
+    HeldFocus,
+    type HeldRow,
+    holdRow,
+    isIn,
+    isMiddleIn,
+    viewOver,
+  } from "./held-row";
   import {
     isOutOfReach,
     isRestingLead,
@@ -554,8 +562,10 @@
     );
   }
 
-  function bringFocusedItemIn(grid: HTMLUListElement): void {
-    if (!isFocusedInView(grid)) {
+  /** An item with only its edge on the screen, or with its control under a bar, does not show where the focus is. */
+  function bringFocusedItemIn(grid: HTMLUListElement, control: Element): void {
+    const view = viewOver(grid, scrollerOf(grid));
+    if (!isMiddleIn(view, control.getBoundingClientRect())) {
       focusedItemIn(grid)?.scrollIntoView({ block: "nearest" });
     }
   }
@@ -565,15 +575,24 @@
     stopWaitingToBringItem?.();
     stopWaitingToBringItem = undefined;
     const grid = list;
+    const { target: pressed } = event;
     const isOpening = opensOverlay(event);
-    if (grid === null || !(isOpening || event.key === "Tab")) {
+    if (
+      grid === null ||
+      !(pressed instanceof Element) ||
+      !(isOpening || event.key === "Tab")
+    ) {
       return;
     }
     if (isOpening) {
-      bringFocusedItemIn(grid);
+      bringFocusedItemIn(grid, pressed);
     }
     stopWaitingToBringItem = onceScrollRunsOut(() => {
-      bringFocusedItemIn(grid);
+      const focused = document.activeElement;
+      bringFocusedItemIn(
+        grid,
+        focused !== null && grid.contains(focused) ? focused : pressed,
+      );
     });
   }
 

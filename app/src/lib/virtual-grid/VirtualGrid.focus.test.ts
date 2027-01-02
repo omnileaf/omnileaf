@@ -22,6 +22,7 @@ const ROWS = 400;
 const EVEN_ROW = 60;
 const GAP = 10;
 const STRIDE = EVEN_ROW + GAP;
+const EDGE_LEFT = 5;
 const MIDDLE_ROW = 200;
 const FAR_ROW = 330;
 const FRAMES_TO_SETTLE = 3;
@@ -770,19 +771,20 @@ for (const { then, key, comes } of [
   });
 }
 
-for (const { rows, edge } of [
-  { rows: 1, edge: "top" },
-  { rows: 2, edge: "top" },
-  { rows: 1, edge: "bottom" },
-  { rows: 2, edge: "bottom" },
+for (const { off, past, edge } of [
+  { off: "1", past: GAP, edge: "top" },
+  { off: "2", past: STRIDE + GAP, edge: "top" },
+  { off: "all but its edge", past: -EDGE_LEFT, edge: "top" },
+  { off: "1", past: GAP, edge: "bottom" },
+  { off: "2", past: STRIDE + GAP, edge: "bottom" },
+  { off: "all but its edge", past: -EDGE_LEFT, edge: "bottom" },
 ]) {
-  test(`brings a focused item ${String(rows)} past the ${edge} of the screen back for its menu`, async () => {
+  test(`brings a focused item ${off} past the ${edge} of the screen back for its menu`, async () => {
     const { list } = await renderGrid({ columns: 1 });
     await scrolledToRow(MIDDLE_ROW);
     const focused = buttonOf(list, MIDDLE_ROW + 3);
     focused.focus({ preventScroll: true });
     const { top, bottom } = focused.getBoundingClientRect();
-    const past = (rows - 1) * STRIDE + GAP;
     window.scrollBy(
       0,
       edge === "top" ? bottom + past : top - window.innerHeight - past,
@@ -834,6 +836,31 @@ for (const { then, carriedOn, comes } of [
     const { bottom = 0 } =
       document.activeElement?.getBoundingClientRect() ?? {};
     expect(bottom > 0).toBe(comes);
+  });
+}
+
+for (const { how, keys, popup } of [
+  { how: "Tab went to", keys: "{Tab}", popup: null },
+  { how: "a sheet opened from", keys: "{Enter}", popup: "dialog" },
+]) {
+  test(`brings the item ${how} back once a scroll has left only its edge on the screen`, async () => {
+    const { list } = await renderGrid({ columns: 1 });
+    const pressed = buttonOf(list, 5);
+    pressed.ariaHasPopup = popup;
+    pressed.focus();
+    await scrolledToRow(FAR_ROW);
+
+    await userEvent.keyboard(keys);
+    const focused = document.activeElement;
+    window.scrollBy(
+      0,
+      (focused?.getBoundingClientRect().bottom ?? 0) - EDGE_LEFT,
+    );
+    await settled();
+    await untilRested();
+
+    expect(document.activeElement).toBe(focused);
+    expect(focused?.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
   });
 }
 
