@@ -17,14 +17,15 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, BookId, BooksRemoval, CropTurn, FileChanges, FolderId, FolderKind, FolderProblem,
-    FolderShown, LIBRARY_CHANGES_GATHERED_FOR, Library, LibraryChanges, LibraryError,
-    LibraryFolder, LibraryListing, OpenBookError, PagePanelCropRequest, PagePanelsRequest,
-    PanelCrop, PanelCropSize, PanelRect, PowerMode, RESCAN_EVERY, ReadingDirection,
-    RescanConditions, RescanOutcome, Resource, ResourceRouter, RootLocator, SeriesBookListing,
-    SeriesShown, ShareLookup, ShownInTree, TreeStanding, TreeUri, UnreachableShare,
+    AndroidTree, BookId, BooksRemoval, CoverChoice, CoverPages, CoverPlacement, CropTurn,
+    FileChanges, FolderId, FolderKind, FolderProblem, FolderShown, LIBRARY_CHANGES_GATHERED_FOR,
+    Library, LibraryChanges, LibraryError, LibraryFolder, LibraryListing, OpenBookError,
+    PagePanelCropRequest, PagePanelsRequest, PanelCrop, PanelCropSize, PanelRect, PowerMode,
+    RESCAN_EVERY, ReadingDirection, RescanConditions, RescanOutcome, Resource, ResourceRouter,
+    RootLocator, SeriesBookListing, SeriesCoverError, SeriesId, SeriesShown, ShareLookup,
+    ShownInTree, TreeStanding, TreeUri, UnreachableShare,
 };
-use omnileaf_testkit::{GENEROUS_WAIT, SAMPLE_LIBRARY_NAME};
+use omnileaf_testkit::{GENEROUS_WAIT, PageShape, SAMPLE_LIBRARY_NAME, page_png};
 use stepped_clock::SteppedClock;
 use support::{FixedClock, ScratchFolder};
 use tokio::time::timeout;
@@ -172,6 +173,127 @@ async fn adds_an_android_folder_and_files_its_books_under_the_folder_s_name() {
     assert_eq!(
         folder.location,
         format!("{INTERNAL_DOCUMENTS} › {SAMPLE_LIBRARY_NAME}")
+    );
+}
+
+#[tokio::test]
+async fn tells_a_book_whose_app_does_not_answer_apart_from_one_out_of_reach() {
+    let home = ScratchFolder::new("tree-silent-cover-home");
+    let tree = TreeOfFolder::over(
+        ScratchFolder::new("tree-silent-cover-comics"),
+        SAMPLE_LIBRARY_NAME,
+    );
+    let (library, router, series, choice) = page_to_choose(&home, &tree).await;
+    let id = first_book(&library).await;
+
+    let book = format!("{SAMPLE_LIBRARY_NAME}/{EMPTIED_SERIES}/v01");
+    tree.give_no_details_of(Some(PathBuf::from(book)));
+    let unanswered = [
+        router.cover_pages(&library, id).await.map(drop),
+        router
+            .change_series_cover(&library, series, choice)
+            .await
+            .map(drop),
+    ];
+
+    for unanswered in unanswered {
+        assert!(
+            matches!(&unanswered, Err(SeriesCoverError::Page(error)) if error.has_timed_out()),
+            "{unanswered:?}"
+        );
+    }
+}
+
+const CHOSEN_PAGE: &str = "002.png";
+
+/// An Android folder of one book, and the cover its middle page makes.
+async fn page_to_choose(
+    home: &ScratchFolder,
+    tree: &Arc<TreeOfFolder>,
+) -> (Library, ResourceRouter, SeriesId, CoverChoice) {
+    for (index, page) in ["001.png", CHOSEN_PAGE, "003.png"].into_iter().enumerate() {
+        let image = page_png(1, u32::try_from(index).unwrap(), PageShape::Portrait).unwrap();
+        let page = format!("{SAMPLE_LIBRARY_NAME}/{EMPTIED_SERIES}/v01/{page}");
+        tree.scratch.write(&page, &image);
+    }
+    let library = open_reading(home.path(), tree).await;
+    library.add_folder(sample_tree()).await.unwrap();
+    let router = ResourceRouter::open(&home.path().join("cache")).unwrap();
+    let id = first_book(&library).await;
+    let listing = LibraryListing::default();
+    let shown = library.series(listing, None).await.unwrap().series;
+    let series = shown.first().unwrap().id;
+    let CoverPages::Listed { pages } = router.cover_pages(&library, id).await.unwrap() else {
+        unreachable!("the book was scanned just now")
+    };
+    let choice = CoverChoice::Page {
+        page: pages.get(1).unwrap().path,
+        placement: CoverPlacement {
+            left: 0,
+            top: 0,
+            width: 500_000,
+        },
+    };
+    (library, router, series, choice)
+}
+
+#[tokio::test]
+async fn says_a_page_of_an_android_folder_nothing_can_read_is_out_of_reach() {
+    let home = ScratchFolder::new("tree-no-reader-cover-home");
+    let tree = TreeOfFolder::over(
+        ScratchFolder::new("tree-no-reader-cover-comics"),
+        SAMPLE_LIBRARY_NAME,
+    );
+    let (library, router, series, choice) = page_to_choose(&home, &tree).await;
+    drop(library);
+    let library = open(home.path()).await;
+
+    let chosen = router
+        .change_series_cover(&library, series, choice)
+        .await
+        .map(drop);
+
+    assert!(
+        matches!(chosen, Err(SeriesCoverError::OutOfReach)),
+        "{chosen:?}"
+    );
+}
+
+#[tokio::test]
+async fn says_a_page_is_out_of_reach_when_its_folder_goes_as_the_page_is_read() {
+    let home = ScratchFolder::new("tree-gone-mid-cover-home");
+    let tree = TreeOfFolder::over(
+        ScratchFolder::new("tree-gone-mid-cover-comics"),
+        SAMPLE_LIBRARY_NAME,
+    );
+    let (library, router, series, choice) = page_to_choose(&home, &tree).await;
+    tree.take_opened();
+
+    let mut reading = tree.hold_the_next_open();
+    let mut choosing = tokio::spawn(async move {
+        router
+            .change_series_cover(&library, series, choice)
+            .await
+            .map(drop)
+    });
+    reading.reached(&mut choosing).await;
+    while !tree
+        .take_opened()
+        .iter()
+        .any(|file| file.ends_with(CHOSEN_PAGE))
+    {
+        let next = tree.hold_the_next_open();
+        reading.release();
+        reading = next;
+        reading.reached(&mut choosing).await;
+    }
+    tree.lose_access();
+    reading.release();
+    let chosen = choosing.await.unwrap();
+
+    assert!(
+        matches!(chosen, Err(SeriesCoverError::OutOfReach)),
+        "{chosen:?}"
     );
 }
 

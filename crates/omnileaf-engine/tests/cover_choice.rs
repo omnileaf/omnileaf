@@ -14,6 +14,7 @@ use std::{
     io::{self, Cursor, Read},
     path::{Path, PathBuf},
     sync::mpsc,
+    time::Duration,
 };
 
 use omnileaf_engine::{
@@ -28,7 +29,8 @@ use support::{FixedClock, ScratchFolder};
 
 const SERIES_01: &str = "Sample Series 01";
 const SERIES_02: &str = "Sample Series 02";
-const PAGES: u32 = 3;
+const PAGES: usize = 3;
+const AN_HOUR: Duration = Duration::from_hours(1);
 const SEED: u64 = 31;
 const OTHER_SEED: u64 = 32;
 const PICTURE_SEED: u64 = 40;
@@ -188,14 +190,25 @@ fn picture() -> Vec<u8> {
 }
 
 fn write_book(path: &Path, seed: u64) {
-    let entries: Vec<ArchiveEntry> = (0..PAGES)
-        .map(|index| ArchiveEntry {
-            name: format!("{:03}.jpg", index + 1),
+    write_pages(path, seed, [0, 1, 2]);
+}
+
+fn write_pages(path: &Path, seed: u64, order: [u32; PAGES]) {
+    write_packed(path, seed, order, Compression::Stored);
+}
+
+/// Writes the pages of a book in the order and the packing given, neither of which its ID tells.
+fn write_packed(path: &Path, seed: u64, order: [u32; PAGES], compression: Compression) {
+    let entries: Vec<ArchiveEntry> = order
+        .into_iter()
+        .zip(1..)
+        .map(|(index, place)| ArchiveEntry {
+            name: format!("{place:03}.jpg"),
             bytes: page(seed, index),
         })
         .collect();
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, cbz(&entries, Compression::Stored).unwrap()).unwrap();
+    fs::write(path, cbz(&entries, compression).unwrap()).unwrap();
 }
 
 fn shown_from(image: &[u8]) -> Resource {
@@ -396,6 +409,165 @@ async fn refuses_a_page_of_a_file_replaced_since_it_was_listed_and_not_scanned_a
     }
     assert_eq!(shelf.cover().await, original);
     assert_eq!(shelf.summary().await, None);
+}
+
+fn turn_round(path: &Path) {
+    write_pages(path, SEED, [2, 1, 0]);
+}
+
+/// Gives a file another date and leaves what it holds alone, as copying it back does.
+fn date_anew(path: &Path) {
+    let file = fs::File::options().write(true).open(path).unwrap();
+    let modified = file.metadata().unwrap().modified().unwrap();
+    file.set_modified(modified + AN_HOUR).unwrap();
+}
+
+/// Turns the pages round in a file of another size that says it is as old as before.
+fn repack_as_old(path: &Path) {
+    let before = path.metadata().unwrap();
+    write_packed(path, SEED, [2, 1, 0], Compression::Deflated);
+    let file = fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(before.modified().unwrap()).unwrap();
+    assert_ne!(file.metadata().unwrap().len(), before.len());
+}
+
+#[tokio::test]
+async fn takes_no_page_of_a_file_changed_since_the_scan_until_it_is_scanned_again() {
+    let changes: [(_, fn(&Path), _); 3] = [
+        (SERIES_01, turn_round, page(SEED, 2)),
+        (SERIES_02, date_anew, page(OTHER_SEED, 0)),
+        (SERIES_01, repack_as_old, page(SEED, 2)),
+    ];
+    for (title, change, first_page_now) in changes {
+        let shelf = Shelf::new("cover-page-reordered").await;
+        let (series, book) = (shelf.listed(title).await.id, shelf.book(title).await.id);
+        let choice = |page| CoverChoice::Page {
+            page,
+            placement: PLACEMENT,
+        };
+        let shown_before = shelf.pages(title).await[0].path;
+
+        change(&book_in(shelf.comics.path(), title));
+        let refused = [
+            shelf
+                .router
+                .change_series_cover(&shelf.library, series, choice(shown_before))
+                .await
+                .map(drop),
+            shelf
+                .router
+                .cover_pages(&shelf.library, book)
+                .await
+                .map(drop),
+        ];
+        let overview = shelf.library.series_overview(series).await.unwrap();
+        shelf.library.rescan_folders().await.unwrap();
+        let shown_now = shelf.pages(title).await[0].path;
+        let served = shelf.serve(shown_now).await;
+        shelf
+            .router
+            .change_series_cover(&shelf.library, series, choice(shown_now))
+            .await
+            .unwrap();
+
+        for refused in refused {
+            assert!(
+                matches!(
+                    refused,
+                    Err(SeriesCoverError::Library(LibraryError::CoverPageGone))
+                ),
+                "{title}: {refused:?}"
+            );
+        }
+        assert!(!overview.has_chosen_cover, "{title}");
+        assert!(
+            matches!(served, Resource::Immutable { body, .. } if body == first_page_now),
+            "{title}"
+        );
+        let cover = shelf.listed(title).await.cover.unwrap();
+        assert_eq!(
+            shelf.serve(cover).await,
+            shown_from(&first_page_now),
+            "{title}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn takes_no_page_of_a_folder_whose_pages_changed_places_since_the_scan() {
+    const SERIES_03: &str = "Sample Series 03";
+    const PAGE_BYTES: usize = 512 * 1024;
+    let shelf = Shelf::new("cover-page-renamed").await;
+    let folder = shelf.comics.path().join(SERIES_03).join("v01");
+    fs::create_dir_all(&folder).unwrap();
+    let at = |place: u32| folder.join(format!("{place:03}.jpg"));
+    for place in 1..=4 {
+        let mut of_one_size = page(PICTURE_SEED, place);
+        assert!(of_one_size.len() < PAGE_BYTES);
+        of_one_size.resize(PAGE_BYTES, 0);
+        fs::write(at(place), of_one_size).unwrap();
+    }
+    shelf.library.rescan_folders().await.unwrap();
+    let series = shelf.listed(SERIES_03).await.id;
+    let choice = CoverChoice::Page {
+        page: shelf.pages(SERIES_03).await[1].path,
+        placement: PLACEMENT,
+    };
+
+    for (from, to) in [(2, 5), (3, 2), (5, 3)] {
+        fs::rename(at(from), at(to)).unwrap();
+    }
+    let changed = shelf
+        .router
+        .change_series_cover(&shelf.library, series, choice)
+        .await
+        .map(drop);
+
+    assert!(
+        matches!(
+            changed,
+            Err(SeriesCoverError::Library(LibraryError::CoverPageGone))
+        ),
+        "{changed:?}"
+    );
+}
+
+#[tokio::test]
+async fn says_a_page_is_out_of_reach_while_its_file_is_gone() {
+    let shelf = Shelf::new("cover-page-away").await;
+    let (series, original) = (shelf.series().await, shelf.cover().await);
+    let choice = CoverChoice::Page {
+        page: shelf.pages(SERIES_01).await[0].path,
+        placement: PLACEMENT,
+    };
+    let submission = shelf.submission(choice).await;
+    let file = book_in(shelf.comics.path(), SERIES_01);
+    let aside = shelf.comics.path().join("aside");
+    fs::rename(&file, &aside).unwrap();
+
+    let changed = shelf
+        .router
+        .change_series_cover(&shelf.library, series, choice)
+        .await;
+    let saved = shelf
+        .library
+        .edit_series_details_undoable(Some(&shelf.router), series, submission)
+        .await;
+    let while_gone = (shelf.cover().await, shelf.summary().await);
+    fs::rename(&aside, &file).unwrap();
+    let once_back = shelf
+        .router
+        .change_series_cover(&shelf.library, series, choice)
+        .await;
+
+    for refused in [changed.map(drop), saved.map(drop)] {
+        assert!(
+            matches!(refused, Err(SeriesCoverError::OutOfReach)),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(while_gone, (original, None));
+    assert!(matches!(once_back, Ok(Some(_))));
 }
 
 #[tokio::test]

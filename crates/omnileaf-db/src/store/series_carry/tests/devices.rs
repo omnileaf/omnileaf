@@ -7,7 +7,7 @@ use std::{
 };
 
 use omnileaf_sync_proto::{
-    Fingerprint, ImageEntry, MergeClass, NodeId, PictureName, ProfileId, Register, SeriesId,
+    Fingerprint, ImageEntry, MergeClass, NodeId, PictureName, ProfileId, Register, SeriesId, Value,
 };
 use rusqlite::{
     Connection, OptionalExtension, Transaction,
@@ -26,7 +26,8 @@ use crate::{
     connection::open_writer,
     scratch::ScratchLibrary,
     store::{
-        Clock, CoverOrigin, CoverPicture, EditedPerson, Key, SeriesEdits, Writer, follow_books,
+        Clock, CoverOrigin, CoverPicture, EditedPerson, Key, SeriesEditKey, SeriesEdits, Writer,
+        follow_books,
         local::{self, LocalReplica},
         portable_backup::{PortableBackup, restore_on},
         projector,
@@ -483,6 +484,30 @@ impl<'c> Device<'c> {
                 .choose_series_cover(series, CoverOrigin::Picture, &picture)
                 .unwrap();
         });
+    }
+
+    /// Adds to a chosen cover what a later version writes at its end, and answers the value it has then.
+    pub(super) fn add_later_items_to_cover(&self, series: SeriesId) -> Vec<u8> {
+        let chosen = self.register_of("cover", series).value;
+        let mut items = match Value::from_cbor(&chosen).unwrap() {
+            Value::List(items) => Some(items),
+            _ => None,
+        }
+        .unwrap();
+        items.extend([Value::Bytes(vec![7; 32]), Value::Bytes(vec![9; 32])]);
+        let value = Value::List(items).to_cbor();
+        let mut local = LocalReplica::read(&self.transaction).unwrap();
+        let added = Register {
+            class: MergeClass::LastWriterWins,
+            stamp: local.stamp(0).unwrap(),
+            value: value.clone(),
+        };
+        let key = Key::from(SeriesEditKey::Cover(series));
+        let address = key.address(ProfileId::shared());
+        assert!(register::upsert(&self.transaction, &address, &added, local.next_seq()).unwrap());
+        local.advance_seq_saturating();
+        local.save(&self.transaction).unwrap();
+        value
     }
 
     pub(super) fn use_original_cover(&self, series: SeriesId) {
