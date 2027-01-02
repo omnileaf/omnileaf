@@ -62,9 +62,6 @@
   import AdultVeil, { VEIL_HOST } from "./AdultVeil.svelte";
   import CoverImage from "./CoverImage.svelte";
   import CoverSheets from "./CoverSheets.svelte";
-  import { marksDownloadsOn } from "./downloaded-marks.ts";
-  import DownloadedMark from "./DownloadedMark.svelte";
-  import { Icon } from "#lib/components/ui/icon/index.ts";
   import LanguageBadge from "./LanguageBadge.svelte";
   import { listRowLook } from "./list-row-look.ts";
   import { type MacTableRowLook, macTableRowLook } from "./mac-table-row.ts";
@@ -147,11 +144,6 @@
   const look = $derived(lookBeside(androidPhone));
   const baseLook = coverLook(DEFAULT_LIBRARY_VIEW.coversPerRow);
   const platform = currentPlatform();
-  const marksDownloads = $derived(
-    view.onCovers.showsDownloaded &&
-      !isAndroidPhone &&
-      marksDownloadsOn(platform),
-  );
   const textScale = new TextScale();
   const showsRevealHint = $derived(!androidPhone.isOn || !textScale.isLarge);
   const tile = coverTileLook(platform);
@@ -655,7 +647,6 @@
           : undefined,
       countLine: seriesCountLine(one, platform),
       unreadCount: view.onCovers.showsUnreadCount ? one.unreadCount : 0,
-      isMarkedDownloaded: marksDownloads && one.hasDownloads && !isSelecting,
       readShare,
     });
   }
@@ -1128,12 +1119,6 @@
             travelCover={travelsFrom(one)}
             class={[rowLook.cover, dimmed(one)]}
           />
-          {#if !isIosPhone && marksDownloads && one.hasDownloads && !isSelecting && !veiled}
-            <DownloadedMark
-              class={["absolute", rowLook.downloaded]}
-              iconClass={rowLook.downloadedIcon}
-            />
-          {/if}
         </span>
         {#if isIosPhone}
           <span class={["flex flex-col min-inline-none", away && "flex-1"]}>
@@ -1150,10 +1135,6 @@
               {#if view.onCovers.showsLanguage && one.language !== null && !veiled}
                 <span aria-hidden="true">·</span>
                 {one.language.toUpperCase()}
-              {/if}
-              {#if marksDownloads && one.hasDownloads && !veiled}
-                <span aria-hidden="true">·</span>
-                <Icon name="download" class="shrink-0" />
               {/if}
               {#if view.onCovers.showsUnreadCount && one.unreadCount > 0 && !veiled}
                 <span aria-hidden="true">·</span>

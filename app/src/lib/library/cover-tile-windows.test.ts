@@ -218,19 +218,6 @@ test("puts the unread count in the cover's top left as a 16 tall accent pill in 
   expect(drawnContrast(unread)).toBeGreaterThanOrEqual(TEXT_CONTRAST);
 });
 
-test("sets the downloaded tag as a 16 accent dot in the cover's top right", async () => {
-  const { cover } = await hoverableTile("windows");
-  const downloaded = page
-    .getByRole("img", { name: "Downloaded chapters" })
-    .element();
-
-  expect([
-    downloaded.getBoundingClientRect().height,
-    styleOf(downloaded).backgroundColor,
-    gapsAround(downloaded, cover).end,
-  ]).toEqual([16, accent(), 8 + COVER_EDGE]);
-});
-
 test("draws the check box as a 20 square with a 4 corner, 8 inside the cover's top right", async () => {
   const { mark } = await pickedTile(false);
   const cover = mark.parentElement as HTMLElement;

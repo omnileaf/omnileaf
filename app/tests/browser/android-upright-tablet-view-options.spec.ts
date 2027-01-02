@@ -31,7 +31,6 @@ const TABLET_SWITCHES = [
   "Volumes and chapters",
   "Language",
   "Reading progress",
-  "Downloaded",
   "Continue reading button",
 ];
 

@@ -175,15 +175,12 @@ test("selects every series listed with Select all", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("hides the language, downloaded mark and Continue while selecting, keeping the unread count", async ({
+test("hides the language and Continue while selecting, keeping the unread count", async ({
   page,
 }) => {
   await openLibrary(page);
   await startSelecting(page, 0);
 
-  await expect(
-    seriesList(page).getByRole("img", { name: "Downloaded chapters" }),
-  ).toHaveCount(0);
   await expect(seriesList(page).getByText("JA", { exact: true })).toHaveCount(
     0,
   );

@@ -265,12 +265,11 @@ test.describe("the Library on an Android tablet", { tag: "@native" }, () => {
     ];
     const cover = coverOf(first);
 
-    const [rail, one, other, unread, downloaded] = await Promise.all([
+    const [rail, one, other, unread] = await Promise.all([
       boxOf(navigation(page)),
       boxOf(cover),
       boxOf(coverOf(second)),
       boxOf(first.locator("[role=img][aria-label$=unread]")),
-      boxOf(first.locator("[role=img][aria-label^=Downloaded]")),
     ]);
     const room = UPRIGHT.width - rail.width - 2 * PAGE_EDGE;
 
@@ -284,16 +283,18 @@ test.describe("the Library on an Android tablet", { tag: "@native" }, () => {
     expect([unread.height, unread.x - one.x, unread.y - one.y]).toEqual([
       16, 4, 4,
     ]);
-    expect(downloaded.width).toBe(20);
     await expect(first).toContainText("3 volumes");
   });
 
-  test("says what a cover marks as downloaded", async ({ page }) => {
+  test("marks no cover as downloaded", async ({ page }) => {
     await openLibrary(page);
 
     await expect(
       tile(page, "Sample Series 01").getByRole("link"),
-    ).toHaveAccessibleName(/Downloaded chapters/);
+    ).toHaveAccessibleName(/^(?!.*Downloaded).+$/u);
+    await expect(
+      tiles(page).locator("[role=img][aria-label^=Downloaded]"),
+    ).toHaveCount(0);
   });
 
   test("keeps the rail while series are picked, over the phone's header and bar", async ({
@@ -541,7 +542,7 @@ for (const covers of [7, 8]) {
         ),
       });
 
-      test("follow the tablet's own number, with the downloaded mark under the count", async ({
+      test("follow the tablet's own number, with the language beside the count", async ({
         page,
       }) => {
         await openLibrary(page);
@@ -550,9 +551,8 @@ for (const covers of [7, 8]) {
           (await tiles(page).all()).map((one) => boxOf(one)),
         );
         const first = tile(page, "Sample Series 01");
-        const [unread, downloaded, language] = await Promise.all([
+        const [unread, language] = await Promise.all([
           boxOf(first.locator("[role=img][aria-label$=unread]")),
-          boxOf(first.locator("[role=img][aria-label^=Downloaded]")),
           boxOf(first.locator("[role=img][aria-label=Japanese]")),
         ]);
 
@@ -560,11 +560,7 @@ for (const covers of [7, 8]) {
           ({ x, y }) => x < UPRIGHT.width && y === boxes[0]?.y,
         );
         expect(firstRow).toHaveLength(covers);
-        expect(downloaded.y).toBeGreaterThanOrEqual(bottom(unread));
-        expect(downloaded.x).toBe(unread.x);
-        expect(
-          [unread, downloaded].some((mark) => boxesOverlap(mark, language)),
-        ).toBe(false);
+        expect(boxesOverlap(unread, language)).toBe(false);
       });
     },
   );

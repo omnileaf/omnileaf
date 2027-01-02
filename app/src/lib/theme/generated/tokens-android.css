@@ -281,7 +281,6 @@
   --native-spacing-cover-badge: 16px;
   --native-color-veil: color-mix(in oklch, color-mix(in oklch, oklch(0 0 0) 78%, var(--primary)) 68%, transparent);
   --native-color-on-veil: #ffffff;
-  --native-spacing-downloaded-mark: 6px;
   --native-radius-select: 2px;
   --native-spacing-select: 18px;
   --native-spacing-select-edge: 2px;

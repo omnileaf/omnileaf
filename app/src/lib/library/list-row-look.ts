@@ -15,8 +15,6 @@ import { ANDROID_LANGUAGE_TAG } from "./cover-tile";
 export interface ListRowLook {
   readonly row: string;
   readonly cover: string;
-  readonly downloaded: string;
-  readonly downloadedIcon: string;
   readonly link: string;
   readonly title: string;
   readonly meta: string;
@@ -34,8 +32,6 @@ const LINK =
 
 const COVER = "rounded-list-cover inline-list-cover";
 
-const DOWNLOADED = "inset-e-xs inset-bs-xs";
-
 const UNREAD = "px-sm py-2xs text-caption";
 
 const CONTINUE_BUTTON =
@@ -44,8 +40,6 @@ const CONTINUE_BUTTON =
 const TODAY: ListRowLook = {
   row: "flex items-center gap-xs border-be border-border",
   cover: COVER,
-  downloaded: DOWNLOADED,
-  downloadedIcon: "",
   link: `${LINK} rounded-control`,
   title: `line-clamp-2 font-medium wrap-break-word ${IOS_ROW_TITLE_TYPE}`,
   meta: `text-detail text-muted ${IOS_ROW_SUBTITLE_TYPE}`,
@@ -58,16 +52,9 @@ const TODAY: ListRowLook = {
   continueMark: "",
 };
 
-const IPAD: ListRowLook = {
-  ...TODAY,
-  downloaded: `${DOWNLOADED} bg-native-cover-badge text-native-on-cover-badge backdrop-blur-ios`,
-};
-
 const PHONE: ListRowLook = {
   row: "relative flex items-center gap-xs after:absolute after:inset-e-none after:inset-be-none after:inset-s-[calc(var(--spacing-native-list-cover)+var(--spacing-md))] after:bg-native-row-rule after:block-native-hairline",
   cover: COVER,
-  downloaded: DOWNLOADED,
-  downloadedIcon: "",
   link: `${LINK} transition-control active:bg-native-row-selected active:[--secondary-text:var(--native-color-on-row-selected-muted)]`,
   title: `line-clamp-2 wrap-break-word ${ROW_TITLE_TYPE}`,
   meta: ROW_SUBTITLE_MUTED_TYPE,
@@ -96,9 +83,6 @@ const ANDROID_PHONE: ListRowLook = {
   continueLook: "icon",
   continueMark: "ms-none block-continue-mark inline-continue-mark",
   cover: ANDROID_LIST_COVER,
-  downloaded:
-    "-inset-e-[0.375rem] -inset-bs-xs block-android-row-downloaded-mark inline-android-row-downloaded-mark",
-  downloadedIcon: "block-md inline-md",
   unread:
     "px-sm py-xs text-native-tab/native-tab font-native-tab tracking-native-tab bg-native-cover-badge text-native-on-cover-badge",
 };
@@ -124,5 +108,5 @@ export function listRowLook(
   if (phone !== undefined) {
     return PHONE_ROWS[phone];
   }
-  return platform === "ios" ? IPAD : TODAY;
+  return TODAY;
 }

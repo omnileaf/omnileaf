@@ -229,10 +229,9 @@ test.describe(
       const cover = coverOf(series);
       const title = series.getByText("Sample Series 01", { exact: true });
 
-      const [box, unread, downloaded] = await Promise.all([
+      const [box, unread] = await Promise.all([
         boxOf(cover),
         boxOf(series.locator("[role=img][aria-label$=unread]")),
-        boxOf(series.locator("[role=img][aria-label^=Downloaded]")),
       ]);
 
       expect(await style(cover, "border-radius")).toBe("4px");
@@ -240,11 +239,9 @@ test.describe(
       expect([unread.height, unread.x - box.x, unread.y - box.y]).toEqual([
         16, 4, 4,
       ]);
-      expect([
-        downloaded.width,
-        box.x + box.width - downloaded.x - downloaded.width,
-        downloaded.y - box.y,
-      ]).toEqual([20, 4, 4]);
+      await expect(
+        series.locator("[role=img][aria-label^=Downloaded]"),
+      ).toHaveCount(0);
       expect([
         await style(title.first(), "font-size"),
         await style(title.first(), "line-height"),

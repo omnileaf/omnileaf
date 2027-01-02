@@ -35,11 +35,6 @@ const ON_COVERS: OnCovers = {
   showsLanguage: true,
 };
 
-interface DownloadedLook {
-  readonly size: number;
-  readonly fill: string;
-}
-
 interface BadgeLook {
   readonly cover: { readonly corner: string };
   readonly badge: {
@@ -50,7 +45,6 @@ interface BadgeLook {
     readonly weight: string;
     readonly numerals: string;
   };
-  readonly downloaded: DownloadedLook | undefined;
 }
 
 interface TileLook extends BadgeLook {
@@ -146,10 +140,6 @@ async function markOf(
   });
 }
 
-function downloadMarksIn(root: ParentNode): readonly Element[] {
-  return [...root.querySelectorAll('[aria-label="Downloaded chapters"]')];
-}
-
 async function badgeLookOn(
   platform: Platform,
   theme: string,
@@ -161,7 +151,6 @@ async function badgeLookOn(
   const cover = await coverOf(series);
   await render(CoverBadges, { series, onCovers: ON_COVERS });
   const unread = page.getByRole("img", { name: "3 unread" }).last().element();
-  const downloaded = downloadMarksIn(document.body).at(-1);
 
   return {
     cover: { corner: styleOf(cover).borderTopLeftRadius },
@@ -172,10 +161,6 @@ async function badgeLookOn(
       label: styleOf(unread).color,
       weight: styleOf(unread).fontWeight,
       numerals: styleOf(unread).fontVariantNumeric,
-    },
-    downloaded: downloaded && {
-      size: downloaded.getBoundingClientRect().height,
-      fill: styleOf(downloaded).backgroundColor,
     },
   };
 }
@@ -235,7 +220,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-test("draws iOS's tile with an accent count badge, no download mark and edit-mode select circles", async () => {
+test("draws iOS's tile with an accent count badge and edit-mode select circles", async () => {
   const { emptyMark, ...look } = await lookOn("ios", "light");
   const { corner, ...badge } = look.badge;
 
@@ -249,7 +234,6 @@ test("draws iOS's tile with an accent count badge, no download mark and edit-mod
       weight: "590",
       numerals: "tabular-nums",
     },
-    downloaded: undefined,
     mark: {
       size: 22,
       corner: "999px",
@@ -278,13 +262,18 @@ test("draws an iPhone cover's language as a capsule", async () => {
   ).toBeGreaterThanOrEqual(height / 2);
 });
 
-for (const [device, size] of [
-  ["an iPhone", PHONE],
-  ["an iPad", TABLET],
+for (const [device, platform, size] of [
+  ["an iPhone", "ios", PHONE],
+  ["an iPad", "ios", TABLET],
+  ["an Android phone", "android", PHONE],
+  ["an Android tablet", "android", TABLET],
+  ["Linux", "linux", DESKTOP],
+  ["macOS", "macos", DESKTOP],
+  ["Windows", "windows", DESKTOP],
 ] as const) {
   for (const display of ["grid", "covers", "compact", "list"] as const) {
     test(`marks no downloads on ${device}'s ${display} display`, async () => {
-      followCorePlatform("ios");
+      followCorePlatform(platform);
       await page.viewport(size.width, size.height);
 
       await render(SeriesCovers, coversOf(await oneSeries(), display));
@@ -292,7 +281,7 @@ for (const [device, size] of [
       await expect
         .element(page.getByText("Harbour Lights").first())
         .toBeInTheDocument();
-      expect(downloadMarksIn(document.body)).toEqual([]);
+      expect(document.querySelector("[aria-label*='Downloaded']")).toBeNull();
       expect(document.querySelector("[data-icon='download']")).toBeNull();
     });
   }
@@ -409,12 +398,11 @@ test("lightens iOS's count badge to the dark accent with dark words in the dark 
   ]);
 });
 
-test("draws Android's tile with a 16px primary count pill and no download dot", async () => {
-  const { badge, downloaded, ...look } = await badgeLookOn("android", "light");
+test("draws Android's tile with a 16px primary count pill", async () => {
+  const { badge, ...look } = await badgeLookOn("android", "light");
   const { corner, ...pill } = badge;
 
   expect(Number.parseFloat(corner)).toBeGreaterThanOrEqual(pill.height / 2);
-  expect(downloaded?.size).toBe(0);
   expect({ ...look, badge: pill }).toEqual({
     cover: { corner: "4px" },
     badge: {
@@ -441,23 +429,20 @@ test("rounds linux's cover and keeps its marks", async () => {
 
   expect([
     look.cover.corner,
-    look.downloaded?.size,
     look.mark.size,
     look.mark.corner,
     look.emptyMark.ring,
-  ]).toEqual(["14px", 24, 22, "6px", "none"]);
+  ]).toEqual(["14px", 22, "6px", "none"]);
 });
 
-test("draws linux's language and download as 24px marks 6px from the cover's corner", async () => {
+test("draws linux's language as a 24px mark 6px from the cover's corner", async () => {
   await page.viewport(DESKTOP.width, DESKTOP.height);
   document.documentElement.dataset.theme = "light";
   followCorePlatform("linux");
   const series = await oneSeries();
 
   const screen = await render(CoverBadges, { series, onCovers: ON_COVERS });
-  const [language, downloaded] = [
-    ...screen.container.querySelectorAll("[data-slot=cover-tags] > *"),
-  ];
+  const language = screen.container.querySelector("[data-slot=cover-tags] > *");
   const tags = styleOf(
     screen.container.querySelector("[data-slot=cover-tags]"),
   );
@@ -473,15 +458,6 @@ test("draws linux's language and download as 24px marks 6px from the cover's cor
     "3.35544e+07px",
     "12px",
     resolvedColour("--secondary", "backgroundColor"),
-  ]);
-  expect([
-    downloaded?.getBoundingClientRect().height,
-    styleOf(downloaded).backgroundColor,
-    styleOf(downloaded).color,
-  ]).toEqual([
-    24,
-    resolvedColour("--foreground", "backgroundColor"),
-    resolvedColour("--background", "color"),
   ]);
 });
 
