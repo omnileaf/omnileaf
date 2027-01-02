@@ -207,8 +207,6 @@
     onNearEnd,
     orderedBy,
     cell: listedRow,
-    itemRole: (listed: ChapterRow) =>
-      listed.kind === "run" ? "presentation" : "listitem",
     isHeading: (listed: ChapterRow) => listed.kind === "run",
     onRowsReady: (rows: GridRows) => {
       foundBook?.rowsReady(rows);
