@@ -8,8 +8,7 @@ const MARKER: u8 = 0xFF;
 const STUFFED: u8 = 0x00;
 const RESTARTS: std::ops::RangeInclusive<u8> = 0xD0..=0xD7;
 const END_OF_IMAGE: u8 = 0xD9;
-const FRAME: u8 = 0xC0;
-const PROGRESSIVE_FRAME: u8 = 0xC2;
+const BASELINE_FRAME: u8 = 0xC0;
 const HUFFMAN_TABLES: u8 = 0xC4;
 const START_OF_SCAN: u8 = 0xDA;
 const QUANTIZATION_TABLES: u8 = 0xDB;
@@ -21,7 +20,7 @@ const JFIF_LENGTH: usize = 14;
 const LENGTH_BYTES: usize = 2;
 const EIGHT_BITS: u8 = 8;
 
-/// Whether bytes have the form of a cover as this app draws one, told without decoding it: a JPEG of at most 800 × 1200 that carries nothing but its picture and ends with it.
+/// Whether bytes have the form of a cover as this app draws one, told without decoding it: a baseline JPEG of at most 800 × 1200 that codes each colour once, carries nothing but its picture and ends with it.
 #[must_use]
 pub fn has_bare_cover_form(jpeg: &[u8]) -> bool {
     bare_picture_size(jpeg).is_some_and(|size| {
@@ -39,29 +38,38 @@ pub fn is_bare_cover(jpeg: &[u8]) -> bool {
         && Source::probe(jpeg).is_ok_and(|source| source.decode(source.size).is_ok())
 }
 
-/// The size of a JPEG with no part that could carry anything but its picture.
+struct Frame {
+    size: Size,
+    /// How many of its colours no scan has held yet.
+    colours_left: u8,
+}
+
+/// The size of a baseline JPEG that holds its picture alone and codes each colour once, as every scan costs a decoder a pass over the whole picture.
 fn bare_picture_size(jpeg: &[u8]) -> Option<Size> {
     let mut rest = jpeg.strip_prefix(&[MARKER, 0xD8])?;
-    let mut size = None;
-    let mut has_scan = false;
+    let mut frame: Option<Frame> = None;
     loop {
         let (&[start, marker], after) = rest.split_first_chunk()?;
         if start != MARKER {
             return None;
         }
         if marker == END_OF_IMAGE {
-            return size.filter(|_| has_scan && after.is_empty());
+            return frame
+                .filter(|frame| frame.colours_left == 0 && after.is_empty())
+                .map(|frame| frame.size);
         }
         let (&length, _) = after.split_first_chunk()?;
         let (segment, after) = after.split_at_checked(u16::from_be_bytes(length).into())?;
         let body = segment.get(LENGTH_BYTES..)?;
         rest = after;
         match marker {
-            FRAME..=PROGRESSIVE_FRAME if size.is_none() => size = Some(frame_size(body)?),
+            BASELINE_FRAME if frame.is_none() => frame = Some(Frame::read(body)?),
             HUFFMAN_TABLES | QUANTIZATION_TABLES | RESTART_INTERVAL => {}
             JFIF if body.len() == JFIF_LENGTH && body.starts_with(JFIF_NAME) => {}
-            START_OF_SCAN if size.is_some() => {
-                has_scan = true;
+            START_OF_SCAN => {
+                let frame = frame.as_mut()?;
+                let colours = body.first().copied().filter(|colours| *colours > 0)?;
+                frame.colours_left = frame.colours_left.checked_sub(colours)?;
                 rest = after_scan(after)?;
             }
             _ => return None,
@@ -69,14 +77,19 @@ fn bare_picture_size(jpeg: &[u8]) -> Option<Size> {
     }
 }
 
-fn frame_size(body: &[u8]) -> Option<Size> {
-    let &[EIGHT_BITS, h1, h0, w1, w0, 1 | 3, ..] = body else {
-        return None;
-    };
-    Some(Size {
-        width: u16::from_be_bytes([w1, w0]).into(),
-        height: u16::from_be_bytes([h1, h0]).into(),
-    })
+impl Frame {
+    fn read(body: &[u8]) -> Option<Self> {
+        let &[EIGHT_BITS, h1, h0, w1, w0, colours @ (1 | 3), ..] = body else {
+            return None;
+        };
+        Some(Self {
+            size: Size {
+                width: u16::from_be_bytes([w1, w0]).into(),
+                height: u16::from_be_bytes([h1, h0]).into(),
+            },
+            colours_left: colours,
+        })
+    }
 }
 
 /// What follows the coded pixels of a scan, from its marker on.

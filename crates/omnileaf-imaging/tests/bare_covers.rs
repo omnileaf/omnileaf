@@ -4,9 +4,9 @@
     reason = "the images are generated in memory, so a failure should stop the test"
 )]
 
-use jpeg_encoder::{ColorType, Encoder};
+use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
 use omnileaf_imaging::{CoverCut, draw_cover, has_bare_cover_form, is_bare_cover};
-use omnileaf_testkit::{PageShape, page_jpeg, page_png};
+use omnileaf_testkit::{PageShape, page_jpeg, page_png, page_webp};
 
 const START: usize = 2;
 
@@ -39,22 +39,89 @@ fn with_segment(jpeg: &[u8], marker: u8, body: &[u8]) -> Vec<u8> {
 
 #[test]
 fn takes_every_cover_this_app_draws() {
-    for (shape, width) in [(PageShape::Portrait, 1.0), (PageShape::Spread, 0.3)] {
-        let page = page_jpeg(7, 0, shape).unwrap();
-        let cut = CoverCut {
-            left: 0.0,
-            top: 0.0,
-            width,
-        };
+    let progressive = encoded(200, 300, |encoder| encoder.set_progressive(true));
+    let pages = [
+        ("jpeg", page_jpeg(7, 0, PageShape::Portrait).unwrap()),
+        ("wide jpeg", page_jpeg(7, 0, PageShape::Spread).unwrap()),
+        ("progressive jpeg", progressive),
+        ("grey jpeg", of_kind(ColorType::Luma, 1)),
+        ("ink jpeg", of_kind(ColorType::Cmyk, 4)),
+        ("inverted ink jpeg", of_kind(ColorType::Ycck, 4)),
+        ("png", page_png(7, 0, PageShape::Portrait).unwrap()),
+        ("webp", page_webp(7, 0, PageShape::Portrait).unwrap()),
+    ];
+    let cut = CoverCut {
+        left: 0.0,
+        top: 0.0,
+        width: 0.3,
+    };
+    for (kind, page) in pages {
+        let largest = draw_cover(&page, cut, usize::MAX).unwrap().jpeg;
+        let mut smaller = Vec::new();
+        let mut most_bytes = largest.len();
+        while let Ok(cover) = draw_cover(&page, cut, most_bytes - 1) {
+            most_bytes = cover.jpeg.len();
+            smaller.push(cover.jpeg);
+        }
 
-        let cover = draw_cover(&page, cut, 1024 * 1024).unwrap();
-
-        assert!(is_bare_cover(&cover.jpeg), "{shape:?}");
+        assert!(is_bare_cover(&largest), "{kind}");
+        assert!(smaller.iter().all(|jpeg| is_bare_cover(jpeg)), "{kind}");
     }
-    assert!(is_bare_cover(&encoded(200, 300, |encoder| {
-        encoder.set_progressive(true);
-        encoder.set_restart_interval(4);
-    })));
+}
+
+fn of_kind(kind: ColorType, channels: usize) -> Vec<u8> {
+    let pixels = vec![120; 200 * 300 * channels];
+    let mut jpeg = Vec::new();
+    Encoder::new(&mut jpeg, 90)
+        .encode(&pixels, 200, 300, kind)
+        .unwrap();
+    jpeg
+}
+
+fn in_a_scan_for_each_colour(encoder: &mut Encoder<&mut Vec<u8>>) {
+    encoder.set_sampling_factor(SamplingFactor::F_1_1);
+    encoder.set_optimized_huffman_tables(true);
+}
+
+/// The JPEG with the pixels from its scan at this place on coded once more.
+fn with_scan_again(jpeg: &[u8], scan: usize) -> Vec<u8> {
+    let starts: Vec<usize> = jpeg
+        .windows(2)
+        .enumerate()
+        .filter(|(_, pair)| *pair == [0xFF, 0xDA])
+        .map(|(at, _)| at)
+        .collect();
+    let end = jpeg.len() - 2;
+    let next = starts.get(scan + 1).copied().unwrap_or(end);
+    [&jpeg[..end], &jpeg[starts[scan]..next], &jpeg[end..]].concat()
+}
+
+#[test]
+fn takes_each_colour_once_together_or_apart() {
+    let (together, apart) = (
+        plain(200, 300),
+        encoded(200, 300, in_a_scan_for_each_colour),
+    );
+
+    for jpeg in [&together, &apart] {
+        assert!(is_bare_cover(jpeg));
+        assert!(!has_bare_cover_form(&with_scan_again(jpeg, 0)));
+    }
+    assert!(!has_bare_cover_form(&with_scan_again(&apart, 2)));
+}
+
+#[test]
+fn refuses_a_picture_coded_in_another_way_than_baseline() {
+    let mut extended = plain(20, 30);
+    let frame = extended
+        .windows(2)
+        .position(|pair| pair == [0xFF, 0xC0])
+        .unwrap();
+    extended[frame + 1] = 0xC1;
+    let progressive = encoded(20, 30, |encoder| encoder.set_progressive(true));
+
+    assert!(!has_bare_cover_form(&extended));
+    assert!(!has_bare_cover_form(&progressive));
 }
 
 #[test]
