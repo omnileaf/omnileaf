@@ -121,7 +121,7 @@
   <span
     class={[
       "flex grow basis-permission-reason flex-col",
-      android.isOn ? "min-inline-none" : "gap-2xs",
+      android.isOn ? "max-inline-full" : "gap-2xs",
     ]}
   >
     <span

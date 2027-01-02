@@ -81,14 +81,23 @@ test("draws iOS's menu as a 32 rounded glass card of 40 tall capsule rows", asyn
   expect(style(item("Delete")).color).toBe("rgb(155, 44, 44)");
 });
 
-test("draws iOS's menu rows 52 tall with larger tap targets", async () => {
-  await page.viewport(PHONE.width, PHONE.height);
-  document.documentElement.dataset.tapTargets = "larger";
+test.each([
+  { platform: "ios", height: 52 },
+  { platform: "android", height: 56 },
+] as const)(
+  "draws $platform's menu rows $height tall with larger tap targets",
+  async ({ platform, height }) => {
+    await page.viewport(PHONE.width, PHONE.height);
+    document.documentElement.dataset.tapTargets = "larger";
 
-  await openMenuOn("ios", "light");
+    await openMenuOn(platform, "light");
 
-  expect(item("Mark read").getBoundingClientRect().height).toBeCloseTo(52, 0);
-});
+    expect(item("Mark read").getBoundingClientRect().height).toBeCloseTo(
+      height,
+      0,
+    );
+  },
+);
 
 test("lights an iOS menu row in the pressed fill without recolouring its words", async () => {
   await page.viewport(PHONE.width, PHONE.height);

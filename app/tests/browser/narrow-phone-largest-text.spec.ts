@@ -694,6 +694,7 @@ test.describe(
             page,
           }) => {
             await visit(page, screen, "android");
+            await drawInTheStandIn(page, ROW_FONT_SIZE);
             const rows = page
               .getByRole("list", { name: "Permissions" })
               .getByRole("listitem");

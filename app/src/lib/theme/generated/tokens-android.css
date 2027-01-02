@@ -1209,11 +1209,13 @@
 :root[data-platform="android"][data-tap-targets="larger"],
 :root[data-platform="android"][data-tap-targets="larger"] [data-theme="light"] {
   --native-spacing-target: 56px;
+  --native-spacing-menu-item: 56px;
 }
 
 :root[data-platform="android"][data-tap-targets="larger"][data-theme="dark"],
 :root[data-platform="android"][data-tap-targets="larger"] [data-theme="dark"] {
   --native-spacing-target: 56px;
+  --native-spacing-menu-item: 56px;
 }
 
 :root[data-platform="android"][data-text-size="larger"],
