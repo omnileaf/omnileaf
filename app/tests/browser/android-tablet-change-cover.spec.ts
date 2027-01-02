@@ -103,7 +103,9 @@ test.describe(
       expect(box.x + box.width / 2).toBeCloseTo(SIDEWAYS.width / 2, 0);
       expect(box.y + box.height).toBeLessThan(SIDEWAYS.height);
       expect(await accessibilityViolations(page)).toEqual([]);
-      await dialog.getByRole("button", { name: "Cancel" }).tap();
+      const cancel = dialog.getByRole("button", { name: "Cancel" });
+      await expect(cancel).toHaveCSS("padding-inline-end", "12px");
+      await cancel.tap();
       await expect(page.getByRole("dialog")).toHaveCount(0);
     });
 

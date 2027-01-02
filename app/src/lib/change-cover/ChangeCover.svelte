@@ -68,7 +68,7 @@
       };
 
   const ROW_ICON_SIZE = 20;
-  const DIALOG_SCRIM = alertLook("android").scrim;
+  const DIALOG_LOOK = alertLook("android");
 
   /** What a screen is drawn for, so that none is ever reused for another. */
   function keyOf(step: Screen): unknown {
@@ -253,7 +253,7 @@
   {:else}
     <DialogContent
       class={ANDROID_SHEET_DIALOG}
-      overlayClass={DIALOG_SCRIM}
+      overlayClass={DIALOG_LOOK.scrim}
       inert={change.shown?.kind !== "sheet"}
       onclickcapture={stopRepeatedTap}
       onCloseAutoFocus={returnFocus}
@@ -271,6 +271,7 @@
         <Button
           type="button"
           variant="plain"
+          class={DIALOG_LOOK.cancel}
           onclick={() => {
             change.goBack();
           }}
