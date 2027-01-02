@@ -6,8 +6,10 @@ import "../../app.css";
 
 import { variantClasses } from "#lib/components/ui/button/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
+import { keepsToastsBelowTopBar } from "#lib/notices/toast-room.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { barOnScreen } from "../../../tests/components/bar-on-screen";
 import { contrastOverLayers } from "../../../tests/components/composited-contrast";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
@@ -18,6 +20,7 @@ import {
   READER_BACKGROUNDS,
   type ReaderBackground,
 } from "./reader-settings.svelte.ts";
+import { makesToastRoom } from "./toast-room.ts";
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 900, height: 800 };
@@ -30,7 +33,11 @@ const WIDE_WINDOWS = [
 ] as const;
 const FAILED_PAGE = 14;
 
+let takeBarsAway: () => void = () => undefined;
+
 afterEach(() => {
+  takeBarsAway();
+  takeBarsAway = () => undefined;
   document.documentElement.removeAttribute("style");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
@@ -270,7 +277,6 @@ test("keeps a slow page's words muted on an iPhone", async () => {
 });
 
 const LARGEST_TEXT = "2";
-const BAR_ROOMS = { top: "--top-bar-toast-room", foot: "--reader-toast-room" };
 const BARS = {
   none: { top: 24, foot: 72 },
   onLowWindow: { top: 118, foot: 142 },
@@ -297,11 +303,19 @@ async function showProblemBetween(
   root.setProperty("--system-inset-top", "24px");
   root.setProperty("--system-inset-bottom", "24px");
   root.setProperty("--text-scale", textScale);
-  if (bars !== undefined) {
-    root.setProperty(BAR_ROOMS.top, `${String(bars.top)}px`);
-    root.setProperty(BAR_ROOMS.foot, `${String(bars.foot)}px`);
-  }
+  takeBarsAway();
   const screen = await showProblem(state, "android", size);
+  if (bars !== undefined) {
+    const stops = [
+      barOnScreen("top", bars.top, keepsToastsBelowTopBar),
+      barOnScreen("foot", bars.foot, makesToastRoom),
+    ];
+    takeBarsAway = () => {
+      for (const stop of stops) {
+        stop();
+      }
+    };
+  }
   await screen.rerender({ areBarsShown: bars !== undefined });
   return screen;
 }
@@ -368,6 +382,25 @@ test("keeps a page that can't be shown in the middle of a tablet when the bars c
 
   expect(await placeOf(BARS.onTablet)).toBe(before);
 });
+
+for (const [name, size, bars] of PLACES) {
+  for (const textScale of ["1", LARGEST_TEXT]) {
+    test(`has its place back once the bars go from over a page that can't be shown on a ${name} at ${textScale}x text`, async () => {
+      const screen = await showProblemBetween(size, undefined, textScale);
+      const button = screen.getByRole("button", { name: "Try again" });
+      const placeWithoutBars = boxOf(button.element()).top;
+      const withBars = await showProblemBetween(size, bars, textScale);
+
+      takeBarsAway();
+      await withBars.rerender({ areBarsShown: false });
+
+      expect(
+        boxOf(withBars.getByRole("button", { name: "Try again" }).element())
+          .top,
+      ).toBe(placeWithoutBars);
+    });
+  }
+}
 
 const LOOKS = [
   { appTheme: "light", controls: "dark" },

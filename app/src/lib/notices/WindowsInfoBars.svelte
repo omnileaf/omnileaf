@@ -12,6 +12,7 @@
   import type { Notices, Politeness, ShownNotice } from "./notices";
   import { pageNoticeSlot } from "./page-notice-slot.svelte";
   import { scrollsWhenTall } from "./tall-notice";
+  import { readsToastRooms } from "./toast-room";
 
   const SHOWN_AT_ONCE = 3;
   const JUMP_KEY = "F6";
@@ -50,6 +51,7 @@
 <Portal to={slot ?? "body"} disabled={slot === undefined}>
   <section
     {@attach region.watches}
+    {@attach readsToastRooms}
     {@attach slot === undefined && scrollsWhenTall}
     aria-label={m.notice_region()}
     aria-keyshortcuts={JUMP_KEY}

@@ -67,6 +67,25 @@ test("runs a 48 wide scrubber down the right edge between the bars", async () =>
   expect(scrubber.bottom).toBe(PHONE.height - PANEL_ROOM - BAR_GAP);
 });
 
+test("ends the scrubber higher as larger text makes the bar under it taller, and lower again after", async () => {
+  const TALL_BAR = 260;
+  document.body.replaceChildren();
+  followCorePlatform("android");
+  await page.viewport(PHONE.width, PHONE.height);
+  const screen = await render(StripScrubberHarness, {
+    progress: HALF,
+    barHeight: TALL_BAR,
+  });
+  const overTallBar = box("[data-scrubber]").bottom;
+
+  await screen.rerender({ barHeight: PANEL_ROOM });
+
+  expect(overTallBar).toBe(PHONE.height - TALL_BAR - BAR_GAP);
+  await expect
+    .poll(() => box("[data-scrubber]").bottom)
+    .toBe(PHONE.height - PANEL_ROOM - BAR_GAP);
+});
+
 test("draws a 44 by 4 bar handle at the page along a 16 wide track", async () => {
   await openScrubber(HALF);
   const scrubber = box("[data-scrubber]");

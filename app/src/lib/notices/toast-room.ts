@@ -15,7 +15,7 @@ export const NAVIGATION_TOAST_ROOM = "--navigation-toast-room";
 export const SHEET_BAR_TOAST_ROOM = "--sheet-bar-toast-room";
 export const TOP_BAR_TOAST_ROOM = "--top-bar-toast-room";
 export const SHEET_FOOT_TOAST_ROOM = "--sheet-foot-toast-room";
-const PAGE_CARD_TOAST_ROOM = "--page-card-toast-room";
+export const PAGE_CARD_TOAST_ROOM = "--page-card-toast-room";
 
 const sheetRooms = new Map<string, Map<HTMLElement, number>>();
 
@@ -25,14 +25,9 @@ const rowPlaces = new Set<() => void>();
 
 const barPlaces = new Set<() => void>();
 
-const FOOT_ROOMS: readonly string[] = [
-  DOCKED_BAR_TOAST_ROOM,
-  NAVIGATION_TOAST_ROOM,
-];
+const toastRooms = new Map<string, number>();
 
-const footRooms = new Map<string, number>();
-
-const restOnFoot = new Set<HTMLElement>();
+const roomReaders = new Set<HTMLElement>();
 
 function writeRoom(
   { style }: HTMLElement,
@@ -42,49 +37,29 @@ function writeRoom(
   style.setProperty(property, room === undefined ? "" : `${String(room)}px`);
 }
 
-/** Tells an element the room the bars at the screen's foot take, as a property of the whole page would have every cover's style worked out again each time a bar comes or goes. */
-export const restsOnFootBars: Attachment<HTMLElement> = (element) => {
-  restOnFoot.add(element);
-  for (const [property, room] of footRooms) {
+/** Tells an element the room that bars, sheets and cards on the screen take, as a property of the whole page would have every element's style worked out again each time one comes or goes. */
+export const readsToastRooms: Attachment<HTMLElement> = (element) => {
+  roomReaders.add(element);
+  for (const [property, room] of toastRooms) {
     writeRoom(element, property, room);
   }
   return () => {
-    restOnFoot.delete(element);
+    roomReaders.delete(element);
   };
 };
 
-function writeFootRoom(property: string, room: number | undefined): boolean {
-  if (footRooms.get(property) === room) {
-    return false;
-  }
-  if (room === undefined) {
-    footRooms.delete(property);
-  } else {
-    footRooms.set(property, room);
-  }
-  for (const element of restOnFoot) {
-    writeRoom(element, property, room);
-  }
-  return true;
-}
-
-function writePageRoom(property: string, room: number | undefined): boolean {
-  const page = document.documentElement;
-  const before = page.style.getPropertyValue(property);
-  if (before === (room === undefined ? "" : `${String(room)}px`)) {
-    return false;
-  }
-  writeRoom(page, property, room);
-  return true;
-}
-
 /** The toasts' own place follows these properties at once, with no resize or transition to tell of it. */
 function writeToastRoom(property: string, room: number | undefined): void {
-  const isWritten = FOOT_ROOMS.includes(property)
-    ? writeFootRoom(property, room)
-    : writePageRoom(property, room);
-  if (!isWritten) {
+  if (toastRooms.get(property) === room) {
     return;
+  }
+  if (room === undefined) {
+    toastRooms.delete(property);
+  } else {
+    toastRooms.set(property, room);
+  }
+  for (const element of roomReaders) {
+    writeRoom(element, property, room);
   }
   for (const measure of toastPlaces) {
     measure();
@@ -169,7 +144,7 @@ function watchRoomBelow(
 }
 
 export function dockedBarRoom(): number {
-  return Math.max(0, footRooms.get(DOCKED_BAR_TOAST_ROOM) ?? 0);
+  return Math.max(0, toastRooms.get(DOCKED_BAR_TOAST_ROOM) ?? 0);
 }
 
 /** Keeps whole pixels, as a bar at the end of a page rests on the room it makes there and would settle between two pixels with it. */
