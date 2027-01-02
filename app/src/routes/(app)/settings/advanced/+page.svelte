@@ -9,7 +9,6 @@
   import { CrashTests } from "#lib/crash-tests/crash-tests.ts";
   import CrashTestList from "#lib/crash-tests/CrashTestList.svelte";
   import { commands } from "#lib/ipc/bindings.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import TapOpenTabChoice from "#lib/navigation/TapOpenTabChoice.svelte";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
@@ -59,7 +58,7 @@
   const android = androidListLook();
   const isIos = currentPlatform() === "ios";
   const isLinux = currentPlatform() === "linux";
-  const androidPhone = new AndroidPhone();
+  const isAndroid = currentPlatform() === "android";
   const isCheckingFolders = $derived(
     scheduledRescans.isOnFor(data.appInfo.platform),
   );
@@ -154,7 +153,7 @@
         },
       ]}
     />
-    {#if androidPhone.isOn}
+    {#if isAndroid}
       <section
         data-settings-group
         aria-labelledby={navigationHeadingId}
