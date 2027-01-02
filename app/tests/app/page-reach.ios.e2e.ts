@@ -19,6 +19,7 @@ import { waitForTheKeyboard } from "./ios-keyboard.ts";
 import { FINGERS_MOVE_MS, moveTwoFingers } from "./ios-pinch.ts";
 import { screenshotOnSimulator } from "./ios-screenshot.ts";
 import { skipReaderGuides, tapReaderControl } from "./ios-reader.ts";
+import { keepTaps } from "./last-taps.ts";
 import { picturesOfAHold } from "./pictures-of-a-hold.ts";
 import { brightnessAt, isFootOfScreenDark } from "./status-bar.ts";
 import { type Session, xpath } from "./webdriver.ts";
@@ -227,6 +228,7 @@ return pageLeft + width > clientWidth - 1 && pageTop + height > clientHeight - 1
     async () => {
       await appSession().relaunchApp(relaunchOnSimulator);
       await openTheBook();
+      await keepTaps(appSession());
       await tapReaderControl(
         appSession(),
         MORE,
