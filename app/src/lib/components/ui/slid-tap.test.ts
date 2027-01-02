@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { dropSlidTaps } from "./slid-tap.ts";
+import { dropSlidTaps, TAP_COMES_WITHIN_MS } from "./slid-tap.ts";
 
 const BODY = `
   <button id="behind">Behind</button>
@@ -10,6 +10,7 @@ const BODY = `
     <button id="second">Second</button>
     <label id="label" for="box">Third</label>
     <input id="box" type="checkbox" />
+    <input id="field" />
   </div>
 `;
 
@@ -32,11 +33,23 @@ function surface(): HTMLElement {
   return found;
 }
 
+function letGo(pointerId = 1): void {
+  document.body.dispatchEvent(
+    new PointerEvent("pointerup", {
+      bubbles: true,
+      isPrimary: true,
+      pointerId,
+      pointerType: "touch",
+    }),
+  );
+}
+
 function press(id: string, pointerType = "touch"): void {
   part(id).dispatchEvent(
     new PointerEvent("pointerdown", {
       bubbles: true,
       isPrimary: true,
+      pointerId: 1,
       pointerType,
     }),
   );
@@ -46,7 +59,9 @@ function move(by = 40): void {
   surface().style.top = `${String(100 - by)}px`;
 }
 
+/** WebKit says a finger's click came from a mouse, and only its press from a finger. */
 function lift(id: string, pointerType = "touch"): void {
+  letGo();
   part(id).dispatchEvent(
     new PointerEvent("click", {
       bubbles: true,
@@ -84,6 +99,85 @@ test.each(["dialog", "alertdialog", "menu", "listbox"])(
     expect(chosen).toEqual([]);
   },
 );
+
+test("drops a finger's tap that WebKit puts down to a mouse", () => {
+  press("first");
+  move();
+  lift("second", "mouse");
+
+  expect(chosen).toEqual([]);
+});
+
+test("takes a tap on a control drawn again under the finger while the sheet moves", () => {
+  press("first");
+  const again = part("first").cloneNode(true);
+  again.addEventListener("click", () => {
+    chosen.push("drawn again");
+  });
+  part("first").replaceWith(again);
+  move(4);
+  lift("first");
+
+  expect(chosen).toEqual(["drawn again"]);
+});
+
+test("forgets a touch that made no tap, so a later one without a press of its own counts", async () => {
+  press("first");
+  letGo();
+  move();
+  await new Promise((resolve) => setTimeout(resolve, TAP_COMES_WITHIN_MS + 50));
+  part("second").dispatchEvent(
+    new PointerEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+  );
+
+  expect(chosen).toEqual(["second"]);
+});
+
+test("starts no wait for a tap on the lift of another pointer", async () => {
+  press("first");
+  letGo();
+  move();
+  await new Promise((resolve) => setTimeout(resolve, TAP_COMES_WITHIN_MS + 50));
+  letGo(2);
+  part("second").dispatchEvent(
+    new PointerEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+  );
+
+  expect(chosen).toEqual(["second"]);
+});
+
+test("lets a sheet that waits for the tap hear it, already refused", () => {
+  const heard: boolean[] = [];
+  const hear = (event: Event): void => {
+    heard.push(event.defaultPrevented);
+  };
+  press("behind");
+  document.addEventListener("click", hear, { capture: true, once: true });
+  move();
+  lift("second");
+  part("second").click();
+
+  expect(heard).toEqual([true]);
+  expect(chosen).toEqual(["second"]);
+});
+
+test("still drops a tap after code pressed something as the finger lifted", () => {
+  press("first");
+  move();
+  part("behind").click();
+  lift("second");
+
+  expect(chosen).toEqual(["behind"]);
+});
+
+test("drops a tap however long the finger rested", async () => {
+  press("first");
+  await new Promise((resolve) => setTimeout(resolve, TAP_COMES_WITHIN_MS + 50));
+  move();
+  lift("second");
+
+  expect(chosen).toEqual([]);
+});
 
 test("drops a tap that began on words and ended on a control the sheet brought", () => {
   press("heading");
@@ -147,13 +241,26 @@ test("leaves a tap between two controls alone while the sheet is still", () => {
   expect(chosen).toEqual(["second"]);
 });
 
-test("leaves a mouse alone", () => {
-  press("first", "mouse");
+test.each(["mouse", "pen"])("leaves a %s alone", (pointerType) => {
+  press("first", pointerType);
   move();
-  lift("second", "mouse");
+  lift("second", pointerType);
 
   expect(chosen).toEqual(["second"]);
 });
+
+test.each(["mouse", "pen"])(
+  "takes a click of a %s right after a finger that made no tap",
+  (pointerType) => {
+    press("first");
+    letGo();
+    move();
+    press("second", pointerType);
+    lift("second", pointerType);
+
+    expect(chosen).toEqual(["second"]);
+  },
+);
 
 test("takes a key's press after a touch that made no tap", () => {
   press("first");
@@ -181,3 +288,24 @@ test("leaves the page itself alone", () => {
 
   expect(chosen).toEqual(["behind"]);
 });
+
+test.each([
+  { began: "first", movedBy: 40, isRefused: true },
+  { began: "field", movedBy: 40, isRefused: false },
+  { began: "first", movedBy: 0, isRefused: false },
+])(
+  "refuses a field its focus: $isRefused, for a tap begun on $began and a sheet moved by $movedBy",
+  ({ began, movedBy, isRefused }) => {
+    press(began);
+    move(movedBy);
+    letGo();
+    const made = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+      detail: 1,
+    });
+    part("field").dispatchEvent(made);
+
+    expect(made.defaultPrevented).toBe(isRefused);
+  },
+);
