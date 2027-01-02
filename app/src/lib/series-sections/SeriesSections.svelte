@@ -26,6 +26,8 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import type { ListState } from "#lib/paging/paged-list.svelte.ts";
   import BookSearchBar from "#lib/series/BookSearchBar.svelte";
+  import { countsByKind } from "#lib/series/books-by-kind.ts";
+  import { countLineOf } from "#lib/series/books-heading.ts";
   import BooksTools from "#lib/series/BooksTools.svelte";
   import { SeriesView } from "#lib/series/series-view.svelte.ts";
   import type { CoverBookCommands } from "#lib/series/picked-books.svelte.ts";
@@ -40,7 +42,7 @@
     sectionView,
     shownSection,
   } from "./section-listing";
-  import type { ChapterVolumes } from "./chapter-volumes";
+  import { type ChapterVolumes, foldsChapterVolumes } from "./chapter-volumes";
   import { holdScrollPlace } from "./scroll-place";
   import {
     numberedSections,
@@ -106,6 +108,7 @@
     width: width.current,
     isTablet: isTablet.current,
     isIpad: isIpad(),
+    holdsChapterVolumes: chapterVolumes.counts.length > 0,
   });
   const tabsLook = $derived(
     sectionTabsLook(screen.platform, screen.width, screen.isTablet),
@@ -127,7 +130,11 @@
     if (screen.isIpad) {
       return sectionsInFolder(headed);
     }
-    return hasHeading || countsOverCovers ? numberedSections(headed) : sections;
+    return hasHeading ||
+      countsOverCovers ||
+      countsByKind(screen.platform, screen.width)
+      ? numberedSections(headed)
+      : sections;
   });
   const tabs = $derived(sectionTabs(countedSections, screen));
   const section = $derived(shownSection(listing, kinds));
@@ -235,6 +242,11 @@
       ? sectionNote(section, notedSeries, usesStandIns, false)
       : undefined,
   );
+  const headingByKind = $derived(
+    hasToolsBeside && headedSection !== undefined
+      ? sectionHeading(headedSection.section, headed)
+      : undefined,
+  );
   const booksControls = $derived.by<BooksControls>(() => {
     if (hasHeading) {
       return {
@@ -251,6 +263,7 @@
         onClearSearch: () => {
           void tools?.closeSearch();
         },
+        heading: headingByKind,
       };
     }
     return {
@@ -296,7 +309,7 @@
     onNotConnected,
     onPickedCount,
     children: booksWithControls,
-    phone: phoneOf(screen.platform, screen.width),
+    foldsVolumes: foldsChapterVolumes(screen.platform, screen.width),
     emptyLook: hasHeading
       ? ("android" as const)
       : phoneOf(screen.platform, screen.width),
@@ -512,6 +525,17 @@
       </div>
     {:else if countedSection !== undefined}
       {@render countLine(countedSection)}
+    {:else if view === "covers" && headingByKind !== undefined}
+      <BooksTools
+        bind:this={tools}
+        direction={choices.direction}
+        search={choices.search}
+        onSearch={choices.onSearch}
+        onChoose={onListing}
+        bind:isFinding={pageView.isFindingBooks}
+      >
+        <p class="text-small text-muted">{countLineOf(headingByKind)}</p>
+      </BooksTools>
     {:else if view === "covers"}
       <SectionListingChoices {...choices} />
     {/if}

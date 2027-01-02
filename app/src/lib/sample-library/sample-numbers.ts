@@ -1,7 +1,9 @@
 import type {
   BookKind,
   BookSection,
+  ChapterVolume,
   NumberRange,
+  SeriesBook,
   SeriesSection,
   VolumesRead,
 } from "#lib/ipc/bindings.ts";
@@ -248,5 +250,32 @@ export function lastVolume(books: readonly SampleNumbering[]): number | null {
   return volumesHeld(books).reduce<number | null>(
     (last, range) => (last === null ? range.last : Math.max(last, range.last)),
     null,
+  );
+}
+
+export function chapterVolumesOf(
+  books: readonly Pick<SeriesBook, "kind" | "volume" | "reading">[],
+): ChapterVolume[] {
+  const counted = new Map<number, ChapterVolume>();
+  for (const { kind, volume, reading } of books) {
+    if (kind !== "chapter" || volume === null) {
+      continue;
+    }
+    const before = counted.get(volume) ?? {
+      volume,
+      bookCount: 0,
+      readCount: 0,
+      startedCount: 0,
+    };
+    counted.set(volume, {
+      volume,
+      bookCount: before.bookCount + 1,
+      readCount: before.readCount + Number(reading.state === "read"),
+      startedCount:
+        before.startedCount + Number(reading.state !== "notStarted"),
+    });
+  }
+  return [...counted.values()].toSorted(
+    (earlier, later) => earlier.volume - later.volume,
   );
 }

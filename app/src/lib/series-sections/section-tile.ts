@@ -100,6 +100,7 @@ const ANDROID_TILE: SectionTileLook = {
 const LINUX_TILE: SectionTileLook = {
   ...SHADCN_TILE,
   pickedCover: LINUX_PICKED_COVER.ring,
+  meta: "line-clamp-2 text-caption text-muted",
   markOn: LINUX_PICKED_COVER.mark,
 };
 

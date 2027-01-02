@@ -52,7 +52,7 @@
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
 
   import AboutCover from "./AboutCover.svelte";
-  import { booksByKind } from "./books-by-kind.ts";
+  import { booksByKind, countsByKind } from "./books-by-kind.ts";
   import ComingSoonControl from "./ComingSoonControl.svelte";
   import SeriesActions from "./SeriesActions.svelte";
   import { SERIES_CONTROL } from "./series-control.ts";
@@ -196,7 +196,7 @@
         ],
   );
   const books = $derived(
-    platform === "android"
+    countsByKind(platform, width.current)
       ? booksByKind(overview)
       : m.library_series_books({ count: overview.bookCount }),
   );

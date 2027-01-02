@@ -130,7 +130,7 @@
     platform: Platform;
     usesStandIns: boolean;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
-    controls?: BooksControls;
+    controls?: BooksControls | undefined;
     hasShownChoices?: boolean;
     orderedBy?: SortDirection | undefined;
     view?: SeriesView;
@@ -145,7 +145,7 @@
     | { readonly kind: "pickedAll"; readonly count: number };
 
   const shownHeading = $derived(
-    (controls.kind === "own" ? controls.heading : undefined) ?? seriesHeading,
+    (controls.kind === "above" ? undefined : controls.heading) ?? seriesHeading,
   );
   const selection = new Selection<BookId>();
   const width = new WindowWidth();
@@ -664,7 +664,8 @@
       {searchPlace}
       bind:isSearching={view.isFindingBooks}
       head={headsListingChoices ? listingHead : undefined}
-      line={isWide ? shownHeading.title : ""}
+      line={isWide ? (controls.countLine ?? shownHeading.title) : ""}
+      findLabel={controls.findLabel}
       {hasShownChoices}
     />
     {#if controls.note !== undefined}

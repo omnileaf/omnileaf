@@ -29,7 +29,7 @@
     BreadcrumbPage,
     BreadcrumbSeparator,
   } from "#lib/components/ui/breadcrumb/index.ts";
-  import { coverUrl } from "#lib/library/cover-url.ts";
+  import { coverUrl, pictureOf } from "#lib/library/cover-url.ts";
   import {
     listenForLibraryChanges,
     listenForReadingSaved,
@@ -62,6 +62,7 @@
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
+  import { booksByKind, countsByKind } from "#lib/series/books-by-kind.ts";
   import RelatedSeries from "#lib/series/RelatedSeries.svelte";
   import SeriesNotFound from "#lib/series/SeriesNotFound.svelte";
   import SeriesSkeleton from "#lib/series/SeriesSkeleton.svelte";
@@ -237,6 +238,7 @@
       width: width.current,
       isTablet: isTablet.current,
       isIpad: isIpad(),
+      holdsChapterVolumes: (found?.chapterVolumes.length ?? 0) > 0,
     }),
   );
   const foundId = $derived(found?.overview.id);
@@ -280,12 +282,6 @@
       ? shownCovers.latestOf(seriesCoverOwner(data.id))
       : undefined,
   );
-
-  function pictureOf(shownCover: ShownCover): string | undefined {
-    return shownCover.kind === "picture"
-      ? coverUrl(shownCover.path)
-      : undefined;
-  }
 
   const listedBooks = listedSeriesBooks(
     () => foundId,
@@ -713,7 +709,7 @@
     />
   {/if}
   {const counted = $derived(
-    data.appInfo.platform === "android"
+    countsByKind(data.appInfo.platform, width.current)
       ? countedByVolumes(overview)
       : { progress: overview, words: SERIES_CONTINUE_WORDS },
   )}
@@ -899,7 +895,13 @@
                             chapterCounts(found.overview),
                             listing.direction,
                           )
-                        : seriesBooksHeading(found.overview)}
+                        : hasToolbar &&
+                            countsByKind(data.appInfo.platform, width.current)
+                          ? {
+                              ...seriesBooksHeading(found.overview),
+                              title: booksByKind(found.overview),
+                            }
+                          : seriesBooksHeading(found.overview)}
                       listing={listed}
                       onListing={choose}
                       orderedBy={listedBooks.shownDirection}

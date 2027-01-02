@@ -105,6 +105,7 @@
     isSearching = $bindable(false),
     head,
     line = "",
+    findLabel,
     hasShownChoices = true,
   }: {
     phone: PhonePlatform | undefined;
@@ -118,6 +119,7 @@
     head?: Snippet | undefined;
     /** What the list holds, where the row has room for it in place of the choices. */
     line?: string;
+    findLabel?: string | undefined;
     hasShownChoices?: boolean;
   } = $props();
 
@@ -360,6 +362,7 @@
     {search}
     {onSearch}
     bind:isFinding={isSearching}
+    {findLabel}
   >
     {#if hasShownChoices}
       {@render shownToggles()}

@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { Platform } from "#lib/ipc/bindings.ts";
 
-import { type Shortcut, shortcut } from "./shortcut";
+import { type Shortcut, shortcut, shortcutIfUnused } from "./shortcut";
 
 const detachments: (() => void)[] = [];
 const placed: Element[] = [];
@@ -276,4 +276,78 @@ test("stops listening once detached", () => {
   press({ key: "Escape" });
 
   expect(times()).toBe(0);
+});
+
+describe("a shortcut that waits for everything else on the page", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function listenIfUnused(): { times: () => number; stop: () => void } {
+    vi.useFakeTimers();
+    let times = 0;
+    const stop = shortcutIfUnused({
+      key: "Escape",
+      shift: false,
+      run: () => {
+        times += 1;
+      },
+    })(window);
+    detachments.push(stop);
+    return { times: () => times, stop };
+  }
+
+  test("runs once nothing has used the key", () => {
+    const { times } = listenIfUnused();
+
+    press({ key: "Escape" });
+    vi.runAllTimers();
+
+    expect(times()).toBe(1);
+  });
+
+  test("leaves the key to a listener added after it", () => {
+    const { times } = listenIfUnused();
+    const later = listen({ key: "Escape" });
+
+    press({ key: "Escape" });
+    vi.runAllTimers();
+
+    expect(later()).toBe(1);
+    expect(times()).toBe(0);
+  });
+
+  test.each(["input", "textarea", "select"] as const)(
+    "leaves the key to a focused %s",
+    (tag) => {
+      const { times } = listenIfUnused();
+
+      press({ key: "Escape" }, place(tag));
+      vi.runAllTimers();
+
+      expect(times()).toBe(0);
+    },
+  );
+
+  test.each([{ ctrlKey: true }, { altKey: true }, { shiftKey: true }])(
+    "stays quiet with %o held",
+    (held) => {
+      const { times } = listenIfUnused();
+
+      press({ key: "Escape", ...held });
+      vi.runAllTimers();
+
+      expect(times()).toBe(0);
+    },
+  );
+
+  test("forgets a key pressed just before it stops listening", () => {
+    const { times, stop } = listenIfUnused();
+
+    press({ key: "Escape" });
+    stop();
+    vi.runAllTimers();
+
+    expect(times()).toBe(0);
+  });
 });

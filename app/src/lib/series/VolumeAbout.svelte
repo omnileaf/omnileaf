@@ -20,8 +20,9 @@
   } from "./series-about-layout.ts";
   import SeriesFolderLine from "./SeriesFolderLine.svelte";
 
+  const SLOT = "\u0000";
   const SERIES_LINK =
-    "rounded-link underline underline-offset-3 text-native-on-button-plain android:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent touch:touch-target-around";
+    "rounded-link underline underline-offset-3 text-native-on-button-plain android:no-underline linux:text-foreground linux:decoration-foreground/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent touch:touch-target-around";
 
   let {
     title,
@@ -30,6 +31,7 @@
     cover,
     coverUrl,
     underHead,
+    actions,
   }: {
     title: string;
     series: SeriesOverview;
@@ -37,9 +39,14 @@
     cover: ShownCover;
     coverUrl: CoverUrl;
     underHead?: Snippet | undefined;
+    actions?: Snippet | undefined;
   } = $props();
 
   const platform = currentPlatform();
+  const [beforeSeries = "", afterSeries = ""] =
+    platform === "linux"
+      ? m.series_volume_in({ series: SLOT }).split(SLOT)
+      : [];
 
   const chapters = $derived(
     m.series_chapter_count({ count: volume.bookCount }),
@@ -58,7 +65,7 @@
         return undefined;
       }
       const volumeFolder = volume.folder === null ? [] : [volume.folder];
-      if (platform === "android") {
+      if (platform === "android" || platform === "linux") {
         return [series.folder, ...series.folderPath, ...volumeFolder];
       }
       return volume.folder === null
@@ -79,12 +86,12 @@
     <div class={ABOUT_LINES}>
       <h1 tabindex="-1" class={ABOUT_TITLE}>{title}</h1>
       <p class={ABOUT_META}>
-        <a
+        {beforeSeries}<a
           href={resolve("/(app)/series/[id]", { id: series.id })}
           class={SERIES_LINK}
         >
           {series.title}
-        </a>
+        </a>{afterSeries}
       </p>
       <p class={ABOUT_META}>{counts}</p>
       {#if folderLine !== undefined}
@@ -107,4 +114,5 @@
       {@render underHead()}
     </div>
   {/if}
+  {@render actions?.()}
 </section>

@@ -93,6 +93,30 @@ function isShortcutPressed(shortcut: Shortcut, event: KeyboardEvent): boolean {
   );
 }
 
+/** Runs a shortcut only when nothing else on the page has used the key, in whichever order the listeners were added. */
+export function shortcutIfUnused(
+  declared: Shortcut,
+): (target: Window) => () => void {
+  return (target) => {
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+    const stop = on(target, "keydown", (event) => {
+      if (event.defaultPrevented || !isShortcutPressed(declared, event)) {
+        return;
+      }
+      clearTimeout(waiting);
+      waiting = setTimeout(() => {
+        if (!event.defaultPrevented) {
+          declared.run(event);
+        }
+      });
+    });
+    return () => {
+      clearTimeout(waiting);
+      stop();
+    };
+  };
+}
+
 export function shortcut(
   ...shortcuts: readonly Shortcut[]
 ): (target: Window) => () => void {

@@ -10,8 +10,9 @@
   import { ABOUT_META } from "./series-about-layout.ts";
 
   const isTablet = new MediaQuery(ANDROID_TABLET_QUERY);
+  const platform = currentPlatform();
   const wrapsNames = $derived(
-    currentPlatform() === "android" && isTablet.current,
+    platform === "linux" || (platform === "android" && isTablet.current),
   );
   const NO_BREAK_SPACE = "\u00a0";
   const SEPARATOR_KEPT_AT_THE_EDGE = PLACE_SEPARATOR.replaceAll(
@@ -30,7 +31,13 @@
   );
 </script>
 
-<p class={["flex items-center gap-icon-gap max-inline-full", ABOUT_META]}>
+<p
+  class={[
+    "flex items-center gap-icon-gap max-inline-full",
+    above !== "" && "linux:items-start",
+    ABOUT_META,
+  ]}
+>
   <Folder
     role="img"
     aria-label={m.series_folder()}

@@ -2508,6 +2508,7 @@
   "series_no_chapter_match": "No chapter matches “{search}”.",
   "series_no_special_match": "No special matches “{search}”.",
   "series_find_book": "Find a book",
+  "series_find_chapter": "Find a chapter",
   "series_sort": "Sort: {order}",
   "series_show_choice": "Show: {shown}",
   "series_order_first_first": "In order",
@@ -2723,6 +2724,8 @@
   "series_cover": "Cover of {title}",
   "series_cover_stand_in": "Cover of {title}, a stand-in",
   "series_volume_about": "About this volume",
+  "series_volume_in": "In {series}",
+  "series_count_line": "{count} · {line}",
   "series_volume_counts": "Volume · {chapters}",
   "series_volume_counts_pages": "Volume · {chapters} · {pages}",
   "series_page_count": [
