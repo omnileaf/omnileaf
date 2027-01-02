@@ -14,7 +14,10 @@ import {
   relaunchOnSimulator,
   stopOnSimulator,
 } from "./ios-app-data.ts";
-import { tapWithFinger } from "./ios-finger-tap.ts";
+import { scrollToAndTapWithFinger, tapWithFinger } from "./ios-finger-tap.ts";
+import { waitForTheKeyboard } from "./ios-keyboard.ts";
+import { moveTwoFingers } from "./ios-pinch.ts";
+import { skipReaderGuides, tapReaderControl } from "./ios-reader.ts";
 import { type Session, xpath } from "./webdriver.ts";
 
 const SCAN_TIMEOUT_MS = 60_000;
@@ -33,6 +36,12 @@ interface Drag {
 
 const UP: Drag = { fromX: 200, fromY: 700, toX: 200, toY: 250 };
 const UP_AND_LEFT: Drag = { fromX: 330, fromY: 650, toX: 90, toY: 250 };
+const UP_OVER_THE_KEYBOARD: Drag = {
+  fromX: 200,
+  fromY: 170,
+  toX: 200,
+  toY: 60,
+};
 const DOWN_AND_RIGHT: Drag = { fromX: 90, fromY: 250, toX: 330, toY: 650 };
 
 /** Waits until the page lies still where a drag left it, as it glides on after the finger. */
@@ -74,6 +83,11 @@ async function dragUntil(
 
 describe("a page pinched in the reader", () => {
   const SERIES = "Pinched Series";
+  const IS_PINCHED = "return visualViewport.scale > 1.5;";
+  const ABOVE_THE_SHEET = { x: 200, y: 150 };
+  const MORE = `[...document.querySelectorAll("button")].find((one) => one.ariaLabel?.startsWith("More for "))`;
+  const JUMP_TO_PAGE = `[...document.querySelectorAll("button, [role=menuitem]")].find((one) => one.textContent.trim() === "Jump to page")`;
+  const PAGE_NUMBER = `document.querySelector("[role=dialog] input")`;
   const appSession = useAppSession(relaunchIntoTheLibrary);
 
   async function removeTheSeries(): Promise<void> {
@@ -87,29 +101,34 @@ describe("a page pinched in the reader", () => {
     await removeTheSeries();
     await copyNewBookInto(await onMyIphoneOmnileaf(), SERIES);
     await appSession().relaunchApp(relaunchOnSimulator);
+    await skipReaderGuides(appSession());
   });
 
   afterAll(removeTheSeries);
+
+  async function openTheBook(): Promise<void> {
+    await openLibraryPage(appSession());
+    await (
+      await appSession().waitFor(
+        xpath(`//main//*[normalize-space()='${SERIES}']`),
+        SCAN_TIMEOUT_MS,
+      )
+    ).click();
+    await (
+      await appSession().waitFor(xpath("//ul[@aria-label='Books']//a"))
+    ).click();
+    await appSession().waitFor(xpath("//button[@aria-label='Next page']"));
+  }
 
   test(
     "can be moved to its far corner and back to the near one",
     { timeout: TEST_TIMEOUT_MS },
     async () => {
-      await openLibraryPage(appSession());
-      await (
-        await appSession().waitFor(
-          xpath(`//main//*[normalize-space()='${SERIES}']`),
-          SCAN_TIMEOUT_MS,
-        )
-      ).click();
-      await (
-        await appSession().waitFor(xpath("//ul[@aria-label='Books']//a"))
-      ).click();
-      await appSession().waitFor(xpath("//button[@aria-label='Next page']"));
+      await openTheBook();
 
       await appSession().runMobileCommand("pinch", { scale: 3, velocity: 2 });
       await appSession().waitUntil(
-        "return visualViewport.scale > 1.5;",
+        IS_PINCHED,
         "the page pinched to more than its size",
         SETTLE_TIMEOUT_MS,
       );
@@ -130,6 +149,55 @@ return pageLeft + width > clientWidth - 1 && pageTop + height > clientHeight - 1
       expect({ atTheFarCorner, atTheNearCorner }).toEqual({
         atTheFarCorner: true,
         atTheNearCorner: true,
+      });
+    },
+  );
+
+  test(
+    "can be moved to the field being typed in, over the keyboard",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await appSession().relaunchApp(relaunchOnSimulator);
+      await openTheBook();
+      await tapReaderControl(
+        appSession(),
+        MORE,
+        xpath("//*[normalize-space()='Jump to page']"),
+        "More",
+      );
+      await scrollToAndTapWithFinger(
+        appSession(),
+        JUMP_TO_PAGE,
+        "Jump to page",
+      );
+      await tapWithFinger(appSession(), PAGE_NUMBER, "the page number");
+      await waitForTheKeyboard(appSession());
+
+      await moveTwoFingers(appSession(), ABOVE_THE_SHEET, {
+        apartAtFirst: 100,
+        apartAtLast: 200,
+      });
+      await appSession().waitUntil(
+        IS_PINCHED,
+        "the page pinched to more than its size",
+        SETTLE_TIMEOUT_MS,
+      );
+
+      const isInSight = await dragUntil(
+        appSession(),
+        UP_OVER_THE_KEYBOARD,
+        `const { top, bottom } = ${PAGE_NUMBER}.getBoundingClientRect();
+const { offsetTop, height } = visualViewport;
+return top > offsetTop - 1 && bottom < offsetTop + height + 1;`,
+      );
+      const isTyping = await appSession().run(
+        `const { height, scale } = visualViewport;
+return document.activeElement === ${PAGE_NUMBER} && height * scale < screen.height - 200;`,
+      );
+
+      expect({ isInSight, isTyping }).toEqual({
+        isInSight: true,
+        isTyping: true,
       });
     },
   );

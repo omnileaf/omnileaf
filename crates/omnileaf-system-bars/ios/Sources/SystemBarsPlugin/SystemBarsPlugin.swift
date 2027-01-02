@@ -147,11 +147,22 @@ private func keepPageInPlace(_ scrollView: UIScrollView) -> [NSKeyValueObservati
 /// A scroll view rounds its offset to the screen's own pixels, so less than this is no move to put back.
 private let leastMove = 0.5
 
+/// A pinch may settle a hair off the page's own size, where the page still lifts its fields over the keyboard itself.
+private let leastZoom = 1.01
+
+/// A page zoomed in lifts no field over the keyboard itself, so it may also be moved by the height of the keyboard, which WebKit counts in the scroll view's adjusted inset.
+@MainActor
+private func roomOverKeyboard(_ scrollView: UIScrollView) -> CGFloat {
+  scrollView.zoomScale > scrollView.minimumZoomScale * leastZoom
+    ? scrollView.adjustedContentInset.bottom : 0
+}
+
 @MainActor
 private func putBackInPlace(_ scrollView: UIScrollView) {
   let room = CGSize(
     width: max(0, scrollView.contentSize.width - scrollView.bounds.width),
-    height: max(0, scrollView.contentSize.height - scrollView.bounds.height))
+    height: max(0, scrollView.contentSize.height - scrollView.bounds.height)
+      + roomOverKeyboard(scrollView))
   let offset = scrollView.contentOffset
   let inPlace = CGPoint(
     x: min(max(0, offset.x), room.width), y: min(max(0, offset.y), room.height))
