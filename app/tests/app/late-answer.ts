@@ -7,8 +7,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { ANDROID_TEST_APP_ID, adbShell } from "./android-settings.ts";
-import { delay, pollUntil } from "./webdriver.ts";
+import {
+  ANDROID_TEST_APP_ID,
+  ANDROID_TEST_MAIN_COMPONENT,
+  adbShell,
+} from "./android-settings.ts";
+import { bringAppBack } from "./app-in-background.ts";
+import { followRestartedApp } from "./restarted-app.ts";
+import { delay, NotReadyError, pollUntil, type Session } from "./webdriver.ts";
 
 const ANSWER_HOLDER = fileURLToPath(
   new URL("AnswerHolder.java", import.meta.url),
@@ -16,6 +22,8 @@ const ANSWER_HOLDER = fileURLToPath(
 const ADB_TIMEOUT_MS = 30_000;
 const PRINTS_WITHIN_MS = 10_000;
 const LEAVES_WITHIN_MS = 2_000;
+const ANSWERS_WITHIN_MS = 5_000;
+const WRITTEN_BY_THE_MAIN_THREAD = "View Hierarchy:";
 const BREAKPOINT_SET = "Set breakpoint";
 const BREAKPOINT_HIT = "Breakpoint hit";
 
@@ -145,17 +153,85 @@ export async function holdAnswer(
   await Promise.all([ask(), releaseLate(debug, method, lateByMs)]);
 }
 
-/** A breakpoint holds Android's main thread as it starts to answer, which is what a long first frame does to a call that has already reached it. */
-export async function withLateAnswer(
+export interface HeldApp {
+  answers(): Promise<boolean>;
+  startAfresh(): Promise<void>;
+}
+
+/** Android's own debugging agent can keep a thread it has stopped after the debugger has left, and every later test would wait for it. */
+async function freeApp(app: HeldApp): Promise<void> {
+  try {
+    if (!(await app.answers())) {
+      await app.startAfresh();
+    }
+  } catch (error) {
+    console.error("could not start the held app afresh:", error);
+  }
+}
+
+export async function holdAnswerAndLetGo(
+  debug: AnswerDebugger,
+  app: HeldApp,
   method: string,
   lateByMs: number,
   ask: () => Promise<unknown>,
+): Promise<void> {
+  try {
+    await holdAnswer(debug, method, lateByMs, ask);
+  } catch (error) {
+    await debug.quit();
+    await freeApp(app);
+    throw error;
+  }
+}
+
+/** Android has the app's main thread write this list, and gives up on a thread that is held. */
+async function mainThreadAnswers(): Promise<true | undefined> {
+  const listed = await adbShell(
+    "dumpsys",
+    "activity",
+    ANDROID_TEST_MAIN_COMPONENT,
+  );
+  return listed.includes(WRITTEN_BY_THE_MAIN_THREAD) ? true : undefined;
+}
+
+export function testAppOf(session: Session): HeldApp {
+  return {
+    answers: async () => {
+      try {
+        return await pollUntil(
+          mainThreadAnswers,
+          ANSWERS_WITHIN_MS,
+          "the app's main thread",
+        );
+      } catch (error) {
+        if (error instanceof NotReadyError) {
+          return false;
+        }
+        throw error;
+      }
+    },
+    startAfresh: async () => {
+      await adbShell("am", "force-stop", ANDROID_TEST_APP_ID);
+      await bringAppBack(session);
+      await followRestartedApp(session);
+    },
+  };
+}
+
+/** A breakpoint holds Android's main thread as it starts to answer, which is what a long first frame does to a call that has already reached it. */
+export async function reloadWithLateAnswer(
+  session: Session,
+  method: string,
+  lateByMs: number,
 ): Promise<void> {
   const app = await adbShell("pidof", ANDROID_TEST_APP_ID);
   const port = await adb("forward", "tcp:0", `jdwp:${app}`);
   const debug = startDebugger(port, method);
   try {
-    await holdAnswer(debug, method, lateByMs, ask);
+    await holdAnswerAndLetGo(debug, testAppOf(session), method, lateByMs, () =>
+      session.reload(),
+    );
   } finally {
     await debug.quit();
     await adb("forward", "--remove", `tcp:${port}`);

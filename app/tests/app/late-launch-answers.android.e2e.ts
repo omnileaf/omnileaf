@@ -9,7 +9,7 @@ import {
   settingsRow,
   shownPage,
 } from "./app-session.ts";
-import { withLateAnswer } from "./late-answer.ts";
+import { reloadWithLateAnswer } from "./late-answer.ts";
 import { xpath } from "./webdriver.ts";
 
 const LATE_BY_MS = 3_000;
@@ -28,7 +28,7 @@ describeOnEmulator("opening the app while Android is busy", (appSession) => {
     "app.omnileaf.NotificationsPlugin.rememberBackupWords",
     LAYOUTS_FIRST_CALL,
   ])("shows no crash screen when %s answers late", async (method) => {
-    await withLateAnswer(method, LATE_BY_MS, () => appSession().reload());
+    await reloadWithLateAnswer(appSession(), method, LATE_BY_MS);
 
     const crashScreen = await appSession().findWithin(
       CRASH_SCREEN,
@@ -48,7 +48,7 @@ describeOnEmulator("opening the app while Android is busy", (appSession) => {
     await clickRowOfPage(appSession(), settingsRow(title));
     await shownPage(appSession(), title);
 
-    await withLateAnswer(method, LATE_BY_MS, () => appSession().reload());
+    await reloadWithLateAnswer(appSession(), method, LATE_BY_MS);
 
     const crashScreen = await appSession().findWithin(
       CRASH_SCREEN,

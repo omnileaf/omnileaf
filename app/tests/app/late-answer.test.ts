@@ -1,11 +1,13 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import {
   type AnswerDebugger,
   ChildDebugger,
+  type HeldApp,
   holdAnswer,
+  holdAnswerAndLetGo,
 } from "./late-answer.ts";
 
 const METHOD = "app.example.Plugin.answer";
@@ -14,6 +16,7 @@ const SHORT_WAIT_MS = 200;
 const STAYS_OPEN = "setInterval(() => undefined, 1_000);";
 
 class FakeDebugger implements AnswerDebugger {
+  hasQuit = false;
   readonly #released = Promise.withResolvers<undefined>();
 
   constructor(private readonly stops: boolean) {}
@@ -23,6 +26,7 @@ class FakeDebugger implements AnswerDebugger {
   }
 
   quit(): Promise<void> {
+    this.hasQuit = true;
     this.#released.resolve(undefined);
     return Promise.resolve();
   }
@@ -31,6 +35,26 @@ class FakeDebugger implements AnswerDebugger {
     return text === "Breakpoint hit" && !this.stops
       ? Promise.reject(new Error(`${what} was not ready`))
       : Promise.resolve();
+  }
+}
+
+class FakeApp implements HeldApp {
+  starts = 0;
+
+  constructor(
+    private readonly isHeld: () => boolean,
+    private readonly comesBack = true,
+  ) {}
+
+  answers(): Promise<boolean> {
+    return Promise.resolve(!this.isHeld());
+  }
+
+  startAfresh(): Promise<void> {
+    this.starts += 1;
+    return this.comesBack
+      ? Promise.resolve()
+      : Promise.reject(new Error("no app came back"));
   }
 }
 
@@ -62,6 +86,44 @@ test("fails with the asker's own error", async () => {
       Promise.reject(new Error("the page is gone")),
     ),
   ).rejects.toThrow("the page is gone");
+});
+
+test("starts an app afresh that stays held once the debugger has left", async () => {
+  const debug = new FakeDebugger(false);
+  const app = new FakeApp(() => true);
+
+  await expect(
+    holdAnswerAndLetGo(debug, app, METHOD, LATE_BY_MS, () => debug.released),
+  ).rejects.toThrow(`the debugger's stop in ${METHOD} was not ready`);
+
+  expect(app.starts).toBe(1);
+});
+
+test("leaves an app alone that answers once the debugger has left", async () => {
+  const debug = new FakeDebugger(false);
+  const app = new FakeApp(() => !debug.hasQuit);
+
+  await expect(
+    holdAnswerAndLetGo(debug, app, METHOD, LATE_BY_MS, () => debug.released),
+  ).rejects.toThrow(`the debugger's stop in ${METHOD} was not ready`);
+
+  expect(app.starts).toBe(0);
+});
+
+test("still says why the answer was not held when the app can't be started afresh", async () => {
+  const said = vi.spyOn(console, "error").mockReturnValue(undefined);
+  const debug = new FakeDebugger(false);
+  const app = new FakeApp(() => true, false);
+
+  await expect(
+    holdAnswerAndLetGo(debug, app, METHOD, LATE_BY_MS, () => debug.released),
+  ).rejects.toThrow(`the debugger's stop in ${METHOD} was not ready`);
+
+  expect(said).toHaveBeenCalledWith(
+    "could not start the held app afresh:",
+    new Error("no app came back"),
+  );
+  said.mockRestore();
 });
 
 test("leaves once its input ends when the debugger listens", async () => {
