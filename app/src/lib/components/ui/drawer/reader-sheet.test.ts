@@ -118,6 +118,19 @@ class FakeViewport extends EventTarget {
     this.height = PHONE_HEIGHT - KEYBOARD;
     this.dispatchEvent(new Event("resize"));
   }
+
+  closeKeyboard(): void {
+    this.height = PHONE_HEIGHT;
+    this.dispatchEvent(new Event("resize"));
+  }
+}
+
+const FRAMES_TO_SETTLE = 3;
+
+async function framesPass(): Promise<void> {
+  for (let frame = 0; frame < FRAMES_TO_SETTLE; frame++) {
+    await new Promise(requestAnimationFrame);
+  }
 }
 
 function keyboardUnderTheSheet(): FakeViewport {
@@ -160,6 +173,56 @@ test.each([
     expect(sheet.getBoundingClientRect().bottom).toBe(PHONE_HEIGHT);
   },
 );
+
+test.each([
+  { stop: "its middle stop", presses: 0 },
+  { stop: "its top stop", presses: 1 },
+])(
+  "an iPhone's sheet at $stop tells the reader nothing of a keyboard that opens and closes",
+  async ({ presses }) => {
+    followCorePlatform("ios");
+    const viewport = keyboardUnderTheSheet();
+    const onReaderHeight = vi.fn<(height: number) => void>();
+    await render(DrawerHarness, { readerStops: true, onReaderHeight });
+    const sheet = page.getByRole("dialog").element();
+    for (let press = 0; press < presses; press++) {
+      await page.getByRole("button", { name: "Expand", exact: true }).click();
+    }
+    await roomInEachFrame(sheet);
+    await framesPass();
+    onReaderHeight.mockClear();
+
+    viewport.openKeyboard();
+    await roomInEachFrame(sheet);
+    await framesPass();
+    viewport.closeKeyboard();
+    await roomInEachFrame(sheet);
+    await framesPass();
+
+    expect(onReaderHeight).not.toHaveBeenCalled();
+  },
+);
+
+test("an iPhone's sheet left at another stop over the keyboard tells the reader once the keyboard closes", async () => {
+  followCorePlatform("ios");
+  const viewport = keyboardUnderTheSheet();
+  const onReaderHeight = vi.fn<(height: number) => void>();
+  await render(DrawerHarness, { readerStops: true, onReaderHeight });
+  const sheet = page.getByRole("dialog").element();
+  await roomInEachFrame(sheet);
+  viewport.openKeyboard();
+  await roomInEachFrame(sheet);
+  await page.getByRole("button", { name: "Expand", exact: true }).click();
+  await roomInEachFrame(sheet);
+  await framesPass();
+
+  viewport.closeKeyboard();
+  await roomInEachFrame(sheet);
+
+  await expect
+    .poll(() => Math.round(onReaderHeight.mock.lastCall?.[0] ?? 0))
+    .toBe(Math.round(sheet.getBoundingClientRect().height));
+});
 
 test("an iPhone's sheet dragged over the keyboard starts from where it stands", async () => {
   followCorePlatform("ios");

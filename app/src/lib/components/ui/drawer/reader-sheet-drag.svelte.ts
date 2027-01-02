@@ -212,17 +212,22 @@ function visibleReaderHeight(sheet: HTMLElement): number {
 /** WebKit can still read the sheet part of the way in the frame its move ends, so its place is read once more from there. */
 const MOVES_ENDING = ["transitionend", "transitioncancel"] as const;
 
+/** Reports how much of the reader a sheet covers, which a keyboard that lifts it leaves as it was, so the page under it keeps its size until the keyboard is away or the phone has turned. */
 export function reportsReaderHeight(
   sheet: HTMLElement,
   report: (height: number) => void,
 ): () => void {
   let frame: number | undefined;
   let previous: number | undefined;
+  let reportedAcross: number | undefined;
   const sample = () => {
     frame = undefined;
-    const height = visibleReaderHeight(sheet);
-    if (height !== previous) {
+    const keyboard = keyboardBehind(sheet);
+    const isOnlyLifted = keyboard > 0 && reportedAcross === window.innerWidth;
+    const height = visibleReaderHeight(sheet) - keyboard;
+    if (!isOnlyLifted && height !== previous) {
       previous = height;
+      reportedAcross = window.innerWidth;
       report(height);
     }
     if (
@@ -239,7 +244,7 @@ export function reportsReaderHeight(
 
   const resizes = new ResizeObserver(schedule);
   const changes = new MutationObserver(schedule);
-  resizes.observe(sheet);
+  resizes.observe(sheet, { box: "border-box" });
   changes.observe(sheet, {
     attributes: true,
     attributeFilter: ["class", "style", "data-state", "data-starting-style"],

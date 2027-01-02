@@ -717,6 +717,76 @@ test.describe("the row a field of Edit details stands in on an iPhone", () => {
   });
 });
 
+test.describe("the page over Reading settings on an iPhone", () => {
+  test.use({ backend: IN_THE_READER });
+
+  /** How the page is drawn in the room the sheet leaves it. */
+  function placeOf(page: Page): Promise<string> {
+    return page
+      .locator("[data-reader-preview]")
+      .evaluate((element) => getComputedStyle(element).transform);
+  }
+
+  for (const stop of ["half way up", "all the way up"]) {
+    test(`keeps its size as the keyboard opens and closes over a sheet ${stop} @native`, async ({
+      page,
+    }) => {
+      const sheet = await openReadingSettings(page);
+      if (stop === "all the way up") {
+        await sheet
+          .getByRole("button", { name: "Expand", exact: true })
+          .click();
+      }
+      await sheet.getByRole("button", { name: "Save preset" }).click();
+      await settle(sheet);
+      const before = await placeOf(page);
+      expect(before).not.toBe("none");
+      await page.locator("[data-reader-preview]").evaluate((element) => {
+        const places = new Set<string>();
+        new MutationObserver(() => {
+          places.add(element.style.transform);
+          element.dataset.places = String(places.size);
+        }).observe(element, { attributes: true, attributeFilter: ["style"] });
+      });
+
+      await sheet.getByRole("textbox", { name: "Preset name" }).click();
+      await showKeyboard(page, KEYBOARD);
+      await settle(sheet);
+      expect(await placeOf(page)).toBe(before);
+      await hideKeyboard(page);
+      await settle(sheet);
+
+      expect(await placeOf(page)).toBe(before);
+      await expect(page.locator("[data-reader-preview]")).not.toHaveAttribute(
+        "data-places",
+      );
+    });
+  }
+
+  test("fits the room over the sheet again once a phone turned with the keyboard open puts it away @native", async ({
+    page,
+  }) => {
+    const sheet = await openReadingSettings(page);
+    await sheet.getByRole("button", { name: "Save preset" }).click();
+    await sheet.getByRole("textbox", { name: "Preset name" }).click();
+    await showKeyboard(page, KEYBOARD);
+    await settle(sheet);
+
+    await page.setViewportSize({ width: 874, height: 402 });
+    await showKeyboard(page, 200);
+    await settle(sheet);
+    await hideKeyboard(page);
+    await settle(sheet);
+    const turned = await placeOf(page);
+    await page.setViewportSize(IPHONE);
+    await settle(sheet);
+    await page.setViewportSize({ width: 874, height: 402 });
+    await settle(sheet);
+
+    await expect.poll(() => placeOf(page)).toBe(turned);
+  });
+});
+
 const LARGER_TEXT_SCALE = 1.3;
 const LONG_NOTE = "The keeper counts the evening boats. ".repeat(14).trim();
 
