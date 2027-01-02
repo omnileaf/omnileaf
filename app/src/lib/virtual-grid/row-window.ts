@@ -54,19 +54,49 @@ export interface RowRange {
   readonly end: number;
 }
 
+export interface Beside {
+  readonly beside: number;
+  readonly count: number;
+}
+
+/** One of a list along with the ones right before and after it. */
+export function withThoseBeside(
+  index: number,
+  { beside, count }: Beside,
+): RowRange {
+  return {
+    start: clamp(index - beside, 0, count),
+    end: clamp(index + beside + 1, 0, count),
+  };
+}
+
+/** What a range has before and after the one shown. */
+export function outsideOf(
+  shown: RowRange,
+  { start, end }: RowRange,
+): { readonly before: RowRange; readonly after: RowRange } {
+  return {
+    before:
+      start < shown.start
+        ? { start, end: Math.min(end, shown.start) }
+        : { start: shown.start, end: shown.start },
+    after:
+      end > shown.end
+        ? { start: Math.max(start, shown.end), end }
+        : { start: shown.end, end: shown.end },
+  };
+}
+
 /** The rows to draw, in order: those shown, and the one kept with the rows beside it, in one range where they meet. */
 export function withKeptRow(
   { start, end }: RowRange,
   kept: number | undefined,
-  { beside, count }: { readonly beside: number; readonly count: number },
+  beside: Beside,
 ): readonly RowRange[] {
   if (kept === undefined) {
     return [{ start, end }];
   }
-  const around = {
-    start: clamp(kept - beside, 0, count),
-    end: clamp(kept + beside + 1, 0, count),
-  };
+  const around = withThoseBeside(kept, beside);
   if (around.end < start) {
     return [around, { start, end }];
   }

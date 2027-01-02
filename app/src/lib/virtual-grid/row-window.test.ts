@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 
-import { type GridShape, rowWindow, withKeptRow } from "./row-window";
+import {
+  type GridShape,
+  outsideOf,
+  rowWindow,
+  withKeptRow,
+  withThoseBeside,
+} from "./row-window";
 
 const ROW_STRIDE = 100;
 const TEN_ROWS_OF_THREE: GridShape = {
@@ -174,5 +180,55 @@ for (const { kept, drawn, where } of [
     expect(
       withKeptRow({ start: 40, end: 60 }, kept, { beside: 2, count: 100 }),
     ).toEqual(drawn);
+  });
+}
+
+for (const { where, row, rows } of [
+  { where: "in the middle", row: 50, rows: { start: 48, end: 53 } },
+  { where: "at the start", row: 0, rows: { start: 0, end: 3 } },
+  { where: "at the end", row: 99, rows: { start: 97, end: 100 } },
+]) {
+  test(`takes the rows beside one ${where} of the list`, () => {
+    expect(withThoseBeside(row, { beside: 2, count: 100 })).toEqual(rows);
+  });
+}
+
+for (const { where, around, before, after } of [
+  {
+    where: "before those shown",
+    around: { start: 10, end: 15 },
+    before: { start: 10, end: 15 },
+    after: { start: 60, end: 60 },
+  },
+  {
+    where: "after those shown",
+    around: { start: 70, end: 75 },
+    before: { start: 40, end: 40 },
+    after: { start: 70, end: 75 },
+  },
+  {
+    where: "across the first shown",
+    around: { start: 38, end: 43 },
+    before: { start: 38, end: 40 },
+    after: { start: 60, end: 60 },
+  },
+  {
+    where: "across the last shown",
+    around: { start: 58, end: 63 },
+    before: { start: 40, end: 40 },
+    after: { start: 60, end: 63 },
+  },
+  {
+    where: "among those shown",
+    around: { start: 48, end: 53 },
+    before: { start: 40, end: 40 },
+    after: { start: 60, end: 60 },
+  },
+]) {
+  test(`splits off the rows ${where}`, () => {
+    expect(outsideOf({ start: 40, end: 60 }, around)).toEqual({
+      before,
+      after,
+    });
   });
 }
