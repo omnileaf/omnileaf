@@ -3631,6 +3631,7 @@ dependencies = [
  "icu_provider",
  "memchr",
  "omnileaf-formats",
+ "omnileaf-imaging",
  "omnileaf-sync-proto",
  "omnileaf-testkit",
  "proptest",

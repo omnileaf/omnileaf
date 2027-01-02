@@ -625,6 +625,7 @@ test("the first launch offers no Undo for a restore the app was closed in", asyn
         },
         foldersToLink: [],
         historyLeftOut: null,
+        coversLeftOut: null,
       },
     },
   );
@@ -669,6 +670,7 @@ const RESTORED: BackupWorkOutcome = {
     safetyCopy: SAFETY_COPY,
     foldersToLink: [],
     historyLeftOut: null,
+    coversLeftOut: null,
   },
 };
 

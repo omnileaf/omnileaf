@@ -45,6 +45,9 @@ pub enum Replacing {
         folders: Vec<FolderToLink>,
         /// What the safety copy leaves out, once it is made.
         history_left_out: Option<HistoryLeftOut>,
+        /// How many series' chosen covers the safety copy left out, once it is made.
+        #[serde(default)]
+        covers_left_out: u32,
         /// The safety copies recorded before this restore, so any other is its own.
         earlier_copies: Vec<KeptBackup>,
         /// The files this install had begun writing and not recorded before this restore.
@@ -79,6 +82,7 @@ impl RestoreNote {
             replacing: Replacing::Restore {
                 folders,
                 history_left_out: None,
+                covers_left_out: 0,
                 earlier_copies: record.before_restore,
                 earlier_begun: record.unfinished,
                 older_day: None,
@@ -121,14 +125,17 @@ impl RestoreNote {
         self
     }
 
-    /// Notes the history the safety copy leaves out, known only once it is made.
+    /// Notes the history and how many chosen covers the safety copy leaves out, known only once it is made.
     #[must_use]
-    pub fn leaving_out(mut self, left_out: Option<HistoryLeftOut>) -> Self {
+    pub const fn leaving_out(mut self, history: Option<HistoryLeftOut>, covers: u32) -> Self {
         if let Replacing::Restore {
-            history_left_out, ..
+            history_left_out,
+            covers_left_out,
+            ..
         } = &mut self.replacing
         {
-            *history_left_out = left_out;
+            *history_left_out = history;
+            *covers_left_out = covers;
         }
         self
     }
@@ -270,7 +277,7 @@ mod tests {
             kept_from_ms: Some(5),
         };
         let note = RestoreNote::of_restore(data.path(), (NOTED, Some(BEFORE)), vec![folder()])
-            .leaving_out(Some(left_out));
+            .leaving_out(Some(left_out), 3);
 
         let never = RestoreNote::read(data.path());
         note.save(data.path()).unwrap();

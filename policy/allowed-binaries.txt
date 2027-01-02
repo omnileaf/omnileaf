@@ -9,5 +9,9 @@ crates/omnileaf-db/tests/fixtures/library-backup-v2-sealed.omnileaf-backup
 crates/omnileaf-db/tests/fixtures/library-backup-v2.omnileaf-backup
 crates/omnileaf-db/tests/fixtures/library-backup-v3-sealed.omnileaf-backup
 crates/omnileaf-db/tests/fixtures/library-backup-v3.omnileaf-backup
+crates/omnileaf-db/tests/fixtures/library-backup-v4-sealed.omnileaf-backup
+crates/omnileaf-db/tests/fixtures/library-backup-v4.omnileaf-backup
+crates/omnileaf-db/tests/fixtures/sample-cover-1.jpg
+crates/omnileaf-db/tests/fixtures/sample-cover-2.jpg
 app/src/lib/fonts/geist/geist-latin-ext-wght-normal.woff2
 app/src/lib/fonts/geist/geist-latin-wght-normal.woff2

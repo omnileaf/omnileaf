@@ -1,4 +1,5 @@
-use omnileaf_sync_proto::{CategoryId, ProfileId};
+use omnileaf_imaging::is_bare_cover;
+use omnileaf_sync_proto::{CategoryId, PictureName, ProfileId};
 
 use crate::{
     adult_content::StoredAdultContent,
@@ -6,7 +7,7 @@ use crate::{
     library_tabs::{StoredTab, TabPlace},
     library_view::{OnCovers, StoredLibraryView},
     store::{
-        BookmarkNote,
+        BookmarkNote, CoverPicture,
         series_edit::{EditedPerson, SeriesEdits},
     },
 };
@@ -14,7 +15,7 @@ use crate::{
 use super::{
     codes,
     header::{BackupHeader, RecordCounts},
-    kind::COUNTED,
+    kind::counted,
     limits::{
         MOST_APP_VERSION_BYTES, MOST_DEVICE_BYTES, MOST_FILE_TYPE_BYTES, MOST_HIDDEN_FILE_TYPES,
         MOST_LISTED_NAMES, MOST_NAME_BYTES, MOST_NOTE_BYTES, MOST_ROLES, MOST_SUMMARY_BYTES,
@@ -25,8 +26,8 @@ use super::{
 };
 
 use super::super::model::{
-    Bookmark, Category, CategoryMember, FolderHint, HiddenBook, NotedBookmark, Preferences,
-    Reading, SeriesEdit, Session, Tag, TagMember,
+    Bookmark, Category, CategoryMember, Cover, FolderHint, HiddenBook, NotedBookmark, Preferences,
+    Reading, SeriesEdit, Session, Tag, TagMember, is_drawn_cover,
 };
 
 const HAS_TITLE: u8 = 1;
@@ -44,7 +45,7 @@ const TAB_NEW_CHAPTERS: u8 = 1;
 const TAB_CATEGORY: u8 = 2;
 const VIEW_SWITCHES: usize = 11;
 
-pub(super) fn put_header(out: &mut Vec<u8>, header: &BackupHeader) {
+pub(super) fn put_header(out: &mut Vec<u8>, header: &BackupHeader, format: u8) {
     put_text(out, &header.app_version);
     put_varint(out, header.made_at_ms);
     put_signed(out, i64::from(header.utc_offset_minutes));
@@ -55,14 +56,14 @@ pub(super) fn put_header(out: &mut Vec<u8>, header: &BackupHeader) {
         None => out.push(COUNTS_WITHHELD),
         Some(counts) => {
             out.push(COUNTS_TOLD);
-            for kind in COUNTED {
+            for kind in counted(format) {
                 put_varint(out, u64::from(counts.of(kind)));
             }
         }
     }
 }
 
-pub(super) fn header(body: &mut Body<'_>) -> Result<BackupHeader, ReadFailure> {
+pub(super) fn header(body: &mut Body<'_>, format: u8) -> Result<BackupHeader, ReadFailure> {
     let app_version = body.text(MOST_APP_VERSION_BYTES)?;
     let made_at_ms = body.varint()?;
     let utc_offset_minutes = i16::try_from(body.signed()?).map_err(|_| ReadFailure::Damaged)?;
@@ -73,7 +74,7 @@ pub(super) fn header(body: &mut Body<'_>) -> Result<BackupHeader, ReadFailure> {
         COUNTS_WITHHELD => None,
         COUNTS_TOLD => {
             let mut counts = RecordCounts::default();
-            for kind in COUNTED {
+            for kind in counted(format) {
                 if let Some(count) = counts.of_mut(kind) {
                     *count = body.u32()?;
                 }
@@ -368,6 +369,39 @@ fn place(body: &mut Body<'_>) -> Result<String, ReadFailure> {
 fn listed_name(body: &mut Body<'_>, names_left: &mut usize) -> Result<String, ReadFailure> {
     *names_left = names_left.checked_sub(1).ok_or(ReadFailure::Damaged)?;
     name(body)
+}
+
+pub(super) fn put_cover(out: &mut Vec<u8>, cover: &Cover) {
+    out.extend_from_slice(cover.series.as_bytes());
+    out.extend_from_slice(cover.written());
+}
+
+pub(super) fn cover(body: &mut Body<'_>) -> Result<Cover, ReadFailure> {
+    let series = body.id()?;
+    Cover::read(series, body.rest()).ok_or(ReadFailure::Damaged)
+}
+
+pub(super) fn put_cover_picture(out: &mut Vec<u8>, picture: &CoverPicture) {
+    out.extend_from_slice(picture.name().as_bytes());
+    out.extend_from_slice(picture.jpeg());
+}
+
+/// Takes only a cover the app could have drawn, which a restore always decodes once.
+pub(super) fn cover_picture(
+    body: &mut Body<'_>,
+    decodes: bool,
+) -> Result<CoverPicture, ReadFailure> {
+    let name: PictureName = body.id()?;
+    CoverPicture::named(name, body.rest().to_vec())
+        .ok()
+        .filter(|picture| {
+            if decodes {
+                is_bare_cover(picture.jpeg())
+            } else {
+                is_drawn_cover(picture)
+            }
+        })
+        .ok_or(ReadFailure::Damaged)
 }
 
 pub(super) fn put_removed(out: &mut Vec<u8>, book: omnileaf_sync_proto::BookId) {

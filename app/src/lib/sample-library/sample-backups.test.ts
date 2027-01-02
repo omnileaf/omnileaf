@@ -48,6 +48,8 @@ test("tells no count of history left out or of what a backup holds under Screens
   expect(told.historyLeftOut?.sessions).toBeGreaterThan(0);
   expect(withheld.historyLeftOut?.sessions).toBeNull();
   expect(withheld.historyLeftOut?.keptFromMs).not.toBeNull();
+  expect(told.coversLeftOut?.series).toBeGreaterThan(0);
+  expect(withheld.coversLeftOut).toEqual({ series: null });
   expect(chosen.kind === "preview" && chosen.preview.holds).toBeTruthy();
   expect(hidden.kind === "preview" && hidden.preview.holds).toBeNull();
 });
@@ -355,6 +357,8 @@ test("tells a restore whose safety copy left history out, with no count under Sc
   expect(
     withheld?.kind === "restored" && withheld.historyLeftOut,
   ).toMatchObject({ sessions: null });
+  expect(restored).toMatchObject({ coversLeftOut: { series: 12 } });
+  expect(withheld).toMatchObject({ coversLeftOut: { series: null } });
 });
 
 test("says Undo can't run while a book is open", async () => {

@@ -14,6 +14,7 @@ icu_locale_core.workspace = true
 icu_provider.workspace = true
 memchr.workspace = true
 omnileaf-formats.workspace = true
+omnileaf-imaging.workspace = true
 omnileaf-sync-proto.workspace = true
 ring.workspace = true
 rusqlite.workspace = true

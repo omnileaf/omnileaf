@@ -13,6 +13,7 @@ import {
   backupsPlace,
   lastBackupPlace,
   leavesLastInsideApp,
+  coversLeftOutWords,
   leftOutWords,
   outOfSpaceWords,
   refusalWords,
@@ -46,6 +47,7 @@ function status(change: Partial<BackupStatus> = {}): BackupStatus {
     late: false,
     folderProblem: null,
     historyLeftOut: null,
+    coversLeftOut: null,
     stoppedSinceMs: null,
     ...change,
   };
@@ -363,9 +365,38 @@ test("tells history left out with a count, and without one when counts are hidde
   expect(leftOutWords({ sessions: null, keptFromMs: null })).toBe(
     "The last backup left out the oldest reading.",
   );
-  expect(undoLosesWords({ sessions: 3, keptFromMs })).toMatch(
-    /^Undo won’t bring back reading from before .*2025\.$/u,
+  expect(
+    undoLosesWords({
+      historyLeftOut: { sessions: 3, keptFromMs },
+      coversLeftOut: null,
+    }),
+  ).toMatch(/^Undo won’t bring back reading from before .*2025\.$/u);
+});
+
+test("tells chosen covers left out with a count, and without one when counts are hidden", () => {
+  expect(coversLeftOutWords({ series: 1 })).toBe(
+    "The last backup left out 1 chosen cover.",
   );
+  expect(coversLeftOutWords({ series: 1_200 })).toBe(
+    "The last backup left out 1,200 chosen covers.",
+  );
+  expect(coversLeftOutWords({ series: null })).toBe(
+    "The last backup left out some chosen covers.",
+  );
+});
+
+test("tells everything Undo can't bring back, and nothing when it brings back all", () => {
+  const historyLeftOut = { sessions: null, keptFromMs: null };
+  const coversLeftOut = { series: 3 };
+  expect(undoLosesWords({ historyLeftOut, coversLeftOut })).toBe(
+    "Undo won’t bring back the oldest reading. Undo won’t bring back some chosen covers.",
+  );
+  expect(undoLosesWords({ historyLeftOut: null, coversLeftOut })).toBe(
+    "Undo won’t bring back some chosen covers.",
+  );
+  expect(
+    undoLosesWords({ historyLeftOut: null, coversLeftOut: null }),
+  ).toBeUndefined();
 });
 
 test("names the folder chosen for backups, or the home folder's Backups folder without a choice", () => {

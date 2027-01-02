@@ -317,7 +317,7 @@ fn back_up<T: SharedTurn>(
         run.settle_elsewhere(&target, &private, homes);
         return BackupRun::Unchanged;
     }
-    let (bytes, history_left_out) = match backup_bytes(snapshot, making) {
+    let (bytes, left_out) = match backup_bytes(snapshot, making) {
         Ok(written) => written,
         Err(kind) => return run.fail(kind),
     };
@@ -337,7 +337,7 @@ fn back_up<T: SharedTurn>(
     match written {
         Ok(_) if overtaken() => BackupRun::Overtaken,
         Ok((file, written_to)) => {
-            let ended = run.succeeded(&written_to, &file, digest, history_left_out);
+            let ended = run.succeeded(&written_to, &file, digest, left_out);
             run.settle_elsewhere(&written_to, &private, homes);
             ended
         }
@@ -635,7 +635,7 @@ impl Run<'_> {
         target: &Target<'_>,
         file: &str,
         digest: String,
-        history_left_out: Option<HistoryLeftOut>,
+        left_out: LeftOut,
     ) -> BackupRun {
         let place = target.place;
         if target.tree.is_some() {
@@ -651,7 +651,8 @@ impl Run<'_> {
         });
         self.record.checked_at_ms = Some(self.making.now_ms);
         self.record.attempting_since_ms = None;
-        self.record.history_left_out = history_left_out;
+        self.record.history_left_out = left_out.history;
+        self.record.covers_left_out = left_out.covers;
         self.keep();
         CrashNote::forget(self.data_folder);
         self.prune(target, file);
@@ -1107,11 +1108,18 @@ fn find_named(kept: &KeptBackup, target: &Target<'_>, is_waited_for: &dyn Fn() -
     }
 }
 
+/// What a backup left out to stay within the format's limits.
+#[derive(Clone, Copy)]
+struct LeftOut {
+    history: Option<HistoryLeftOut>,
+    covers: u32,
+}
+
 /// Writes the backup into memory and reads it whole once, so every folder it goes to gets the same checked bytes.
 fn backup_bytes(
     snapshot: BackupSnapshot,
     making: &Making,
-) -> Result<(Vec<u8>, Option<HistoryLeftOut>), FailureKind> {
+) -> Result<(Vec<u8>, LeftOut), FailureKind> {
     let header = BackupMaking {
         app_version: making.app_version.clone(),
         device: making.device.clone(),
@@ -1122,12 +1130,15 @@ fn backup_bytes(
     let exported = snapshot
         .write(&header, Vec::new())
         .map_err(|_| FailureKind::Unwritable)?;
-    LibraryBackup::parse(&exported.out).map_err(|_| FailureKind::Unwritable)?;
-    let history_left_out = exported.history_left_out.map(|left_out| HistoryLeftOut {
-        sessions: left_out.sessions,
-        kept_from_ms: left_out.kept_from_ms,
-    });
-    Ok((exported.out, history_left_out))
+    LibraryBackup::check(&exported.out[..]).map_err(|_| FailureKind::Unwritable)?;
+    let left_out = LeftOut {
+        history: exported.history_left_out.map(|left_out| HistoryLeftOut {
+            sessions: left_out.sessions,
+            kept_from_ms: left_out.kept_from_ms,
+        }),
+        covers: exported.covers_left_out,
+    };
+    Ok((exported.out, left_out))
 }
 
 fn put(folder: &dyn BackupFolder, partial: &str, bytes: &[u8]) -> Result<(), WriteFailure> {
@@ -1182,7 +1193,7 @@ fn is_cut_backup(
         return Ok(true);
     }
     let bytes = folder.read(&partial.file, held.size.saturating_add(1))?;
-    let refusal = LibraryBackup::parse(&bytes)
+    let refusal = LibraryBackup::check(&bytes[..])
         .err()
         .and_then(|error| error.backup_refusal());
     Ok(digest_of(&bytes) == held.digest && refusal == Some(BackupRefusal::Damaged))

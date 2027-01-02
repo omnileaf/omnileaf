@@ -34,6 +34,13 @@ pub(in crate::store::portable_backup) const MOST_MEMBERS: usize = 1_000_000;
 pub(in crate::store::portable_backup) const MOST_SERIES_EDITS: usize = 100_000;
 pub(in crate::store::portable_backup) const MOST_REMOVED_BOOKS: usize = 1_000_000;
 pub(in crate::store::portable_backup) const MOST_FOLDERS: usize = 1_000;
+pub(in crate::store::portable_backup) const MOST_COVERS: usize = 100_000;
+/// The bytes a chosen cover's value may ever take, with room for what later versions add to one.
+pub(in crate::store::portable_backup) const MOST_COVER_VALUE_BYTES: usize = 256;
+pub(in crate::store::portable_backup) const MOST_COVER_PICTURES: usize = 10_000;
+pub(in crate::store::portable_backup) const MOST_COVER_PICTURE_BYTES: usize = 1024 * 1024;
+/// Every cover picture of one file together, half of what a whole file may hold.
+pub(in crate::store::portable_backup) const MOST_COVER_PICTURES_BYTES: u64 = 128 * 1024 * 1024;
 /// The people and tags all series edits of one file list together, 100 times what 10,000 edited series with ten each would.
 pub(in crate::store::portable_backup) const MOST_NAMES_IN_EDITS: usize = 1_000_000;
 
@@ -135,6 +142,16 @@ mod tests {
             ]
         );
         assert_eq!([MOST_NOTE_CHARACTERS, MOST_NOTE_BYTES], [500, 2_000]);
+        assert_eq!(
+            [
+                MOST_COVERS,
+                MOST_COVER_VALUE_BYTES,
+                MOST_COVER_PICTURES,
+                MOST_COVER_PICTURE_BYTES
+            ],
+            [100_000, 256, 10_000, 1_048_576]
+        );
+        assert_eq!(MOST_COVER_PICTURES_BYTES, 134_217_728);
         assert_eq!(MOST_UTC_OFFSET_MINUTES, 1_080);
         assert_eq!(MOST_TIME_MS, 253_402_300_799_999);
         assert_eq!(MOST_SESSION_MS, 31_622_400_000);

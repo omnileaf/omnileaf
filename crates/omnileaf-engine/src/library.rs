@@ -54,8 +54,7 @@ use omnileaf_db::{
     library_view::{library_view, set_library_view},
     rusqlite::Connection,
     store::{
-        Changed, Clock, Store, Writer, bookmark_note, bookmark_notes, cover_picture,
-        keeps_cover_picture, series_edits,
+        Changed, Clock, Store, Writer, bookmark_note, bookmark_notes, cover_picture, series_edits,
     },
 };
 use omnileaf_formats::Details;
@@ -625,10 +624,12 @@ impl Library {
             Ok(exported) => crate::SafetyCopy {
                 bytes: exported.out,
                 history_left_out: exported.history_left_out,
+                covers_left_out: exported.covers_left_out,
             },
             Err(error) => return Err(Refused::NotExported(error.into(), Box::new(backup))),
         };
         let history_left_out = safety_copy.history_left_out;
+        let covers_left_out = safety_copy.covers_left_out;
         if let Err(error) = crate::library_backup::checked_backup(&safety_copy.bytes, None) {
             return Err(Refused::NotExported(error, Box::new(backup)));
         }
@@ -644,6 +645,7 @@ impl Library {
             kept,
             folders,
             history_left_out,
+            covers_left_out,
         })
     }
 
@@ -2673,14 +2675,6 @@ impl Library {
             ),
             None => CoverAccess::Stale,
         })
-    }
-
-    pub(crate) async fn keeps_cover_picture(
-        &self,
-        picture: PictureName,
-    ) -> Result<bool, LibraryError> {
-        let keeps = move |connection: &Connection| keeps_cover_picture(connection, picture);
-        Ok(self.store.database().read(keeps).await?)
     }
 
     pub(crate) async fn cover_picture(

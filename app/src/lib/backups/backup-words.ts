@@ -4,6 +4,7 @@ import type {
   CopyFailure,
   Every,
   FolderProblemKind,
+  CoversLeftOutShown,
   HistoryLeftOutShown,
   Keep,
   RecentBackup,
@@ -133,7 +134,7 @@ export interface StatusWords {
   readonly lineTone: Tone;
   readonly lineAction: LineAction | undefined;
   readonly isLate: boolean;
-  readonly leftOut: string | undefined;
+  readonly leftOut: readonly string[];
 }
 
 export function leftOutWords(left: HistoryLeftOutShown): string {
@@ -146,10 +147,41 @@ export function leftOutWords(left: HistoryLeftOutShown): string {
     : m.backups_left_out_sessions_before({ count: left.sessions, date });
 }
 
-export function undoLosesWords(left: HistoryLeftOutShown): string {
-  return left.keptFromMs === null
-    ? m.backups_undo_loses_oldest()
-    : m.backups_undo_loses_before({ date: longDate(left.keptFromMs) });
+export function coversLeftOutWords(left: CoversLeftOutShown): string {
+  return left.series === null
+    ? m.backups_left_out_some_covers()
+    : m.backups_left_out_covers({ count: left.series });
+}
+
+/** What Undo of a restore can't bring back, as its safety copy left it out. */
+export function undoLosesWords(left: {
+  readonly historyLeftOut: HistoryLeftOutShown | null;
+  readonly coversLeftOut: CoversLeftOutShown | null;
+}): string | undefined {
+  const { historyLeftOut, coversLeftOut } = left;
+  const words = [
+    ...(historyLeftOut === null
+      ? []
+      : [
+          historyLeftOut.keptFromMs === null
+            ? m.backups_undo_loses_oldest()
+            : m.backups_undo_loses_before({
+                date: longDate(historyLeftOut.keptFromMs),
+              }),
+        ]),
+    ...(coversLeftOut === null ? [] : [m.backups_undo_loses_covers()]),
+  ];
+  return words.length === 0 ? undefined : words.join(" ");
+}
+
+/** The status as it may be told while counts are hidden. */
+export function withoutCounts(status: BackupStatus): BackupStatus {
+  const { historyLeftOut, coversLeftOut } = status;
+  return {
+    ...status,
+    historyLeftOut: historyLeftOut && { ...historyLeftOut, sessions: null },
+    coversLeftOut: coversLeftOut && { series: null },
+  };
 }
 
 export function goesInsideApp(status: BackupStatus): boolean {
@@ -213,10 +245,14 @@ export function statusWords(
       : isLate && daysBefore(lastBackup.atMs, clock.now) > 0
         ? m.backups_days_ago({ count: daysBefore(lastBackup.atMs, clock.now) })
         : backupWhen(lastBackup.atMs, clock);
-  const leftOut =
-    status.historyLeftOut === null
-      ? undefined
-      : leftOutWords(status.historyLeftOut);
+  const leftOut = [
+    ...(status.historyLeftOut === null
+      ? []
+      : [leftOutWords(status.historyLeftOut)]),
+    ...(status.coversLeftOut === null
+      ? []
+      : [coversLeftOutWords(status.coversLeftOut)]),
+  ];
   const words = {
     value,
     valueTone: isLate ? "warning" : "plain",

@@ -15,7 +15,7 @@ const GOLDEN_SEALED: &[u8] = include_bytes!(concat!(
     "/tests/fixtures/library-backup-v3-sealed.omnileaf-backup"
 ));
 
-fn data() -> LibraryData {
+pub(super) fn data() -> LibraryData {
     let note = |page, text: &str| NotedBookmark {
         place: Bookmark {
             book: book(1),

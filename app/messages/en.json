@@ -4006,6 +4006,21 @@
   "backups_out_of_space_tablet": "Couldn’t back up. This tablet is out of space.",
   "backups_failed_on": "Couldn’t back up on {when}",
   "backups_left_out_before": "The last backup left out reading from before {date}.",
+  "backups_left_out_covers": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "The last backup left out {formattedCount} chosen cover.",
+        "countPlural=other": "The last backup left out {formattedCount} chosen covers."
+      }
+    }
+  ],
+  "backups_left_out_some_covers": "The last backup left out some chosen covers.",
   "backups_left_out_oldest": "The last backup left out the oldest reading.",
   "backups_left_out_sessions_before": [
     {
@@ -4160,6 +4175,7 @@
   "backups_restored": "Library restored",
   "backups_restored_older": "Library restored from {day}. Newer backups couldn’t be read.",
   "backups_undo_loses_before": "Undo won’t bring back reading from before {date}.",
+  "backups_undo_loses_covers": "Undo won’t bring back some chosen covers.",
   "backups_undo_loses_oldest": "Undo won’t bring back the oldest reading.",
   "backups_restore_undone": "Restore undone",
   "backups_undo_failed": "Couldn’t undo. Your earlier library is in Recent as Before restoring.",

@@ -139,6 +139,12 @@ impl ChosenCover {
         }
     }
 
+    /// Whether a value tells a kind of cover, also one this version can't read, which is kept and passed on as it is.
+    #[must_use]
+    pub fn is_cover(value: &Value) -> bool {
+        matches!(value, Value::List(items) if matches!(items.first(), Some(Value::Unsigned(_))))
+    }
+
     /// Reads a cover by its kind's first items, leaving out any a later version wrote after them, and nothing for a kind this version does not know or one that is not as it should be.
     #[must_use]
     pub fn read(value: &Value) -> Option<Self> {

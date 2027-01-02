@@ -4005,6 +4005,21 @@
   "backups_out_of_space_tablet": "⟦Çöûļðñ’ţ ƀáçķ ûþ. Ţĥíš ţáƀļéţ íš öûţ öƒ šþáçé.···················⟧",
   "backups_failed_on": "⟦Çöûļðñ’ţ ƀáçķ ûþ öñ {when}···········⟧",
   "backups_left_out_before": "⟦Ţĥé ļášţ ƀáçķûþ ļéƒţ öûţ ŕéáðíñĝ ƒŕöɱ ƀéƒöŕé {date}.·····················⟧",
+  "backups_left_out_covers": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦Ţĥé ļášţ ƀáçķûþ ļéƒţ öûţ {formattedCount} çĥöšéñ çöṽéŕ.······················⟧",
+        "countPlural=other": "⟦Ţĥé ļášţ ƀáçķûþ ļéƒţ öûţ {formattedCount} çĥöšéñ çöṽéŕš.·······················⟧"
+      }
+    }
+  ],
+  "backups_left_out_some_covers": "⟦Ţĥé ļášţ ƀáçķûþ ļéƒţ öûţ šöɱé çĥöšéñ çöṽéŕš.··················⟧",
   "backups_left_out_oldest": "⟦Ţĥé ļášţ ƀáçķûþ ļéƒţ öûţ ţĥé öļðéšţ ŕéáðíñĝ.··················⟧",
   "backups_left_out_sessions_before": [
     {
@@ -4159,6 +4174,7 @@
   "backups_restored": "⟦Ļíƀŕáŕý ŕéšţöŕéð·······⟧",
   "backups_restored_older": "⟦Ļíƀŕáŕý ŕéšţöŕéð ƒŕöɱ {day}. Ñéŵéŕ ƀáçķûþš çöûļðñ’ţ ƀé ŕéáð.························⟧",
   "backups_undo_loses_before": "⟦Ûñðö ŵöñ’ţ ƀŕíñĝ ƀáçķ ŕéáðíñĝ ƒŕöɱ ƀéƒöŕé {date}.····················⟧",
+  "backups_undo_loses_covers": "⟦Ûñðö ŵöñ’ţ ƀŕíñĝ ƀáçķ šöɱé çĥöšéñ çöṽéŕš.·················⟧",
   "backups_undo_loses_oldest": "⟦Ûñðö ŵöñ’ţ ƀŕíñĝ ƀáçķ ţĥé öļðéšţ ŕéáðíñĝ.·················⟧",
   "backups_restore_undone": "⟦Ŕéšţöŕé ûñðöñé······⟧",
   "backups_undo_failed": "⟦Çöûļðñ’ţ ûñðö. Ýöûŕ éáŕļíéŕ ļíƀŕáŕý íš íñ Ŕéçéñţ áš Ɓéƒöŕé ŕéšţöŕíñĝ.····························⟧",

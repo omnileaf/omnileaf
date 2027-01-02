@@ -3,7 +3,9 @@ use omnileaf_db::{
     store::{CoverOrigin, CoverPicture, LibraryUndo, SeriesCoverChange, Store, Writer},
 };
 use omnileaf_formats::FormatError;
-use omnileaf_imaging::{CoverCut, ImagingError, PageFormat, draw_cover};
+use omnileaf_imaging::{
+    CoverCut, ImageFormat, ImagingError, PageFormat, draw_cover, is_bare_cover,
+};
 use omnileaf_sync_proto::{COVER_PARTS, CoverPlacementError};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -335,11 +337,19 @@ fn drawn(
     placement: CoverPlacement,
     decodes: &DecodePermits,
 ) -> Result<CoverPicture, SeriesCoverError> {
-    let cover = {
-        let _decoding = decodes.hold();
-        draw_cover(image, placement.cut(), MAX_COVER_PICTURE_BYTES)?
-    };
-    Ok(CoverPicture::new(cover.jpeg).map_err(LibraryError::from)?)
+    let _decoding = decodes.hold();
+    let cover = draw_cover(image, placement.cut(), MAX_COVER_PICTURE_BYTES)?;
+    readable_cover(cover.jpeg)
+}
+
+/// Names a cover only once it decodes, so every picture a library names is one a backup of it can bring back.
+fn readable_cover(jpeg: Vec<u8>) -> Result<CoverPicture, SeriesCoverError> {
+    if !is_bare_cover(&jpeg) {
+        return Err(SeriesCoverError::Draw(ImagingError::Damaged {
+            format: ImageFormat::Jpeg,
+        }));
+    }
+    Ok(CoverPicture::new(jpeg).map_err(LibraryError::from)?)
 }
 
 /// How many pages the book has in its file, or nothing when the file can't be reached.
@@ -438,5 +448,18 @@ mod tests {
         }
         let overview = library.series_overview(series).await.unwrap();
         assert!(!overview.has_chosen_cover);
+    }
+    #[test]
+    fn names_only_a_cover_that_decodes() {
+        let jpeg = include_bytes!("../../omnileaf-db/tests/fixtures/sample-cover-1.jpg");
+        let middle = jpeg.len() / 2;
+
+        assert!(readable_cover(jpeg.to_vec()).is_ok());
+        for unreadable in [&jpeg[..middle], b"not a picture", b""] {
+            assert!(matches!(
+                readable_cover(unreadable.to_vec()),
+                Err(SeriesCoverError::Draw(ImagingError::Damaged { .. }))
+            ));
+        }
     }
 }

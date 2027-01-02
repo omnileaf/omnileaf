@@ -12,10 +12,10 @@ use crate::{
     library_tabs::set_library_tabs,
     library_view::set_library_view,
     store::{
-        BookmarkKey, Key, LabelKey, LatestKey, MaximumKey, RemovalKey, SeriesEditKey,
+        BookmarkKey, CoverPicture, Key, LabelKey, LatestKey, MaximumKey, RemovalKey, SeriesEditKey,
         key::{Address, read_inheritance_address},
         local::{LocalReplica, current_profile},
-        register,
+        register, series_cover,
         series_edit::{encode_people_keeping_unread, encode_tags},
         session::{SessionInsertion, replace_sessions},
         writer::book_halves,
@@ -45,6 +45,16 @@ pub(super) fn replace_notes(
         ))?;
     }
     Ok(())
+}
+
+/// Keeps the pictures of the covers about to be restored, before anything shows them; those no series shows are let go of once it does.
+pub(super) fn keep_cover_pictures(
+    connection: &Connection,
+    pictures: Vec<CoverPicture>,
+) -> Result<(), Error> {
+    pictures
+        .into_iter()
+        .try_for_each(|picture| series_cover::keep(connection, &picture))
 }
 
 const CLEAR_PREFERENCES: &str = "DELETE FROM library_view;
@@ -191,6 +201,9 @@ pub(super) fn write_registers(
         if edits.is_adult {
             set(SeriesEditKey::Adult(series).into(), Value::Bool(true))?;
         }
+    }
+    for cover in &data.covers {
+        set(SeriesEditKey::Cover(cover.series).into(), cover.value()?)?;
     }
     for &book in data.removed.iter().flatten() {
         set(RemovalKey::Removed(book).into(), Value::Bool(true))?;

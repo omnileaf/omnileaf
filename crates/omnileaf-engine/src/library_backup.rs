@@ -69,12 +69,13 @@ pub struct BackupHolds {
     pub tags: u32,
 }
 
-/// A restore that wrote its safety copy first, the folders the restored backup names, and the oldest history the safety copy left out to stay within the format's limits, which Undo cannot bring back.
+/// A restore that wrote its safety copy first, the folders the restored backup names, and the oldest history and the chosen covers the safety copy left out to stay within the format's limits, which Undo cannot bring back.
 #[derive(Debug)]
 pub struct Restored<K> {
     pub kept: K,
     pub folders: Vec<BackupFolder>,
     pub history_left_out: Option<HistoryLeftOut>,
+    pub covers_left_out: u32,
 }
 
 /// A backup of the library as it is, handed over to be kept before a restore replaces it.
@@ -83,6 +84,8 @@ pub struct SafetyCopy {
     pub bytes: Vec<u8>,
     /// The oldest history the copy leaves out to stay within the format's limits.
     pub history_left_out: Option<HistoryLeftOut>,
+    /// How many series' chosen covers it left out.
+    pub covers_left_out: u32,
 }
 
 /// Why a restore that keeps a safety copy first changed nothing, giving back what it was handed so it can be tried again.
@@ -151,25 +154,14 @@ impl LibraryBackup {
         Ok(read_backup_header(source)?)
     }
 
+    /// Checks a whole backup this app wrote without a password and tells its preview, its pictures known by their names and not decoded, so it hands back nothing to restore.
+    pub fn check(source: impl Read) -> Result<LibraryBackupPreview, LibraryError> {
+        Ok(preview_of(PortableBackup::check(source, None)?))
+    }
+
     #[must_use]
     pub fn preview(&self) -> LibraryBackupPreview {
-        let BackupSummary {
-            header,
-            counts,
-            newest_history_at_ms,
-        } = self.0.summary();
-        LibraryBackupPreview {
-            made_at_ms: header
-                .as_ref()
-                .and_then(|header| i64::try_from(header.made_at_ms).ok()),
-            utc_offset_minutes: header.as_ref().map(|header| header.utc_offset_minutes),
-            device: header.map(|header| header.device),
-            books: counts.books,
-            bookmarks: counts.bookmarks,
-            categories: counts.categories,
-            tags: counts.tags,
-            newest_history_at_ms,
-        }
+        preview_of(self.0.summary())
     }
 
     #[must_use]
@@ -203,16 +195,34 @@ impl LibraryBackup {
     }
 }
 
+fn preview_of(summary: BackupSummary) -> LibraryBackupPreview {
+    let BackupSummary {
+        header,
+        counts,
+        newest_history_at_ms,
+    } = summary;
+    LibraryBackupPreview {
+        made_at_ms: header
+            .as_ref()
+            .and_then(|header| i64::try_from(header.made_at_ms).ok()),
+        utc_offset_minutes: header.as_ref().map(|header| header.utc_offset_minutes),
+        device: header.map(|header| header.device),
+        books: counts.books,
+        bookmarks: counts.bookmarks,
+        categories: counts.categories,
+        tags: counts.tags,
+        newest_history_at_ms,
+    }
+}
+
 /// Reads a backup just written back whole, refusing it as unwritable when it would not restore, so no copy that fails its own reader is kept or handed on.
 pub(crate) fn checked_backup(
     bytes: &[u8],
     password: Option<&BackupPassword>,
 ) -> Result<(), LibraryError> {
-    let read = match password {
-        Some(password) => PortableBackup::read_with_password(bytes, password),
-        None => PortableBackup::read(bytes),
-    };
-    read.map(drop).map_err(|error| unread(&error).into())
+    PortableBackup::check(bytes, password)
+        .map(drop)
+        .map_err(|error| unread(&error).into())
 }
 
 /// Why a backup just written did not read back: a key derivation the device has no memory for is told as such, anything else as unwritable.
@@ -360,7 +370,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_restore_tells_how_much_history_its_safety_copy_left_out() {
+    async fn a_restore_tells_how_much_its_safety_copy_left_out() {
         let folder = omnileaf_testkit::ScratchFolder::new("restore-history-left-out");
         let library = crate::Library::open(folder.path().to_path_buf(), crate::SystemClock)
             .await
@@ -386,6 +396,21 @@ mod tests {
             )
             .await
             .unwrap();
+        let (series, unreadable) = (
+            omnileaf_sync_proto::SeriesId::local("Sample Series").unwrap(),
+            omnileaf_db::store::CoverPicture::new(b"not a picture".to_vec()).unwrap(),
+        );
+        library
+            .store
+            .write(move |writer| {
+                writer.choose_series_cover(
+                    series,
+                    omnileaf_db::store::CoverOrigin::Picture,
+                    &unreadable,
+                )
+            })
+            .await
+            .unwrap();
 
         let restored = library
             .restore_backup_keeping_sessions(
@@ -404,6 +429,7 @@ mod tests {
                 kept_from_ms: Some(1_789_100_000_000),
             })
         );
+        assert_eq!(restored.covers_left_out, 1);
     }
 
     #[test]

@@ -127,6 +127,10 @@ impl<'a> Body<'a> {
         String::from_utf8(bytes.to_vec()).map_err(|_| ReadFailure::Damaged)
     }
 
+    pub(super) fn rest(&mut self) -> &'a [u8] {
+        std::mem::take(&mut self.bytes)
+    }
+
     pub(super) fn finish(self) -> Result<(), ReadFailure> {
         if self.bytes.is_empty() {
             Ok(())

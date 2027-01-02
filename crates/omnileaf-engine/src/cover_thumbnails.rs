@@ -1,6 +1,6 @@
 use std::{
     collections::HashSet,
-    future::Future,
+    future::{Future, ready},
     io,
     num::NonZeroUsize,
     path::{Path, PathBuf},
@@ -82,7 +82,7 @@ struct PageToPicture {
 
 pub(crate) enum Thumbnail {
     Kept(Vec<u8>),
-    /// Stands in until a read that failed tells which page to picture.
+    /// Stands in until a read that failed tells which page to picture, or the picture a cover was named by is here.
     ForNow(Vec<u8>),
 }
 
@@ -149,16 +149,22 @@ impl CoverThumbnails {
         }
     }
 
+    /// Known by the bytes held rather than by their name, under which the picture from elsewhere can take the place of one drawn here.
     async fn chosen_thumbnail(
         &self,
         library: &Library,
         picture: PictureName,
     ) -> Result<Option<Thumbnail>, ThumbnailError> {
-        if !library.keeps_cover_picture(picture).await? {
+        let Some(jpeg) = library.cover_picture(picture).await? else {
             return Ok(None);
-        }
-        let found = async { Ok(library.cover_picture(picture).await?.map(ToPicture::Chosen)) };
-        self.thumbnail_of(chosen_cache_key(picture)?, found).await
+        };
+        let held = PictureName::of(&jpeg);
+        let found = ready(Ok(Some(ToPicture::Chosen(jpeg))));
+        let made = self.thumbnail_of(chosen_cache_key(held)?, found).await?;
+        Ok(made.map(|made| match made {
+            Thumbnail::Kept(jpeg) if held != picture => Thumbnail::ForNow(jpeg),
+            made => made,
+        }))
     }
 
     async fn file_thumbnail(
@@ -326,8 +332,8 @@ fn cache_key(cover: Cover) -> Result<CacheKey, CacheError> {
     format!("{}-{}-{}", cover.book, cover.file, cover.rev).parse()
 }
 
-fn chosen_cache_key(picture: PictureName) -> Result<CacheKey, CacheError> {
-    format!("{}cover-{picture}", CacheKey::PRIVATE).parse()
+fn chosen_cache_key(held: PictureName) -> Result<CacheKey, CacheError> {
+    format!("{}cover-{held}", CacheKey::PRIVATE).parse()
 }
 
 fn cached_thumbnail(cache: &DiskCache, key: &CacheKey) -> Option<Vec<u8>> {

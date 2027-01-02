@@ -14,7 +14,7 @@ use crate::Error;
 pub use header::{BackupHeader, RecordCounts};
 use kind::Kind;
 use limits::{
-    MOST_BODY_BYTES, MOST_DECOMPRESSED_BYTES, MOST_NAMES_IN_EDITS, MOST_WINDOW_LOG,
+    MOST_COVER_PICTURES_BYTES, MOST_DECOMPRESSED_BYTES, MOST_NAMES_IN_EDITS, MOST_WINDOW_LOG,
     WRITTEN_WINDOW_LOG,
 };
 pub use sealed::BackupPassword;
@@ -30,30 +30,40 @@ use super::{
 
 pub(super) const FORMAT: u8 = 2;
 pub(super) const FORMAT_WITH_NOTES: u8 = 3;
+pub(super) const FORMAT_WITH_COVERS: u8 = 4;
 pub(super) const LEVEL: u8 = 3;
 const NO_FLAGS: u8 = 0;
 const ZSTD: u8 = 1;
 const LONGEST_LENGTH: usize = 4;
 const ZSTD_FRAME_MAGIC: [u8; 4] = [0x28, 0xB5, 0x2F, 0xFD];
 const FRAME_START_BYTES: usize = 6;
+/// More than the longest header and end record take together.
+const HEADER_AND_END_BYTES: u64 = 1024;
 
 /// The 19 bytes before the compressed records or a sealed file's clear header, which the end record's hash covers too.
 fn preamble(format: u8, flags: u8) -> Vec<u8> {
     [MAGIC, &[format, flags, ZSTD]].concat()
 }
 
-pub(super) fn note_wire_bytes(page: u32, text_bytes: usize) -> u64 {
-    fn varint_bytes(value: u64) -> u64 {
-        u64::from((u64::BITS - value.leading_zeros()).max(1).div_ceil(7))
-    }
+fn varint_bytes(value: u64) -> u64 {
+    u64::from((u64::BITS - value.leading_zeros()).max(1).div_ceil(7))
+}
 
+pub(super) fn note_wire_bytes(page: u32, text_bytes: usize) -> u64 {
     let text = text_bytes as u64;
     let body = wire::ID_BYTES as u64 + varint_bytes(u64::from(page)) + varint_bytes(text) + text;
     1 + varint_bytes(body) + body
 }
 
+pub(super) fn cover_picture_wire_bytes(jpeg_bytes: u64) -> u64 {
+    let body = (wire::ID_BYTES as u64).saturating_add(jpeg_bytes);
+    body.saturating_add(1 + varint_bytes(body))
+}
+
 fn format_for(data: &LibraryData) -> u8 {
-    if data.notes.is_empty() {
+    if !data.covers.is_empty() {
+        FORMAT_WITH_COVERS
+    } else if data.notes.is_empty() {
         FORMAT
     } else {
         FORMAT_WITH_NOTES
@@ -142,6 +152,15 @@ pub(super) fn decompressed_bytes(data: &LibraryData, header: &BackupHeader) -> R
     count(data, header, u64::MAX)
 }
 
+/// The bytes of a budget that a file of this data leaves for more records, whatever its header says.
+pub(super) fn room_left(data: &LibraryData, budget: u64) -> Result<u64, Error> {
+    let mut counting = RecordWriter::<io::Sink>::new(None, u64::MAX);
+    emit_contents(data, &mut counting)?;
+    Ok(budget
+        .saturating_sub(counting.written)
+        .saturating_sub(HEADER_AND_END_BYTES))
+}
+
 /// How many of the oldest sessions hold at least `bytes` of records, counted as the writer writes them.
 pub(super) fn oldest_sessions_holding(sessions: &[Session], bytes: u64) -> usize {
     let mut previous_start = 0;
@@ -201,7 +220,9 @@ fn emit<W: Write>(
     header: &BackupHeader,
     records: &mut RecordWriter<W>,
 ) -> Result<(), Error> {
-    records.write(Kind::Header, |out| records::put_header(out, header))?;
+    records.write(Kind::Header, |out| {
+        records::put_header(out, header, format_for(data));
+    })?;
     emit_contents(data, records)
 }
 
@@ -234,6 +255,14 @@ fn emit_contents<W: Write>(data: &LibraryData, records: &mut RecordWriter<W>) ->
     }
     for edit in &data.series_edits {
         records.write(Kind::SeriesEdit, |out| records::put_series_edit(out, edit))?;
+    }
+    for cover in &data.covers {
+        records.write(Kind::Cover, |out| records::put_cover(out, cover))?;
+    }
+    for picture in &data.cover_pictures {
+        records.write(Kind::CoverPicture, |out| {
+            records::put_cover_picture(out, picture);
+        })?;
     }
     for &book in data.removed.iter().flatten() {
         records.write(Kind::RemovedBook, |out| records::put_removed(out, book))?;
@@ -345,20 +374,15 @@ impl<W: Write> RecordWriter<W> {
     }
 }
 
-/// Reads the records after the format byte, checking the end record before handing back anything; a file without a password ignores one given.
+/// Reads the records after the format byte, checking the end record before handing back anything; a file without a password ignores one given, and only reading for a restore decodes the pictures.
 pub(super) fn read(
     source: impl Read,
     password: Option<&BackupPassword>,
     format: u8,
+    purpose: ReadFor,
 ) -> Result<(BackupHeader, LibraryData), Error> {
-    read_records(
-        source,
-        password,
-        format,
-        ReadUntil::End,
-        MOST_DECOMPRESSED_BYTES,
-    )
-    .map(|(header, data)| (header, data.unwrap_or_default()))
+    read_records(source, password, format, purpose, MOST_DECOMPRESSED_BYTES)
+        .map(|(header, data)| (header, data.unwrap_or_default()))
 }
 
 /// Reads as `read` does with another decompressed budget, so a test can reach the budget's edge with a small file.
@@ -368,7 +392,7 @@ pub(super) fn read_within(
     password: Option<&BackupPassword>,
     budget: u64,
 ) -> Result<(BackupHeader, LibraryData), Error> {
-    read_records(source, password, FORMAT, ReadUntil::End, budget)
+    read_records(source, password, FORMAT, ReadFor::Restore, budget)
         .map(|(header, data)| (header, data.unwrap_or_default()))
 }
 
@@ -378,23 +402,27 @@ pub(super) fn read_header(source: impl Read, format: u8) -> Result<BackupHeader,
         source,
         None,
         format,
-        ReadUntil::Header,
+        ReadFor::Header,
         MOST_DECOMPRESSED_BYTES,
     )
     .map(|(header, _)| header)
 }
 
+/// What a file is read for, which tells how far and how closely.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ReadUntil {
+pub(super) enum ReadFor {
     Header,
-    End,
+    /// Every record, a picture that is the one its name was made from not decoded.
+    Check,
+    /// Every record, each picture decoded too.
+    Restore,
 }
 
 fn read_records(
     mut source: impl Read,
     password: Option<&BackupPassword>,
     format: u8,
-    until: ReadUntil,
+    purpose: ReadFor,
     budget: u64,
 ) -> Result<(BackupHeader, Option<LibraryData>), Error> {
     let mut settings = [0; 2];
@@ -409,14 +437,14 @@ fn read_records(
         failure: None,
     };
     if flags == NO_FLAGS {
-        let decoded = decode(&mut tracked, &preamble, until, budget);
+        let decoded = decode(&mut tracked, &preamble, purpose, budget);
         return tracked.outcome(decoded);
     }
     let read = SealedHeader::read(&mut tracked);
     let sealed = tracked.outcome(read)?;
     let password = password.ok_or(Error::BackupNeedsPassword)?;
     let keys = Keys::derive(password, sealed.derivation, &sealed.salt)?;
-    read_opened(tracked, &preamble, &sealed, keys, until, budget)
+    read_opened(tracked, &preamble, &sealed, keys, purpose, budget)
 }
 
 /// Checks the key check before opening any chunk, so a wrong password and a damaged body are never told as each other.
@@ -425,7 +453,7 @@ fn read_opened<R: Read>(
     preamble: &[u8],
     sealed: &SealedHeader,
     keys: Keys,
-    until: ReadUntil,
+    purpose: ReadFor,
     budget: u64,
 ) -> Result<(BackupHeader, Option<LibraryData>), Error> {
     if !keys.opens(preamble, sealed) {
@@ -434,7 +462,7 @@ fn read_opened<R: Read>(
     let decoded = decode(
         Opener::new(&mut tracked, sealed, keys),
         preamble,
-        until,
+        purpose,
         budget,
     );
     tracked.outcome(decoded)
@@ -443,7 +471,7 @@ fn read_opened<R: Read>(
 fn decode(
     source: impl Read,
     preamble: &[u8],
-    until: ReadUntil,
+    purpose: ReadFor,
     budget: u64,
 ) -> Result<(BackupHeader, Option<LibraryData>), ReadFailure> {
     let mut source = source;
@@ -460,8 +488,8 @@ fn decode(
         .window_log_max(MOST_WINDOW_LOG)
         .map_err(ReadFailure::Source)?;
     let mut reader = RecordReader::new(decoder.take(budget), preamble);
-    let read = reader.read_all(until)?;
-    if until == ReadUntil::End {
+    let read = reader.read_all(purpose)?;
+    if purpose != ReadFor::Header {
         let mut decoder = reader.source.into_inner();
         require_end_of_stream(&mut decoder)?;
         let mut rest = decoder.finish();
@@ -534,8 +562,10 @@ impl<R: Read> Read for Tracked<R> {
 
 /// What reading one record needs from the records before it.
 struct ReadState {
+    decodes: bool,
     previous_start: i64,
     names_left: usize,
+    picture_bytes_left: u64,
 }
 
 struct RecordReader<R> {
@@ -544,7 +574,7 @@ struct RecordReader<R> {
     records: u64,
     body: Vec<u8>,
     last: Option<Kind>,
-    accepts_notes: bool,
+    format: u8,
     seen: usize,
 }
 
@@ -558,22 +588,23 @@ impl<R: Read> RecordReader<R> {
             records: 0,
             body: Vec::new(),
             last: None,
-            accepts_notes: preamble.get(MAGIC.len()) == Some(&FORMAT_WITH_NOTES),
+            format: preamble.get(MAGIC.len()).copied().unwrap_or_default(),
             seen: 0,
         }
     }
 
     fn read_all(
         &mut self,
-        until: ReadUntil,
+        purpose: ReadFor,
     ) -> Result<(BackupHeader, Option<LibraryData>), ReadFailure> {
+        let format = self.format;
         let (kind, mut body) = self.next()?;
         if kind != Kind::Header {
             return Err(ReadFailure::Damaged);
         }
-        let header = records::header(&mut body)?;
+        let header = records::header(&mut body, format)?;
         body.finish()?;
-        if until == ReadUntil::Header {
+        if purpose == ReadFor::Header {
             return Ok((header, None));
         }
         let mut data = LibraryData {
@@ -584,8 +615,10 @@ impl<R: Read> RecordReader<R> {
         let mut preferences = None;
         let mut counts = RecordCounts::default();
         let mut state = ReadState {
+            decodes: purpose == ReadFor::Restore,
             previous_start: 0,
             names_left: MOST_NAMES_IN_EDITS,
+            picture_bytes_left: MOST_COVER_PICTURES_BYTES,
         };
         loop {
             let (kind, body) = self.next()?;
@@ -641,6 +674,15 @@ impl<R: Read> RecordReader<R> {
             Kind::SeriesEdit => data
                 .series_edits
                 .push(records::series_edit(&mut body, &mut state.names_left)?),
+            Kind::Cover => data.covers.push(records::cover(&mut body)?),
+            Kind::CoverPicture => {
+                let picture = records::cover_picture(&mut body, state.decodes)?;
+                state.picture_bytes_left = u64::try_from(picture.jpeg().len())
+                    .ok()
+                    .and_then(|bytes| state.picture_bytes_left.checked_sub(bytes))
+                    .ok_or(ReadFailure::Damaged)?;
+                data.cover_pictures.push(picture);
+            }
             Kind::RemovedBook => data
                 .removed
                 .get_or_insert_default()
@@ -656,7 +698,7 @@ impl<R: Read> RecordReader<R> {
         let mut head = [0; 1];
         read_exactly(&mut self.source, &mut head)?;
         let kind = Kind::of(head[0]).ok_or(ReadFailure::Damaged)?;
-        if kind == Kind::BookmarkNote && !self.accepts_notes {
+        if kind.first_format() > self.format {
             return Err(ReadFailure::Damaged);
         }
         match self.last {
@@ -668,7 +710,7 @@ impl<R: Read> RecordReader<R> {
             return Err(ReadFailure::Damaged);
         }
         self.last = Some(kind);
-        let length = self.length()?;
+        let length = self.length(kind.most_body_bytes())?;
         self.body.resize(length, 0);
         read_exactly(&mut self.source, &mut self.body)?;
         if kind != Kind::End {
@@ -681,7 +723,7 @@ impl<R: Read> RecordReader<R> {
         Ok((kind, Body::new(&self.body)))
     }
 
-    fn length(&mut self) -> Result<usize, ReadFailure> {
+    fn length(&mut self, most: usize) -> Result<usize, ReadFailure> {
         let mut bytes = Vec::with_capacity(LONGEST_LENGTH);
         loop {
             let mut byte = [0; 1];
@@ -694,7 +736,7 @@ impl<R: Read> RecordReader<R> {
                 return Err(ReadFailure::Damaged);
             }
         }
-        Body::new(&bytes).count(MOST_BODY_BYTES)
+        Body::new(&bytes).count(most)
     }
 }
 
@@ -713,7 +755,7 @@ pub(super) mod test_sealing {
 
     pub(in super::super) use super::sealed::{KeyDerivation, Keys, SealedHeader};
     use super::{
-        BackupHeader, BackupPassword, ReadUntil, Sealing, Tracked, preamble, read_exactly,
+        BackupHeader, BackupPassword, ReadFor, Sealing, Tracked, preamble, read_exactly,
         read_opened, sealed::FixedRandomness, write_sealed_with,
     };
     use crate::{
@@ -805,7 +847,7 @@ pub(super) mod test_sealing {
             &preamble(super::FORMAT, settings[0]),
             &sealed,
             keys,
-            ReadUntil::End,
+            ReadFor::Restore,
             super::MOST_DECOMPRESSED_BYTES,
         )
         .map(|(header, data)| (header, data.unwrap_or_default()))
@@ -889,7 +931,7 @@ pub(super) mod test_stream {
 
     pub(in super::super) fn header_body(header: &super::BackupHeader) -> Vec<u8> {
         let mut body = Vec::new();
-        super::records::put_header(&mut body, header);
+        super::records::put_header(&mut body, header, super::FORMAT);
         body
     }
 

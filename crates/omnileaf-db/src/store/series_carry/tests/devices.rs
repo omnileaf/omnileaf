@@ -47,7 +47,10 @@ const LINKED: &str = "/media/Comics";
 const ANOTHER_LINKED: &str = "/media/Copies/Comics";
 const LINKED_NAME: &str = "Comics";
 const SUMMARY: &str = "A summary written by hand.";
-pub(super) const COVER: &[u8] = b"a cover";
+pub(super) const COVER: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/sample-cover-1.jpg"
+));
 const SHELF: &str = "Sample Shelf";
 pub(super) const TAG: &str = "my tag";
 const STARTED_AT_MS: u64 = 1_790_000_000_000;
@@ -130,14 +133,6 @@ impl Shown {
             categories: vec![SHELF.to_owned()],
             tags: vec![TAG.to_owned()],
             cover: Some(PictureName::of(COVER)),
-        }
-    }
-
-    /// What a backup brings back, which holds no covers.
-    pub(super) fn everything_backed_up() -> Self {
-        Self {
-            cover: None,
-            ..Self::everything()
         }
     }
 }
@@ -488,6 +483,10 @@ impl<'c> Device<'c> {
                 .choose_series_cover(series, CoverOrigin::Picture, &picture)
                 .unwrap();
         });
+    }
+
+    pub(super) fn use_original_cover(&self, series: SeriesId) {
+        self.write(|writer| writer.use_original_cover(series).unwrap());
     }
 
     pub(super) fn take_everything_off(&self, series: SeriesId) {

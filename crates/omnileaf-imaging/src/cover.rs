@@ -12,8 +12,8 @@ use crate::{
     transcode::transcode,
 };
 
-const MAX_COVER_WIDTH: u32 = 800;
-const COVER_HEIGHT_PER_WIDTH: f64 = 1.5;
+pub(crate) const MAX_COVER_WIDTH: u32 = 800;
+pub(crate) const COVER_HEIGHT_PER_WIDTH: f64 = 1.5;
 const COVER_QUALITIES: [u8; 8] = [85, 80, 75, 65, 55, 45, 35, 25];
 const UPRIGHT_QUALITY: u8 = 85;
 /// How many of a picture's pixels are shown while a cover is placed on it, about twice what a phone's screen has across.

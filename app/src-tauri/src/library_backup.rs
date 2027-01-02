@@ -30,8 +30,8 @@ pub(crate) use android::{
     back_up_after_choice, begin_backup, chosen_backups, expire_choices, settle_untold, transfers,
 };
 use omnileaf_backup_job::{
-    BackUpNow, FailureKind, FolderToLink, HistoryLeftOutShown, KeptBackup, LeftInHome,
-    RecentBackup, RecentId,
+    BackUpNow, CoversLeftOutShown, FailureKind, FolderToLink, HistoryLeftOutShown, KeptBackup,
+    LeftInHome, RecentBackup, RecentId,
 };
 use omnileaf_engine::{
     BackupFolder, BackupFolderKind, BackupRefusal, BackupSaveFailure, Library, LibraryBackup,
@@ -224,6 +224,8 @@ pub(crate) enum RestoreOutcome {
         folders_to_link: Vec<FolderToLink>,
         /// The oldest history the safety copy left out to stay within the format's limits, which Undo cannot bring back.
         history_left_out: Option<HistoryLeftOutShown>,
+        /// The chosen covers the safety copy left out, which Undo cannot bring back.
+        covers_left_out: Option<CoversLeftOutShown>,
     },
     Undone,
     BookOpen,
@@ -631,6 +633,7 @@ where
                 sessions: tells_counts.then_some(left_out.sessions),
                 kept_from_ms: left_out.kept_from_ms,
             }),
+        covers_left_out: CoversLeftOutShown::of(restored.covers_left_out, tells_counts),
     }
 }
 
@@ -975,6 +978,7 @@ mod tests {
                 folder(BackupFolderKind::Linked, "Manga"),
             ],
             history_left_out,
+            covers_left_out: 0,
         }
     }
 
@@ -998,7 +1002,10 @@ mod tests {
             kept_from_ms: Some(5),
         };
         restored_outcome(
-            restored(Some(left_out)),
+            Restored {
+                covers_left_out: 4,
+                ..restored(Some(left_out))
+            },
             |_| async move {
                 if remembered {
                     Ok(())
@@ -1021,7 +1028,13 @@ mod tests {
         .await
     }
 
-    type Parts = (RecentId, Vec<FolderToLink>, Option<u64>, Option<i64>);
+    type Parts = (
+        RecentId,
+        Vec<FolderToLink>,
+        Option<u64>,
+        Option<i64>,
+        Option<CoversLeftOutShown>,
+    );
 
     fn parts(outcome: RestoreOutcome) -> Parts {
         match outcome {
@@ -1029,19 +1042,21 @@ mod tests {
                 safety_copy,
                 folders_to_link,
                 history_left_out,
+                covers_left_out,
             } => (
                 safety_copy.unwrap().id,
                 folders_to_link,
                 history_left_out.and_then(|left_out| left_out.sessions),
                 history_left_out.and_then(|left_out| left_out.kept_from_ms),
+                covers_left_out,
             ),
             other => panic!("a committed restore must stay restored, not {other:?}"),
         }
     }
 
     #[tokio::test]
-    async fn a_committed_restore_tells_its_safety_copy_folders_and_history_left_out() {
-        let (copy, folders, sessions, kept_from) =
+    async fn a_committed_restore_tells_its_safety_copy_folders_and_what_was_left_out() {
+        let (copy, folders, sessions, kept_from, covers) =
             parts(outcome_with(true, true, Some(true)).await);
 
         assert_eq!(
@@ -1050,6 +1065,7 @@ mod tests {
         );
         assert_eq!(folders, named(&["Manga"]));
         assert_eq!((sessions, kept_from), (Some(12), Some(5)));
+        assert_eq!(covers, Some(CoversLeftOutShown { series: Some(4) }));
     }
 
     #[tokio::test]
@@ -1063,7 +1079,8 @@ mod tests {
         assert_eq!(unfiltered.1, named(&["Comics", "Manga"]));
         assert_eq!((uncounted.2, uncounted.3), (None, Some(5)));
         assert_eq!((withheld.2, withheld.3), (None, Some(5)));
-        for (copy, _, _, _) in [unremembered, unfiltered, uncounted, withheld] {
+        assert_eq!(withheld.4, Some(CoversLeftOutShown { series: None }));
+        for (copy, ..) in [unremembered, unfiltered, uncounted, withheld] {
             assert_eq!(
                 copy.file,
                 "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup"
@@ -1090,6 +1107,7 @@ mod tests {
                 safety_copy: None,
                 folders_to_link: named(&["Comics", "Manga"]),
                 history_left_out: None,
+                covers_left_out: None,
             }
         );
     }
@@ -1102,11 +1120,8 @@ mod tests {
             .unwrap();
         let copy = async |tells_counts| {
             let making = omnileaf_engine::BackupMaking {
-                app_version: "0.1.0".into(),
-                device: "Test Phone".into(),
-                made_at_ms: 1,
-                utc_offset_minutes: 0,
                 tells_counts,
+                ..counted()
             };
             library.export_backup(making, Vec::new()).await.unwrap().out
         };
@@ -1127,6 +1142,60 @@ mod tests {
             ],
             [true, false, false, false]
         );
+    }
+
+    #[tokio::test]
+    async fn a_library_with_nothing_but_a_chosen_cover_holds_something() {
+        let data = omnileaf_testkit::ScratchFolder::new("holds-a-cover");
+        let page = omnileaf_testkit::page_png(7, 0, omnileaf_testkit::PageShape::Portrait).unwrap();
+        data.write("library/Sample Series 01/v01/001.png", &page);
+        let library = Library::open(data.path().join("home"), omnileaf_engine::SystemClock)
+            .await
+            .unwrap();
+        library
+            .add_folder(data.path().join("library"))
+            .await
+            .unwrap();
+        let router = omnileaf_engine::ResourceRouter::open(&data.path().join("cache")).unwrap();
+        let listed = library
+            .series(omnileaf_engine::LibraryListing::default(), None)
+            .await
+            .unwrap();
+        let picture = router
+            .hold_cover_picture(router.begin_cover_pick(), std::io::Cursor::new(page))
+            .await
+            .unwrap();
+        let before = library.export_backup(counted(), Vec::new()).await.unwrap();
+        router
+            .change_series_cover(
+                &library,
+                listed.series[0].id,
+                omnileaf_engine::CoverChoice::Picture {
+                    picture: picture.path,
+                    placement: omnileaf_engine::CoverPlacement {
+                        left: 0,
+                        top: 0,
+                        width: 900_000,
+                    },
+                },
+            )
+            .await
+            .unwrap();
+
+        let after = library.export_backup(counted(), Vec::new()).await.unwrap();
+
+        assert!(holds_nothing(&before.out));
+        assert!(!holds_nothing(&after.out));
+    }
+
+    fn counted() -> omnileaf_engine::BackupMaking {
+        omnileaf_engine::BackupMaking {
+            app_version: "0.1.0".into(),
+            device: "Test Phone".into(),
+            made_at_ms: 1,
+            utc_offset_minutes: 0,
+            tells_counts: true,
+        }
     }
 
     fn left(days: &[&str]) -> Vec<LeftInHome> {
@@ -1347,6 +1416,7 @@ mod tests {
             }),
             folders_to_link: Vec::new(),
             history_left_out: None,
+            covers_left_out: None,
         };
 
         assert_eq!(
@@ -1362,6 +1432,7 @@ mod tests {
                 },
                 "foldersToLink": [],
                 "historyLeftOut": null,
+                "coversLeftOut": null,
             })
         );
         assert_eq!(
