@@ -16,6 +16,7 @@
     label,
     hint,
     look,
+    class: className,
   }: {
     href: ResolvedPathname;
     icon: Glyph;
@@ -23,11 +24,12 @@
     label: string;
     hint?: string | undefined;
     look: AboutLook;
+    class?: string;
   } = $props();
 </script>
 
 <li>
-  <Item look={ROW_LOOKS[look]}>
+  <Item look={ROW_LOOKS[look]} class={className}>
     {#snippet child({ props })}
       <a {href} {...props}>
         <RowText {icon} {iconName} {label} {hint} {look} />

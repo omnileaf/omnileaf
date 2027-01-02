@@ -5,8 +5,8 @@ const HAS_WHATS_NEW = {
   android: true,
   ios: false,
   macos: false,
-  windows: false,
-  linux: false,
+  windows: true,
+  linux: true,
 } as const satisfies Record<Platform, boolean>;
 
 export function hasWhatsNew(platform: Platform): boolean {

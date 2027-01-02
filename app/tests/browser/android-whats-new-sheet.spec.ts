@@ -12,7 +12,6 @@ import {
   expect,
   FAKE_APP_VERSION,
   framesPassed,
-  onPlatform,
   test,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
@@ -258,16 +257,3 @@ test.describe(
     });
   },
 );
-
-test.describe("What’s new after an update on a computer", () => {
-  test.use({ backend: updatedBackend(onPlatform("linux").backend) });
-
-  test("shows no sheet over the library for now", async ({ page }) => {
-    await page.goto("/");
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Library" }),
-    ).toBeVisible();
-
-    await expect(whatsNew(page)).toHaveCount(0);
-  });
-});

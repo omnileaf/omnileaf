@@ -259,8 +259,8 @@ export const SHOT_ROUTES = [
     route: "/(app)/settings/about/whats-new",
     heading: "What’s new",
     shownOn: {
-      platforms: ["android"],
-      reason: "what's new is offered on Android only",
+      platforms: ["android", "windows"],
+      reason: "what's new is offered on Android, Linux and Windows",
     },
   },
   {
@@ -268,8 +268,8 @@ export const SHOT_ROUTES = [
     route: "/(app)/settings/about/whats-new/[version]",
     heading: "What’s new in 1.2.2",
     shownOn: {
-      platforms: ["android"],
-      reason: "what's new is offered on Android only",
+      platforms: ["android", "windows"],
+      reason: "what's new is offered on Android, Linux and Windows",
     },
   },
   {

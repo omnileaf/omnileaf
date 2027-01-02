@@ -722,6 +722,7 @@ export const TOKEN_THEME = {
     "native-top-tab",
     "native-top-tab-bar",
     "none",
+    "notes-dialog",
     "nothing-found",
     "nothing-found-android",
     "nothing-found-lift",

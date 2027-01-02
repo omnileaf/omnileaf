@@ -18,7 +18,7 @@
     }}
   />
   <div
-    class="mbs-pane-gap flex flex-col ios:gap-xl ios:max-medium:mbs-sm android:mbs-none two-pane:max-inline-section"
+    class="mbs-pane-gap flex flex-col gap-xl ios:max-medium:mbs-sm android:mbs-none android:gap-none two-pane:max-inline-section"
   >
     <NotesSections notes={data.notes} />
   </div>

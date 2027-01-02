@@ -259,6 +259,9 @@ test("says when the library's series can't be listed", async () => {
       if (command === "library_folder_scans") {
         return [];
       }
+      if (command === "whats_new_notice") {
+        return { kind: "nothing" };
+      }
       return failedCommand();
     },
     { shouldMockEvents: true },
