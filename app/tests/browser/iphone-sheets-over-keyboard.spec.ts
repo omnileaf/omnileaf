@@ -16,7 +16,11 @@ import {
   testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
-import { hideKeyboard, showKeyboard } from "./ios-keyboard.ts";
+import {
+  hideKeyboard,
+  showKeyboard,
+  zoomOverKeyboard,
+} from "./ios-keyboard.ts";
 import { openJump } from "./jump-to-page.ts";
 import {
   BOOK_ID,
@@ -624,6 +628,24 @@ test.describe("each place to type in an iPhone's reader", () => {
   for (const typing of TYPING_IN_THE_READER) {
     keepsFieldInSight(typing);
   }
+
+  test("leaves Jump to page over the keyboard while two fingers zoom the page @native", async ({
+    page,
+  }) => {
+    await openReader(page);
+    const sheet = await openJump(page);
+    const field = sheet.getByRole("textbox", { name: "Page number" });
+    await field.click();
+    await showKeyboard(page, KEYBOARD);
+    await settle(sheet);
+    const before = await boxOf(field);
+    expect(before.y + before.height).toBeLessThanOrEqual(IN_SIGHT);
+
+    await zoomOverKeyboard(page, KEYBOARD, 2);
+    await settle(sheet);
+
+    expect(await boxOf(field)).toEqual(before);
+  });
 });
 
 const LEAST_ROOM_UNDER_A_FIELD = 8;

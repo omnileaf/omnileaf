@@ -96,6 +96,27 @@ test.each([
   },
 );
 
+test("keeps what rests on the keyboard over it while two fingers zoom the page and move it, until the keyboard closes", () => {
+  const viewport = new FakeViewport(root.clientHeight);
+  const stop = followKeyboard(viewport, root);
+  viewport.moveTo(root.clientHeight - 335, 0);
+
+  viewport.pinchTo(2, 335);
+  const pinched = sizes();
+  viewport.offsetTop = 200;
+  viewport.dispatchEvent(new Event("scroll"));
+  const moved = sizes();
+  viewport.pinchTo(2);
+  const closed = sizes();
+  stop();
+
+  expect({ pinched, moved, closed }).toEqual({
+    pinched: { inset: "335px", height: "335px" },
+    moved: { inset: "335px", height: "335px" },
+    closed: { inset: "0px", height: "0px" },
+  });
+});
+
 test("measures the keyboard again once a page is back at its size under it", () => {
   const viewport = new FakeViewport(root.clientHeight);
   const stop = followKeyboard(viewport, root);
