@@ -742,11 +742,35 @@ test.describe("the row a field of Edit details stands in on an iPhone", () => {
 test.describe("the page over Reading settings on an iPhone", () => {
   test.use({ backend: IN_THE_READER });
 
-  /** How the page is drawn in the room the sheet leaves it. */
-  function placeOf(page: Page): Promise<string> {
-    return page
-      .locator("[data-reader-preview]")
-      .evaluate((element) => getComputedStyle(element).transform);
+  const UNSEEN_PX = 0.1;
+
+  /** Where the edges of the page are drawn in the room the sheet leaves it. */
+  function edgesOf(page: Page): Promise<readonly number[]> {
+    return page.locator("[data-reader-preview]").evaluate((element) => {
+      const { top, right, bottom, left } = element.getBoundingClientRect();
+      return [top, right, bottom, left];
+    });
+  }
+
+  /** How far the page's edges are from where they were. */
+  async function movedFrom(
+    page: Page,
+    before: readonly number[],
+  ): Promise<number> {
+    const now = await edgesOf(page);
+    return Math.max(
+      ...now.map((edge, side) => Math.abs(edge - (before[side] ?? Infinity))),
+    );
+  }
+
+  /** Waits for the page to end where the sheet begins, which it is a frame late to do once the keyboard goes. */
+  async function expectToFitOver(page: Page, sheet: Locator): Promise<void> {
+    await expect
+      .poll(async () => {
+        const [, , foot = Infinity] = await edgesOf(page);
+        return Math.abs(foot - (await boxOf(sheet)).y);
+      })
+      .toBeLessThan(UNSEEN_PX);
   }
 
   for (const stop of ["half way up", "all the way up"]) {
@@ -761,8 +785,12 @@ test.describe("the page over Reading settings on an iPhone", () => {
       }
       await sheet.getByRole("button", { name: "Save preset" }).click();
       await settle(sheet);
-      const before = await placeOf(page);
-      expect(before).not.toBe("none");
+      await expectToFitOver(page, sheet);
+      const before = await edgesOf(page);
+      await expect(page.locator("[data-reader-preview]")).not.toHaveCSS(
+        "transform",
+        "none",
+      );
       await page.locator("[data-reader-preview]").evaluate((element) => {
         const places = new Set<string>();
         new MutationObserver(() => {
@@ -774,11 +802,11 @@ test.describe("the page over Reading settings on an iPhone", () => {
       await sheet.getByRole("textbox", { name: "Preset name" }).click();
       await showKeyboard(page, KEYBOARD);
       await settle(sheet);
-      expect(await placeOf(page)).toBe(before);
+      expect(await movedFrom(page, before)).toBeLessThan(UNSEEN_PX);
       await hideKeyboard(page);
       await settle(sheet);
 
-      expect(await placeOf(page)).toBe(before);
+      expect(await movedFrom(page, before)).toBeLessThan(UNSEEN_PX);
       await expect(page.locator("[data-reader-preview]")).not.toHaveAttribute(
         "data-places",
       );
@@ -799,13 +827,15 @@ test.describe("the page over Reading settings on an iPhone", () => {
     await settle(sheet);
     await hideKeyboard(page);
     await settle(sheet);
-    const turned = await placeOf(page);
+    await expectToFitOver(page, sheet);
+    const turned = await edgesOf(page);
     await page.setViewportSize(IPHONE);
     await settle(sheet);
     await page.setViewportSize({ width: 874, height: 402 });
     await settle(sheet);
 
-    await expect.poll(() => placeOf(page)).toBe(turned);
+    await expectToFitOver(page, sheet);
+    expect(await movedFrom(page, turned)).toBeLessThan(UNSEEN_PX);
   });
 });
 
