@@ -236,11 +236,12 @@ test.describe(
 
       const fingers = await twoFingersOn(page, middle, 40);
       await fingers.spreadTo(80);
-      const grown = await placedPicture(page);
+      await expect
+        .poll(async () => (await placedPicture(page)).width)
+        .toBeCloseTo(2, 1);
       await fingers.spreadTo(10);
       await fingers.release();
 
-      expect(grown.width).toBeCloseTo(2, 1);
       await expectFrameFilled(page);
       expect((await placedPicture(page)).width).toBeCloseTo(1, 2);
       await expect(zoomSlider(page)).toHaveAttribute("aria-valuetext", "100%");
