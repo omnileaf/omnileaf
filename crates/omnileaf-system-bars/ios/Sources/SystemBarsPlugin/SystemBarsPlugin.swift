@@ -128,12 +128,13 @@ private func fillScreen(_ webview: WKWebView) {
   webview.frame = frame
 }
 
-/// WebKit scrolls the whole page up for a field under an iPhone's keyboard, which takes the page's top off the screen, where the page lifts the field over the keyboard itself, so the page moves no further than what it holds.
+/// WebKit scrolls the whole page up for a field under an iPhone's keyboard, which takes the page's top off the screen, where the page lifts the field over the keyboard itself, so the page moves no further than what it holds, nor shrinks under a pinch into a corner of the white behind it.
 @MainActor
 private func keepPageInPlace(_ scrollView: UIScrollView) -> [NSKeyValueObservation] {
   guard UIDevice.current.userInterfaceIdiom == .phone else {
     return []
   }
+  scrollView.bouncesZoom = false
   return [
     scrollView.observe(\.contentOffset) { scrollView, _ in
       MainActor.assumeIsolated { putBackInPlace(scrollView) }

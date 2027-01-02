@@ -6,13 +6,14 @@ const REST_MS = 150;
 interface Spread {
   readonly apartAtFirst: number;
   readonly apartAtLast: number;
+  readonly restMs?: number;
 }
 
 /** Moves two fingers side by side on the screen together or apart around a point, where Appium's own pinch stays in the middle of the app. */
 export async function moveTwoFingers(
   session: Session,
   { x, y }: { readonly x: number; readonly y: number },
-  { apartAtFirst, apartAtLast }: Spread,
+  { apartAtFirst, apartAtLast, restMs = REST_MS }: Spread,
 ): Promise<void> {
   const finger = (id: string, side: -1 | 1): PointerSource => ({
     type: "pointer",
@@ -32,7 +33,7 @@ export async function moveTwoFingers(
         x: x + (side * apartAtLast) / 2,
         y,
       },
-      { type: "pause", duration: REST_MS },
+      { type: "pause", duration: restMs },
       { type: "pointerUp", button: 0 },
     ],
   });

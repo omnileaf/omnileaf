@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 
-import { isMiddleOfScreenDark, readStatusBar } from "./status-bar.ts";
+import {
+  isFootOfScreenDark,
+  isMiddleOfScreenDark,
+  readStatusBar,
+} from "./status-bar.ts";
 
 type Colour = readonly [red: number, green: number, blue: number];
 
@@ -76,4 +80,11 @@ test("sees a dark middle of the screen", () => {
 
 test("sees a light middle of the screen", () => {
   expect(isMiddleOfScreenDark(bitmap(LIGHT_PAGE, BLACK))).toBe(false);
+});
+
+test.each([
+  { ground: "a dark", page: DARK_PAGE, isDark: true },
+  { ground: "a light", page: LIGHT_PAGE, isDark: false },
+])("sees $ground foot of the screen", ({ page, isDark }) => {
+  expect(isFootOfScreenDark(bitmap(page, BLACK))).toBe(isDark);
 });

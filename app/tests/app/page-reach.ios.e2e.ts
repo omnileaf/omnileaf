@@ -17,7 +17,9 @@ import {
 import { scrollToAndTapWithFinger, tapWithFinger } from "./ios-finger-tap.ts";
 import { waitForTheKeyboard } from "./ios-keyboard.ts";
 import { moveTwoFingers } from "./ios-pinch.ts";
+import { screenshotOnSimulator } from "./ios-screenshot.ts";
 import { skipReaderGuides, tapReaderControl } from "./ios-reader.ts";
+import { isFootOfScreenDark } from "./status-bar.ts";
 import { type Session, xpath } from "./webdriver.ts";
 
 const SCAN_TIMEOUT_MS = 60_000;
@@ -85,6 +87,8 @@ describe("a page pinched in the reader", () => {
   const SERIES = "Pinched Series";
   const IS_PINCHED = "return visualViewport.scale > 1.5;";
   const ABOVE_THE_SHEET = { x: 200, y: 150 };
+  const MIDDLE = { x: 200, y: 430 };
+  const HELD_MS = 3000;
   const MORE = `[...document.querySelectorAll("button")].find((one) => one.ariaLabel?.startsWith("More for "))`;
   const JUMP_TO_PAGE = `[...document.querySelectorAll("button, [role=menuitem]")].find((one) => one.textContent.trim() === "Jump to page")`;
   const PAGE_NUMBER = `document.querySelector("[role=dialog] input")`;
@@ -150,6 +154,32 @@ return pageLeft + width > clientWidth - 1 && pageTop + height > clientHeight - 1
         atTheFarCorner: true,
         atTheNearCorner: true,
       });
+    },
+  );
+
+  test(
+    "fills the screen while two fingers would make it smaller",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await appSession().relaunchApp(relaunchOnSimulator);
+      await openTheBook();
+
+      const released = new AbortController();
+      const held = moveTwoFingers(appSession(), MIDDLE, {
+        apartAtFirst: 300,
+        apartAtLast: 60,
+        restMs: HELD_MS,
+      }).finally(() => {
+        released.abort();
+      });
+      const isFootDark: boolean[] = [];
+      while (!released.signal.aborted) {
+        isFootDark.push(isFootOfScreenDark(await screenshotOnSimulator()));
+      }
+      await held;
+
+      expect(isFootDark.length).toBeGreaterThan(1);
+      expect(isFootDark).not.toContain(false);
     },
   );
 
