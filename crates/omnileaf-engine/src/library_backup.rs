@@ -151,7 +151,7 @@ impl LibraryBackup {
         Ok(Self(PortableBackup::read_with_password(source, password)?))
     }
 
-    /// Reads and checks a whole backup, sealed or not, asking before every record whether to stop; `BackupRefusal::Stopped` tells that it did.
+    /// Reads and checks a whole backup, sealed or not, asking before every record of any but a version 1 file whether to stop; `BackupRefusal::Stopped` tells that it did.
     pub fn read_unless(
         source: impl Read,
         password: Option<&BackupPassword>,

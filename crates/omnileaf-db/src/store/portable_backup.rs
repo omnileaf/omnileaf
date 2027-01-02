@@ -105,7 +105,7 @@ impl PortableBackup {
         Self::open(source, Some(password), ReadFor::Restore, &|| false)
     }
 
-    /// Reads a backup as `read` and `read_with_password` do, asking before every record, and so before every picture it decodes, whether to stop.
+    /// Reads a backup as `read` and `read_with_password` do, asking before every record, and so before every picture it decodes, whether to stop; a version 1 file, which holds no pictures, is read whole.
     pub fn read_unless(
         source: impl Read,
         password: Option<&BackupPassword>,
