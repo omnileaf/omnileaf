@@ -48,7 +48,6 @@
     phoneOf,
     usesCommandKey,
   } from "#lib/page/platform.ts";
-  import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { omniUrl } from "#lib/omni/omni-url.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
@@ -58,27 +57,19 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { drawForWidth } from "#lib/page/look-width.ts";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
-  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
   import { leftReading } from "#lib/reader/left-reading.ts";
-  import {
-    keepsNoticesOffBar,
-    keepsToastsBelowTopBar,
-  } from "#lib/notices/toast-room.ts";
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
   import type { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
-  import { bookKindName } from "#lib/series-sections/book-number-words.ts";
   import { shownOpenedBook } from "#lib/series/shown-names.ts";
   import { shortcut } from "#lib/shortcut.ts";
 
   import BookAtPage from "#lib/reader/BookAtPage.svelte";
-  import DirectionMenu from "#lib/reader/DirectionMenu.svelte";
   import OpenedFolderAdding from "#lib/reader/OpenedFolderAdding.svelte";
-  import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
   import { AndroidMotion } from "#lib/page/android-motion.svelte.ts";
   import { bookLiftFor } from "#lib/navigation/book-lift.ts";
   import {
@@ -115,18 +106,18 @@
     type StripPlace,
     suitsMode,
   } from "#lib/reader/cropped-pages.ts";
-  import AutoScrollBar from "#lib/reader/AutoScrollBar.svelte";
   import AutoScrollSpeedSheet from "#lib/reader/AutoScrollSpeedSheet.svelte";
-  import {
-    autoScrollSpeed,
-    fasterSpeed,
-    pixelsScrolled,
-    slowerSpeed,
-  } from "#lib/reader/auto-scroll.ts";
+  import { autoScrollSpeed, pixelsScrolled } from "#lib/reader/auto-scroll.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import StripFoundCard from "#lib/reader/StripFoundCard.svelte";
-  import StripScrubber from "#lib/reader/StripScrubber.svelte";
   import StripStack from "#lib/reader/StripStack.svelte";
+  import {
+    BarHeights,
+    type BarsReader,
+    type PageMode,
+  } from "#lib/reader/bars-reader.svelte.ts";
+  import ReaderBars from "#lib/reader/ReaderBars.svelte";
+  import ReturnToPageButton from "#lib/reader/ReturnToPageButton.svelte";
   import { mouseBack } from "#lib/reader/mouse-back.ts";
   import {
     type ReaderAction,
@@ -134,20 +125,11 @@
   } from "#lib/reader/reader-keys.ts";
   import { ReaderEntrance } from "#lib/reader/reader-entrance.ts";
   import { ReaderControls } from "#lib/reader/reader-controls.svelte.ts";
-  import LightQuickSetting from "#lib/reader/LightQuickSetting.svelte";
-  import {
-    type PageFit,
-    type PageLayout,
-    type ReaderLight,
-    readerSettings,
-  } from "#lib/reader/reader-settings.svelte.ts";
+  import { readerSettings } from "#lib/reader/reader-settings.svelte.ts";
   import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
   import PanelExportDialog from "./PanelExportDialog.svelte";
   import type { CropPage } from "./panel-selection.ts";
-  import ReaderMore from "#lib/reader/ReaderMore.svelte";
-  import { makesToastRoom } from "#lib/reader/toast-room.ts";
   import { spreadAt, spreadPosition, spreadsOf } from "#lib/reader/spreads.ts";
-  import LayoutQuickSettings from "#lib/reader/LayoutQuickSettings.svelte";
   import JumpToBook from "#lib/reader/JumpToBook.svelte";
   import KeyboardShortcuts from "#lib/reader/KeyboardShortcuts.svelte";
   import { PAGE_FILTER_CSS } from "#lib/reader/page-filter.ts";
@@ -181,14 +163,7 @@
     tapZonesFor,
   } from "#lib/reader/tap-zones.ts";
   import JumpToPage from "#lib/reader/JumpToPage.svelte";
-  import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
-  import SharedTooltips from "#lib/components/ui/tooltip/SharedTooltips.svelte";
-  import ReaderBarShade from "#lib/reader/ReaderBarShade.svelte";
-  import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
-  import {
-    edgeToEdgeBarFill,
-    READER_FLOATING_BUTTON,
-  } from "#lib/reader/reader-bar.ts";
+  import { edgeToEdgeBarFill } from "#lib/reader/reader-bar.ts";
   import {
     restingCountLook,
     zoomPillLook,
@@ -439,7 +414,6 @@
       ? isStrip
       : !isStrip,
   );
-  const hasEdgeSlider = $derived(isStripShown && chrome.isOnPhone);
 
   let nextCropped:
     (CroppedPages & { readonly asked: CroppedPages["crop"] }) | undefined =
@@ -692,7 +666,6 @@
     (cropped && stripsProgress[cropped.crop]) ?? 0,
   );
   let autoScroll: "off" | "running" | "paused" = $state("off");
-  let autoScrollBar: { focusReadout: () => void } | undefined = $state();
   let isSpeedOpen = $state(false);
   let resumesAfterSpeed = false;
   let isSpeedTapped = false;
@@ -714,7 +687,6 @@
   let readerHeight = $state(0);
   let safeTop = $state(0);
   let settingsHeight = $state(0);
-  let commandBarHeight = $state(0);
   const previewsOverPane = $derived(
     isSettingsOpen && chrome.hasCompactCommandBar,
   );
@@ -746,9 +718,11 @@
   let areShortcutsOpen = $state(false);
   let isJumpOpen = $state(false);
   let panelTakesFocus = $state(true);
+  const barHeights = new BarHeights();
+  let bars: { focusMore: () => void; focusSpeed: () => void } | undefined =
+    $state();
   let upNextScreen: { focusHeading: () => void } | undefined = $state();
   let isPageJumpOpen = $state(false);
-  let moreMenu: { focusTrigger: () => void } | undefined = $state();
   /** Android's lock cover sends this once it has taken the preview back in the app's core. */
   const PANEL_EXPORT_REVOKED = "omnileaf-panel-export-revoked";
   let panelExport:
@@ -783,12 +757,6 @@
       typeof book.generation === "number" &&
       !isOffPages &&
       hasOpened,
-  );
-
-  const barTiming = $derived(
-    showsBars
-      ? "android:motion-reader:duration-effects"
-      : "android:motion-reader:duration-fast-effects",
   );
 
   function bookOpened(): void {
@@ -846,7 +814,7 @@
   function revokePanelExport(): void {
     panelExport = undefined;
     closePanelExport();
-    moreMenu?.focusTrigger();
+    bars?.focusMore();
   }
 
   $effect(() =>
@@ -888,45 +856,9 @@
         : "expanded:inset-e-reader-settings-room")
     );
   });
-  /** The height a phone on its side needs, for each time its text is the usual size, before the quick settings leave the page room between the bars. */
-  const QUICK_SETTINGS_LEAST_HEIGHT = 340;
-  const textScale = new TextScale();
-  const hasRoomForQuickSettings = $derived(
-    platform !== "android" ||
-      !chrome.isOnPhoneOnItsSide ||
-      readerHeight === 0 ||
-      readerHeight >= QUICK_SETTINGS_LEAST_HEIGHT * textScale.shown,
-  );
   const isPageBetweenBars = $derived(
     isBesidePanel && !chrome.hasFullHeightSidePanel && !isStripShown,
   );
-  const bottomPlace = $derived.by(() => {
-    if (chrome.isOnAndroidTablet) {
-      return [
-        "inset-s-reader-side-start inset-be-reader-toolbar-bottom",
-        isBesidePanel
-          ? "inset-e-reader-beside-panel"
-          : "inset-e-reader-side-end",
-      ];
-    }
-    const room = panelRoom && [panelRoom, "expanded:inset-s-reader-side-start"];
-    if (chrome.isCommandBar) {
-      return ["inset-x-none inset-be-none", room];
-    }
-    if (chrome.isOnIpad) {
-      return [
-        "inset-x-reader-dock-side inset-be-reader-bar-bottom mx-auto max-inline-reader-dock",
-        room,
-      ];
-    }
-    return [
-      "expanded:inset-x-reader-dock-side expanded:inset-be-lg expanded:mx-auto expanded:max-inline-reader-dock",
-      chrome.spans
-        ? "inset-x-none inset-be-none"
-        : "inset-s-reader-bar-start inset-e-reader-bar-end inset-be-reader-bar-bottom",
-      room,
-    ];
-  });
   const coversPage = $derived(
     isPanelExportOpen || (isPanelOpen && chrome.hasCompactCommandBar),
   );
@@ -1115,7 +1047,6 @@
       turn.isReversed === isReversed
     );
   }
-  type PageMode = "full" | "guided" | "split";
   let guided = $state(false);
   const pageMode: PageMode = $derived(
     splitSpread ? "split" : guided ? "guided" : "full",
@@ -1153,7 +1084,6 @@
 
   let guideExit: HTMLButtonElement | null = $state(null);
   let guideHeight = $state(0);
-  let footerHeight = $state(0);
   let panelReply:
     | {
         request: PagePanelsRequest;
@@ -1165,12 +1095,12 @@
     pageMode !== "full" && canChoosePageMode && !isOffPages,
   );
   const showsModeBar = $derived(showsGuidance && !controls.isHeld);
-  const guidanceRest = $derived(controls.isShown ? footerHeight : 0);
+  const guidanceRest = $derived(controls.isShown ? barHeights.bottom : 0);
   let guidanceUnderPointer = $state(0);
   const guidanceOffset = $derived(Math.max(guidanceRest, guidanceUnderPointer));
   const pageBottom = $derived.by(() => {
     if (isPageBetweenBars) {
-      return `calc(var(--spacing-reader-toolbar-bottom) + var(--spacing-lg) + ${String(footerHeight)}px)`;
+      return `calc(var(--spacing-reader-toolbar-bottom) + var(--spacing-lg) + ${String(barHeights.bottom)}px)`;
     }
     return showsModeBar
       ? `calc(var(--spacing-reader-bar-bottom) + ${String(guideHeight + guidanceOffset)}px)`
@@ -1757,7 +1687,7 @@
       heading?.focus();
       return;
     }
-    autoScrollBar?.focusReadout();
+    bars?.focusSpeed();
   }
 
   function stopAutoScroll(): void {
@@ -2210,6 +2140,10 @@
     };
   }
 
+  function endBookmarkSettle(): void {
+    settledBookmark = undefined;
+  }
+
   function toggleBookmark(): void {
     if (bookmarkSession === null || isOffPages) {
       return;
@@ -2375,19 +2309,6 @@
     returnPage = undefined;
     controls.show();
     heading?.focus({ preventScroll: true });
-  }
-
-  /** Shows the controls for a focused control, holding them up only while it was focused from the keyboard, and never for the heading focused as the book opens. */
-  function onControlFocus(event: FocusEvent): void {
-    const { target } = event;
-    if (!(target instanceof HTMLElement) || target.tabIndex < 0) {
-      return;
-    }
-    if (target.matches(":focus-visible")) {
-      controls.focused();
-    } else {
-      controls.show();
-    }
   }
 
   async function toggleFullScreen(): Promise<void> {
@@ -2980,19 +2901,6 @@
     };
   };
 
-  const controlEvents = {
-    onpointerenter: () => {
-      controls.pointerEntered();
-    },
-    onpointerleave: () => {
-      controls.pointerLeft();
-    },
-    onfocusin: onControlFocus,
-    onfocusout: () => {
-      controls.blurred();
-    },
-  };
-
   /** Chromium can take a tap's touch-action only once its finger has lifted and then holds the next finger to it too, so a page that fits leaves both ways open there and the reader consumes its swipes. */
   const consumesSwipes = $derived(
     platform !== "ios" &&
@@ -3014,16 +2922,6 @@
   /** The strip card waits for an answer over the same page, so the notice comes once it has one. */
   const showsOutsideNotice = $derived(
     !book.isInLibrary && !isOpenedFolderAdded && !isStripFoundDue,
-  );
-  const outsideNoticePlace = $derived(
-    chrome.spans || chrome.isCommandBar
-      ? [
-          "inset-s-page-start",
-          isStripShown && chrome.spans
-            ? "inset-e-reader-beside-scrubber"
-            : "inset-e-page-end",
-        ]
-      : "inset-x-none",
   );
 
   function slidesPages(): boolean {
@@ -3430,6 +3328,184 @@
       report.close();
     };
   });
+
+  const barsReader: BarsReader = {
+    get book() {
+      return book;
+    },
+    get named() {
+      return named;
+    },
+    get seriesHref() {
+      return seriesHref;
+    },
+    get wayBack() {
+      return wayBack;
+    },
+    get isProgressLocked() {
+      return lockedProgress !== undefined;
+    },
+    reading,
+    settings,
+    controls,
+    place: {
+      get areShown() {
+        return showsBars;
+      },
+      get areAway() {
+        return areBarsAway;
+      },
+      get isPageCovered() {
+        return coversPage;
+      },
+      get isBesidePanel() {
+        return isBesidePanel;
+      },
+      get panelRoom() {
+        return panelRoom;
+      },
+      get readerHeight() {
+        return readerHeight;
+      },
+      entrance,
+    },
+    pages: {
+      get shown() {
+        return turner.shown;
+      },
+      get spread() {
+        return spread;
+      },
+      get spreads() {
+        return spreads;
+      },
+      get areBlank() {
+        return blanksPages;
+      },
+      get returnPage() {
+        return returnPage;
+      },
+      goBack: returnFromJump,
+      goTo: jumpTo,
+      holdSlider: (isHeld) => {
+        isSliderHeld = isHeld;
+      },
+      keepsFocusInBook,
+    },
+    strip: {
+      get isChosen() {
+        return isStrip;
+      },
+      get isShown() {
+        return isStripShown;
+      },
+      get progress() {
+        return stripProgress;
+      },
+      pageAlong: (along) => strip?.pageAlong(along) ?? turner.shown,
+      scrubTo: (along) => {
+        soughtPage = strip?.pageAlong(along);
+        strip?.scrubTo(along);
+      },
+      seekTo: (index) => {
+        soughtPage = index;
+        turner.goTo(index);
+      },
+    },
+    autoScroll: {
+      get state() {
+        return autoScroll;
+      },
+      get speed() {
+        return scrollSpeed;
+      },
+      start: startAutoScroll,
+      stop: stopAutoScroll,
+      toggle: toggleAutoScroll,
+      openSpeed,
+    },
+    bookmark:
+      bookmarkSession === null
+        ? null
+        : {
+            get isOn() {
+              return isBookmarked;
+            },
+            get isPending() {
+              return bookmarkSession.isPending(spread);
+            },
+            get endSettle() {
+              return settledBookmark === bookmarkView
+                ? endBookmarkSettle
+                : undefined;
+            },
+            toggle: toggleBookmark,
+          },
+    panels: {
+      get isPreviewingSettings() {
+        return previewingSettings;
+      },
+      get areSettingsOpen() {
+        return isSettingsOpen;
+      },
+      get areShortcutsOpen() {
+        return areShortcutsOpen;
+      },
+      get isJumpOpen() {
+        return isJumpOpen;
+      },
+      get isPageJumpOpen() {
+        return isPageJumpOpen;
+      },
+      get isAnyOpen() {
+        return isOverlayOpen;
+      },
+      toggleSettings: (event) => {
+        panelTakesFocus = isPressedWithoutTouch(event);
+        openSettings(!isSettingsOpen);
+      },
+      jump: (event) => {
+        act("jump");
+        panelTakesFocus = isPressedWithoutTouch(event);
+      },
+      holdControls,
+    },
+    menu: {
+      get pageMode() {
+        return pageMode;
+      },
+      get canChoosePageMode() {
+        return canChoosePageMode;
+      },
+      choosePageMode: (mode) => {
+        void choosePageMode(mode);
+      },
+      showFullPage: fullPage,
+      get savePanel() {
+        return canExportPanel ? openPanelExport : undefined;
+      },
+      jumpToPage: openPageJump,
+      markRead,
+    },
+    outsideLibrary: {
+      get isShown() {
+        return showsOutsideNotice;
+      },
+      get isAnnounced() {
+        return isOutsideAnnounced;
+      },
+      addFolder: () => {
+        folderAdding?.add();
+      },
+    },
+    act,
+    leave: () => {
+      void leaveReader();
+    },
+    focusPage: () => {
+      heading?.focus();
+    },
+  };
 </script>
 
 <svelte:window
@@ -3478,80 +3554,6 @@
       }}
     />
   {/if}
-{/snippet}
-
-{#snippet quickSettings()}
-  <DirectionMenu
-    {reading}
-    seriesTitle={named.seriesTitle}
-    onOpenChange={holdControls}
-  />
-  <LayoutQuickSettings
-    layout={look.layout}
-    fit={look.fit}
-    onOpenChange={holdControls}
-    onLayout={(layout: PageLayout) => {
-      settings.change("layout", layout);
-    }}
-    onFit={(fit: PageFit) => {
-      settings.change("fit", fit);
-    }}
-  />
-  <LightQuickSetting
-    light={look.light}
-    onChange={(light: ReaderLight) => {
-      settings.change("light", light);
-    }}
-    onOpenChange={holdControls}
-  />
-{/snippet}
-
-{#snippet more()}
-  <ReaderMore
-    bind:this={moreMenu}
-    title={named.title}
-    seriesTitle={named.seriesTitle}
-    {pageNumber}
-    {pageCount}
-    showsPageCount={look.showsPageCount}
-    {platform}
-    onPageJump={openPageJump}
-    onGuidedPanels={canChoosePageMode && pageMode !== "guided"
-      ? () => {
-          void choosePageMode("guided");
-        }
-      : undefined}
-    onSplitSpread={canChoosePageMode && pageMode !== "split"
-      ? () => {
-          void choosePageMode("split");
-        }
-      : undefined}
-    onFullPage={canChoosePageMode && pageMode !== "full" ? fullPage : undefined}
-    onSavePanel={canExportPanel ? openPanelExport : undefined}
-    onMarkRead={markRead}
-    onStartOver={() => {
-      jumpTo(0);
-    }}
-    onShowFile={libraryBookFileShower(book, notices)}
-    onShortcuts={chrome.isOnAndroidTablet || chrome.isOnIpad
-      ? () => {
-          act("shortcuts");
-        }
-      : undefined}
-    series={(chrome.isOnAndroidTablet || chrome.isOnIpad) && book.isInLibrary
-      ? {
-          href: seriesHref,
-          goBack: leadsBackToSeries(wayBack)
-            ? () => {
-                void leaveReader();
-              }
-            : undefined,
-        }
-      : undefined}
-    onOpenChange={(open: boolean) => {
-      holdControls(open || isPageJumpOpen);
-    }}
-  />
 {/snippet}
 
 {#snippet stripZones()}
@@ -3684,26 +3686,6 @@
   ></div>
 {/snippet}
 
-{#snippet returnToPage(bar?: string)}
-  {#if returnPage !== undefined}
-    <Button
-      type="button"
-      class={[
-        "self-center text-center wrap-anywhere whitespace-normal block-auto min-block-touch-target",
-        bar,
-      ]}
-      {@attach keepsFocusInBook}
-      onclick={returnFromJump}
-    >
-      {m.reader_return_to_page({ page: returnPage + 1 })}
-    </Button>
-  {/if}
-{/snippet}
-
-{#snippet returnFromPanel()}
-  {@render returnToPage(chrome.floats ? READER_FLOATING_BUTTON : undefined)}
-{/snippet}
-
 {#snippet returnFromUpNext()}
   {#if lockedProgress !== undefined}
     <Button
@@ -3717,7 +3699,7 @@
       {m.reader_unlock_progress()}
     </Button>
   {:else}
-    {@render returnToPage()}
+    <ReturnToPageButton pages={barsReader.pages} />
   {/if}
 {/snippet}
 
@@ -3832,7 +3814,7 @@
       style:transform={previewTransform(
         readerHeight,
         growsBack ? 0 : sheetHeight,
-        previewsOverPane ? commandBarHeight : safeTop,
+        previewsOverPane ? barHeights.top : safeTop,
       )}
       inert={coversPage || isTryingPreset}
       class={[
@@ -3996,224 +3978,7 @@
     {#if isStripShown && turner.isPastEnd}
       {@render upNext(true)}
     {:else if !isOffPages}
-      {#if chrome.floats}
-        <ReaderBarShade isShown={showsBars} />
-      {/if}
-      <header
-        bind:offsetHeight={commandBarHeight}
-        inert={isTryingPreset || areBarsAway}
-        class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:motion-reader:ease-effects",
-          barTiming,
-          chrome.isCommandBar
-            ? "inset-x-none inset-bs-none"
-            : chrome.spans
-              ? "inset-x-none inset-bs-none"
-              : chrome.isOnIpad
-                ? "inset-s-reader-side-start inset-e-reader-side-end inset-bs-reader-bar-top"
-                : "inset-s-reader-bar-start inset-e-reader-bar-end inset-bs-reader-bar-top expanded:inset-s-reader-side-start expanded:inset-e-reader-side-end expanded:inset-bs-md android:expanded:inset-bs-reader-bar-top-wide",
-          returnPage !== undefined && "landscape:z-10",
-          showsOutsideNotice && isStripShown && !isOverlayOpen && "z-10",
-          platform === "android" &&
-            (headerSpansStatusBar
-              ? "reader-header-status-clip"
-              : "reader-floating-header-status-clip"),
-          !showsBars &&
-            "pointer-events-none opacity-0 android:reader-header-raised",
-        ]}
-        {...controlEvents}
-        {@attach entrance.bar}
-        {@attach keepsToastsBelowTopBar}
-        {@attach keepsNoticesOffBar(showsBars && !isTryingPreset)}
-      >
-        <SharedTooltips isShared={platform === "android" && chrome.isOnPhone}>
-          <ReaderTopBar
-            {seriesHref}
-            backHref={wayBack.href}
-            backLabel={wayBack.label}
-            goesBackToSeries={leadsBackToSeries(wayBack)}
-            onBack={() => {
-              void leaveReader();
-            }}
-            isInLibrary={book.isInLibrary}
-            {platform}
-            seriesTitle={named.seriesTitle}
-            bookTitle={named.title}
-            {pageNumber}
-            {pageCount}
-            showsPageCount={look.showsPageCount}
-            quickSettings={isStrip ? undefined : quickSettings}
-            {more}
-            {isSettingsOpen}
-            {areShortcutsOpen}
-            bookmark={bookmarks === null
-              ? null
-              : {
-                  label:
-                    spread.length > 1
-                      ? m.reader_bookmark_pages()
-                      : m.reader_bookmark(),
-                  isPressed: isBookmarked,
-                  isPending: bookmarkSession?.isPending(spread) === true,
-                  endSettle:
-                    settledBookmark === bookmarkView
-                      ? () => {
-                          settledBookmark = undefined;
-                        }
-                      : undefined,
-                }}
-            isProgressLocked={lockedProgress !== undefined}
-            {isJumpOpen}
-            onJump={book.isInLibrary
-              ? (event: MouseEvent) => {
-                  act("jump");
-                  panelTakesFocus = isPressedWithoutTouch(event);
-                }
-              : undefined}
-            onBookmark={toggleBookmark}
-            onShortcuts={() => {
-              act("shortcuts");
-            }}
-            onSettings={(event: MouseEvent) => {
-              panelTakesFocus = isPressedWithoutTouch(event);
-              openSettings(!isSettingsOpen);
-            }}
-            onFullScreen={() => {
-              act("fullScreen");
-            }}
-          />
-        </SharedTooltips>
-        {#if showsOutsideNotice}
-          <div
-            class={[
-              "absolute inset-bs-full mbs-md android:mbs-sm",
-              outsideNoticePlace,
-            ]}
-            style:--reader-bars-height="{commandBarHeight + footerHeight}px"
-          >
-            <OpenedOutsideLibrary
-              {platform}
-              isAnnounced={isOutsideAnnounced}
-              onAddFolder={platform === "android"
-                ? () => {
-                    folderAdding?.add();
-                  }
-                : undefined}
-            />
-          </div>
-        {/if}
-      </header>
-      {#if autoScroll !== "off" && !controls.isShown && !previewingSettings}
-        <AutoScrollBar
-          bind:this={autoScrollBar}
-          speed={scrollSpeed}
-          chapterProgress={stripProgress}
-          {isBesidePanel}
-          isPaused={autoScroll === "paused"}
-          isTouch={!isPointer(platform)}
-          onToggle={toggleAutoScroll}
-          onSlower={() => {
-            settings.changeSpeed(slowerSpeed(settings.speed));
-          }}
-          onFaster={() => {
-            settings.changeSpeed(fasterSpeed(settings.speed));
-          }}
-          onStop={stopAutoScroll}
-          onReturnFocus={() => {
-            heading?.focus();
-          }}
-          onSpeed={openSpeed}
-        />
-      {/if}
-      {#if hasEdgeSlider}
-        <div
-          inert={isTryingPreset || areBarsAway}
-          class={[
-            "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:motion-reader:ease-effects",
-            barTiming,
-            !showsBars && "pointer-events-none opacity-0",
-          ]}
-          style:--reader-title-height="{commandBarHeight}px"
-          {...controlEvents}
-          {@attach entrance.bar}
-        >
-          <StripScrubber
-            progress={stripProgress}
-            {isBesidePanel}
-            shown={turner.shown}
-            count={pageCount}
-            position={look.showsPageCount
-              ? spreadPosition(spread, pageCount)
-              : undefined}
-            onScrub={(along: number) => {
-              soughtPage = strip?.pageAlong(along);
-              strip?.scrubTo(along);
-            }}
-            onSeek={(index: number) => {
-              soughtPage = index;
-              turner.goTo(index);
-            }}
-            pageAlong={(along: number) =>
-              strip?.pageAlong(along) ?? turner.shown}
-            onSliderHeld={(isHeld: boolean) => {
-              isSliderHeld = isHeld;
-            }}
-          />
-        </div>
-      {/if}
-      <div
-        bind:clientHeight={footerHeight}
-        data-reader-bottom-bar
-        class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:motion-reader:ease-effects",
-          barTiming,
-          bottomPlace,
-          (chrome.floats || chrome.isOnAndroidTablet) && "pointer-events-none",
-          !showsBars &&
-            "pointer-events-none opacity-0 android:translate-y-full",
-        ]}
-        inert={coversPage || isTryingPreset || areBarsAway}
-        {...controlEvents}
-        {@attach entrance.bar}
-        {@attach makesToastRoom}
-        {@attach keepsNoticesOffBar(
-          showsBars && !coversPage && !isTryingPreset,
-        )}
-      >
-        <ReaderPanel
-          pages={book.pages}
-          shown={turner.shown}
-          {spread}
-          {spreads}
-          previous={named.previous}
-          next={named.next}
-          direction={reading.direction}
-          quickSettings={isStrip ||
-          chrome.isOnAndroidTablet ||
-          !hasRoomForQuickSettings ||
-          (isSettingsOpen && chrome.settingsReplaceQuickOnes)
-            ? undefined
-            : quickSettings}
-          isBlank={blanksPages}
-          showsPreviews={smartFeatures.showsPagePreviews}
-          showsPageCount={look.showsPageCount}
-          isShown={showsBars}
-          hidesSlider={hasEdgeSlider}
-          returnToPage={returnFromPanel}
-          onPlay={isStrip ? startAutoScroll : undefined}
-          secondsLeft={book.secondsPerPage === null ||
-          !smartFeatures.showsTimeLeft
-            ? undefined
-            : (pageCount - turner.shown) * book.secondsPerPage}
-          timeLeftIn={bookKindName(book)}
-          onSeek={(index: number) => {
-            jumpTo(index);
-          }}
-          onSliderHeld={(isHeld: boolean) => {
-            isSliderHeld = isHeld;
-          }}
-        />
-      </div>
+      <ReaderBars bind:this={bars} reader={barsReader} heights={barHeights} />
     {/if}
     {#if look.showsPageCount && restingCount !== undefined && !showsBars && autoScroll === "off"}
       <div
@@ -4287,7 +4052,7 @@
         onSaved={sayPanelSaved}
         onOldFileGone={sayOldFileGone}
         onReturnFocus={() => {
-          moreMenu?.focusTrigger();
+          bars?.focusMore();
         }}
       />
     {/if}
@@ -4301,7 +4066,7 @@
         if (outcome === "jumped") {
           heading?.focus({ preventScroll: true });
         } else {
-          moreMenu?.focusTrigger();
+          bars?.focusMore();
         }
       }}
     />
