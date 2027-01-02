@@ -8,6 +8,7 @@
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { TallCardShadow } from "#lib/components/ui/card/index.ts";
   import {
     IOS_ROW_TITLE_TYPE,
     ROW_TITLE_TYPE,
@@ -134,25 +135,30 @@
     {@render packages(IOS_PLATE)}
   </section>
 {:else}
-  <section
-    data-settings-group
-    aria-labelledby={headingId}
-    class={android.isOn
-      ? FLUSH_LIST
-      : [
-          "flex flex-col overflow-hidden rounded-list border border-border bg-card linux:border-0 linux:shadow-card-rest",
-          GROUP_PLATE,
-        ]}
-  >
-    <h2
-      id={headingId}
-      translate="no"
-      class={android.isOn
-        ? FLUSH_HEADING
-        : "px-lg pbs-md pbe-xs text-small font-semibold"}
-    >
-      {group.name}
-    </h2>
-    {@render packages(android.isOn ? "" : "divide-y divide-border")}
-  </section>
+  <TallCardShadow rows={shown.length}>
+    {#snippet children(shadow: string)}
+      <section
+        data-settings-group
+        aria-labelledby={headingId}
+        class={android.isOn
+          ? FLUSH_LIST
+          : [
+              "flex flex-col overflow-hidden rounded-list border border-border bg-card linux:border-0",
+              shadow,
+              GROUP_PLATE,
+            ]}
+      >
+        <h2
+          id={headingId}
+          translate="no"
+          class={android.isOn
+            ? FLUSH_HEADING
+            : "px-lg pbs-md pbe-xs text-small font-semibold"}
+        >
+          {group.name}
+        </h2>
+        {@render packages(android.isOn ? "" : "divide-y divide-border")}
+      </section>
+    {/snippet}
+  </TallCardShadow>
 {/if}
