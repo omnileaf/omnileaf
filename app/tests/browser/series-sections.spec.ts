@@ -56,6 +56,12 @@ function covers(page: Page, section: string) {
   return page.getByRole("list", { name: section }).getByRole("link");
 }
 
+async function scrollToCovers(page: Page, section: string): Promise<void> {
+  await page.getByRole("list", { name: section }).evaluate((list) => {
+    list.scrollIntoView({ block: "center" });
+  });
+}
+
 function heldHeightOf(page: Page): Promise<string> {
   return page
     .getByRole("tabpanel")
@@ -1244,7 +1250,32 @@ test.describe(
       ).toHaveCount(0);
     });
 
-    test("closes Find a book and lists every cover again after a turn to landscape and back", async ({
+    test("shares the whole column between the tabs once the phone is on its side", async ({
+      page,
+    }) => {
+      await page.setViewportSize(PHONE_IN_LANDSCAPE);
+      await openSeries(page);
+      const tabs = kinds(page).getByRole("tab");
+      await expect(tabs).toHaveCount(2);
+
+      const [row, grid, ...boxes] = await Promise.all([
+        boxOf(kinds(page)),
+        boxOf(page.getByRole("list", { name: "Volumes" })),
+        ...[0, 1].map((index) => boxOf(tabs.nth(index))),
+      ]);
+
+      expect(row.x).toBeCloseTo(grid.x, 0);
+      expect(row.width).toBeCloseTo(grid.width, 0);
+      for (const box of boxes) {
+        expect(box.width).toBeCloseTo(row.width / 2, 0);
+      }
+      await expect(kinds(page)).toHaveCSS(
+        "background-color",
+        "rgba(0, 0, 0, 0)",
+      );
+    });
+
+    test("keeps what Find a book found through a turn to landscape and back", async ({
       page,
     }) => {
       await openSeries(page);
@@ -1252,19 +1283,19 @@ test.describe(
       await page.getByRole("searchbox", { name: "Find a book" }).fill("2");
       await expect(covers(page, "Volumes")).toHaveCount(1);
 
-      await page.setViewportSize(PHONE_IN_LANDSCAPE);
-      await expect(
-        page.getByRole("button", { name: "Sort and filter" }),
-      ).toHaveCount(0);
-      await page.setViewportSize(PHONE_IN_PORTRAIT);
+      for (const turned of [PHONE_IN_LANDSCAPE, PHONE_IN_PORTRAIT]) {
+        await page.setViewportSize(turned);
 
-      await expect(
-        page.getByRole("searchbox", { name: "Find a book" }),
-      ).toHaveCount(0);
-      await expect(covers(page, "Volumes")).toHaveCount(3);
+        await expect(
+          page.getByRole("searchbox", { name: "Find a book" }),
+        ).toHaveValue("2");
+        await scrollToCovers(page, "Volumes");
+        await expect(covers(page, "Volumes")).toHaveCount(1);
+        await expect(covers(page, "Volumes")).toBeInViewport();
+      }
     });
 
-    test("keeps Sort and filter closed after a turn to landscape and back", async ({
+    test("keeps Sort and filter open through a turn to landscape and back", async ({
       page,
     }) => {
       await openSeries(page);
@@ -1273,22 +1304,21 @@ test.describe(
         page.getByRole("dialog", { name: "Sort and filter" }),
       ).toBeVisible();
 
-      await page.setViewportSize(PHONE_IN_LANDSCAPE);
-      await expect(
-        page.getByRole("button", { name: "Sort and filter" }),
-      ).toHaveCount(0);
-      await page.setViewportSize(PHONE_IN_PORTRAIT);
+      for (const turned of [PHONE_IN_LANDSCAPE, PHONE_IN_PORTRAIT]) {
+        await page.setViewportSize(turned);
 
-      await expect(
-        page.getByRole("dialog", { name: "Sort and filter" }),
-      ).toHaveCount(0);
+        await expect(
+          page.getByRole("dialog", { name: "Sort and filter" }),
+        ).toBeInViewport({ ratio: 1 });
+      }
     });
 
-    test("lists every cover again after a search in landscape and a turn back to portrait", async ({
+    test("keeps a search made in landscape after a turn back to portrait", async ({
       page,
     }) => {
       await page.setViewportSize(PHONE_IN_LANDSCAPE);
       await openSeries(page);
+      await page.getByRole("button", { name: "Find a book" }).click();
       await page.getByRole("searchbox", { name: "Find a book" }).fill("2");
       await expect(covers(page, "Volumes")).toHaveCount(1);
 
@@ -1296,8 +1326,8 @@ test.describe(
 
       await expect(
         page.getByRole("searchbox", { name: "Find a book" }),
-      ).toHaveCount(0);
-      await expect(covers(page, "Volumes")).toHaveCount(3);
+      ).toHaveValue("2");
+      await expect(covers(page, "Volumes")).toHaveCount(1);
     });
 
     test("clears a cover search with no match from Clear the search", async ({

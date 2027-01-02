@@ -166,7 +166,6 @@ interface Rows {
   readonly class?: string;
   readonly itemClass?: string;
   readonly isHeading?: (sample: Sample) => boolean;
-  readonly itemRole?: (sample: Sample) => "listitem" | "presentation";
   readonly onRevealReady?: (reveal: Reveal) => void;
   readonly onColumns?: (columns: number) => void;
   readonly baseElement?: HTMLElement;
@@ -507,8 +506,7 @@ async function renderWithHeadings(count: number) {
     isComplete: true,
     cell,
     class: "grid-cols-1",
-    itemRole: (sample: Sample) =>
-      sample.id.startsWith("heading-") ? "presentation" : "listitem",
+    isHeading: (sample: Sample) => sample.id.startsWith("heading-"),
     onRevealReady: (
       ready: (index: number) => Promise<HTMLElement | undefined>,
     ) => {
@@ -520,7 +518,7 @@ async function renderWithHeadings(count: number) {
   return { list, reveal: () => reveal };
 }
 
-test("numbers only the items, leaving rows shown as presentation out", async () => {
+test("lists the headings too, and numbers only the items between them", async () => {
   const { list } = await renderWithHeadings(6);
 
   const items = list.getByRole("listitem").elements();
@@ -532,14 +530,16 @@ test("numbers only the items, leaving rows shown as presentation out", async () 
       item.getAttribute("aria-setsize"),
     ]),
   ).toEqual([
+    ["Heading 0", null, null],
     ["Sample 2", "1", "4"],
     ["Sample 3", "2", "4"],
+    ["Heading 3", null, null],
     ["Sample 5", "3", "4"],
     ["Sample 6", "4", "4"],
   ]);
 });
 
-test("reveals the item at an index that comes after a presentation row", async () => {
+test("reveals the item at an index that comes after a heading", async () => {
   const { reveal } = await renderWithHeadings(6);
 
   const shown = await reveal()?.(4);
@@ -578,8 +578,6 @@ function renderRuns(
     items: RUN_ITEMS,
     cell: runCell,
     isHeading: isRunHeading,
-    itemRole: (sample: Sample) =>
-      isRunHeading(sample) ? "presentation" : "listitem",
     ...(onRevealReady === undefined ? {} : { onRevealReady }),
     baseElement,
   });

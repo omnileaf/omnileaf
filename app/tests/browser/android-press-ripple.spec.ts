@@ -319,15 +319,18 @@ test.describe("pressing on an Android phone", { tag: "@native" }, () => {
     await touch(page, session, "touchEnd", link);
   });
 
-  test("leaves an Android tablet without a ripple", async ({ page }) => {
+  test("spreads a ripple on an Android tablet's book rows, which are the phone's", async ({
+    page,
+  }) => {
     await page.setViewportSize(TABLET);
     const link = await openSeries(page);
     const session = await pressSession(page);
 
     await touch(page, session, "touchStart", link);
 
-    expect(await ripplesOn(link)).toEqual([]);
-    await expect(link).not.toHaveAttribute("data-ripple");
+    expect(await ripplesOn(link)).toEqual([
+      `ripple-spread ${String(SPREAD_MS)}ms`,
+    ]);
     await touch(page, session, "touchEnd", link);
   });
 

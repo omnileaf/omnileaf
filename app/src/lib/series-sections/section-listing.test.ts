@@ -1,7 +1,10 @@
 import { describe, expect, test } from "vitest";
 
-import type { BookSection, SeriesBookListing } from "#lib/ipc/bindings.ts";
-import type { PhonePlatform } from "#lib/page/platform.ts";
+import type {
+  BookSection,
+  Platform,
+  SeriesBookListing,
+} from "#lib/ipc/bindings.ts";
 
 import {
   firstDirection,
@@ -16,53 +19,41 @@ import {
 const LINUX_WINDOW: SectionScreen = {
   platform: "linux",
   width: "expanded",
-  isTablet: false,
   isIpad: false,
 };
 const MACOS_WINDOW: SectionScreen = {
   platform: "macos",
   width: "expanded",
-  isTablet: false,
   isIpad: false,
 };
 const SIDEWAYS_IPHONE: SectionScreen = {
   platform: "ios",
   width: "expanded",
-  isTablet: false,
   isIpad: false,
 };
 const NARROW_LINUX_WINDOW: SectionScreen = {
   platform: "linux",
   width: "compact",
-  isTablet: false,
   isIpad: false,
 };
 const IPHONE: SectionScreen = {
   platform: "ios",
   width: "compact",
-  isTablet: false,
   isIpad: false,
 };
 const ANDROID_PHONE: SectionScreen = {
   platform: "android",
   width: "compact",
-  isTablet: false,
   isIpad: false,
 };
-const LANDSCAPE_PHONE: SectionScreen = {
-  platform: "android",
-  width: "expanded",
-  isTablet: false,
-  isIpad: false,
-};
-const ANDROID_TABLETS: readonly SectionScreen[] = [
-  { platform: "android", width: "medium", isTablet: true, isIpad: false },
-  { platform: "android", width: "expanded", isTablet: true, isIpad: false },
+const WIDE_ANDROID_SCREENS: readonly SectionScreen[] = [
+  { platform: "android", width: "medium", isIpad: false },
+  { platform: "android", width: "expanded", isIpad: false },
 ];
 const IPADS: readonly SectionScreen[] = [
-  { platform: "ios", width: "compact", isTablet: false, isIpad: true },
-  { platform: "ios", width: "medium", isTablet: true, isIpad: true },
-  { platform: "ios", width: "expanded", isTablet: true, isIpad: true },
+  { platform: "ios", width: "compact", isIpad: true },
+  { platform: "ios", width: "medium", isIpad: true },
+  { platform: "ios", width: "expanded", isIpad: true },
 ];
 const WIDE_TABBED_WINDOWS: readonly SectionScreen[] = [
   IPHONE,
@@ -94,7 +85,7 @@ test.each(WIDE_TABBED_WINDOWS)(
 
 test.each<SectionScreen>([
   NARROW_LINUX_WINDOW,
-  { platform: "windows", width: "expanded", isTablet: false, isIpad: false },
+  { platform: "windows", width: "expanded", isIpad: false },
 ])("keeps the books in one list on $platform at width $width", (screen) => {
   expect(sectionTabs(EVERY_SECTION, screen)).toEqual([]);
 });
@@ -169,22 +160,15 @@ test.each<[readonly BookSection[]]>([[["chapters"]], [[]]])(
   },
 );
 
-test.each<SectionScreen>([
-  IPHONE,
-  LINUX_WINDOW,
-  NARROW_LINUX_WINDOW,
-  LANDSCAPE_PHONE,
-  ...IPADS,
-  { platform: "linux", width: "expanded", isTablet: true, isIpad: false },
-])(
+test.each<SectionScreen>([IPHONE, LINUX_WINDOW, NARROW_LINUX_WINDOW, ...IPADS])(
   "keeps a series of volumes only unheaded on $platform at width $width",
   (screen) => {
     expect(hasSectionHeading(["volumes"], screen)).toBe(false);
   },
 );
 
-test.each(ANDROID_TABLETS)(
-  "heads an Android tablet's books at width $width, keeping the books shown as chosen",
+test.each(WIDE_ANDROID_SCREENS)(
+  "heads the books of an Android tablet, or a phone on its side, at width $width, keeping the books shown as chosen",
   (screen) => {
     const chosen: SeriesBookListing = {
       shown: "unread",
@@ -288,18 +272,19 @@ test("keeps the books list for chapters only and for unsorted books", () => {
   ]).toEqual(["books", "books"]);
 });
 
-test("lists a series of chapters only newest first on an Android phone", () => {
+test("lists a series of chapters only newest first on Android", () => {
   expect(firstDirection(["chapters"], "android")).toBe("descending");
 });
 
-test.each<[readonly BookSection[], PhonePlatform | undefined]>([
+test.each<[readonly BookSection[], Platform]>([
   [["chapters"], "ios"],
-  [["chapters"], undefined],
+  [["chapters"], "linux"],
+  [["chapters"], "windows"],
   [["volumes"], "android"],
   [["volumes", "chapters"], "android"],
   [[], "android"],
-])("lists %j in order on %s", (sections, phone) => {
-  expect(firstDirection(sections, phone)).toBe("ascending");
+])("lists %j in order on %s", (sections, platform) => {
+  expect(firstDirection(sections, platform)).toBe("ascending");
 });
 
 test("keeps the books list for volumes in a narrow window", () => {

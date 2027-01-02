@@ -1,6 +1,5 @@
 <script lang="ts">
   import { type Snippet, tick, untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
 
   import {
     Tabs,
@@ -18,11 +17,7 @@
     SortDirection,
     VolumesRead,
   } from "#lib/ipc/bindings.ts";
-  import {
-    ANDROID_TABLET_QUERY,
-    isIpad,
-    WindowWidth,
-  } from "#lib/page/breakpoints.ts";
+  import { isIpad, WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import type { ListState } from "#lib/paging/paged-list.svelte.ts";
   import BookSearchBar from "#lib/series/BookSearchBar.svelte";
@@ -102,17 +97,13 @@
 
   const kinds = $derived(sections.map(({ section }) => section));
   const width = new WindowWidth();
-  const isTablet = new MediaQuery(ANDROID_TABLET_QUERY);
   const screen = $derived({
     platform: currentPlatform(),
     width: width.current,
-    isTablet: isTablet.current,
     isIpad: isIpad(),
     holdsChapterVolumes: chapterVolumes.counts.length > 0,
   });
-  const tabsLook = $derived(
-    sectionTabsLook(screen.platform, screen.width, screen.isTablet),
-  );
+  const tabsLook = $derived(sectionTabsLook(screen.platform, screen.width));
   const hasHeading = $derived(hasSectionHeading(kinds, screen));
   const countsOverCovers = $derived(tabsLook.controls === "countLine");
   const hasToolsBeside = $derived(tabsLook.controls === "toolsBeside");

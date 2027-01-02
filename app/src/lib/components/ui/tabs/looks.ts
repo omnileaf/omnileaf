@@ -1,19 +1,11 @@
 import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
-import type { WidthClass } from "#lib/page/breakpoints.ts";
-import { isPhone } from "#lib/page/platform.ts";
 import { LINUX_SEGMENTS } from "#lib/page/linux-segments.ts";
 
 export interface TabsLook {
   readonly list: string;
   readonly trigger: string;
 }
-
-const TODAYS_LOOK: TabsLook = {
-  list: "flex gap-xs rounded-field bg-chip p-xs",
-  trigger:
-    "flex flex-auto items-center justify-center rounded-control px-sm text-lead font-medium min-block-segment not-aria-selected:text-foreground aria-selected:bg-raised aria-selected:font-semibold aria-selected:shadow-raised",
-};
 
 const SHADCN_LOOK: TabsLook = {
   list: `inline-flex w-fit items-stretch justify-center ${LINUX_SEGMENTS.track}`,
@@ -41,21 +33,15 @@ export const WINDOWS_SELECTOR_BAR_LOOK: TabsLook = {
 export const ANDROID_TAB_RULE =
   "inset-shadow-[0_-1px_0_var(--native-color-tab-rule)]";
 
-export const ANDROID_PHONE_LOOK: TabsLook = {
+const ANDROID_LOOK: TabsLook = {
   list: `-ms-page-start -me-page-end flex ${ANDROID_TAB_RULE}`,
   trigger: `relative flex flex-1 basis-0 items-center justify-center px-lg py-sm text-center text-native-tab-label/native-tab-label font-native-tab-label tracking-native-tab-label text-balance wrap-anywhere text-native-on-tab transition-control min-inline-native-tab-min min-block-touch-target active:bg-native-row-pressed aria-selected:text-native-on-tab-current aria-selected:after:absolute aria-selected:after:inset-x-lg aria-selected:after:inset-be-none aria-selected:after:rounded-ss-native-tab-indicator aria-selected:after:rounded-se-native-tab-indicator aria-selected:after:bg-native-tab-indicator aria-selected:after:block-native-tab-indicator ${ROW_FOCUS_RING}`,
 };
 
 export const TABS_LOOKS = {
   ios: IOS_SEGMENTED_LOOK,
-  android: TODAYS_LOOK,
+  android: ANDROID_LOOK,
   linux: SHADCN_LOOK,
   macos: MACOS_SEGMENTED_LOOK,
   windows: WINDOWS_SELECTOR_BAR_LOOK,
 } satisfies Record<Platform, TabsLook>;
-
-export function tabsLook(platform: Platform, width: WidthClass): TabsLook {
-  return platform === "android" && isPhone(platform, width)
-    ? ANDROID_PHONE_LOOK
-    : TABS_LOOKS[platform];
-}

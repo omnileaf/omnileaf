@@ -32,9 +32,9 @@ const ANDROID_PHONE_LOOK: SectionTabsLook = {
   controls: "heading",
 };
 
-const ANDROID_TABLET_LOOK: SectionTabsLook = {
+const ANDROID_WIDE_LOOK: SectionTabsLook = {
   ...ANDROID_PHONE_LOOK,
-  list: "flex-wrap self-start max-inline-full",
+  list: "ms-none me-none",
 };
 
 const IPHONE_LOOK: SectionTabsLook = {
@@ -47,19 +47,14 @@ const IPHONE_LOOK: SectionTabsLook = {
 export function sectionTabsLook(
   platform: Platform,
   width: WidthClass,
-  isTablet = false,
 ): SectionTabsLook {
-  if (platform === "android" && isTablet) {
-    return ANDROID_TABLET_LOOK;
+  if (platform === "android") {
+    return isPhone(platform, width) ? ANDROID_PHONE_LOOK : ANDROID_WIDE_LOOK;
   }
   if (platform === "linux") {
     return LINUX_LOOK;
   }
-  if (!isPhone(platform, width)) {
-    return HUGGING_LOOK;
-  }
-  if (platform === "android") {
-    return ANDROID_PHONE_LOOK;
-  }
-  return platform === "ios" ? IPHONE_LOOK : HUGGING_LOOK;
+  return platform === "ios" && isPhone(platform, width)
+    ? IPHONE_LOOK
+    : HUGGING_LOOK;
 }

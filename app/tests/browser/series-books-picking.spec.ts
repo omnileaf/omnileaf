@@ -27,6 +27,7 @@ import {
   pressedUnderNotch,
 } from "./iphone-sideways.ts";
 import { BOOKS_PER_PAGE, FakeShelf, SERIES_ID } from "./series-shelf.ts";
+import { titleLinesBesideShow } from "./show-row-fit.ts";
 import {
   devToolsFinger,
   dispatchedFinger,
@@ -1535,23 +1536,40 @@ test.describe(
     });
 
     for (const look of [
-      { name: "two lines on a phone", viewport: undefined, lines: 2 },
-      { name: "today's one line on a tablet", viewport: TABLET, lines: 1 },
+      {
+        name: "in two lines on a phone",
+        viewport: undefined,
+        lines: { android: 2, ios: 2 },
+      },
+      {
+        name: "in the phone's lines on an Android tablet, and in one on an iPad",
+        viewport: TABLET,
+        lines: { android: titleLinesBesideShow, ios: 1 },
+      },
     ]) {
       test(`keeps every book's title ${look.name} while picking at the largest text`, async ({
         page,
+        platform,
       }) => {
+        if (!isOnPhone(platform)) {
+          test.skip();
+          return;
+        }
         if (look.viewport !== undefined) {
           await page.setViewportSize(look.viewport);
         }
         await setTextScale(page, LARGEST_TEXT_SCALE);
         await openSeries(page);
+        const given = look.lines[platform];
 
         await startPickingFrom(page, 1);
 
         const title = bookRows(page).nth(2).getByText(shelf.titleOf(2));
         await expect(bookCheckbox(page, 1)).toBeChecked();
-        await expect.poll(() => linesOf(title)).toBe(look.lines);
+        await expect(async () => {
+          const lines = typeof given === "number" ? given : await given(page);
+          expect(await linesOf(title)).toBe(lines);
+        }).toPass({ timeout: 5000 });
       });
     }
 

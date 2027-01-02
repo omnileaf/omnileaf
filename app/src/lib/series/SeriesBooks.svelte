@@ -26,7 +26,7 @@
   import { isPersonsBack } from "#lib/navigation/back-goes-up.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { getNotices } from "#lib/notices/notices.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { takePhoneForm, WindowWidth } from "#lib/page/breakpoints.ts";
   import { marksPicking } from "#lib/page/page-marks.ts";
   import { PickingWidth } from "#lib/page/picking-width.ts";
   import { type PhonePlatform, phoneOf } from "#lib/page/platform.ts";
@@ -148,6 +148,7 @@
     (controls.kind === "above" ? undefined : controls.heading) ?? seriesHeading,
   );
   const selection = new Selection<BookId>();
+  const phoneForm = takePhoneForm();
   const width = new WindowWidth();
   const isWide = $derived(width.current === "expanded" && platform !== "ios");
   const phonePlatform = $derived(phoneOf(platform, width.current));
@@ -550,6 +551,7 @@
 {/snippet}
 
 <section
+  {...phoneForm}
   bind:this={section}
   {@attach (selection.isSelecting || picksWithBars) && marksPicking}
   aria-labelledby={labelledBy}

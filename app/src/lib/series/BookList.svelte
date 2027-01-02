@@ -119,7 +119,7 @@
       swipeLooks: PLAIN_SWIPE_LOOKS,
     },
     android: {
-      plate: "-ms-page-start -me-page-end",
+      plate: "-mx-native-row-start",
       roomAbove: "mbs-xs",
       surface: "bg-native-grouped-ground",
       progress: "below",
@@ -207,8 +207,6 @@
     onNearEnd,
     orderedBy,
     cell: listedRow,
-    itemRole: (listed: ChapterRow) =>
-      listed.kind === "run" ? "presentation" : "listitem",
     isHeading: (listed: ChapterRow) => listed.kind === "run",
     onRowsReady: (rows: GridRows) => {
       foundBook?.rowsReady(rows);

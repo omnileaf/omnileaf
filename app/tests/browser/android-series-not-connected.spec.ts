@@ -244,9 +244,7 @@ test.describe(
             name: new RegExp(`^${SHELF.titleOf(0)}`),
           });
           await page
-            .getByRole(width >= EXPANDED_MIN_WIDTH ? "table" : "list", {
-              name: "Books",
-            })
+            .getByRole("list", { name: "Books" })
             .scrollIntoViewIfNeeded();
           await away.click();
           await expect(

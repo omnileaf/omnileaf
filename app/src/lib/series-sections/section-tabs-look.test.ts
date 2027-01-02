@@ -14,28 +14,26 @@ test("heads an Android phone's tabs with the kind's heading and its controls", (
 });
 
 test.each(["medium", "expanded"] as const)(
-  "heads an Android tablet's tabs like a phone's at the %s width, hugging their labels",
+  "heads Android's tabs like an upright phone's at the %s width, filling their column",
   (width) => {
-    const look = sectionTabsLook("android", width, true);
+    const look = sectionTabsLook("android", width);
 
     expect(look.controls).toBe("heading");
-    expect(look.list).toBe("flex-wrap self-start max-inline-full");
+    expect(look.list).toBe("ms-none me-none");
   },
 );
 
 test.each(["ios", "macos"] as const)(
   "keeps a wide %s window's tabs hugging their labels, with its controls beside them",
   (platform) => {
-    const look = sectionTabsLook(platform, "expanded", true);
+    const look = sectionTabsLook(platform, "expanded");
 
-    expect(look).toEqual(sectionTabsLook(platform, "expanded"));
     expect(look.controls).toBe("choicesAfter");
   },
 );
 
 test.each([
-  ["android", "medium"],
-  ["android", "expanded"],
+  ["ios", "expanded"],
   ["macos", "expanded"],
   ["windows", "compact"],
 ] as const)(

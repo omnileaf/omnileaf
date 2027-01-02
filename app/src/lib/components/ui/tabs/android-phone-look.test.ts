@@ -12,8 +12,7 @@ import TabsHarness from "./TabsHarness.svelte";
 
 const PHONE_WIDTH = 390;
 const SMALLEST_PHONE_WIDTH = 320;
-const TABLET_WIDTH = 820;
-const DESKTOP_WIDTH = 1280;
+const WIDE_WIDTHS = [800, 820, 1280];
 const HEIGHT = 800;
 const LARGE_TEXT_SCALE = "2";
 const TAB_HEIGHT = 48;
@@ -176,21 +175,21 @@ test("keeps three long labels whole at 320 and 2x text, wrapping them inside equ
   expect(Math.min(...heights)).toBeGreaterThan(TAB_HEIGHT);
 });
 
-for (const [name, width] of [
-  ["tablet", TABLET_WIDTH],
-  ["desktop", DESKTOP_WIDTH],
-] as const) {
-  test(`keeps Android's chip track with a raised chosen tab on a ${name}`, async () => {
+for (const width of WIDE_WIDTHS) {
+  test(`underlines the chosen tab on an Android screen ${String(width)}px wide as on an upright phone, with no track`, async () => {
     const { list, tabs } = await tabsOnAndroid("light", width);
     const [chosen] = tabs;
+    const widths = tabs.map(widthOf);
 
-    expect(getComputedStyle(list).backgroundColor).toBe(
-      resolvedColour("--color-chip", "backgroundColor"),
-    );
+    expect(getComputedStyle(list).backgroundColor).toBe(TRANSPARENT);
     expect(getComputedStyle(chosen as Element).backgroundColor).toBe(
-      resolvedColour("--color-raised", "backgroundColor"),
+      TRANSPARENT,
     );
-    expect(getComputedStyle(chosen as Element, "::after").content).toBe("none");
-    expect(list.getBoundingClientRect().left).toBeGreaterThan(0);
+    expect(getComputedStyle(chosen as Element, "::after").height).toBe(
+      `${String(INDICATOR_HEIGHT)}px`,
+    );
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(
+      LAYOUT_ROUNDING_PX,
+    );
   });
 }

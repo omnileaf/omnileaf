@@ -66,11 +66,11 @@ const TWELVE_BOOKS = [
 ];
 
 let shelf = new FakeShelf(TWELVE_BOOKS);
-let isOnApplePhoneOrTablet = false;
+let isOnPhoneOrTablet = false;
 
 test.beforeEach(() => {
   shelf = new FakeShelf(TWELVE_BOOKS);
-  isOnApplePhoneOrTablet = false;
+  isOnPhoneOrTablet = false;
 });
 
 const LISTED_SERIES = {
@@ -122,9 +122,7 @@ test.use({ backend: SHELF_BACKEND });
 
 /** Whether the books show as a table, which an iPad has at no width. */
 function isWide(page: Page): boolean {
-  return (
-    !isOnApplePhoneOrTablet && viewportOf(page).width >= EXPANDED_MIN_WIDTH
-  );
+  return !isOnPhoneOrTablet && viewportOf(page).width >= EXPANDED_MIN_WIDTH;
 }
 
 function bookTable(page: Page): Locator {
@@ -1763,6 +1761,10 @@ test.describe("on Android", () => {
     },
   });
 
+  test.beforeEach(() => {
+    isOnPhoneOrTablet = true;
+  });
+
   test("gives each Show segment a 48 dp target", async ({ page }) => {
     test.skip(
       viewportOf(page).width >= MEDIUM_MIN_WIDTH,
@@ -1888,7 +1890,7 @@ test.describe("swiping back from the edge on an iPhone", () => {
   });
 
   test.beforeEach(() => {
-    isOnApplePhoneOrTablet = true;
+    isOnPhoneOrTablet = true;
     backSwipes.forget();
     allowedEdges.length = 0;
   });

@@ -230,17 +230,18 @@ for (const platform of ["android", "ios"] as const) {
       backend: { ...shelf.backend(), appInfo: () => fakeAppInfo(platform) },
     });
 
-    test("sets the chosen show choice semibold in the foreground, or as the phone's chosen segment", async ({
+    test("sets the chosen show choice semibold in the foreground, or as the chosen segment of a phone or an Android tablet", async ({
       page,
     }) => {
-      const isPhone = viewportOf(page).width < MEDIUM_MIN_WIDTH;
+      const isSegment =
+        platform === "android" || viewportOf(page).width < MEDIUM_MIN_WIDTH;
 
       await openSeries(page);
       await showChoice(page, "All").scrollIntoViewIfNeeded();
 
       await expect(showChoice(page, "All")).toHaveCSS(
         "font-weight",
-        isPhone
+        isSegment
           ? await tokenValue(page, "--native-weight-segment-selected")
           : "600",
       );
@@ -248,7 +249,7 @@ for (const platform of ["android", "ios"] as const) {
         "color",
         await tokenColour(
           page,
-          isPhone ? "--native-color-on-segment-selected" : "--foreground",
+          isSegment ? "--native-color-on-segment-selected" : "--foreground",
         ),
       );
     });

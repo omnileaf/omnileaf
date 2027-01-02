@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 
+import { brokenWords } from "./broken-words.ts";
 import {
   accessibilityViolations,
   boxOf,
@@ -15,7 +16,7 @@ import {
 } from "./fixtures.ts";
 import { settleBarTitle } from "./series-bar.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
-import { fitPhoneToShowRow } from "./show-row-fit.ts";
+import { fitPhoneToShowRow, titleLinesBesideShow } from "./show-row-fit.ts";
 import { tapWhereDrawn, tapWithVerticalExcursion } from "./touch-finger.ts";
 
 const TABLET = { width: 820, height: 1180 };
@@ -210,7 +211,7 @@ test.describe("Find a book on an Android tablet", { tag: "@native" }, () => {
     await page.setViewportSize(TABLET);
     await page.goto("/");
     await openSeries(page);
-    await expect(page.getByRole("group", { name: "Show" })).toBeVisible();
+    await expect(showChoices(page)).toBeVisible();
     await expect(searchField(page)).toBeHidden();
     await findBook(page).click();
     await expect(searchField(page)).toBeFocused();
@@ -357,21 +358,21 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
       name: "one line at the default text",
       scale: undefined,
       viewport: undefined,
-      lines: 1,
+      lines: { android: 1, ios: 1 },
       fitsShowRow: true,
     },
     {
       name: "two lines at the largest text",
       scale: LARGEST_TEXT_SCALE,
       viewport: undefined,
-      lines: 2,
+      lines: { android: 2, ios: 2 },
       fitsShowRow: false,
     },
     {
-      name: "today's one line on a tablet at the largest text",
+      name: "the phone's lines on an Android tablet at the largest text, and one on an iPad",
       scale: LARGEST_TEXT_SCALE,
       viewport: TABLET,
-      lines: 1,
+      lines: { android: titleLinesBesideShow, ios: 1 },
       fitsShowRow: false,
     },
   ]) {
@@ -398,9 +399,14 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
       const long = bookRows(page).nth(1).getByText(LONG_BOOK_TITLE);
       const short = bookRows(page).nth(2).getByText(shelf.titleOf(2));
 
-      await expect.poll(() => linesOf(long)).toBe(look.lines);
-      await expect.poll(() => linesOf(short)).toBe(look.lines);
+      const given = look.lines[platform];
+      await expect(async () => {
+        const lines = typeof given === "number" ? given : await given(page);
+        expect(await linesOf(long)).toBe(lines);
+        expect(await linesOf(short)).toBe(lines);
+      }).toPass({ timeout: 5000 });
       expect(await isCut(long)).toBe(true);
+      expect(await brokenWords(long)).toEqual([]);
     });
   }
 
@@ -776,7 +782,7 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     expect(more.x + more.width).toBeLessThanOrEqual(NARROWEST_WINDOW.width);
   });
 
-  test("keeps today's books, Show choices and sheet on a tablet", async ({
+  test("keeps the phone's books and Show choices on an Android tablet, and today's on an iPad", async ({
     page,
     platform,
   }) => {
@@ -785,13 +791,21 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
       return;
     }
     await page.setViewportSize(TABLET);
+    const isAndroid = platform === "android";
 
     await openSeries(page);
     await bookMore(page, 1).click();
 
-    await expect(page.locator("[data-book-plate]")).toHaveCount(0);
+    await expect(page.locator("[data-book-plate]")).toHaveCount(
+      isAndroid ? 1 : 0,
+    );
     await expect(
-      page.getByRole("group", { name: "Show" }).getByRole("radio"),
+      page
+        .getByRole(isAndroid ? "radiogroup" : "group", {
+          name: "Show",
+          includeHidden: true,
+        })
+        .getByRole("radio", { includeHidden: true }),
     ).toHaveCount(3);
     await expect(
       page.getByRole("dialog", { name: shelf.titleOf(1) }),

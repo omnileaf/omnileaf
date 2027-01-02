@@ -62,7 +62,6 @@
     onRevealReady,
     onRowsReady,
     onActiveOptionChange,
-    itemRole,
     isHeading,
     trailingGap = "kept",
     orderedBy,
@@ -88,7 +87,6 @@
     onActiveOptionChange?: ((id: string | undefined) => void) | undefined;
     onRevealReady?: ((reveal: Reveal) => void) | undefined;
     onRowsReady?: ((rows: GridRows) => void) | undefined;
-    itemRole?: ((item: Item) => "listitem" | "presentation") | undefined;
     isHeading?: ((item: Item) => boolean) | undefined;
     trailingGap?: "kept" | "dropped";
     /** The order the items came in; when it changes with them, the rows move around the item being looked at. */
@@ -280,14 +278,14 @@
     );
   }
 
-  function isPresentation(item: Item): boolean {
-    return itemRole?.(item) === "presentation";
+  function isHeadingItem(item: Item): boolean {
+    return isHeading?.(item) === true;
   }
 
   function listedPositions(all: readonly Item[]) {
     let listed = 0;
     const at = all.map((item) => {
-      if (isPresentation(item)) {
+      if (isHeadingItem(item)) {
         return undefined;
       }
       listed += 1;
@@ -889,7 +887,7 @@
             {
               key: key(item),
               element,
-              holdsPlace: isHeading?.(item) !== true && holdsPlace(item),
+              holdsPlace: !isHeadingItem(item) && holdsPlace(item),
             },
           ];
     });
@@ -1121,11 +1119,7 @@
     {#each drawnItems as item, offset (key(item))}
       <li
         id={listbox === undefined ? undefined : optionId(listbox.id, key(item))}
-        role={listbox === undefined
-          ? isPresentation(item)
-            ? "presentation"
-            : undefined
-          : "option"}
+        role={listbox === undefined ? undefined : "option"}
         aria-selected={listbox === undefined
           ? undefined
           : key(item) === listbox.activeKey}
@@ -1145,8 +1139,8 @@
               event.preventDefault();
             }}
         aria-posinset={positions.at[drawn.start + offset]}
-        data-heading={isHeading?.(item) === true || undefined}
-        aria-setsize={isPresentation(item) ? undefined : setSize}
+        data-heading={isHeadingItem(item) || undefined}
+        aria-setsize={isHeadingItem(item) ? undefined : setSize}
         class={itemClass}
       >
         {@render cell(item)}

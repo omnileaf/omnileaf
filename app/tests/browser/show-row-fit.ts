@@ -1,11 +1,20 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { viewportOf } from "./fixtures.ts";
+import { boxOf, viewportOf } from "./fixtures.ts";
 
 export function showChoices(page: Page): Locator {
   return page
     .getByRole("group", { name: "Show" })
     .or(page.getByRole("radiogroup", { name: "Show" }));
+}
+
+/** The lines an Android page gives a book's title, two once its Show choices need more than one row. */
+export async function titleLinesBesideShow(page: Page): Promise<number> {
+  const choices = await showChoices(page).getByRole("radio").all();
+  const tops = await Promise.all(
+    choices.map(async (choice) => Math.round((await boxOf(choice)).y)),
+  );
+  return new Set(tops).size > 1 ? 2 : 1;
 }
 
 export async function fitPhoneToShowRow(page: Page): Promise<void> {

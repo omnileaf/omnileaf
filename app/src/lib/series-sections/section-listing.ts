@@ -5,7 +5,6 @@ import type {
   SortDirection,
 } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
-import type { PhonePlatform } from "#lib/page/platform.ts";
 
 import { sectionTabsLook } from "./section-tabs-look";
 
@@ -28,9 +27,9 @@ export function isChaptersOnly(sections: readonly BookSection[]): boolean {
 
 export function firstDirection(
   sections: readonly BookSection[],
-  phone: PhonePlatform | undefined,
+  platform: Platform,
 ): SortDirection {
-  return phone === "android" && isChaptersOnly(sections)
+  return platform === "android" && isChaptersOnly(sections)
     ? "descending"
     : "ascending";
 }
@@ -38,7 +37,6 @@ export function firstDirection(
 export interface SectionScreen {
   readonly platform: Platform;
   readonly width: WidthClass;
-  readonly isTablet: boolean;
   readonly isIpad: boolean;
   /** Whether the series files chapters in volumes, each of which is one cover with its own page. */
   readonly holdsChapterVolumes?: boolean;
@@ -145,8 +143,7 @@ export function hasSectionHeading(
   screen: SectionScreen,
 ): boolean {
   return (
-    sectionTabsLook(screen.platform, screen.width, screen.isTablet).controls ===
-      "heading" &&
+    sectionTabsLook(screen.platform, screen.width).controls === "heading" &&
     (sectionTabs(sections, screen).length > 0 ||
       isOneKindOfCovers(sections, screen))
   );

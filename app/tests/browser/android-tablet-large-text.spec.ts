@@ -4,6 +4,7 @@ import {
   sampleBookId,
   sampleSeriesId,
 } from "../../src/lib/sample-library/sample-library.ts";
+import { brokenWords } from "./broken-words.ts";
 import {
   boxOf,
   expect,
@@ -14,6 +15,8 @@ import {
 } from "./fixtures.ts";
 import { markStripSeen, pressControl } from "./reader-book.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
+import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
+import { SERIES_ID } from "./series-shelf.ts";
 import { isCut, linesOf, overlappingLines } from "./text-lines.ts";
 
 const SIDEWAYS = { width: 1280, height: 800 };
@@ -25,6 +28,12 @@ const SCALES = [1, LARGE, LARGEST];
 const CHAPTERS = `/series/${sampleSeriesId(20)}`;
 const VOLUMES = `/series/${sampleSeriesId(4)}`;
 const BOOK = `/read/${sampleBookId(4, 3)}`;
+const PHONE_ON_ITS_SIDE = { width: 800, height: 360 };
+const EVERY_KIND = [
+  ...volumes(1, 2),
+  ...chapters(13, 14),
+  { kind: "special", title: "Summer Short" } as const,
+];
 const LAST_PAGE = "192";
 const NOTICE_WIDTH = 404;
 const NOTICE_MARGIN = 24;
@@ -61,21 +70,63 @@ test.describe(
         test.describe(`${String(viewport.width)}px wide at ${String(scale)}`, () => {
           test.use({ viewport });
 
-          test("keeps a chapter's name, date, pages and progress apart", async ({
+          test("keeps a chapter's name, pages and progress apart", async ({
             page,
           }) => {
             await openAt(page, CHAPTERS, scale);
-            const row = page.getByRole("row").filter({
-              has: page.getByRole("link", { name: "Chapter 1", exact: true }),
-            });
+            const row = page
+              .getByRole("list", { name: "Books" })
+              .getByRole("listitem")
+              .filter({ has: page.getByRole("link") })
+              .first();
             await row.scrollIntoViewIfNeeded();
+            const name = row.getByText(/^Chapter \d+$/u);
+
+            await expect(row).toContainText(/Page \d+ of \d+/u);
             expect(await overlappingLines(row)).toEqual([]);
-            expect(
-              await isCut(
-                row.getByRole("link", { name: "Chapter 1", exact: true }),
-              ),
-            ).toBe(false);
-            await expect(row).toContainText(/2026/u);
+            expect(await isCut(name)).toBe(false);
+            expect(await linesOf(name)).toHaveLength(1);
+          });
+        });
+      }
+    }
+
+    for (const viewport of [
+      SIDEWAYS,
+      SMALL_SIDEWAYS,
+      UPRIGHT,
+      PHONE_ON_ITS_SIDE,
+    ]) {
+      for (const scale of SCALES) {
+        test.describe(`three kinds of book ${String(viewport.width)}px wide at ${String(scale)}`, () => {
+          test.use({
+            viewport,
+            backend: new SectionShelf(EVERY_KIND).backend(),
+          });
+
+          test("shares the column equally between whole labels", async ({
+            page,
+          }) => {
+            await openAt(page, `/series/${SERIES_ID}`, scale);
+            const list = page.getByRole("tablist", { name: "Kinds of book" });
+            const tabs = list.getByRole("tab");
+            await expect(tabs).toHaveCount(3);
+            const [row, grid, ...boxes] = await Promise.all([
+              boxOf(list),
+              boxOf(page.getByRole("list", { name: "Volumes" })),
+              ...[0, 1, 2].map((index) => boxOf(tabs.nth(index))),
+            ]);
+
+            expect(row.x).toBeCloseTo(grid.x, 0);
+            expect(row.width).toBeCloseTo(grid.width, 0);
+            for (const box of boxes) {
+              expect(box.width).toBeCloseTo(row.width / 3, 0);
+              expect(box.y).toBe(row.y);
+            }
+            for (const tab of await tabs.all()) {
+              expect(await isCut(tab)).toBe(false);
+              expect(await brokenWords(tab)).toEqual([]);
+            }
           });
         });
       }
@@ -194,7 +245,7 @@ test.describe(
       { viewport: UPRIGHT, width: undefined },
     ]) {
       test.describe(`${String(viewport.width)}px wide`, () => {
-        test.use({ viewport });
+        test.use({ viewport, backend: sampleLibraryOn("android") });
 
         test("widens a notice with its words, within the page", async ({
           page,

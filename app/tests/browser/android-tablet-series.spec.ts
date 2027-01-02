@@ -28,6 +28,7 @@ const READ_VOLUME: ShelvedBook = {
 };
 const VOLUMES_ONLY = [READ_VOLUME, ...volumes(2, 3)];
 const TABBED = [...volumes(1, 2), ...chapters(13, 14)];
+const CHAPTERS_ONLY = chapters(1, 2, 3);
 
 async function openSeries(page: Page): Promise<void> {
   await page.goto("/");
@@ -53,8 +54,27 @@ function sortAndFilter(page: Page) {
   return page.getByRole("button", { name: "Sort and filter" });
 }
 
+function chapterRows(page: Page) {
+  return page
+    .getByRole("list", { name: "Books" })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link") });
+}
+
 function covers(page: Page) {
   return page.getByRole("list", { name: "Volumes" }).getByRole("link");
+}
+
+async function openChapterSheet(page: Page, chapter: string): Promise<void> {
+  await page.getByRole("button", { name: `More for ${chapter}` }).click();
+  const sheet = page.getByRole("dialog", { name: chapter });
+  await expect(sheet).toBeInViewport({ ratio: 1 });
+  await expect(
+    sheet.getByRole("link", { name: "Start reading" }),
+  ).toBeVisible();
+  for (const action of ["Mark read", "Bookmark", "Delete"]) {
+    await expect(sheet.getByRole("button", { name: action })).toBeVisible();
+  }
 }
 
 /** Shortens the window as Android does for its keyboard and leaves the device its own height, which `setViewportSize` would shorten too. */
@@ -255,6 +275,119 @@ for (const tablet of TABLETS) {
           page.getByRole("radiogroup", { name: "Show" }),
         ).toHaveCount(0);
       });
+
+      test("shares the whole column between the phone's underlined tabs", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        const tabs = page.getByRole("tablist", { name: "Kinds of book" });
+        const [row, grid, first, second] = await Promise.all([
+          boxOf(tabs),
+          boxOf(page.getByRole("list", { name: "Volumes" })),
+          boxOf(tabs.getByRole("tab").first()),
+          boxOf(tabs.getByRole("tab").last()),
+        ]);
+
+        expect(row.x).toBeCloseTo(grid.x, 0);
+        expect(row.width).toBeCloseTo(grid.width, 0);
+        expect(first.width).toBeCloseTo(row.width / 2, 0);
+        expect(second.width).toBeCloseTo(row.width / 2, 0);
+        await expect(tabs).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      });
+
+      test("outlines a tab reached with the keys and not one that was pressed", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        const chaptersTab = page.getByRole("tab", { name: /Chapters/ });
+        const volumesTab = page.getByRole("tab", { name: /Volumes/ });
+
+        await chaptersTab.click();
+        await expect(chaptersTab).toBeFocused();
+        await expect(chaptersTab).toHaveCSS("outline-style", "none");
+
+        await page.keyboard.press("ArrowLeft");
+        await expect(volumesTab).toBeFocused();
+        await expect(volumesTab).toHaveCSS("outline-style", "solid");
+      });
+
+      test("lists the chapters in the phone's rows, each with its own sheet", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        await page.getByRole("tab", { name: /Chapters/ }).click();
+
+        await expect(chapterRows(page)).toHaveText([
+          /Chapter 13/,
+          /Chapter 14/,
+        ]);
+        await expect(page.getByRole("table")).toHaveCount(0);
+        await openChapterSheet(page, "Chapter 13");
+      });
+    },
+  );
+
+  test.describe(
+    `a series of chapters only on an Android tablet ${String(tablet.width)}px wide`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        platform: "android",
+        viewport: tablet,
+        backend: new SectionShelf(CHAPTERS_ONLY).backend(),
+      });
+
+      test("lists the chapters as the phone does, the newest first", async ({
+        page,
+      }) => {
+        await openSeries(page);
+
+        await expect(chapterRows(page)).toHaveText([
+          /Chapter 3/,
+          /Chapter 2/,
+          /Chapter 1/,
+        ]);
+        await expect(page.getByRole("table")).toHaveCount(0);
+        await expect(findButton(page)).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Sort: Newest first" }),
+        ).toBeVisible();
+        expect(await sidewaysOverflow(page, "body")).toEqual([]);
+      });
+
+      test("starts the chapters' names in line with their heading", async ({
+        page,
+      }) => {
+        await openSeries(page);
+
+        const [heading, name] = await Promise.all([
+          boxOf(page.getByRole("heading", { name: "3 chapters" })),
+          boxOf(chapterRows(page).first().getByText("Chapter 3")),
+        ]);
+
+        expect(name.x).toBe(heading.x);
+      });
+
+      test("opens the phone's sheet from a chapter's More", async ({
+        page,
+      }) => {
+        await openSeries(page);
+
+        await openChapterSheet(page, "Chapter 2");
+      });
+
+      for (const colorScheme of ["light", "dark"] as const) {
+        test(`has no accessibility violations among its chapters in the ${colorScheme} theme`, async ({
+          page,
+        }) => {
+          await page.emulateMedia({ colorScheme });
+          await openSeries(page);
+          await expect(chapterRows(page)).toHaveCount(3);
+
+          expect(await accessibilityViolations(page)).toEqual([]);
+          expect(await targetsTooSmall(page)).toEqual([]);
+        });
+      }
     },
   );
 }

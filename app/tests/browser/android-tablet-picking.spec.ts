@@ -37,21 +37,18 @@ const FORMS = [
     viewport: UPRIGHT,
     bar: PHONE_BAR,
     turned: { viewport: SIDEWAYS, bar: SIDEWAYS_TABLET_BAR },
-    hasTable: false,
   },
   {
     device: "tablet on its side",
     viewport: SIDEWAYS,
     bar: SIDEWAYS_TABLET_BAR,
     turned: { viewport: UPRIGHT, bar: PHONE_BAR },
-    hasTable: true,
   },
   {
     device: "phone on its side",
     viewport: SIDEWAYS_PHONE,
     bar: PHONE_BAR,
     turned: { viewport: UPRIGHT_PHONE, bar: PHONE_BAR },
-    hasTable: true,
   },
 ] as const;
 const THEMES = ["light", "dark"] as const;
@@ -294,7 +291,7 @@ async function expectTicksKept(page: Page): Promise<void> {
   }
 }
 
-for (const { device, viewport, bar, turned, hasTable } of FORMS) {
+for (const { device, viewport, bar, turned } of FORMS) {
   test.describe(
     `picking a series' covers on an Android ${device}`,
     { tag: "@native" },
@@ -534,21 +531,14 @@ for (const { device, viewport, bar, turned, hasTable } of FORMS) {
           .evaluate((heading) => {
             heading.scrollIntoView({ block: "start" });
           });
-        const name = books.getByText("Chapter 5", { exact: true });
+        const name = books.getByText("Chapter 38", { exact: true });
         await expect(name).toBeVisible();
         const stood = await boxOf(name);
 
-        if (hasTable) {
-          await books.getByRole("checkbox", { name: /Chapter 4$/u }).click();
-        } else {
-          await selectByLongPress(
-            page,
-            books
-              .getByRole("listitem")
-              .filter({ hasText: "Chapter 4" })
-              .first(),
-          );
-        }
+        await selectByLongPress(
+          page,
+          books.getByRole("listitem").filter({ hasText: "Chapter 39" }),
+        );
 
         await expect(topBar(page).getByText("1 selected")).toBeVisible();
         await settle(page.locator("body"));

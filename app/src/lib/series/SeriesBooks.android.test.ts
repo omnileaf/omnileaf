@@ -90,7 +90,7 @@ test("heads an Android phone's chapters with a list heading for each run of twel
   ]);
 });
 
-test("counts only an Android phone's chapters as list items, leaving the run headings out", async () => {
+test("numbers only an Android phone's chapters, leaving the run headings without a number", async () => {
   await runHeadingsOn("android");
 
   const rows = [...document.querySelectorAll('[aria-label="Books"] > li')].map(
@@ -102,10 +102,10 @@ test("counts only an Android phone's chapters as list items, leaving the run hea
   );
 
   expect(rows).toEqual([
-    { role: "presentation", at: null, of: null },
+    { role: null, at: null, of: null },
     { role: null, at: "1", of: "4" },
     { role: null, at: "2", of: "4" },
-    { role: "presentation", at: null, of: null },
+    { role: null, at: null, of: null },
     { role: null, at: "3", of: "4" },
     { role: null, at: "4", of: "4" },
   ]);

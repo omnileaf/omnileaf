@@ -2,7 +2,6 @@
   import { marksGroupedGround } from "#lib/page/page-marks.ts";
   import { CircleAlert, FolderSearch, RefreshCw, Unplug } from "@lucide/svelte";
   import { onMount, tick, untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
 
   import {
     afterNavigate,
@@ -41,11 +40,7 @@
     standInLook,
   } from "#lib/library/series-look.ts";
   import { shownCovers } from "#lib/library/shown-covers.ts";
-  import {
-    ANDROID_TABLET_QUERY,
-    isIpad,
-    WindowWidth,
-  } from "#lib/page/breakpoints.ts";
+  import { isIpad, WindowWidth } from "#lib/page/breakpoints.ts";
   import { phoneAction } from "#lib/page/action-group.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
@@ -188,7 +183,6 @@
   const screenshotMode = getScreenshotMode();
   const width = new WindowWidth();
   const isWide = $derived(width.current === "expanded");
-  const isTablet = new MediaQuery(ANDROID_TABLET_QUERY);
   const phone = $derived(phoneOf(data.appInfo.platform, width.current));
   const isAndroidPhone = $derived(phone === "android");
   const isIphone = $derived(phone === "ios");
@@ -229,14 +223,13 @@
   );
   const listing: SeriesBookListing = $derived({
     ...EVERY_BOOK_IN_ORDER,
-    direction: firstDirection(sections, phone),
+    direction: firstDirection(sections, data.appInfo.platform),
     ...chosenHere,
   });
   const listed = $derived(
     sectionListing(listing, sections, {
       platform: data.appInfo.platform,
       width: width.current,
-      isTablet: isTablet.current,
       isIpad: isIpad(),
       holdsChapterVolumes: (found?.chapterVolumes.length ?? 0) > 0,
     }),
