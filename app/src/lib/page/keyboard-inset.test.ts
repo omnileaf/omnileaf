@@ -126,7 +126,21 @@ test("places once as Android reports the keyboard shown and again once the page 
   expect(place).toHaveBeenCalledTimes(2);
 });
 
+/** Keeps the browser's own resizes, which may still arrive while a test runs, from the code under test. */
+function ignoreRealResizes(): () => void {
+  const swallow = (event: Event): void => {
+    if (event.isTrusted) {
+      event.stopImmediatePropagation();
+    }
+  };
+  window.addEventListener("resize", swallow, { capture: true });
+  return () => {
+    window.removeEventListener("resize", swallow, { capture: true });
+  };
+}
+
 test("leaves the page alone while no keyboard shows and after it closes", async () => {
+  const hearRealResizes = ignoreRealResizes();
   const place = vi.fn();
   const stop = whenKeyboardOpens(root, place);
 
@@ -137,6 +151,7 @@ test("leaves the page alone while no keyboard shows and after it closes", async 
   await attributesSettled();
   window.dispatchEvent(new Event("resize"));
   stop();
+  hearRealResizes();
 
   expect(place).toHaveBeenCalledTimes(1);
 });
