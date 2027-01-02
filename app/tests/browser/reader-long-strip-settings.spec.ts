@@ -121,11 +121,11 @@ test("keeps the strip on the current page while its height changes", async ({
   const bounds = await boxOf(artwork);
   expect(bounds.width / bounds.height).toBeCloseTo(3);
   await expect(position).toHaveValue("2");
-  const rotatedShare = await centreInPage();
+  await expect.poll(centreInPage).toBeCloseTo(share, 1);
 
   for (const width of [540, 900]) {
     await page.setViewportSize({ width, height: 760 });
-    await expect.poll(centreInPage).toBeCloseTo(rotatedShare, 1);
+    await expect.poll(centreInPage).toBeCloseTo(share, 1);
     await expect(position).toHaveValue("2");
     await expect(preview).toHaveCSS("rotate", "90deg");
   }
