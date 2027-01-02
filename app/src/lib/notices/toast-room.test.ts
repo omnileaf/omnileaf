@@ -1,20 +1,34 @@
 import { afterEach, expect, test, vi } from "vitest";
 
+import { barOnScreen } from "../../../tests/components/bar-on-screen";
+
 import {
   DOCKED_BAR_TOAST_ROOM,
+  keepsToastsAbovePageCard,
+  keepsToastsBelowBar,
+  keepsToastsBelowTopBar,
   makesToastRoom,
+  marksActionRow,
+  NAVIGATION_TOAST_ROOM,
+  PAGE_CARD_TOAST_ROOM,
   restingBoxOf,
-  restsOnFootBars,
+  readsToastRooms,
+  SHEET_BAR_TOAST_ROOM,
+  SHEET_FOOT_TOAST_ROOM,
+  TOP_BAR_TOAST_ROOM,
 } from "./toast-room";
 
 const MOTION = "10s linear";
 
 let stopMakingRoom: (() => void) | undefined;
+let stopReading: (() => void) | undefined;
 
 afterEach(() => {
   vi.restoreAllMocks();
   stopMakingRoom?.();
   stopMakingRoom = undefined;
+  stopReading?.();
+  stopReading = undefined;
   document.body.replaceChildren();
   document.body.style.removeProperty("margin");
   window.scrollTo(0, 0);
@@ -131,21 +145,24 @@ const BAR_HEIGHT = 150;
 function barUnderContent(contentHeight: number): {
   content: HTMLElement;
   bar: HTMLElement;
+  notices: HTMLElement;
 } {
   const content = document.createElement("div");
   content.style.height = `${String(contentHeight)}px`;
   const bar = document.createElement("footer");
   bar.style.height = `${String(BAR_HEIGHT)}px`;
   document.body.style.margin = "0";
-  document.body.append(content, bar);
+  const notices = document.createElement("div");
+  notices.dataset.notices = "";
+  document.body.append(content, bar, notices);
+  stopReading = readsToastRooms(notices) ?? undefined;
   stopMakingRoom = makesToastRoom(ROOM)(bar) ?? undefined;
-  return { content, bar };
+  return { content, bar, notices };
 }
 
 function roomKept(): number {
-  return Number.parseFloat(
-    document.documentElement.style.getPropertyValue(ROOM),
-  );
+  const notices = document.querySelector<HTMLElement>("[data-notices]");
+  return Number.parseFloat(notices?.style.getPropertyValue(ROOM) ?? "");
 }
 
 async function framesPassed(count: number): Promise<void> {
@@ -184,7 +201,9 @@ test("follows a bar partly below the screen when what is above it shrinks", asyn
 });
 
 test("neither measures nor writes when a list that does not hold the bar scrolls", async () => {
-  const { content, bar } = barUnderContent(window.innerHeight - BAR_HEIGHT);
+  const { content, bar, notices } = barUnderContent(
+    window.innerHeight - BAR_HEIGHT,
+  );
   const list = document.createElement("div");
   Object.assign(list.style, { height: "200px", overflow: "auto" });
   const rows = document.createElement("div");
@@ -193,7 +212,7 @@ test("neither measures nor writes when a list that does not hold the bar scrolls
   content.append(list);
   await framesPassed(3);
   const measured = vi.spyOn(bar, "getBoundingClientRect");
-  const written = vi.spyOn(document.documentElement.style, "setProperty");
+  const written = vi.spyOn(notices.style, "setProperty");
   const scrolled = vi.fn();
   list.addEventListener("scroll", scrolled);
 
@@ -206,10 +225,10 @@ test("neither measures nor writes when a list that does not hold the bar scrolls
 });
 
 test("writes nothing when the room it measures has not changed", async () => {
-  const { bar } = barUnderContent(window.innerHeight - BAR_HEIGHT);
+  const { bar, notices } = barUnderContent(window.innerHeight - BAR_HEIGHT);
   await framesPassed(3);
   const measured = vi.spyOn(bar, "getBoundingClientRect");
-  const written = vi.spyOn(document.documentElement.style, "setProperty");
+  const written = vi.spyOn(notices.style, "setProperty");
 
   window.dispatchEvent(new Event("resize"));
 
@@ -217,40 +236,74 @@ test("writes nothing when the room it measures has not changed", async () => {
   expect(written).not.toHaveBeenCalled();
 });
 
-function dockedBar(heightPx: number): HTMLElement {
-  const bar = document.createElement("div");
-  styled(bar, {
-    position: "fixed",
-    inset: "auto 0 0",
-    height: `${String(heightPx)}px`,
-  });
-  document.body.append(bar);
-  return bar;
-}
+const ROOM_TAKERS = [
+  {
+    what: "a bar docked at the foot",
+    property: DOCKED_BAR_TOAST_ROOM,
+    edge: "foot",
+    tells: makesToastRoom(DOCKED_BAR_TOAST_ROOM),
+  },
+  {
+    what: "the navigation bar",
+    property: NAVIGATION_TOAST_ROOM,
+    edge: "foot",
+    tells: makesToastRoom(NAVIGATION_TOAST_ROOM),
+  },
+  {
+    what: "the reader's bar",
+    property: ROOM,
+    edge: "foot",
+    tells: makesToastRoom(ROOM),
+  },
+  {
+    what: "the top bar",
+    property: TOP_BAR_TOAST_ROOM,
+    edge: "top",
+    tells: keepsToastsBelowTopBar,
+  },
+  {
+    what: "a sheet's own bar",
+    property: SHEET_BAR_TOAST_ROOM,
+    edge: "top",
+    tells: keepsToastsBelowBar,
+  },
+  {
+    what: "a sheet's buttons",
+    property: SHEET_FOOT_TOAST_ROOM,
+    edge: "foot",
+    tells: marksActionRow,
+  },
+  {
+    what: "a card in the page",
+    property: PAGE_CARD_TOAST_ROOM,
+    edge: "foot",
+    tells: keepsToastsAbovePageCard,
+  },
+] as const;
 
-function roomToldTo(element: HTMLElement): string {
-  return getComputedStyle(element).getPropertyValue(DOCKED_BAR_TOAST_ROOM);
-}
+test.each(ROOM_TAKERS)(
+  "tells those who ask the room $what takes as it comes and goes, and never writes on the page's own style",
+  ({ property, edge, tells }) => {
+    const before = document.createElement("div");
+    const after = document.createElement("div");
+    document.body.append(before, after);
+    const stopBefore = readsToastRooms(before);
+    const written = vi.spyOn(document.documentElement.style, "setProperty");
+    const roomsTold = () =>
+      [before, after].map((element) =>
+        getComputedStyle(element).getPropertyValue(property),
+      );
 
-test("tells what rests on the foot's bars how tall one is, and leaves the page's own style alone", () => {
-  const before = document.createElement("div");
-  const after = document.createElement("div");
-  document.body.append(before, after);
-  const stopBefore = restsOnFootBars(before);
+    const takeAway = barOnScreen(edge, 64, tells);
+    const stopAfter = readsToastRooms(after);
+    const whileThere = roomsTold();
+    takeAway();
+    const onceGone = roomsTold();
+    stopBefore?.();
+    stopAfter?.();
 
-  const stop = makesToastRoom(DOCKED_BAR_TOAST_ROOM)(dockedBar(64));
-  const stopAfter = restsOnFootBars(after);
-
-  expect([before, after, document.documentElement].map(roomToldTo)).toEqual([
-    "64px",
-    "64px",
-    "",
-  ]);
-
-  stop?.();
-
-  expect([before, after].map(roomToldTo)).toEqual(["", ""]);
-
-  stopBefore?.();
-  stopAfter?.();
-});
+    expect(whileThere).toEqual(["64px", "64px"]);
+    expect(onceGone).toEqual(["", ""]);
+    expect(written).not.toHaveBeenCalled();
+  },
+);

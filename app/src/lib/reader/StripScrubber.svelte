@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Slider } from "bits-ui";
 
+  import { readsToastRooms } from "#lib/notices/toast-room.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -145,6 +146,7 @@
 <div
   data-scrubber
   class={[look.root, isBesidePanel ? look.besidePanel : look.atPageEnd]}
+  {@attach readsToastRooms}
 >
   <Slider.Root
     type="single"

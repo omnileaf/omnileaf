@@ -1038,15 +1038,9 @@
   --spacing-page-problem-block: calc(
     max(var(--spacing-safe-top), var(--spacing-safe-bottom)) + 1rem
   );
-  --spacing-page-problem-under-bar: calc(
-    var(--top-bar-toast-room, 0px) + var(--spacing-sm)
-  );
   --spacing-page-problem-over-count: calc(
     var(--spacing-reader-count-bottom) + var(--text-native-tab) *
       var(--leading-native-tab) + 2 * var(--spacing-xs) + var(--spacing-sm)
-  );
-  --spacing-page-problem-over-bar: calc(
-    var(--reader-toast-room, 0px) + var(--spacing-sm)
   );
   --spacing-android-problem-gap: 1.25rem;
   --spacing-book-problem: 22rem;
@@ -1923,6 +1917,12 @@
   --shadow-reader-glass: var(--reader-glass-shadow);
   --radius-sidebar-row: var(--sidebar-row-radius);
   --spacing-sidebar-row: var(--sidebar-row-height);
+  --spacing-page-problem-under-bar: calc(
+    var(--top-bar-toast-room, 0px) + var(--spacing-sm)
+  );
+  --spacing-page-problem-over-bar: calc(
+    var(--reader-toast-room, 0px) + var(--spacing-sm)
+  );
   --radius-shadcn-control: var(--shadcn-control-radius, var(--radius-md));
   --radius-empty-media: var(--empty-art-radius);
   --radius-label-badge: var(--label-badge-radius);

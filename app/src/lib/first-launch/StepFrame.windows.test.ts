@@ -5,6 +5,9 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { readsToastRooms } from "#lib/notices/toast-room.ts";
+
+import { STEP_TOAST_ROOM } from "./step-notice-place";
 import type { FirstLaunchStep } from "./steps";
 import StepFrame from "./StepFrame.svelte";
 
@@ -84,8 +87,10 @@ test("reserves the room the footer takes so toasts stay clear of Back and Contin
     .getByRole("button", { name: "Continue" })
     .element()
     .closest("footer");
-  const room =
-    document.documentElement.style.getPropertyValue("--step-toast-room");
+  const notices = document.createElement("div");
+  const stopReading = readsToastRooms(notices);
+  const room = notices.style.getPropertyValue(STEP_TOAST_ROOM);
+  stopReading?.();
 
   expect(parseFloat(room)).toBeCloseTo(
     window.innerHeight - (footer?.getBoundingClientRect().top ?? 0),

@@ -1,14 +1,17 @@
 <script lang="ts">
   import StripScrubber from "./StripScrubber.svelte";
+  import { makesToastRoom } from "./toast-room.ts";
 
   let {
     progress,
     shown = 40,
+    barHeight = 140,
     onScrub = nothing,
     onSeek = nothing,
   }: {
     progress: number;
     shown?: number;
+    barHeight?: number;
     onScrub?: (along: number) => void;
     onSeek?: (index: number) => void;
   } = $props();
@@ -22,7 +25,7 @@
   function nothing(): void {}
 </script>
 
-<main class="fixed inset-none" style="--reader-toast-room: 140px">
+<main class="fixed inset-none">
   <StripScrubber
     {progress}
     {shown}
@@ -33,4 +36,9 @@
     {pageAlong}
     onSliderHeld={nothing}
   />
+  <div
+    class="pointer-events-none absolute inset-x-none inset-be-none"
+    style:height="{barHeight}px"
+    {@attach makesToastRoom}
+  ></div>
 </main>

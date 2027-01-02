@@ -7,6 +7,7 @@ import { render } from "vitest-browser-svelte";
 
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { barOnScreen } from "../../../tests/components/bar-on-screen";
 import { clearToasts } from "../../../tests/components/clear-toasts";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 import "../../app.css";
@@ -19,6 +20,7 @@ import {
   Notices,
 } from "./notices";
 import { holdsPageNotices } from "./page-notice-slot.svelte";
+import { keepsToastsBelowTopBar } from "./toast-room";
 import Toasts from "./Toasts.svelte";
 import WindowsInfoBarHarness from "./WindowsInfoBarHarness.svelte";
 
@@ -52,6 +54,8 @@ const ICON_SIZE = 16;
 const ACTION_TO_CLOSE = 21;
 const FLOATING_TOP = 64;
 const FLOATING_INSET = 8;
+const TALL_BAR = 120;
+const GAP_UNDER_BAR = 4;
 
 const FILLS = {
   informational: "--native-color-info-bar",
@@ -549,6 +553,19 @@ test("undoes with Ctrl+Z from inside an InfoBar and returns focus to where it ca
   expect(timesUndone).toBe(1);
   await expect.element(infoBarSaying("Comics removed")).not.toBeInTheDocument();
   expect(document.activeElement).toBe(heading);
+});
+
+test("floats an InfoBar under a page's top bar that larger text makes tall, and back up once the bar goes", async () => {
+  const notices = await renderOnWindows();
+  notices.show(READY);
+  await expect.element(infoBarSaying(READY.title)).toBeVisible();
+  const top = () => surfaceOf(barOf(READY.title)).getBoundingClientRect().top;
+
+  const takeAway = barOnScreen("top", TALL_BAR, keepsToastsBelowTopBar);
+  const underBar = top();
+  takeAway();
+
+  expect([underBar, top()]).toEqual([TALL_BAR + GAP_UNDER_BAR, FLOATING_TOP]);
 });
 
 test("moves floating InfoBars into the page once a page slot appears", async () => {

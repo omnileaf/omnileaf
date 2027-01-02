@@ -6,14 +6,16 @@ import { render } from "vitest-browser-svelte";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { barOnScreen } from "../../../tests/components/bar-on-screen";
 import { clearToasts } from "../../../tests/components/clear-toasts";
 import "../../app.css";
 
 import { type Notice, Notices } from "./notices";
-import { TOP_BAR_TOAST_ROOM } from "./toast-room";
+import { keepsToastsBelowTopBar } from "./toast-room";
 import Toasts from "./Toasts.svelte";
 
 const LOW = { width: 800, height: 240 };
+const TOP_BAR = 80;
 const ROOMY = { width: 800, height: 900 };
 const TOUCH = { pointerId: 3, pointerType: "touch", bubbles: true } as const;
 const DRAG_PX = 12;
@@ -39,7 +41,6 @@ beforeEach(async () => {
 afterEach(async () => {
   await clearToasts();
   delete document.documentElement.dataset.platform;
-  document.documentElement.style.removeProperty(TOP_BAR_TOAST_ROOM);
 });
 
 async function show(platform: Platform, notice: Notice): Promise<HTMLElement> {
@@ -86,11 +87,14 @@ test.each(["android", "ios", "linux", "macos", "windows"] as const)(
 );
 
 test("lets a notice as tall as the window reach over a top bar", async () => {
-  document.documentElement.style.setProperty(TOP_BAR_TOAST_ROOM, "80px");
+  const takeAway = barOnScreen("top", TOP_BAR, keepsToastsBelowTopBar);
   const box = await show("linux", LONG);
   await expect.element(box).toHaveAttribute("data-scrolls");
 
-  expect(box.getBoundingClientRect().height).toBeGreaterThan(LOW.height - 80);
+  const { height } = box.getBoundingClientRect();
+  takeAway();
+
+  expect(height).toBeGreaterThan(LOW.height - TOP_BAR);
 });
 
 test.each(["android", "linux", "windows"] as const)(

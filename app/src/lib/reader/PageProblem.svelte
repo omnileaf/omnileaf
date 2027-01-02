@@ -10,6 +10,7 @@
     EmptyMedia,
     EmptyTitle,
   } from "#lib/components/ui/empty/index.ts";
+  import { readsToastRooms } from "#lib/notices/toast-room.ts";
   import { lookWidth } from "#lib/page/look-width.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
@@ -103,6 +104,7 @@
     "pointer-events-none absolute inset-none flex flex-col items-center justify-center gap-lg",
     areBarsShown ? look.sectionBetweenBars : look.section,
   ]}
+  {@attach readsToastRooms}
 >
   <div
     role="status"
