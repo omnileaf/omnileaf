@@ -38,6 +38,7 @@ import {
   expect,
   fakeAppInfo,
   framesOrAMomentPassed,
+  framesPassed,
   EXPANDED_MIN_WIDTH,
   LARGE_MIN_WIDTH,
   MEDIUM_MIN_WIDTH,
@@ -468,7 +469,7 @@ export function sampleTitleOf(number: number): string {
   return series.title;
 }
 
-function heading(name: string | RegExp): Shown {
+function heading(name: string | RegExp): (page: Page) => Locator {
   return (page) => page.getByRole("heading", { level: 1, name, exact: true });
 }
 
@@ -662,9 +663,11 @@ function croppingScreen(
   };
 }
 
+/** Waits for the page to be drawn before it goes on, also where a platform has no such menu, so the page's first drawing takes none of the time its commands get. */
 function withMenuOpen(
   name: string,
   path: string,
+  pageShows: (page: Page) => Locator,
   opener: (page: Page, platform: Platform) => Locator | undefined,
   onceOpen: (page: Page, platform: Platform) => Promise<void> = async () => {},
   opens: "menu" | "dialog" = "menu",
@@ -673,6 +676,8 @@ function withMenuOpen(
     ...sampleScreen(name, path, []),
     open: async (page, platform) => {
       await page.goto(path);
+      await pageShows(page).waitFor();
+      await framesPassed(page);
       const button = opener(page, platform);
       if (button !== undefined) {
         await button.click();
@@ -974,23 +979,27 @@ export const SCREENS: readonly Screen[] = [
   withMenuOpen(
     "library with its More menu open",
     "/",
+    heading(english.library_title),
     libraryMoreButton,
     allowIosMenuRows,
   ),
   withMenuOpen(
     "series with its More menu open",
     `/series/${SAMPLE_SERIES}`,
+    heading(sampleTitleOf(4)),
     seriesMoreButton,
     allowIosMenuRows,
   ),
   withMenuOpen(
     "series with its sort menu open",
     `/series/${SAMPLE_SERIES}`,
+    heading(sampleTitleOf(4)),
     seriesSortButton,
   ),
   withMenuOpen(
     "series with its sort and filter open",
     `/series/${SAMPLE_SERIES}`,
+    heading(sampleTitleOf(4)),
     seriesSortAndFilterButton,
     undefined,
     "dialog",
@@ -1008,6 +1017,7 @@ export const SCREENS: readonly Screen[] = [
   withMenuOpen(
     "history with an entry's menu open",
     "/history",
+    heading(english.history_title),
     historyEntryMoreButton,
   ),
   sampleScreen(
@@ -1330,7 +1340,7 @@ export const SCREENS: readonly Screen[] = [
     (page, platform) =>
       platform === "android"
         ? page.locator("[data-shown-page]")
-        : heading(english.library_title)(page, platform),
+        : heading(english.library_title)(page),
   ),
   sampleScreen("your reports", "/settings/about/reports", [
     heading(english.your_reports_title),
