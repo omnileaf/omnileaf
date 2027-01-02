@@ -916,11 +916,13 @@
 :root[data-platform="ios"][data-tap-targets="larger"],
 :root[data-platform="ios"][data-tap-targets="larger"] [data-theme="light"] {
   --native-spacing-target: 52px;
+  --native-spacing-menu-item: 52px;
 }
 
 :root[data-platform="ios"][data-tap-targets="larger"][data-theme="dark"],
 :root[data-platform="ios"][data-tap-targets="larger"] [data-theme="dark"] {
   --native-spacing-target: 52px;
+  --native-spacing-menu-item: 52px;
 }
 
 :root[data-platform="ios"][data-text-size="larger"],
