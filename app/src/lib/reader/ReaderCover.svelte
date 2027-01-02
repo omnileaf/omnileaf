@@ -5,12 +5,10 @@
   import { CoverChange } from "#lib/change-cover/cover-change.svelte.ts";
   import { sideReadFirst } from "#lib/change-cover/cover-source.ts";
   import { setsSeriesCover } from "#lib/change-cover/set-series-cover.ts";
-  import type {
-    OpenedBook,
-    PagePanelRect,
-    ReadingDirection,
-  } from "#lib/ipc/bindings.ts";
+  import type { OpenedBook, ReadingDirection } from "#lib/ipc/bindings.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+
+  import type { PageShare } from "./page-rotation.ts";
 
   let {
     book,
@@ -55,7 +53,7 @@
   });
 
   /** Places a page as its series' cover, from the part of it on the screen where only one is. */
-  export function place(index: number, shown?: PagePanelRect): void {
+  export function place(index: number, shown?: PageShare): void {
     const page = book.pages[index];
     if (page !== undefined) {
       change.place({

@@ -9,6 +9,7 @@ import {
   movedBy,
   pinched,
   type Placing,
+  wholeSize,
   zoomedTo,
   zoomOf,
 } from "./cover-placing.ts";
@@ -50,12 +51,47 @@ describe("where a picture starts", () => {
   });
 
   test("starts on the half of a split spread that is on screen", () => {
-    const shown = { x: 1200, y: 0, width: 1200, height: 1500 };
+    const shown = { x: 0.5, y: 0, width: 0.5, height: 1 };
 
     const placing = firstPlacing(SPREAD, { startsAt: "left", shown });
 
     expect(placing).toEqual({ left: 1300, top: 0, width: 1000 });
   });
+});
+
+test.each([
+  {
+    name: "a page drawn smaller",
+    whole: { width: 1200, height: 1800 },
+    drawn: { width: 150, height: 225 },
+    size: { width: 1200, height: 1800 },
+  },
+  {
+    name: "a page its file says is turned",
+    whole: { width: 1800, height: 1200 },
+    drawn: { width: 1200, height: 1800 },
+    size: { width: 1200, height: 1800 },
+  },
+  {
+    name: "a turned page drawn smaller",
+    whole: { width: 1800, height: 1200 },
+    drawn: { width: 150, height: 225 },
+    size: { width: 1200, height: 1800 },
+  },
+  {
+    name: "a square page",
+    whole: { width: 1001, height: 1000 },
+    drawn: { width: 125, height: 125 },
+    size: { width: 1001, height: 1000 },
+  },
+  {
+    name: "a page of no known size",
+    whole: undefined,
+    drawn: { width: 800, height: 1200 },
+    size: { width: 800, height: 1200 },
+  },
+])("takes the shape drawn and the size known of $name", (page) => {
+  expect(wholeSize(page.drawn, page.whole)).toEqual(page.size);
 });
 
 describe("zooming", () => {

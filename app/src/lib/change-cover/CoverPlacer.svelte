@@ -20,6 +20,7 @@
     LEAST_ZOOM,
     MOST_ZOOM,
     type Placing,
+    wholeSize,
     ZOOM_STEP,
     zoomedTo,
     zoomOf,
@@ -84,7 +85,7 @@
 
   /** A picture is placed by its whole size where that is known, since the app may draw it smaller. */
   function shown(drawn: Size): void {
-    const size = source.size ?? drawn;
+    const size = wholeSize(drawn, source.size);
     placed ??= { size, placing: firstPlacing(size, firstPlaceOf(source)) };
   }
 

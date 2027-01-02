@@ -1,5 +1,6 @@
-import type { CoverPlacement, PagePanelRect } from "#lib/ipc/bindings.ts";
+import type { CoverPlacement } from "#lib/ipc/bindings.ts";
 import type { Size } from "#lib/reader/page-fit.ts";
+import type { PageShare } from "#lib/reader/page-rotation.ts";
 
 /** The part of an upright picture the frame shows, in the picture's own pixels; the cover's shape gives its height. */
 export interface Placing {
@@ -23,7 +24,7 @@ export interface FirstPlace {
   /** Where a picture wider than it is high starts, which is the side read first for a page. */
   readonly startsAt: "left" | "middle" | "right";
   /** The part of the page the reader is showing. */
-  readonly shown?: PagePanelRect | undefined;
+  readonly shown?: PageShare | undefined;
 }
 
 export const COVER_HEIGHT_PER_WIDTH = 1.5;
@@ -39,6 +40,16 @@ const between = (value: number, least: number, most: number): number =>
 
 const widestPart = ({ width, height }: Size): number =>
   Math.min(width, height / COVER_HEIGHT_PER_WIDTH);
+
+/** The size of a whole picture in the shape it is drawn in, which for a page whose file says it is turned is the other way round than the size known of it. */
+export function wholeSize(drawn: Size, known: Size | undefined): Size {
+  if (known === undefined) {
+    return drawn;
+  }
+  const isTurned =
+    (known.width - known.height) * (drawn.width - drawn.height) < 0;
+  return isTurned ? { width: known.height, height: known.width } : known;
+}
 
 /** Holds the frame inside the picture, so the picture always fills it. */
 function held({ left, top, width }: Placing, size: Size): Placing {
@@ -73,7 +84,11 @@ export function firstPlacing(
   const middle = (size.width - width) / 2;
   if (shown !== undefined) {
     return held(
-      { left: shown.x + (shown.width - width) / 2, top: shown.y, width },
+      {
+        left: (shown.x + shown.width / 2) * size.width - width / 2,
+        top: shown.y * size.height,
+        width,
+      },
       size,
     );
   }

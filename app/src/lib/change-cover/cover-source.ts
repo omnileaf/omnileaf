@@ -1,10 +1,7 @@
-import type {
-  CoverChoice,
-  PagePanelRect,
-  ReadingDirection,
-} from "#lib/ipc/bindings.ts";
+import type { CoverChoice, ReadingDirection } from "#lib/ipc/bindings.ts";
 import { omniUrl } from "#lib/omni/omni-url.ts";
 import type { Size } from "#lib/reader/page-fit.ts";
+import type { PageShare } from "#lib/reader/page-rotation.ts";
 
 import { coverPlacement, type FirstPlace, type Placing } from "./cover-placing";
 
@@ -18,10 +15,10 @@ export type CoverSource =
   | {
       readonly kind: "page";
       readonly path: PageChoice["page"];
-      /** The size of the whole page, where it is known before the page shows. */
+      /** The size of the whole page before any turn its file asks for, where it is known before the page shows. */
       readonly size?: Size | undefined;
       readonly startsAt: "left" | "right";
-      readonly shown?: PagePanelRect | undefined;
+      readonly shown?: PageShare | undefined;
     }
   | {
       readonly kind: "picture";

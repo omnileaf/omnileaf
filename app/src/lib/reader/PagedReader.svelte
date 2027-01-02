@@ -17,7 +17,6 @@
     commands,
     type KeyPress,
     type OpenedBook,
-    type PagePanelRect,
     type PagePanelsRequest,
     type Platform,
     type ReadingArrival,
@@ -131,7 +130,7 @@
   import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
   import ReaderCover from "./ReaderCover.svelte";
   import PanelExportDialog from "./PanelExportDialog.svelte";
-  import type { CropPage } from "./panel-selection.ts";
+  import { type CropPage, unturnedShare } from "./panel-selection.ts";
   import { spreadAt, spreadPosition, spreadsOf } from "#lib/reader/spreads.ts";
   import JumpToBook from "#lib/reader/JumpToBook.svelte";
   import KeyboardShortcuts from "#lib/reader/KeyboardShortcuts.svelte";
@@ -149,6 +148,7 @@
   import ReaderBookmarkNotes from "./ReaderBookmarkNotes.svelte";
   import {
     type PageRotation,
+    type PageShare,
     turnedPageSize,
     turnedPlace,
     turnPageClockwise,
@@ -765,7 +765,7 @@
   let isCoverOpen = $state(false);
   let readerCover:
     | {
-        place: (index: number, shown?: PagePanelRect) => void;
+        place: (index: number, shown?: PageShare) => void;
         goBack: () => void;
       }
     | undefined = $state();
@@ -774,7 +774,10 @@
 
   function useAsCover(): void {
     pauseIfRunning();
-    readerCover?.place(turner.shown, splitPanel?.rect);
+    readerCover?.place(
+      turner.shown,
+      splitPanel && unturnedShare(splitPanel.rect, splitPanel.size, rotation),
+    );
   }
 
   function bookOpened(): void {

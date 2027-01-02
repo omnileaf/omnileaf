@@ -8,6 +8,7 @@ import {
   nearestCorner,
   pagePoint,
   selectionBetween,
+  unturnedShare,
 } from "./panel-selection.ts";
 import { turnedPageSize } from "./page-rotation.ts";
 
@@ -168,3 +169,31 @@ test("finds the corner nearest to a point", () => {
 
   expect(corners).toEqual(["topLeft", "topRight", "bottomLeft", "bottomRight"]);
 });
+
+test.each([
+  { rotation: 0, share: { x: 0.5, y: 0, width: 0.5, height: 1 } },
+  { rotation: 180, share: { x: 0, y: 0, width: 0.5, height: 1 } },
+] as const)(
+  "tells which part of the page as its file has it the right half is, turned $rotation",
+  ({ rotation, share }) => {
+    const half = { x: 600, y: 0, width: 600, height: 800 };
+
+    expect(unturnedShare(half, { width: 1200, height: 800 }, rotation)).toEqual(
+      share,
+    );
+  },
+);
+
+test.each([
+  { rotation: 90, share: { x: 0, y: 0, width: 1, height: 0.5 } },
+  { rotation: 270, share: { x: 0, y: 0.5, width: 1, height: 0.5 } },
+] as const)(
+  "tells which part of an upright page the right half is once it lies turned $rotation",
+  ({ rotation, share }) => {
+    const half = { x: 900, y: 0, width: 900, height: 1200 };
+
+    expect(
+      unturnedShare(half, { width: 1800, height: 1200 }, rotation),
+    ).toEqual(share);
+  },
+);
