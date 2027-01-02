@@ -378,7 +378,7 @@ test.each([
   },
   {
     code: "coverPageGone",
-    said: "This book has changed. Scan your library, then choose again.",
+    said: "This book has changed. Rescan your library, then choose again.",
   },
   { code: "internal", said: "Couldn’t open this book. Try again later." },
 ] as const)(
@@ -419,7 +419,7 @@ test("says only why the pages can't be listed again after the one placed is gone
 
   expect(kinds(change)).toEqual(["sheet", "books"]);
   expect(show.mock.calls.map(([{ title }]) => title)).toEqual([
-    "This book has changed. Scan your library, then choose again.",
+    "This book has changed. Rescan your library, then choose again.",
   ]);
 });
 

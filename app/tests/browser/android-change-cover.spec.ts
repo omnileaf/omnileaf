@@ -603,7 +603,7 @@ test.describe(
       await books.getByRole("button", { name: /^Volume 1\b/u }).tap();
 
       const notice = page.getByText(
-        "This book has changed. Scan your library, then choose again.",
+        "This book has changed. Rescan your library, then choose again.",
       );
       await expect(notice).toBeVisible();
       await expect.poll(() => isUncovered(notice)).toBe(true);
