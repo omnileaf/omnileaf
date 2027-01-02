@@ -573,6 +573,35 @@ test.describe("each place to type on an iPhone", () => {
   }
 });
 
+test.describe("the name of a tag on an iPhone", () => {
+  test.use({ backend: sampleLibraryOn("ios") });
+
+  test("leaves none of its question out of reach at the largest text on a low screen @native", async ({
+    page,
+  }) => {
+    await page.setViewportSize(LOW_IPHONE);
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await page.goto("/settings/library/tags");
+    await page
+      .getByRole("button", { name: /^Rename /u })
+      .first()
+      .dispatchEvent("click");
+    const question = page.getByRole("dialog");
+    const name = question.getByRole("textbox", { name: "Tag" });
+    await name.click();
+    const rename = question.getByRole("button", { name: "Rename" });
+    await settle(question);
+    expect(await footOf(rename)).toBeGreaterThan(LOW_IN_SIGHT);
+
+    await showKeyboard(page, LOW_KEYBOARD);
+
+    await expect(name).toBeFocused();
+    await expect.poll(() => footOf(name)).toBeLessThanOrEqual(LOW_IN_SIGHT);
+    await scrollToItsEnd(rename);
+    await expect.poll(() => footOf(rename)).toBeLessThanOrEqual(LOW_IN_SIGHT);
+  });
+});
+
 test.describe("each place to type in an iPhone's reader", () => {
   test.use({ backend: IN_THE_READER });
 
