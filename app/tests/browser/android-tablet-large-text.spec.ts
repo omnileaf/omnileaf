@@ -4,6 +4,7 @@ import {
   sampleBookId,
   sampleSeriesId,
 } from "../../src/lib/sample-library/sample-library.ts";
+import { brokenWords } from "./broken-words.ts";
 import {
   boxOf,
   expect,
@@ -124,7 +125,7 @@ test.describe(
             }
             for (const tab of await tabs.all()) {
               expect(await isCut(tab)).toBe(false);
-              expect(await linesOf(tab)).toHaveLength(1);
+              expect(await brokenWords(tab)).toEqual([]);
             }
           });
         });
