@@ -86,19 +86,30 @@ impl<Opened, Sealed> Chosen<Opened, Sealed> {
         }
     }
 
-    /// Holds a backup taken for a step that changed nothing again, unless it was let go of or another was chosen meanwhile.
+    /// Holds a backup taken for a step that changed nothing again, unless another was chosen meanwhile.
     pub(crate) fn put_back(
         &mut self,
         handle: String,
         choice: Choice<Opened, Sealed>,
         now: Instant,
     ) {
-        let was_let_go = self
-            .opening
-            .take_if(|opening| opening.handle == handle)
-            .is_some_and(|opening| opening.is_let_go.load(Ordering::Relaxed));
-        if self.held.is_none() && !was_let_go {
+        if self.held.is_none() {
             self.hold(handle, choice, now);
+        }
+    }
+
+    /// Holds a backup whose password was tried again, unless `is_let_go`, the flag of that try alone, tells that it was let go of meanwhile.
+    pub(crate) fn put_back_tried(
+        &mut self,
+        handle: String,
+        choice: Choice<Opened, Sealed>,
+        is_let_go: &Arc<AtomicBool>,
+        now: Instant,
+    ) {
+        self.opening
+            .take_if(|opening| Arc::ptr_eq(&opening.is_let_go, is_let_go));
+        if !is_let_go.load(Ordering::Relaxed) {
+            self.put_back(handle, choice, now);
         }
     }
 
@@ -255,12 +266,32 @@ mod tests {
             let before = is_let_go.load(Ordering::Relaxed);
 
             let_go(&mut chosen);
-            chosen.put_back("first".into(), taken, now);
+            chosen.put_back_tried("first".into(), taken, &is_let_go, now);
 
             assert!(!before);
             assert!(is_let_go.load(Ordering::Relaxed));
             assert!(!chosen.holds("first"));
         }
+    }
+
+    #[test]
+    fn a_password_try_that_ends_late_leaves_the_backup_chosen_next_alone() {
+        let now = Instant::now();
+        let mut chosen = Store::default();
+        chosen.hold("first".into(), Choice::Sealed("earlier"), now);
+        let (earlier, is_first_let_go) = chosen.take_to_open("first", now).unwrap();
+        chosen.forget("first");
+        chosen.hold("second".into(), Choice::Sealed("later"), now);
+        let (later, is_second_let_go) = chosen.take_to_open("second", now).unwrap();
+
+        chosen.put_back_tried("first".into(), earlier, &is_first_let_go, now);
+        let is_first_held = chosen.holds("first");
+        let is_second_stopped = is_second_let_go.load(Ordering::Relaxed);
+        chosen.put_back_tried("second".into(), later, &is_second_let_go, now);
+
+        assert!(!is_first_held);
+        assert!(!is_second_stopped);
+        assert!(chosen.holds("second"));
     }
 
     #[test]
@@ -273,7 +304,7 @@ mod tests {
             chosen.forget("another");
             chosen.forget_unless(|handle| handle == "first");
 
-            chosen.put_back("first".into(), taken, now);
+            chosen.put_back_tried("first".into(), taken, &is_let_go, now);
 
             assert!(!is_let_go.load(Ordering::Relaxed));
             assert!(chosen.holds("first"));

@@ -2,7 +2,7 @@ use std::{
     fs::File,
     io,
     path::{Path, PathBuf},
-    sync::{Mutex, atomic::Ordering},
+    sync::{Arc, Mutex, atomic::Ordering},
     time::Instant,
 };
 
@@ -639,17 +639,23 @@ pub(super) async fn open_sealed<R: Runtime>(
     else {
         return Ok(OpenedBackup::Expired);
     };
+    let hold_again = |choice: Choice<Arrived, SealedFile>| {
+        with_chosen(app, |chosen| {
+            chosen.put_back_tried(handle.clone(), choice, &is_let_go, Instant::now());
+        });
+        expire_later(app);
+    };
     let SealedFile { staged, source } = match choice {
         Choice::Opened(arrived) => {
             let preview = library.restore_preview(&arrived.backup).await;
-            put_back(app, handle.clone(), Choice::Opened(arrived));
+            hold_again(Choice::Opened(arrived));
             return Ok(OpenedBackup::Preview {
                 handle,
                 preview: preview?,
             });
         }
         safety @ Choice::SafetyCopy(_) => {
-            put_back(app, handle, safety);
+            hold_again(safety);
             return Ok(OpenedBackup::Expired);
         }
         Choice::Sealed(sealed) => sealed,
@@ -657,12 +663,13 @@ pub(super) async fn open_sealed<R: Runtime>(
     let password = match BackupPassword::new(password) {
         Ok(password) => password,
         Err(error) => {
-            put_back(app, handle, Choice::Sealed(SealedFile { staged, source }));
+            hold_again(Choice::Sealed(SealedFile { staged, source }));
             return Ok(not_opened(&LibraryError::from(error)));
         }
     };
+    let was_let_go = Arc::clone(&is_let_go);
     let (read, staged) = tauri::async_runtime::spawn_blocking(move || {
-        let is_stopped = || is_let_go.load(Ordering::Relaxed);
+        let is_stopped = || was_let_go.load(Ordering::Relaxed);
         (staged.read(Some(&password), &is_stopped), staged)
     })
     .await
@@ -676,13 +683,13 @@ pub(super) async fn open_sealed<R: Runtime>(
                 preview: preview.clone(),
                 source,
             };
-            put_back(app, handle.clone(), Choice::Opened(arrived));
+            hold_again(Choice::Opened(arrived));
             Ok(OpenedBackup::Preview { handle, preview })
         }
         Err(error) => {
             let ended = not_opened(&error);
             if !matches!(ended, OpenedBackup::Refused { .. }) {
-                put_back(app, handle, Choice::Sealed(SealedFile { staged, source }));
+                hold_again(Choice::Sealed(SealedFile { staged, source }));
             }
             Ok(ended)
         }
