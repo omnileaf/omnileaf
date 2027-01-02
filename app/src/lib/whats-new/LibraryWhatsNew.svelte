@@ -9,9 +9,11 @@
     type Platform,
     type VersionNotes,
   } from "#lib/ipc/bindings.ts";
+  import { interfaceOf } from "#lib/page/platform.ts";
 
   import { hasWhatsNew } from "./about-row.ts";
   import { whatsNewSeenForApp } from "./whats-new-seen.ts";
+  import WhatsNewDialog from "./WhatsNewDialog.svelte";
   import WhatsNewSheet from "./WhatsNewSheet.svelte";
 
   let {
@@ -70,4 +72,8 @@
   });
 </script>
 
-<WhatsNewSheet notes={shown} onSeeAll={seeAll} onClose={close} />
+{#if interfaceOf(platform) === "desktop"}
+  <WhatsNewDialog notes={shown} onSeeAll={seeAll} onClose={close} />
+{:else}
+  <WhatsNewSheet notes={shown} onSeeAll={seeAll} onClose={close} />
+{/if}

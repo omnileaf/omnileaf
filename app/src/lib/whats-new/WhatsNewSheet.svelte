@@ -10,7 +10,7 @@
   } from "#lib/components/ui/dialog/alert-look.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
-  import type { ChangeKind, VersionNotes } from "#lib/ipc/bindings.ts";
+  import type { VersionNotes } from "#lib/ipc/bindings.ts";
   import { ANDROID_FILTER_SHEET } from "#lib/library/filter-sheet-look.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
@@ -20,23 +20,15 @@
 
   import { firstChangeGroups } from "./change-groups.ts";
   import { CHANGE_LINE, CHANGE_LIST } from "./change-list-look.ts";
+  import { KIND_HEADINGS, MOST_NOTES_SHOWN } from "./kind-headings.ts";
   import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
-  const MOST_NOTES_SHOWN = 5;
   const TODAYS_PANEL =
     "inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge bg-card text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit pbs-lg linux:bg-dialog";
   const isAndroid = currentPlatform() === "android";
   const PHONE_HEADER = "max-medium:pbe-lg";
   const PHONE_BODY = "max-medium:pbe-none";
-
-  const HEADINGS = {
-    breaking: m.whats_new_kind_breaking,
-    sec: m.whats_new_kind_sec,
-    feat: m.whats_new_kind_feat,
-    perf: m.whats_new_kind_perf,
-    fix: m.whats_new_kind_fix,
-  } satisfies Record<ChangeKind, () => string>;
 
   let {
     notes,
@@ -97,7 +89,7 @@
       </div>
       <div class={cn(ANDROID_FILTER_SHEET.body, PHONE_BODY)}>
         {#each groups as { kind, summaries } (kind)}
-          <h3 class="{ANDROID_LIST_HEADING} px-lg">{HEADINGS[kind]()}</h3>
+          <h3 class="{ANDROID_LIST_HEADING} px-lg">{KIND_HEADINGS[kind]()}</h3>
           <ul
             dir="ltr"
             class="{CHANGE_LIST} ps-2xl pe-lg android:max-medium:ps-lg"

@@ -42,6 +42,7 @@ test.each<[BadgeLook, string[]]>([
     ],
   ],
   ["header-accent", ["rounded-full", "bg-accent-soft", "text-accent"]],
+  ["header-quiet", ["rounded-full", "bg-chip", "text-foreground"]],
   ["header-danger", ["rounded-full", "bg-danger-soft", "text-danger"]],
 ])("draws the %s look with its colours and shape", (look, signature) => {
   const classes = cn(BADGE_LOOKS[look]).split(" ");

@@ -21,6 +21,7 @@ export const BADGE_LOOKS = {
   status:
     "inline-flex shrink-0 items-center rounded-native-button-small bg-native-button-secondary text-native-button-small leading-none font-native-button text-muted block-native-status-badge px-native-status-badge-inline",
   "header-accent": `${HEADER} bg-accent-soft text-accent`,
+  "header-quiet": `${HEADER} bg-chip text-foreground`,
   "header-danger": `${HEADER} bg-danger-soft text-danger`,
 } satisfies Record<string, string>;
 
