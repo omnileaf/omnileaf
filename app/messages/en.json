@@ -1525,6 +1525,7 @@
   "first_launch_ready_folder": "{series} · {books}",
   "first_launch_ready_empty_title": "Your library is empty for now",
   "first_launch_ready_empty_body": "Add folders from the empty library or Settings › Library.",
+  "first_launch_ready_empty_desktop_body": "Add folders from the empty library or Settings › Library, or drop them on the window.",
   "first_launch_ready_unreadable_title": "{name} couldn’t be read",
   "first_launch_ready_unreadable_body": "Nothing in it changed. The rest of your library is ready.",
   "first_launch_ready_unreadable_titles": "{count} folders couldn’t be read",

@@ -1663,7 +1663,10 @@ test("says the library is empty for now when no folder was linked", async ({
   await goTo(page, EMPTY_READY_HEADING);
 
   await expect(
-    page.getByText("Add folders from the empty library or Settings › Library."),
+    page.getByText(
+      "Add folders from the empty library or Settings › Library, or drop them on the window.",
+      { exact: true },
+    ),
   ).toBeVisible();
   await expect(page.getByText(/is ready/)).toHaveCount(0);
 });
@@ -2127,6 +2130,13 @@ const LEARNS_SPEED = {
   macos: true,
   windows: true,
 } satisfies Record<Platform, boolean>;
+const DROPS_FOLDERS = {
+  android: false,
+  ios: false,
+  linux: true,
+  macos: true,
+  windows: true,
+} satisfies Record<Platform, boolean>;
 
 for (const platform of [
   "android",
@@ -2158,6 +2168,16 @@ for (const platform of [
           "For time left and auto scroll at your pace.",
         );
       }
+    });
+
+    test("speaks of dropping folders only where the window takes them", async ({
+      page,
+    }) => {
+      await goTo(page, EMPTY_READY_HEADING, platform);
+
+      await expect(page.getByText(/or drop them on the window\.$/)).toHaveCount(
+        DROPS_FOLDERS[platform] ? 1 : 0,
+      );
     });
   });
 }

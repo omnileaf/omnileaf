@@ -1525,6 +1525,7 @@
   "first_launch_ready_folder": "⟦{series} · {books}········⟧",
   "first_launch_ready_empty_title": "⟦Ýöûŕ ļíƀŕáŕý íš éɱþţý ƒöŕ ñöŵ············⟧",
   "first_launch_ready_empty_body": "⟦Áðð ƒöļðéŕš ƒŕöɱ ţĥé éɱþţý ļíƀŕáŕý öŕ Šéţţíñĝš › Ļíƀŕáŕý.·······················⟧",
+  "first_launch_ready_empty_desktop_body": "⟦Áðð ƒöļðéŕš ƒŕöɱ ţĥé éɱþţý ļíƀŕáŕý öŕ Šéţţíñĝš › Ļíƀŕáŕý, öŕ ðŕöþ ţĥéɱ öñ ţĥé ŵíñðöŵ.··································⟧",
   "first_launch_ready_unreadable_title": "⟦{name} çöûļðñ’ţ ƀé ŕéáð··········⟧",
   "first_launch_ready_unreadable_body": "⟦Ñöţĥíñĝ íñ íţ çĥáñĝéð. Ţĥé ŕéšţ öƒ ýöûŕ ļíƀŕáŕý íš ŕéáðý.·······················⟧",
   "first_launch_ready_unreadable_titles": "⟦{count} ƒöļðéŕš çöûļðñ’ţ ƀé ŕéáð·············⟧",
