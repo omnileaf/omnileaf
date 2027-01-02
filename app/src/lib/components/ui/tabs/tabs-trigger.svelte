@@ -24,7 +24,10 @@
     onmousedown?.(event);
     if (event.button === 0) {
       event.preventDefault();
-      event.currentTarget.focus({ preventScroll: true });
+      event.currentTarget.focus({
+        preventScroll: true,
+        focusVisible: false,
+      });
     }
   }}
   {...restProps}

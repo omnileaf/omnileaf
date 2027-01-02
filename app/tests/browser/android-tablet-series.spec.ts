@@ -295,6 +295,22 @@ for (const tablet of TABLETS) {
         await expect(tabs).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       });
 
+      test("outlines a tab reached with the keys and not one that was pressed", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        const chaptersTab = page.getByRole("tab", { name: /Chapters/ });
+        const volumesTab = page.getByRole("tab", { name: /Volumes/ });
+
+        await chaptersTab.click();
+        await expect(chaptersTab).toBeFocused();
+        await expect(chaptersTab).toHaveCSS("outline-style", "none");
+
+        await page.keyboard.press("ArrowLeft");
+        await expect(volumesTab).toBeFocused();
+        await expect(volumesTab).toHaveCSS("outline-style", "solid");
+      });
+
       test("lists the chapters in the phone's rows, each with its own sheet", async ({
         page,
       }) => {
