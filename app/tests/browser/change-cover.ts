@@ -124,6 +124,7 @@ export interface PlacedPicture {
   readonly x: number;
   readonly y: number;
   readonly width: number;
+  readonly height: number;
 }
 
 /** Where the picture lies behind the frame, in widths of the frame. */
@@ -139,6 +140,7 @@ export function placedPicture(page: Page): Promise<PlacedPicture> {
       x: (drawn.x - box.x) / box.width,
       y: (drawn.y - box.y) / box.width,
       width: drawn.width / box.width,
+      height: drawn.height / box.width,
     };
   });
 }
