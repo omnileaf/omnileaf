@@ -1,5 +1,5 @@
 import { createRawSnippet } from "svelte";
-import { afterEach, expect, onTestFinished, test } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -689,4 +689,21 @@ test("lets the items of a list inside a dialog go once the focus leaves it for t
   await settled();
 
   expect(focused.isConnected).toBe(false);
+});
+
+test("keeps the focused item far away while the reader is in another window", async () => {
+  const { list } = await renderGrid();
+  const focused = buttonOf(list, 5);
+  focused.focus();
+  await scrolledToRow(FAR_ROW);
+  const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  onTestFinished(() => {
+    hasFocus.mockRestore();
+  });
+
+  focused.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  await settled();
+
+  expect(document.activeElement).toBe(focused);
+  expect(kept(list).length).toBeGreaterThan(0);
 });
