@@ -13,7 +13,7 @@
   import { followFingers } from "./fingers";
   import { beforeGliding, giveUpTheTop, isHeadedForTheTop } from "./go-to-top";
   import { columnsOf, type GridRows, optionId, type Reveal } from "./grid-keys";
-  import { areaOf, HeldFocus, type HeldRow, holdRow } from "./held-row";
+  import { areaOf, HeldFocus, type HeldRow, holdRow, isIn } from "./held-row";
   import {
     isOutOfReach,
     isRestingLead,
@@ -521,6 +521,15 @@
     }
   }
 
+  function isFocusInView(grid: HTMLUListElement): boolean {
+    const focused = document.activeElement;
+    return (
+      focused !== null &&
+      grid.contains(focused) &&
+      isIn(areaOf(scrollerOf(grid)), focused.getBoundingClientRect())
+    );
+  }
+
   $effect(() => {
     if (focusedKey !== undefined && !indexByKey.has(focusedKey)) {
       focusedKey = undefined;
@@ -625,7 +634,10 @@
       });
       return false;
     }
-    await dropShift(shownFrame, isSeenToMove);
+    await dropShift(
+      shownFrame,
+      isSeenToMove || (list !== null && isFocusInView(list)),
+    );
     return true;
   }
 

@@ -602,3 +602,35 @@ test("keeps the rows of Search on iPhone and iPad in their plate as Tab goes on 
   expect(focusedName()).toBe(`Sample ${String(MIDDLE_ROW + 5)}`);
   expectFocusInView();
 });
+
+test("brings the next item into view with Tab after a long way up through rows taller than expected", async () => {
+  const above = document.createElement("div");
+  above.style.blockSize = "20000px";
+  document.body.prepend(above);
+  onTestFinished(() => {
+    above.remove();
+  });
+  const top = (row: number): number =>
+    above.getBoundingClientRect().bottom + window.scrollY + row * STRIDE;
+  const { list } = await renderGrid({
+    columns: 1,
+    heightOf: (row) => (row > MIDDLE_ROW / 2 ? EVEN_ROW + 20 : EVEN_ROW),
+  });
+  window.scrollTo(0, top(0));
+  await settled();
+  buttonOf(list, 5).focus({ preventScroll: true });
+  window.scrollTo(0, top(FAR_ROW));
+  await settled();
+  const nearest = top(MIDDLE_ROW / 2 + 20);
+  while (window.scrollY > nearest) {
+    window.scrollBy(0, -window.innerHeight / 2);
+    await settled();
+  }
+
+  await userEvent.keyboard("{Tab}");
+  await settled();
+  await untilRested();
+
+  expect(focusedName()).toBe("Sample 7");
+  expectFocusInView();
+});
