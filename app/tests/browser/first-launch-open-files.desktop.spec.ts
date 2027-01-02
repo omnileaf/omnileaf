@@ -8,7 +8,7 @@ function folder(kind: "home" | "linked", name: string) {
 }
 
 for (const { platform, inset } of [
-  { platform: "linux", inset: 16 },
+  { platform: "linux", inset: 14 },
   { platform: "macos", inset: 0 },
 ] as const) {
   test.describe(`the choices step on ${platform}`, () => {

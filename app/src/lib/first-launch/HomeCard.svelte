@@ -48,11 +48,13 @@
   const cardId = $props.id();
   const titleId = `${cardId}-title`;
   const pathId = `${cardId}-path`;
-  const isSetupPage = usesSetupPages(currentPlatform());
-  const isAndroid = currentPlatform() === "android";
+  const platform = currentPlatform();
+  const isSetupPage = usesSetupPages(platform);
+  const isAndroid = platform === "android";
   const iosPhone = new IosPhone();
   const places = $derived(location.split(PLACE_SEPARATOR));
   const ROW_LINES = 2;
+  const LINUX_ICON_SIZE = 16;
   let lineCount = $state(ROW_LINES);
 
   function countLines(words: HTMLElement): () => void {
@@ -129,7 +131,7 @@
 {:else}
   <section
     aria-labelledby={titleId}
-    class="flex flex-col overflow-hidden rounded-card border border-border bg-card ios:bg-ios-cell android:border-0 android:bg-background android:inset-ring android:inset-ring-border linux:border-0 linux:shadow-card-rest"
+    class="flex flex-col overflow-hidden rounded-card border border-border bg-card ios:bg-ios-cell android:border-0 android:bg-background android:inset-ring android:inset-ring-border linux:rounded-step-list"
   >
     <div
       class="relative flex items-center gap-md p-md ps-home-card android:gap-lg android:ps-lg android:pe-xl android:min-block-native-row-two"
@@ -173,7 +175,10 @@
         <span
           class="flex shrink-0 items-center justify-center rounded-control bg-chip block-icon-tile inline-icon-tile linux:rounded-tile"
         >
-          <Folder size={ICON_SIZE} aria-hidden="true" />
+          <Folder
+            size={platform === "linux" ? LINUX_ICON_SIZE : ICON_SIZE}
+            aria-hidden="true"
+          />
         </span>
         <h2 id={titleId} class="flex-1 text-body font-semibold min-inline-none">
           {title}

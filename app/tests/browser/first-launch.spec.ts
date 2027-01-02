@@ -654,8 +654,8 @@ test("sets the steps in a 600px dialog over the window from 840px", async ({
   expect(box.width).toBe(Math.min(viewportOf(page).width, 600));
   expect(centreOf(box)).toBe(viewportOf(page).width / 2);
   await expect(dialog).toHaveCSS(
-    "border-top-width",
-    isExpanded ? "1px" : "0px",
+    "border-top-left-radius",
+    isExpanded ? "26px" : "0px",
   );
 });
 

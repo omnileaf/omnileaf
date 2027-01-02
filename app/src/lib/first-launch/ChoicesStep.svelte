@@ -78,7 +78,7 @@
       <div
         class={isSetupPage
           ? "contents"
-          : "flex flex-col gap-lg linux:gap-none linux:divide-y linux:divide-border linux:rounded-card linux:border linux:border-border linux:bg-card"}
+          : "flex flex-col gap-lg linux:gap-none linux:divide-y linux:divide-border linux:rounded-step-list linux:border linux:border-border linux:bg-card"}
       >
         <SwitchChoice
           icon={Clock}

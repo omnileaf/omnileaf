@@ -57,7 +57,7 @@
   aria-labelledby={headingId}
   class={isSetupRow
     ? CHOICE_ROW.section
-    : "flex flex-wrap items-center gap-x-lg gap-y-sm linux:gap-x-md linux:px-list-row linux:py-md"}
+    : "flex flex-wrap items-center gap-x-lg gap-y-sm linux:gap-x-md linux:px-home-card linux:py-md"}
 >
   {#if isSetupRow}
     <Icon size={ICON_SIZE} aria-hidden="true" class={CHOICE_ROW.icon} />
@@ -65,7 +65,9 @@
   {#if isSetupRow}
     {@render words()}
   {:else}
-    <div class="flex flex-1 flex-col gap-2xs min-inline-none linux:gap-xs">
+    <div
+      class="flex flex-1 flex-col gap-2xs min-inline-none linux:gap-icon-gap"
+    >
       {@render words()}
     </div>
   {/if}

@@ -60,7 +60,7 @@
     ]}
   />
   <p
-    class="font-semibold windows:text-label windows:text-inherit"
+    class="font-semibold windows:text-label windows:text-inherit linux:text-small"
     aria-live="polite"
   >
     {title}

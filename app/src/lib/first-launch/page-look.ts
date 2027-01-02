@@ -38,6 +38,11 @@ const CARD_LOOK: FirstLaunchPageLook = {
   hasPicture: false,
 };
 
+const LINUX_LOOK: FirstLaunchPageLook = {
+  ...CARD_LOOK,
+  step: "max-inline-first-launch-card expanded:flex-none expanded:rounded-card expanded:bg-background expanded:shadow-dialog expanded:inline-first-launch-card",
+};
+
 const IOS_PHONE_LOOK: FirstLaunchPageLook = {
   page: "min-block-dvh bg-native-grouped-ground [--foot-ground:var(--color-native-grouped-ground)]",
   welcomePage: "bg-background [--foot-ground:var(--color-background)]",
@@ -49,7 +54,7 @@ const IOS_PHONE_LOOK: FirstLaunchPageLook = {
 const FIRST_LAUNCH_PAGE_LOOKS = {
   android: PANE_LOOK,
   ios: CARD_LOOK,
-  linux: CARD_LOOK,
+  linux: LINUX_LOOK,
   macos: CARD_LOOK,
   windows: SETUP_LOOK,
 } satisfies Record<Platform, FirstLaunchPageLook>;

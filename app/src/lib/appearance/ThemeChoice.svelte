@@ -104,6 +104,7 @@
     chosen={theme.preference}
     labelledBy={headingId}
     describedBy={hint === undefined || !isHintShown ? undefined : hintId}
+    isFullWidth={placement === "first-launch" && currentPlatform() === "linux"}
     isSetupRow={placement === "setup-row"}
     class={look.control}
     onChoose={(preference: ThemePreference) => {
