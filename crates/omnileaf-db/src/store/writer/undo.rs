@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use omnileaf_sync_proto::{
-    BookId, BookmarkId, CategoryId, MergeClass, PictureName, ProfileId, Register, SeriesId, TagId,
-    Value,
+    BookId, BookmarkId, CategoryId, MergeClass, PictureName, ProfileId, Register, SeriesId, Stamp,
+    TagId, Value,
 };
 
 use super::{CategoryRename, Writer};
@@ -26,8 +26,16 @@ pub struct LibraryUndo {
     kind: UndoKind,
     /// The picture shown before the cover was changed, which the library let go of with the change.
     cover_before: Option<CoverPicture>,
-    /// The series whose cover was chosen again when its picture was not here, which was all the change brought.
-    picture_brought: Option<(SeriesId, PictureName)>,
+    picture_brought: Option<Box<BroughtPicture>>,
+}
+
+/// The picture of a cover chosen again when it was not here, which was all the change brought.
+#[derive(Clone)]
+struct BroughtPicture {
+    series: SeriesId,
+    name: PictureName,
+    /// Every series whose cover waited for it, with when that cover was chosen.
+    waiting: BTreeMap<SeriesId, Stamp>,
 }
 
 #[derive(Clone)]
@@ -210,7 +218,11 @@ impl Writer<'_> {
         let cover = Key::from(SeriesEditKey::Cover(series));
         let is_written = written.contains_key(&cover);
         let picture_brought = match brought_picture(cover_change, cover_before.as_ref()) {
-            Some(name) if !is_written => Some((series, name)),
+            Some(name) if !is_written => Some(Box::new(BroughtPicture {
+                series,
+                name,
+                waiting: self.covers_naming(name)?,
+            })),
             _ => None,
         };
         Ok(Some(LibraryUndo {
@@ -356,9 +368,8 @@ impl Writer<'_> {
                 return Ok(RestoredChange::Unavailable);
             }
         }
-        if let Some((series, name)) = undo.picture_brought
-            && series_cover::shown(self.connection, series)?
-                .is_none_or(|shown| shown.name() != name)
+        if let Some(brought) = &undo.picture_brought
+            && !self.can_take_away(brought)?
         {
             return Ok(RestoredChange::Unavailable);
         }
@@ -385,8 +396,8 @@ impl Writer<'_> {
             if let Some(picture) = &undo.cover_before {
                 series_cover::keep(writer.connection, picture)?;
             }
-            if let Some((_, name)) = undo.picture_brought {
-                series_cover::take_away(writer.connection, name)?;
+            if let Some(brought) = &undo.picture_brought {
+                series_cover::take_away(writer.connection, brought.name)?;
             }
             undo.fields
                 .iter()
@@ -416,6 +427,28 @@ impl Writer<'_> {
             }
         }
         Ok(RestoredChange::Restored)
+    }
+
+    /// Whether the picture is still shown for the series it was brought to, and for none chosen since.
+    fn can_take_away(&self, brought: &BroughtPicture) -> Result<bool, Error> {
+        let is_shown = series_cover::shown(self.connection, brought.series)?
+            .is_some_and(|shown| shown.name() == brought.name);
+        Ok(is_shown
+            && self
+                .covers_naming(brought.name)?
+                .iter()
+                .all(|(series, chosen)| brought.waiting.get(series) == Some(chosen)))
+    }
+
+    /// Each series whose chosen cover is this picture, with when it was chosen.
+    fn covers_naming(&self, name: PictureName) -> Result<BTreeMap<SeriesId, Stamp>, Error> {
+        let mut chosen = BTreeMap::new();
+        for series in series_cover::naming(self.connection, name)? {
+            if let Some(register) = self.register_at(SeriesEditKey::Cover(series).into())? {
+                chosen.insert(series, register.stamp);
+            }
+        }
+        Ok(chosen)
     }
 
     fn holds_as_left(&self, key: Key, field: &WrittenField) -> Result<bool, Error> {

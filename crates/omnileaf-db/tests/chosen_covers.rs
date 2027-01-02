@@ -717,6 +717,36 @@ async fn choosing_a_cover_whose_picture_was_not_here_shows_it_and_can_be_undone(
 }
 
 #[tokio::test]
+async fn keeps_a_brought_picture_chosen_for_another_series_since() {
+    let waiting = Value::from(ChosenCover::Picture(name_of(b"cover")));
+    for (case, waiting_series) in [("new", &SERIES[..1]), ("again", &SERIES[..2])] {
+        let library = Library::open(&format!("cover-brought-shared-{case}")).await;
+        for series in waiting_series {
+            library.receive_at(series, waiting.clone(), 1).await;
+        }
+        let brought = library.change(SERIES[0], chosen(b"cover")).await.unwrap();
+        library.change(SERIES[1], chosen(b"other")).await.unwrap();
+        let shared = library.change(SERIES[1], chosen(b"cover")).await.unwrap();
+
+        let while_shared = library.undo(brought.clone()).await;
+        let (shown, kept) = (library.shown().await, library.kept().await);
+        library.undo(shared).await;
+        let once_alone = library.undo(brought).await;
+
+        assert_eq!(while_shared, RestoredChange::Unavailable, "{case}");
+        assert_eq!(
+            shown,
+            showing([(SERIES[0], b"cover"), (SERIES[1], b"cover")]),
+            "{case}"
+        );
+        assert_eq!(kept, keeping([b"cover"]), "{case}");
+        assert_eq!(once_alone, RestoredChange::Restored, "{case}");
+        assert_eq!(library.shown().await, showing([(SERIES[1], b"other")]));
+        assert_eq!(library.kept().await, keeping([b"other"]), "{case}");
+    }
+}
+
+#[tokio::test]
 async fn leaves_a_later_cover_alone_when_a_brought_picture_is_undone() {
     let library = Library::open("cover-brought-overtaken").await;
     let cover = Value::from(ChosenCover::Picture(name_of(b"cover")));

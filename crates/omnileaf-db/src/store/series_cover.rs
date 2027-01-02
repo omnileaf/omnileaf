@@ -5,13 +5,14 @@ use omnileaf_sync_proto::{
 };
 use rusqlite::{Connection, OptionalExtension, Row, types::Type};
 
-use crate::{Error, limits::MAX_COVER_PICTURE_BYTES};
+use crate::{Error, catalog::stored_id::stored_id, limits::MAX_COVER_PICTURE_BYTES};
 
 const KEEP: &str = "INSERT INTO series_cover_picture (name, jpeg) VALUES (?1, ?2)
     ON CONFLICT (name) DO UPDATE SET jpeg = excluded.jpeg WHERE jpeg <> excluded.jpeg";
 const KEPT: &str = "SELECT jpeg FROM series_cover_picture WHERE name = ?1";
 const SHOWN: &str = "SELECT name, jpeg FROM series_cover_picture
     WHERE name = (SELECT picture FROM series_cover WHERE series_id = ?1)";
+const NAMING: &str = "SELECT series_id FROM series_cover WHERE picture = ?1";
 const TAKE_AWAY: &str = "DELETE FROM series_cover_picture WHERE name = ?1";
 const SHOW_WITHOUT: &str = "UPDATE series SET chosen_cover = NULL WHERE chosen_cover = ?1";
 const FORGET_UNLESS_SHOWN: &str = "DELETE FROM series_cover_picture WHERE name = ?1
@@ -153,6 +154,14 @@ pub(crate) fn shown(
         })
         .optional()?;
     Ok(found.and_then(|(name, jpeg)| Some(CoverPicture { name: name?, jpeg })))
+}
+
+/// The series whose chosen cover is this picture, whether this library holds it or not.
+pub(crate) fn naming(connection: &Connection, name: PictureName) -> Result<Vec<SeriesId>, Error> {
+    Ok(connection
+        .prepare_cached(NAMING)?
+        .query_map([name.as_bytes()], |row| stored_id(row, "series_id"))?
+        .collect::<Result<_, _>>()?)
 }
 
 /// Takes a picture away from the covers that name it, as if it had not reached this library yet.
