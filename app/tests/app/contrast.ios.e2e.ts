@@ -8,6 +8,8 @@ const SIMCTL_TIMEOUT_MS = 30_000;
 const MORE_CONTRAST = "(prefers-contrast: more)";
 const ON = "enabled";
 const OFF = "disabled";
+const DRAWN_CONTRAST =
+  "return document.documentElement.dataset.contrast ?? null;";
 
 const appSession = useAppSession();
 
@@ -45,10 +47,12 @@ test("draws more contrast while iOS's Increase Contrast is on, and follows it wh
     `return document.documentElement.dataset.contrast === "more";`,
     "the colours with more contrast",
   );
+  expect(await appSession().run(DRAWN_CONTRAST)).toBe("more");
 
   await increaseContrast(OFF);
   await appSession().waitUntil(
     `return document.documentElement.dataset.contrast === undefined;`,
     "the standard colours again",
   );
+  expect(await appSession().run(DRAWN_CONTRAST)).toBeNull();
 });
