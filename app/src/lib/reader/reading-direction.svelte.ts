@@ -256,6 +256,19 @@ export class SeriesReadingDirection {
   }
 }
 
+/** Which way the reader opens a book of a series, told without keeping for the series what the book says. */
+export function directionOfBook(
+  series: string,
+  written: ReadingDirection | null,
+  store: PreferenceStore | undefined = browserPreferenceStore(),
+): ReadingDirection {
+  const unkept = store && {
+    getItem: (key: string) => store.getItem(key),
+    setItem: () => undefined,
+  };
+  return new SeriesReadingDirection(unkept, series, written, null).direction;
+}
+
 export function newSeriesReadingMode(): NewSeriesReadingMode {
   return new NewSeriesReadingMode(browserPreferenceStore());
 }

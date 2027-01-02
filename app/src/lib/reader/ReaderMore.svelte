@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    BookImage,
     Columns2,
     Ellipsis,
     Eye,
@@ -102,6 +103,7 @@
     onSplitSpread,
     onFullPage,
     onSavePanel,
+    onUseAsCover,
     onShortcuts,
     series,
     onOpenChange,
@@ -119,6 +121,7 @@
     onGuidedPanels?: (() => void) | undefined;
     onSplitSpread?: (() => void) | undefined;
     onSavePanel?: (() => void) | undefined;
+    onUseAsCover?: (() => void) | undefined;
     onFullPage?: (() => void) | undefined;
     onShortcuts?: (() => void) | undefined;
     series?:
@@ -212,6 +215,16 @@
             fallback: Images,
             label: m.reader_save_panel(),
             act: onSavePanel,
+          } satisfies MoreAction,
+        ]),
+    ...(onUseAsCover === undefined
+      ? []
+      : [
+          {
+            icon: "book",
+            fallback: BookImage,
+            label: m.reader_use_as_cover(),
+            act: onUseAsCover,
           } satisfies MoreAction,
         ]),
     ...(onShowFile === undefined

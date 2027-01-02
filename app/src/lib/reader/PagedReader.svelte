@@ -54,6 +54,7 @@
     COMPACT_SIDE_QUERY,
     isPhoneOnItsSide,
   } from "#lib/page/breakpoints.ts";
+  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { drawForWidth } from "#lib/page/look-width.ts";
   import { holdPhoneForm } from "#lib/page/phone-form.svelte.ts";
@@ -127,8 +128,9 @@
   import { ReaderControls } from "#lib/reader/reader-controls.svelte.ts";
   import { readerSettings } from "#lib/reader/reader-settings.svelte.ts";
   import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
+  import ReaderCover from "./ReaderCover.svelte";
   import PanelExportDialog from "./PanelExportDialog.svelte";
-  import type { CropPage } from "./panel-selection.ts";
+  import { type CropPage, unturnedShare } from "./panel-selection.ts";
   import { spreadAt, spreadPosition, spreadsOf } from "#lib/reader/spreads.ts";
   import JumpToBook from "#lib/reader/JumpToBook.svelte";
   import KeyboardShortcuts from "#lib/reader/KeyboardShortcuts.svelte";
@@ -146,6 +148,7 @@
   import ReaderBookmarkNotes from "./ReaderBookmarkNotes.svelte";
   import {
     type PageRotation,
+    type PageShare,
     turnedPageSize,
     turnedPlace,
     turnPageClockwise,
@@ -759,6 +762,24 @@
       hasOpened,
   );
 
+  let isCoverOpen = $state(false);
+  let readerCover:
+    | {
+        place: (index: number, shown?: PageShare) => void;
+        goBack: () => void;
+      }
+    | undefined = $state();
+  /** Whether a part of a page is being chosen over the reader, for a panel or a cover. */
+  const isCroppingPage = $derived(isPanelExportOpen || isCoverOpen);
+
+  function useAsCover(): void {
+    pauseIfRunning();
+    readerCover?.place(
+      turner.shown,
+      splitPanel && unturnedShare(splitPanel.rect, splitPanel.size, rotation),
+    );
+  }
+
   function bookOpened(): void {
     hasOpened = true;
     controls.bookOpened();
@@ -860,7 +881,7 @@
     isBesidePanel && !chrome.hasFullHeightSidePanel && !isStripShown,
   );
   const coversPage = $derived(
-    isPanelExportOpen || (isPanelOpen && chrome.hasCompactCommandBar),
+    isCroppingPage || (isPanelOpen && chrome.hasCompactCommandBar),
   );
   let zoom = $state(1);
   const ZOOM_STEP = 1.25;
@@ -1026,6 +1047,15 @@
     }
   });
   const isOffPages = $derived(turner.isPastEnd || leaving !== undefined);
+  const androidPhone = new AndroidPhoneEitherWay();
+  const canUseAsCover = $derived(
+    androidPhone.isOn &&
+      book.isInLibrary &&
+      !screenshotMode.isOn &&
+      !reportCapture.isActive &&
+      !isOffPages &&
+      hasOpened,
+  );
   const isReversed = $derived(reading.direction === "rightToLeft");
 
   untrack(() => {
@@ -1626,7 +1656,7 @@
   }
 
   function holdControls(isOpen: boolean): void {
-    if (isOpen || isOverlayOpen || isPanelExportOpen) {
+    if (isOpen || isOverlayOpen || isCroppingPage) {
       controls.hold();
     } else {
       controls.release();
@@ -1802,7 +1832,7 @@
     press: KeyPress = "pressed",
     around?: { x: number; y: number },
   ): void {
-    if (isPanelExportOpen) {
+    if (isCroppingPage) {
       return;
     }
     if (
@@ -3269,7 +3299,7 @@
   );
 
   $effect(() =>
-    turnsPagesWithVolumeKeys && !isPageJumpOpen && !isPanelExportOpen
+    turnsPagesWithVolumeKeys && !isPageJumpOpen && !isCroppingPage
       ? followVolumeKeys(({ turn, press }) => {
           act(turn, press);
         }, reportFailure)
@@ -3484,6 +3514,9 @@
       get savePanel() {
         return canExportPanel ? openPanelExport : undefined;
       },
+      get useAsCover() {
+        return canUseAsCover ? useAsCover : undefined;
+      },
       jumpToPage: openPageJump,
       markRead,
     },
@@ -3510,7 +3543,7 @@
 
 <svelte:window
   {@attach shortcut(
-    ...(isPageJumpOpen || isPanelExportOpen
+    ...(isPageJumpOpen || isCroppingPage
       ? []
       : readerShortcuts(
           act,
@@ -3523,6 +3556,8 @@
   {@attach mouseBack(() => {
     if (isPanelExportOpen) {
       panelDialog?.goBack();
+    } else if (isCoverOpen) {
+      readerCover?.goBack();
     } else if (isPageJumpOpen) {
       closePageJump();
     } else {
@@ -4056,6 +4091,19 @@
         }}
       />
     {/if}
+    <ReaderCover
+      bind:this={readerCover}
+      {book}
+      direction={reading.direction}
+      isOffered={canUseAsCover}
+      onOpenChange={(isOpen: boolean) => {
+        isCoverOpen = isOpen;
+        holdControls(isOpen);
+      }}
+      onReturnFocus={() => {
+        bars?.focusMore();
+      }}
+    />
     <JumpToPage
       isOpen={isPageJumpOpen}
       isDark={look.controls === "dark"}

@@ -44,6 +44,12 @@ export function unturnedBox(
       };
 }
 
+/** A part of a page as its file has it, in shares of the page's width and height. */
+export interface PageShare extends Size {
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface ArtworkPoint {
   readonly x: number;
   readonly y: number;

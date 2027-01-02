@@ -5,7 +5,11 @@ import type {
   PanelTurn,
 } from "#lib/ipc/bindings.ts";
 import type { Size } from "./page-fit.ts";
-import { type PageRotation, turnedPageSize } from "./page-rotation.ts";
+import {
+  type PageRotation,
+  type PageShare,
+  turnedPageSize,
+} from "./page-rotation.ts";
 
 /** Whole pixels of the page at its own size and as the reader has turned it, with the right and bottom edges left out. */
 export interface Selection {
@@ -125,6 +129,25 @@ export function cropArea(
     pageWidth: page.width,
     pageHeight: page.height,
     turn: TURNS[rotation],
+  };
+}
+
+/** The part of a page as its file has it that `part` of the turned page shows, in shares of the page. */
+export function unturnedShare(
+  { x, y, width, height }: PagePanelRect,
+  turnedSize: Size,
+  rotation: PageRotation,
+): PageShare {
+  const area = cropArea(
+    { left: x, top: y, right: x + width, bottom: y + height },
+    turnedSize,
+    rotation,
+  );
+  return {
+    x: area.x / area.pageWidth,
+    y: area.y / area.pageHeight,
+    width: area.width / area.pageWidth,
+    height: area.height / area.pageHeight,
   };
 }
 

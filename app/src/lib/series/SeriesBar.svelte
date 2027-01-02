@@ -50,6 +50,7 @@
     onMarkAll,
     onLabel,
     onEditDetails,
+    onChangeCover,
     showFolder,
     backToSeries,
     restingPlacement = "band",
@@ -63,6 +64,7 @@
     onMarkAll: ((mark: ReadMark) => Promise<void>) | undefined;
     onLabel: (() => void) | undefined;
     onEditDetails: (() => void) | undefined;
+    onChangeCover?: (() => void) | undefined;
     showFolder: {
       readonly label: string;
       readonly onShow: (() => void) | undefined;
@@ -186,6 +188,7 @@
       {onMarkAll}
       {onLabel}
       {onEditDetails}
+      {onChangeCover}
       {showFolder}
       {placement}
       {markWords}

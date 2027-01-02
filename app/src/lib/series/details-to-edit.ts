@@ -1,8 +1,14 @@
 import { CircleCheck } from "@lucide/svelte";
 
+import {
+  type CoverRefusal,
+  coverRefusalOf,
+} from "#lib/change-cover/cover-refusal.ts";
 import { touchResponse } from "#lib/haptics/touch-response.ts";
+import { isCoreFailure } from "#lib/errors/core-failure.ts";
 import {
   commands,
+  type CoverChoice,
   type DetailSubmission,
   type SeriesDetails,
 } from "#lib/ipc/bindings.ts";
@@ -18,24 +24,29 @@ import {
   type DetailDraft,
   draftOf,
   editsOf,
+  isSameCover,
 } from "./detail-edits.ts";
 import type { SeriesId } from "./series-id.ts";
 
 export interface DetailsBeingEdited {
   readonly details: SeriesDetails;
   readonly countsAgeRatings: boolean;
-  readonly opened: DetailDraft;
+  /** As the details were read, but for the cover, which is the one the library took last. */
+  opened: DetailDraft;
   readonly editor: DetailSubmission["editor"];
   draft: DetailDraft;
   saving: boolean;
   submission?: {
-    readonly fingerprint: string;
+    /** Absent once Undo took the save back, so that the same edits are saved anew and not taken for a repeat. */
+    readonly fingerprint: string | undefined;
     readonly request: DetailSubmission;
   };
 }
 
 export type DetailsSaved =
   | { readonly kind: "failed"; readonly said: string | undefined }
+  /** Nothing was kept, as the cover placed can't be. */
+  | { readonly kind: "coverRefused"; readonly refusal: CoverRefusal }
   | { readonly kind: "saved" }
   | { readonly kind: "savedEarlierDraft" };
 
@@ -85,8 +96,10 @@ export async function saveDetails(
   const respond = touchResponse();
   const draft = editing.draft;
   const edits = editsOf(editing.details, draft);
-  const fields = changesBetween(editing.opened, draft);
-  const fingerprint = JSON.stringify({ edits, fields });
+  const changed = changesBetween(editing.opened, draft);
+  const fields = changed.filter((field) => field !== "cover");
+  const cover = coverToSend(editing);
+  const fingerprint = JSON.stringify({ edits, fields, cover });
   if (editing.submission?.fingerprint !== fingerprint) {
     editing.submission = {
       fingerprint,
@@ -95,19 +108,31 @@ export async function saveDetails(
         revision: (editing.submission?.request.revision ?? 0) + 1,
         edits,
         fields,
+        cover,
       },
     };
   }
 
   const saved = await sendSubmission(id, editing, editing.submission.request);
   if (saved.status === "error") {
+    const code = isCoreFailure(saved.error) ? saved.error.code : undefined;
+    const refusal = code && coverRefusalOf(code);
+    if (refusal !== undefined) {
+      return { kind: "coverRefused", refusal };
+    }
     return {
       kind: "failed",
-      said: failureTitleOf(saved.error, m.edit_details_save_failed()),
+      said: failureTitleOf(
+        saved.error,
+        code === "bookNotConnected"
+          ? m.reader_not_connected()
+          : m.edit_details_save_failed(),
+      ),
     };
   }
+  const takeBack = startFromKeptCover(editing, draft.cover);
   readerReturnsFor(document).forgetFound();
-  if (fields.length > 0) {
+  if (changed.length > 0) {
     respond("confirm");
   }
   const notice = {
@@ -119,6 +144,8 @@ export async function saveDetails(
     notices.show({ ...notice, tone: "plain", icon: CircleCheck });
   } else {
     offerLibraryUndo(notices, notice, saved.data, () => {
+      takeBack();
+      sendAnew(editing);
       readerReturnsFor(document).forgetFound();
     });
   }
@@ -128,6 +155,53 @@ export async function saveDetails(
         ? "saved"
         : "savedEarlierDraft",
   };
+}
+
+/** Whether the series is shown by a chosen cover while the draft leaves it as it is. */
+export function startsFromChosenCover({
+  details,
+  opened,
+}: DetailsBeingEdited): boolean {
+  return opened.cover === undefined
+    ? details.hasChosenCover === true
+    : opened.cover !== "original";
+}
+
+/** Has the edits go on from a cover the library took, and answers how to go on from the one before it again. */
+function startFromKeptCover(
+  editing: DetailsBeingEdited,
+  kept: DetailDraft["cover"],
+): () => void {
+  if (kept === undefined) {
+    return () => undefined;
+  }
+  const before = editing.opened.cover;
+  if (editing.draft.cover === undefined) {
+    const cover = startsFromChosenCover(editing) ? kept : "original";
+    editing.draft = { ...editing.draft, cover };
+  }
+  editing.opened = { ...editing.opened, cover: kept };
+  return () => {
+    if (isSameCover(editing.opened.cover, kept)) {
+      editing.opened = { ...editing.opened, cover: before };
+    }
+  };
+}
+
+function sendAnew(editing: DetailsBeingEdited): void {
+  if (editing.submission !== undefined) {
+    editing.submission = { ...editing.submission, fingerprint: undefined };
+  }
+}
+
+function coverToSend({
+  opened,
+  draft: { cover },
+}: DetailsBeingEdited): CoverChoice | null {
+  if (cover === undefined || isSameCover(cover, opened.cover)) {
+    return null;
+  }
+  return cover === "original" ? { kind: "original" } : cover.choice;
 }
 
 async function sendSubmission(

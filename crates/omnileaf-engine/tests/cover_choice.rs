@@ -20,8 +20,8 @@ use std::{
 use omnileaf_engine::{
     CoverChoice, CoverPage, CoverPages, CoverPath, CoverPlacement, DetailEditId, DetailEdits,
     DetailField, DetailSubmission, Library, LibraryError, LibraryListing, LibrarySeries,
-    LibraryUndoOutcome, PickedPicture, Resource, ResourceRouter, SeriesBook, SeriesBookListing,
-    SeriesCoverError, SeriesId,
+    LibraryUndoOutcome, PickedPicture, ReadingDirection, Resource, ResourceRouter, SeriesBook,
+    SeriesBookListing, SeriesCoverError, SeriesId,
 };
 use omnileaf_imaging::{CoverCut, THUMBNAIL_WIDTH, draw_cover, thumbnail};
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, cbz, page_jpeg, page_png};
@@ -29,7 +29,10 @@ use support::{FixedClock, ScratchFolder};
 
 const SERIES_01: &str = "Sample Series 01";
 const SERIES_02: &str = "Sample Series 02";
+const SERIES_03: &str = "Sample Series 03";
+const MANGA: &str = "<ComicInfo><Manga>YesAndRightToLeft</Manga></ComicInfo>";
 const PAGES: usize = 3;
+const IN_ORDER: [u32; PAGES] = [0, 1, 2];
 const AN_HOUR: Duration = Duration::from_hours(1);
 const SEED: u64 = 31;
 const OTHER_SEED: u64 = 32;
@@ -116,8 +119,17 @@ impl Shelf {
 
     async fn pages(&self, title: &str) -> Vec<CoverPage> {
         match self.cover_pages(title).await {
-            CoverPages::Listed { pages } => pages,
+            CoverPages::Listed { pages, .. } => pages,
             CoverPages::OutOfReach => Vec::new(),
+        }
+    }
+
+    async fn reading_direction(&self, title: &str) -> Option<ReadingDirection> {
+        match self.cover_pages(title).await {
+            CoverPages::Listed {
+                reading_direction, ..
+            } => reading_direction,
+            CoverPages::OutOfReach => None,
         }
     }
 
@@ -190,25 +202,28 @@ fn picture() -> Vec<u8> {
 }
 
 fn write_book(path: &Path, seed: u64) {
-    write_pages(path, seed, [0, 1, 2]);
+    write_pages(path, seed, IN_ORDER);
 }
 
 fn write_pages(path: &Path, seed: u64, order: [u32; PAGES]) {
-    write_packed(path, seed, order, Compression::Stored);
+    write_packed(path, &pages_of(seed, order), Compression::Stored);
 }
 
-/// Writes the pages of a book in the order and the packing given, neither of which its ID tells.
-fn write_packed(path: &Path, seed: u64, order: [u32; PAGES], compression: Compression) {
-    let entries: Vec<ArchiveEntry> = order
+fn pages_of(seed: u64, order: [u32; PAGES]) -> Vec<ArchiveEntry> {
+    order
         .into_iter()
         .zip(1..)
         .map(|(index, place)| ArchiveEntry {
             name: format!("{place:03}.jpg"),
             bytes: page(seed, index),
         })
-        .collect();
+        .collect()
+}
+
+/// Writes the files of a book in the packing given, which its ID doesn't tell.
+fn write_packed(path: &Path, entries: &[ArchiveEntry], compression: Compression) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, cbz(&entries, compression).unwrap()).unwrap();
+    fs::write(path, cbz(entries, compression).unwrap()).unwrap();
 }
 
 fn shown_from(image: &[u8]) -> Resource {
@@ -300,6 +315,32 @@ async fn lists_the_pages_of_a_book_nobody_opened_and_serves_them() {
         );
         assert!(matches!(small, Resource::Immutable { .. }), "{small:?}");
     }
+}
+
+#[tokio::test]
+async fn tells_which_way_a_book_nobody_opened_says_it_reads() {
+    let shelf = Shelf::new("cover-pages-direction").await;
+    let comic_info = ArchiveEntry {
+        name: "ComicInfo.xml".to_owned(),
+        bytes: MANGA.as_bytes().to_vec(),
+    };
+    let entries: Vec<ArchiveEntry> = pages_of(PICTURE_SEED, IN_ORDER)
+        .into_iter()
+        .chain([comic_info])
+        .collect();
+    write_packed(
+        &book_in(shelf.comics.path(), SERIES_03),
+        &entries,
+        Compression::Stored,
+    );
+    shelf.library.rescan_folders().await.unwrap();
+
+    let directions = [
+        shelf.reading_direction(SERIES_01).await,
+        shelf.reading_direction(SERIES_03).await,
+    ];
+
+    assert_eq!(directions, [None, Some(ReadingDirection::RightToLeft)]);
 }
 
 #[tokio::test]
@@ -425,7 +466,7 @@ fn date_anew(path: &Path) {
 /// Turns the pages round in a file of another size that says it is as old as before.
 fn repack_as_old(path: &Path) {
     let before = path.metadata().unwrap();
-    write_packed(path, SEED, [2, 1, 0], Compression::Deflated);
+    write_packed(path, &pages_of(SEED, [2, 1, 0]), Compression::Deflated);
     let file = fs::File::options().write(true).open(path).unwrap();
     file.set_modified(before.modified().unwrap()).unwrap();
     assert_ne!(file.metadata().unwrap().len(), before.len());
@@ -495,7 +536,6 @@ async fn takes_no_page_of_a_file_changed_since_the_scan_until_it_is_scanned_agai
 
 #[tokio::test]
 async fn takes_no_page_of_a_folder_whose_pages_changed_places_since_the_scan() {
-    const SERIES_03: &str = "Sample Series 03";
     const PAGE_BYTES: usize = 512 * 1024;
     let shelf = Shelf::new("cover-page-renamed").await;
     let folder = shelf.comics.path().join(SERIES_03).join("v01");
@@ -628,26 +668,24 @@ async fn holds_a_picked_picture_until_it_is_used() {
 }
 
 #[tokio::test]
-async fn lets_go_of_a_picked_picture_when_told_or_when_another_is_picked() {
+async fn lets_go_of_a_picked_picture_when_told_and_not_when_another_is_picked() {
     let shelf = Shelf::new("cover-picture-let-go").await;
     let first = shelf.pick().await;
     let second = shelf.pick().await;
+    shelf.router.forget_cover_picture(second.path);
     let after_another = [
         shelf.serve(String::from(first.path)).await,
         shelf.serve(String::from(second.path)).await,
     ];
 
     shelf.router.forget_cover_picture(first.path);
-    let still_held = shelf.serve(String::from(second.path)).await;
-    shelf.router.forget_cover_picture(second.path);
-    let forgotten = shelf.serve(String::from(second.path)).await;
+    let forgotten = shelf.serve(String::from(first.path)).await;
     let third = shelf.pick().await;
     shelf.router.forget_cover_pictures();
     let with_every_other = shelf.serve(String::from(third.path)).await;
 
-    assert_eq!(after_another[0], Resource::NotFound);
-    assert!(matches!(after_another[1], Resource::Volatile { .. }));
-    assert!(matches!(still_held, Resource::Volatile { .. }));
+    assert!(matches!(after_another[0], Resource::Volatile { .. }));
+    assert_eq!(after_another[1], Resource::NotFound);
     assert_eq!(
         [forgotten, with_every_other],
         [Resource::NotFound, Resource::NotFound]
@@ -655,7 +693,7 @@ async fn lets_go_of_a_picked_picture_when_told_or_when_another_is_picked() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn lets_go_of_the_first_picture_before_it_reads_the_second() {
+async fn lets_go_of_the_first_picture_before_it_reads_the_third() {
     struct Waiting(mpsc::Sender<()>, mpsc::Receiver<()>);
     impl Read for Waiting {
         fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
@@ -664,24 +702,29 @@ async fn lets_go_of_the_first_picture_before_it_reads_the_second() {
             Ok(0)
         }
     }
-    let shelf = Shelf::new("cover-picture-second").await;
+    let shelf = Shelf::new("cover-picture-third").await;
     let first = shelf.pick().await;
+    let second = shelf.pick().await;
     let (reading, is_reading) = mpsc::channel();
     let (go_on, may_go_on) = mpsc::channel();
 
-    let second = shelf
+    let third = shelf
         .router
         .hold_cover_picture(shelf.router.begin_cover_pick(), Waiting(reading, may_go_on));
     let while_reading = async {
         tokio::task::block_in_place(|| is_reading.recv()).unwrap();
-        let served = shelf.serve(String::from(first.path)).await;
+        let served = [
+            shelf.serve(String::from(first.path)).await,
+            shelf.serve(String::from(second.path)).await,
+        ];
         go_on.send(()).unwrap();
         served
     };
-    let (second, while_reading) = tokio::join!(second, while_reading);
+    let (third, while_reading) = tokio::join!(third, while_reading);
 
-    assert_eq!(while_reading, Resource::NotFound);
-    assert!(matches!(second, Err(SeriesCoverError::Draw(_))));
+    assert_eq!(while_reading[0], Resource::NotFound);
+    assert!(matches!(while_reading[1], Resource::Volatile { .. }));
+    assert!(matches!(third, Err(SeriesCoverError::Draw(_))));
 }
 
 #[tokio::test]

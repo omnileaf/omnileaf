@@ -5,12 +5,14 @@ import type {
   SeriesPerson,
 } from "#lib/ipc/bindings.ts";
 
+import type { PlacedCover } from "#lib/change-cover/cover-source.ts";
+
 import { sameRoles } from "./creator-role.ts";
 
 export type TextField = "title" | "summary";
 export type ListField = "people" | "tags";
 export type EditableField = TextField | ListField;
-export type ChangedField = DetailField;
+export type ChangedField = DetailField | "cover";
 
 export interface DetailDraft {
   readonly title: string;
@@ -18,9 +20,12 @@ export interface DetailDraft {
   readonly tags: readonly string[];
   readonly summary: string;
   readonly isMarkedAdult: boolean;
+  /** Absent while the cover stays as it was when the details were opened and none was kept since. */
+  readonly cover?: PlacedCover | "original" | undefined;
 }
 
 const FIELD_ORDER: readonly ChangedField[] = [
+  "cover",
   "title",
   "people",
   "tags",
@@ -69,12 +74,21 @@ function sameTags(one: readonly string[], other: readonly string[]): boolean {
   );
 }
 
+export function isSameCover(
+  one: DetailDraft["cover"],
+  other: DetailDraft["cover"],
+): boolean {
+  return JSON.stringify(one) === JSON.stringify(other);
+}
+
 function isSame(
   field: ChangedField,
   one: DetailDraft,
   other: DetailDraft,
 ): boolean {
   switch (field) {
+    case "cover":
+      return isSameCover(one.cover, other.cover);
     case "title":
       return one.title.trim() === other.title.trim();
     case "summary":

@@ -53,7 +53,7 @@ pub(crate) async fn pick(
     answered(router, pick, platform::pick(window).await?).await
 }
 
-/// Keeps the picture picked before when none was picked now, and lets go of it otherwise, whatever comes of the new one.
+/// Keeps the picture picked before, whatever comes of the new one, and lets go of an older one once another was picked.
 async fn answered<File: Read + Send + 'static>(
     router: &ResourceRouter,
     pick: CoverPick,
@@ -221,7 +221,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn keeps_the_picture_picked_before_only_while_no_other_is_picked() {
+    async fn keeps_the_picture_picked_before_when_no_other_comes_of_a_pick() {
         let page = Page::open("cover-picture-again").await;
         let router = page.router();
         let first = picked(&router).await;
@@ -237,7 +237,7 @@ mod tests {
         assert_eq!(cancelled, Ok(CoverPicturePick::Cancelled));
         assert!(after_cancelling.unwrap().is_u64());
         assert_eq!(unopened, Ok(CoverPicturePick::CannotBeOpened));
-        assert_eq!(after_another.unwrap_err()["code"], "pickedPictureGone");
+        assert_eq!(after_another, Ok(Value::Null));
     }
 
     #[tokio::test(flavor = "multi_thread")]

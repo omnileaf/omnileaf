@@ -28,6 +28,11 @@
     BreadcrumbPage,
     BreadcrumbSeparator,
   } from "#lib/components/ui/breadcrumb/index.ts";
+  import ChangeCover from "#lib/change-cover/ChangeCover.svelte";
+  import { CoverChange } from "#lib/change-cover/cover-change.svelte.ts";
+  import { coverSeriesOf } from "#lib/change-cover/cover-series.ts";
+  import { focusWayIn } from "#lib/change-cover/return-focus.ts";
+  import { setsSeriesCover } from "#lib/change-cover/set-series-cover.ts";
   import { coverUrl, pictureOf } from "#lib/library/cover-url.ts";
   import {
     listenForLibraryChanges,
@@ -40,6 +45,7 @@
     standInLook,
   } from "#lib/library/series-look.ts";
   import { shownCovers } from "#lib/library/shown-covers.ts";
+  import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
   import { isIpad, WindowWidth } from "#lib/page/breakpoints.ts";
   import { phoneAction } from "#lib/page/action-group.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
@@ -380,6 +386,21 @@
       editedSeries = undefined;
     }
   });
+  const androidPhone = new AndroidPhoneEitherWay();
+  const coverSeries = $derived(
+    androidPhone.isOn &&
+      keepsDetailEdits &&
+      holdsBooks &&
+      found !== undefined &&
+      offersNameEditing(screenshotMode.isOn)
+      ? coverSeriesOf(found.overview)
+      : undefined,
+  );
+  const coverChange = new CoverChange(
+    () => coverSeries,
+    notices,
+    setsSeriesCover(() => coverSeries?.id, notices, readAgain),
+  );
   let adultTreatment: AdultTreatment | undefined = $state(
     returnedTo?.adultTreatment,
   );
@@ -650,6 +671,7 @@
         id: found.overview.id,
         title: overview?.title ?? found.overview.title,
         cover,
+        changing: { ...coverSeriesOf(found.overview), cover },
       };
     }
   }
@@ -786,6 +808,11 @@
       offersNameEditing(screenshotMode.isOn)
         ? editDetailsFromMenu
         : undefined}
+      onChangeCover={coverSeries === undefined
+        ? undefined
+        : () => {
+            coverChange.open();
+          }}
       showFolder={{
         label: showFolderLabel(data.appInfo.platform),
         onShow: showsFolders ? showInFolder : undefined,
@@ -1023,6 +1050,13 @@
   onSaved={() => {
     editedSeries = undefined;
     readAgain();
+  }}
+/>
+
+<ChangeCover
+  change={coverChange}
+  onReturnFocus={() => {
+    focusWayIn('[data-menu-opens="edit-details"]');
   }}
 />
 

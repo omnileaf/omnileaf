@@ -749,7 +749,9 @@ export type CoverPage = {
 /**  The pages of a book a cover can be chosen from. */
 export type CoverPages = 
 /**  The book's file can't be reached, as when its drive isn't connected. */
-{ kind: "outOfReach" } | { kind: "listed"; pages: CoverPage[] };
+{ kind: "outOfReach" } | { kind: "listed"; pages: CoverPage[]; 
+/**  Absent when the book's details don't say which way it reads. */
+readingDirection: ReadingDirection | null };
 
 /**  What came of asking a person for a picture to show a series by. */
 export type CoverPicturePick = { kind: "cancelled" } | 

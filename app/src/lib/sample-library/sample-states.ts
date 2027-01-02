@@ -42,6 +42,7 @@ export const READER_KINDS = [
   "panels",
   "spreads",
 ] as const;
+export const PICKED_COVER_KINDS = ["fine", "small", "unreadable"] as const;
 
 export type WallpaperKind = (typeof WALLPAPER_KINDS)[number];
 export type ClockKind = (typeof CLOCK_KINDS)[number];
@@ -49,6 +50,7 @@ export type FolderKind = (typeof FOLDER_KINDS)[number];
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 export type DetailKind = (typeof DETAIL_KINDS)[number];
 export type ReaderKind = (typeof READER_KINDS)[number];
+export type PickedCoverKind = (typeof PICKED_COVER_KINDS)[number];
 export type BuildKind = (typeof BUILD_KINDS)[number];
 export type CaptureKind = (typeof CAPTURE_KINDS)[number];
 export type SystemContrastKind = (typeof SYSTEM_CONTRAST_KINDS)[number];

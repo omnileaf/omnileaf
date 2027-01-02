@@ -17,11 +17,13 @@
 
   let {
     title,
+    subtitle,
     onBack,
     heading = $bindable(null),
     class: className,
   }: {
     title: string;
+    subtitle?: string | undefined;
     onBack: () => void;
     heading?: HTMLHeadingElement | null;
     class?: string | undefined;
@@ -87,12 +89,15 @@
       bind:ref={heading}
       tabindex={-1}
       class={[
-        "flex-1 wrap-anywhere outline-none min-inline-none",
+        "flex-1 py-xs wrap-anywhere outline-none min-inline-none",
         ANDROID_BAR_TITLE_INSET,
         NATIVE_TOP_BAR.barTitle,
       ]}
     >
       {title}
+      {#if subtitle !== undefined}
+        <span class={NATIVE_TOP_BAR.barSubtitle}>{subtitle}</span>
+      {/if}
     </DialogTitle>
   </div>
 {/if}

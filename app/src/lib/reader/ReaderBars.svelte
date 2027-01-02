@@ -218,6 +218,7 @@
       ? menu.showFullPage
       : undefined}
     onSavePanel={menu.savePanel}
+    onUseAsCover={menu.useAsCover}
     onMarkRead={menu.markRead}
     onStartOver={() => {
       pages.goTo(0);

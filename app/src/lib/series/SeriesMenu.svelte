@@ -40,6 +40,7 @@
     onMarkAll,
     onLabel,
     onEditDetails,
+    onChangeCover,
     showFolder,
     placement,
     markWords,
@@ -50,6 +51,7 @@
     onMarkAll: (mark: ReadMark) => Promise<void>;
     onLabel: (() => void) | undefined;
     onEditDetails: (() => void) | undefined;
+    onChangeCover?: (() => void) | undefined;
     showFolder: {
       readonly label: string;
       readonly onShow: (() => void) | undefined;
@@ -147,6 +149,12 @@
       <DropdownMenuItem onSelect={onEditDetails}>
         <Pencil {...itemIcon} aria-hidden="true" />
         {m.edit_details_menu()}
+      </DropdownMenuItem>
+    {/if}
+    {#if onChangeCover !== undefined}
+      <DropdownMenuItem onSelect={onChangeCover}>
+        <Icon name="images" size={PHONE_ITEM_ICON_SIZE} class="text-muted" />
+        {m.cover_change_menu()}
       </DropdownMenuItem>
     {/if}
     {#if !isAndroidPhone}

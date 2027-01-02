@@ -1,7 +1,8 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { OUTSIDE_LIBRARY_KEY } from "./opened-book.ts";
 import {
+  directionOfBook,
   inReadingOrder,
   NewSeriesReadingMode,
   type ReadingDirection,
@@ -461,4 +462,21 @@ test("remembers the folder's mode of a series chosen by hand before its pages co
   opened(store, { folder: "rightToLeft" }).choose("automatic");
 
   expect(opened(store).direction).toBe("rightToLeft");
+});
+
+test("tells which way a book of a series opens without keeping what the book says", () => {
+  const store = memoryStore();
+  const keep = vi.spyOn(store, "setItem");
+  const opens = [
+    directionOfBook(SERIES, "rightToLeft", store),
+    directionOfBook(SERIES, NOT_WRITTEN, store),
+  ];
+  const kept = keep.mock.calls.length;
+  new SeriesReadingDirection(store, SERIES, NOT_WRITTEN, CAN_T_TELL).choose(
+    "leftToRight",
+  );
+  opens.push(directionOfBook(SERIES, "rightToLeft", store));
+
+  expect(opens).toEqual(["rightToLeft", "leftToRight", "leftToRight"]);
+  expect(kept).toBe(0);
 });

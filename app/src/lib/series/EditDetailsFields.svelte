@@ -38,6 +38,7 @@
   import AddDetailChip from "./AddDetailChip.svelte";
   import type { AddingPerson } from "./adding-person.svelte.ts";
   import type { AddingTag } from "./adding-tag.svelte.ts";
+  import type { EditedCover } from "./edited-cover.svelte.ts";
   import { focusAfterRemoval, ignoreRepeatedPress } from "./chip-removal.ts";
   import AndroidDetailUndo from "./AndroidDetailUndo.svelte";
   import AdultMarkCheckbox from "./AdultMarkCheckbox.svelte";
@@ -57,6 +58,7 @@
     MACOS_ONE_LINE_FIELD,
     MACOS_TALL_FIELD,
   } from "./detail-field.ts";
+  import DetailCover from "./DetailCover.svelte";
   import DetailBox from "./DetailBox.svelte";
   import DetailFieldHead from "./DetailFieldHead.svelte";
   import LockedAdultMark from "./LockedAdultMark.svelte";
@@ -100,6 +102,7 @@
     details,
     countsAgeRatings,
     draft,
+    cover,
     adding,
     addingTag,
     isGrouped = false,
@@ -116,6 +119,8 @@
     details: SeriesDetails;
     countsAgeRatings: boolean;
     draft: DetailDraft;
+    /** Absent where a cover can't be changed yet. */
+    cover?: EditedCover | undefined;
     adding: AddingPerson;
     addingTag: AddingTag;
     isGrouped?: boolean;
@@ -471,6 +476,9 @@
 {/snippet}
 
 <section class={sectionClass}>
+  {#if cover !== undefined}
+    <DetailCover {id} {cover} {isAndroid} class={fieldClass} />
+  {/if}
   <div class={textFieldClass}>
     <DetailFieldHead
       label={m.edit_details_title()}
