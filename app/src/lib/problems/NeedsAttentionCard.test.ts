@@ -14,6 +14,7 @@ const PHONE = { width: 390, height: 844 };
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  document.documentElement.style.removeProperty("--text-scale");
 });
 
 test("says how many things there are to fix", async () => {
@@ -69,4 +70,22 @@ test("counts the things in the red badge of an iPhone's bar", async () => {
   expect(getComputedStyle(badge).color).toBe(
     resolvedColour("var(--color-native-on-bar-badge)", "color"),
   );
+});
+
+test("grows an iPhone's badge with its number at the largest text", async () => {
+  followCorePlatform("ios");
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.style.setProperty("--text-scale", "2");
+  const screen = await render(NeedsAttentionCard, {
+    count: 2,
+    onOpen: () => undefined,
+  });
+
+  const badge = screen.getByText("2", { exact: true }).element();
+  const { height, width } = badge.getBoundingClientRect();
+
+  expect(height).toBeGreaterThanOrEqual(
+    Number.parseFloat(getComputedStyle(badge).lineHeight),
+  );
+  expect(width).toBeGreaterThanOrEqual(height);
 });

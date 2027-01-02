@@ -34,6 +34,7 @@ export const TOKEN_THEME = {
     "label",
     "lead",
     "native-bar-button-label",
+    "native-bar-count",
     "native-bar-subtitle",
     "native-bar-title",
     "native-books-heading",
