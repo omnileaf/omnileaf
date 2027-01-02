@@ -64,6 +64,13 @@ function editing(title: string): DetailsBeingEdited {
   };
 }
 
+/** Notices whose Undo is offered without being shown, so that none outlives its test. */
+function noticesUnshown() {
+  const notices = new Notices();
+  const offerUndo = vi.spyOn(notices, "offerUndo").mockReturnValue(undefined);
+  return { notices, offerUndo };
+}
+
 test("answers a touch on Save once the changed details are saved", async () => {
   const saved = Promise.withResolvers<null>();
   save.mockReturnValue(saved.promise);
@@ -96,8 +103,7 @@ test("stays quiet when nothing changed or the save is refused", async () => {
 
 test("lets go of what a search found once the details are saved, and again once that is undone", async () => {
   const letGo = vi.spyOn(readerReturnsFor(document), "forgetFound");
-  const notices = new Notices();
-  const offerUndo = vi.spyOn(notices, "offerUndo");
+  const { notices, offerUndo } = noticesUnshown();
   save.mockReturnValueOnce(7).mockReturnValueOnce("restored");
 
   await saveDetails(SERIES, editing("The Harbour Gate"), notices);
@@ -228,9 +234,37 @@ test("asks for the original cover when a placed one was left while it was being 
   ]);
 });
 
+test.each([
+  { edited: "a title", cover: undefined, sent: null },
+  { edited: "a cover", cover: PLACED, sent: PLACED.choice },
+])(
+  "saves $edited again, the same as before, once Undo took it back",
+  async ({ cover, sent }) => {
+    const letGo = vi.spyOn(readerReturnsFor(document), "forgetFound");
+    const { notices, offerUndo } = noticesUnshown();
+    const details = withCover(cover);
+    save
+      .mockReturnValue(null)
+      .mockReturnValueOnce(7)
+      .mockReturnValueOnce("restored");
+    await saveDetails(SERIES, details, notices);
+    letGo.mockClear();
+    offerUndo.mock.calls[0]?.[0].undo();
+    await vi.waitFor(() => {
+      expect(letGo).toHaveBeenCalledOnce();
+    });
+    save.mockClear();
+
+    await saveDetails(SERIES, details, notices);
+
+    expect(save.mock.calls).toMatchObject([
+      [{ submission: { revision: 2, fields: ["title"], cover: sent } }],
+    ]);
+  },
+);
+
 test("sends a cover again once the library took it back with Undo", async () => {
-  const notices = new Notices();
-  const offerUndo = vi.spyOn(notices, "offerUndo");
+  const { notices, offerUndo } = noticesUnshown();
   save.mockReturnValue(null);
   const details = withCover(PLACED);
   save.mockReturnValueOnce(7).mockReturnValueOnce("restored");

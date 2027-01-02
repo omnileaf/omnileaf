@@ -37,7 +37,8 @@ export interface DetailsBeingEdited {
   draft: DetailDraft;
   saving: boolean;
   submission?: {
-    readonly fingerprint: string;
+    /** Absent once Undo took the save back, so that the same edits are saved anew and not taken for a repeat. */
+    readonly fingerprint: string | undefined;
     readonly request: DetailSubmission;
   };
 }
@@ -144,6 +145,7 @@ export async function saveDetails(
   } else {
     offerLibraryUndo(notices, notice, saved.data, () => {
       takeBack();
+      sendAnew(editing);
       readerReturnsFor(document).forgetFound();
     });
   }
@@ -184,6 +186,12 @@ function startFromKeptCover(
       editing.opened = { ...editing.opened, cover: before };
     }
   };
+}
+
+function sendAnew(editing: DetailsBeingEdited): void {
+  if (editing.submission !== undefined) {
+    editing.submission = { ...editing.submission, fingerprint: undefined };
+  }
 }
 
 function coverToSend({
