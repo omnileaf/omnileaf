@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -233,6 +234,7 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     await pressControl(
       page.getByRole("button", { name: "Reading settings", exact: true }),
     );
+    await panelAtRest(page);
     await page
       .getByRole("switch", { name: "Crop white borders", exact: true })
       .click();

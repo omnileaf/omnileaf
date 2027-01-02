@@ -10,6 +10,7 @@ import {
   testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   NEXT_BOOK,
@@ -47,6 +48,7 @@ async function openSettings(page: Page): Promise<void> {
     page,
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   await showReadingSettingsTab(page, "Controls");
 }
 

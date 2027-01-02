@@ -10,6 +10,7 @@ import {
   test,
   settle,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_SERIES_ID,
   BOOK_ID,
@@ -523,6 +524,7 @@ test.describe("a long strip that changes size", () => {
     await pressControl(
       page.getByRole("button", { name: "Reading settings", exact: true }),
     );
+    await panelAtRest(page);
     await expect(lock).toBeVisible();
     await expectHeldAt(page, 3.4);
     expect(reports).toEqual(read);
@@ -760,6 +762,7 @@ test.describe("a long strip that changes size", () => {
       choose: async (page: Page) => {
         await freshControls(page);
         await pressControl(page.getByRole("button", { name: READER_MORE }));
+        await panelAtRest(page);
         await page
           .getByRole("menuitem", { name: "Jump to page" })
           .or(page.getByRole("button", { name: "Jump to page" }))

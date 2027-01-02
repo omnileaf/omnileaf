@@ -17,6 +17,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_TITLE,
@@ -308,6 +309,7 @@ test.describe("undoing a mark with Jump to a book open", () => {
     await servePages(page);
     await page.goto(`/read/${before.id}`);
     await pressControl(page.getByRole("button", { name: READER_MORE }));
+    await panelAtRest(page);
     await page.getByRole("menuitem", { name: "Mark read" }).click();
     const from = await openJumpList(page);
     await from.getByRole("link", { name: new RegExp(BOOK_TITLE, "u") }).click();

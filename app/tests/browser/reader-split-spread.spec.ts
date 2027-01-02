@@ -10,6 +10,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
@@ -124,6 +125,7 @@ async function openSettings(page: Page): Promise<void> {
   await page
     .getByRole("button", { name: "Reading settings", exact: true })
     .click();
+  await panelAtRest(page);
 }
 
 async function chooseFit(page: Page, choice: "Home" | "End"): Promise<void> {

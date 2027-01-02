@@ -11,6 +11,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { INSTANT_TURNS } from "./instant-turns.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -520,6 +521,7 @@ for (const cropFails of [false, true]) {
         await pressControl(
           page.getByRole("button", { name: "Reading settings", exact: true }),
         );
+        await panelAtRest(page);
         const picker = page.getByRole("combobox", { name: "Preset" });
         await picker.click();
         await page.getByRole("option", { name: "Comics", exact: true }).click();
@@ -612,6 +614,7 @@ test("fits both pages of a right-to-left spread and resets when layout changes",
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
 
   await page.getByRole("button", { name: "Rotate", exact: true }).click();
 
@@ -641,6 +644,7 @@ test("fits both pages of a right-to-left spread and resets when layout changes",
   await page
     .getByRole("button", { name: "Reading settings", exact: true })
     .click();
+  await panelAtRest(page);
   const onePage = { name: /^One(?: page)?$/u };
   await page
     .getByRole("radio", onePage)
@@ -696,6 +700,7 @@ test("keeps rotation when fit, filter and background preferences change", async 
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   const artwork = page.locator('img[alt="Page 1"]');
   await page.getByRole("button", { name: "Rotate", exact: true }).click();
   await expect(artwork).toHaveCSS("rotate", "90deg");

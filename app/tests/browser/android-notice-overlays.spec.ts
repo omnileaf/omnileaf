@@ -25,6 +25,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { entry, seriesTitle } from "./history-entries.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import { croppingBackend, GENERATION, PNG_BASE64 } from "./panel-export.ts";
 import {
   NOT_STARTED,
@@ -351,6 +352,7 @@ const OVERLAYS: readonly Overlay[] = [
     place: "reader",
     open: async (page) => {
       await pressControl(page.getByRole("button", { name: READER_MORE }));
+      await panelAtRest(page);
       await page.getByRole("menuitem", { name: "Jump to page" }).click();
     },
     shown: (page) => page.getByRole("dialog", { name: "Jump to page" }),

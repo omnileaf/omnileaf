@@ -8,6 +8,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -94,6 +95,7 @@ async function openSettings(
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   const sheet = page.getByRole("dialog", { name: "Reading settings" });
   await expect(sheet).toBeVisible();
   await sheet.getByRole("button", { name: "Expand", exact: true }).click();

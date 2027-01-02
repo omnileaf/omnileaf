@@ -9,6 +9,7 @@ import {
   viewportOf,
   settle,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -172,6 +173,7 @@ async function openSettings(page: Page): Promise<Locator> {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   await showReadingSettingsTab(page, "Session");
   return page.getByRole("switch", { name: "Lock progress" });
 }
@@ -201,6 +203,7 @@ test(
     await lockProgress(page);
     await showControls(page);
     await pressControl(page.getByRole("button", { name: READER_MORE }));
+    await panelAtRest(page);
     await page
       .getByRole("menuitem", { name: "Jump to page" })
       .or(page.getByRole("button", { name: "Jump to page" }))

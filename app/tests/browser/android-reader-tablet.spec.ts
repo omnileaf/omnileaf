@@ -14,6 +14,7 @@ import {
 } from "./fixtures.ts";
 import { followInApp } from "./follow-in-app.ts";
 import { jump } from "./jump-to-page.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -131,6 +132,7 @@ function panelOf(
 
 async function openSettings(page: Page): Promise<Locator> {
   await pressControl(page.getByRole("button", { name: "Reading settings" }));
+  await panelAtRest(page);
   await expect(settings(page)).toBeVisible();
   return settings(page);
 }
@@ -144,6 +146,7 @@ async function turnPastTheEnd(page: Page): Promise<void> {
 
 async function openTheSeries(page: Page): Promise<void> {
   await pressControl(page.getByRole("button", { name: READER_MORE }));
+  await panelAtRest(page);
   await page.getByRole("menuitem", { name: "Open series" }).tap();
 }
 
@@ -399,6 +402,7 @@ test.describe("the reader on an Android tablet", { tag: "@native" }, () => {
         await expect(list).toHaveCount(0);
 
         await pressControl(page.getByRole("button", { name: READER_MORE }));
+        await panelAtRest(page);
         await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).tap();
         await expect(list).toBeVisible();
       });

@@ -15,6 +15,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   holdControls,
@@ -445,6 +446,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
         .toBe(47);
       const zoomed = await boxOf(art);
       await pressControl(settingsButton(page), "tap");
+      await panelAtRest(page);
       const sheet = settingsSheet(page);
       await expectHeight(sheet, MEDIUM);
       await sheet.getByRole("button", { name: "Expand", exact: true }).tap();

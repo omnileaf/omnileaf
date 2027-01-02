@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import pseudo from "../../messages/en-XA.json" with { type: "json" };
 
 import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -372,6 +373,7 @@ test(
     await page
       .getByRole("button", { name: "Reading settings", exact: true })
       .click();
+    await panelAtRest(page);
     await showReadingSettingsTab(page, "Controls");
     await expect(
       page.getByRole("combobox", { name: "Page turn" }),

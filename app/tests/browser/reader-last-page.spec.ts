@@ -6,6 +6,7 @@ import type {
 } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, framesPassed, test } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -272,6 +273,7 @@ test.describe(
       await pressControl(
         page.getByRole("button", { name: "Reading settings", exact: true }),
       );
+      await panelAtRest(page);
       const mode = page.getByRole("combobox", { name: "Reading mode" });
       if ((await mode.evaluate(({ tagName }) => tagName)) === "SELECT") {
         await mode.selectOption({ label: "Long strip" });

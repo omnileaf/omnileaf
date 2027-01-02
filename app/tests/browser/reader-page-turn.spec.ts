@@ -14,6 +14,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { INSTANT_TURNS } from "./instant-turns.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -2103,6 +2104,7 @@ test("slides pages after an update that found Instant left in the settings, unti
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   const pageTurn = page.getByRole("combobox", { name: "Page turn" });
   await expect(pageTurn).toHaveText("Normal · 350 ms");
   await pageTurn.click();

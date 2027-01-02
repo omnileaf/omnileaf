@@ -19,6 +19,7 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
@@ -59,6 +60,7 @@ async function openNotes(page: Page): Promise<void> {
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   await openBookmarkNotes(page);
 }
 

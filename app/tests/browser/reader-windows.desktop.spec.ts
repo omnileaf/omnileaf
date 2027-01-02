@@ -10,6 +10,7 @@ import {
   testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
@@ -336,6 +337,7 @@ test("previews a filter above the compact opaque settings pane and restores the 
   await pressControl(
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await panelAtRest(page);
   const pane = page.getByRole("complementary", { name: "Reading settings" });
   await expect(pane).toHaveCSS("background-color", "rgb(44, 44, 44)");
   await pane.getByRole("combobox", { name: "Page filter" }).click();

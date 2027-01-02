@@ -15,6 +15,7 @@ import {
   setTextScale,
   test,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   BOOK_SERIES_ID,
   openLongStrip,
@@ -781,6 +782,7 @@ test.describe("its settings", () => {
     await pressControl(
       page.getByRole("button", { name: "Reading settings", exact: true }),
     );
+    await panelAtRest(page);
     const autoScroll = page.getByRole("region", { name: "Auto scroll" });
 
     await expect(
