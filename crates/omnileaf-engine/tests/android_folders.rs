@@ -17,14 +17,15 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, BookId, BooksRemoval, CropTurn, FileChanges, FolderId, FolderKind, FolderProblem,
-    FolderShown, LIBRARY_CHANGES_GATHERED_FOR, Library, LibraryChanges, LibraryError,
-    LibraryFolder, LibraryListing, OpenBookError, PagePanelCropRequest, PagePanelsRequest,
-    PanelCrop, PanelCropSize, PanelRect, PowerMode, RESCAN_EVERY, ReadingDirection,
-    RescanConditions, RescanOutcome, Resource, ResourceRouter, RootLocator, SeriesBookListing,
-    SeriesShown, ShareLookup, ShownInTree, TreeStanding, TreeUri, UnreachableShare,
+    AndroidTree, BookId, BooksRemoval, CoverChoice, CoverPages, CoverPlacement, CropTurn,
+    FileChanges, FolderId, FolderKind, FolderProblem, FolderShown, LIBRARY_CHANGES_GATHERED_FOR,
+    Library, LibraryChanges, LibraryError, LibraryFolder, LibraryListing, OpenBookError,
+    PagePanelCropRequest, PagePanelsRequest, PanelCrop, PanelCropSize, PanelRect, PowerMode,
+    RESCAN_EVERY, ReadingDirection, RescanConditions, RescanOutcome, Resource, ResourceRouter,
+    RootLocator, SeriesBookListing, SeriesCoverError, SeriesShown, ShareLookup, ShownInTree,
+    TreeStanding, TreeUri, UnreachableShare,
 };
-use omnileaf_testkit::{GENEROUS_WAIT, SAMPLE_LIBRARY_NAME};
+use omnileaf_testkit::{GENEROUS_WAIT, PageShape, SAMPLE_LIBRARY_NAME, page_png};
 use stepped_clock::SteppedClock;
 use support::{FixedClock, ScratchFolder};
 use tokio::time::timeout;
@@ -173,6 +174,51 @@ async fn adds_an_android_folder_and_files_its_books_under_the_folder_s_name() {
         folder.location,
         format!("{INTERNAL_DOCUMENTS} › {SAMPLE_LIBRARY_NAME}")
     );
+}
+
+#[tokio::test]
+async fn tells_a_book_whose_app_does_not_answer_apart_from_one_out_of_reach() {
+    let home = ScratchFolder::new("tree-silent-cover-home");
+    let tree = TreeOfFolder::over(
+        ScratchFolder::new("tree-silent-cover-comics"),
+        SAMPLE_LIBRARY_NAME,
+    );
+    let book = format!("{SAMPLE_LIBRARY_NAME}/{EMPTIED_SERIES}/v01");
+    let page = page_png(1, 0, PageShape::Portrait).unwrap();
+    tree.scratch.write(&format!("{book}/001.png"), &page);
+    let library = open_reading(home.path(), &tree).await;
+    library.add_folder(sample_tree()).await.unwrap();
+    let router = ResourceRouter::open(&home.path().join("cache")).unwrap();
+    let id = first_book(&library).await;
+    let listing = LibraryListing::default();
+    let series = library.series(listing, None).await.unwrap().series[0].id;
+    let CoverPages::Listed { pages } = router.cover_pages(&library, id).await.unwrap() else {
+        panic!("the book is out of reach");
+    };
+    let choice = CoverChoice::Page {
+        page: pages[0].path,
+        placement: CoverPlacement {
+            left: 0,
+            top: 0,
+            width: 500_000,
+        },
+    };
+
+    tree.give_no_details_of(Some(PathBuf::from(book)));
+    let unanswered = [
+        router.cover_pages(&library, id).await.map(drop),
+        router
+            .change_series_cover(&library, series, choice)
+            .await
+            .map(drop),
+    ];
+
+    for unanswered in unanswered {
+        assert!(
+            matches!(&unanswered, Err(SeriesCoverError::Page(error)) if error.has_timed_out()),
+            "{unanswered:?}"
+        );
+    }
 }
 
 #[tokio::test]
