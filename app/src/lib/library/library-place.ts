@@ -13,6 +13,7 @@ import {
   letGoOfScroll,
 } from "#lib/navigation/hold-scroll.ts";
 import type { SeriesId } from "#lib/series/series-id.ts";
+import { isInKeptItem } from "#lib/virtual-grid/drawn-items.ts";
 import type { GridRows } from "#lib/virtual-grid/grid-keys.ts";
 import {
   isIn,
@@ -764,7 +765,10 @@ export class LibraryPlace {
 
   #focusesAnother(): boolean {
     const focused = document.activeElement?.closest<HTMLElement>(CELL);
-    const id = focused?.dataset.seriesId;
+    if (focused == null || isInKeptItem(focused)) {
+      return false;
+    }
+    const id = focused.dataset.seriesId;
     const kept =
       this.#kept?.kind === "series" ? seriesOf(this.#kept) : undefined;
     return id !== undefined && id !== kept && id !== this.#landedOn?.id;

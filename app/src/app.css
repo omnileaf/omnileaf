@@ -3382,6 +3382,15 @@
   > ul {
     overflow-anchor: none;
   }
+
+  &[data-keeps] > ul {
+    position: relative;
+  }
+
+  &[data-keeps] > ul > [data-kept] {
+    position: absolute;
+    inset-inline: 0;
+  }
 }
 
 @utility covers-gap-* {

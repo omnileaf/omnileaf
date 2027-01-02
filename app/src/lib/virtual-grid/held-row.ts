@@ -80,6 +80,11 @@ export function isIn(view: View, box: DOMRect): boolean {
   return box.bottom > view.top && box.top < view.bottom;
 }
 
+export function isMiddleIn(view: View, { top, bottom }: DOMRect): boolean {
+  const middle = (top + bottom) / 2;
+  return middle > view.top && middle < view.bottom;
+}
+
 function isWholeIn(view: View, box: DOMRect): boolean {
   return box.top >= view.top && box.bottom <= view.bottom;
 }
@@ -128,6 +133,10 @@ export async function holdRow(
 /** Remembers which control inside a list has the focus, for moving its row can take that away. */
 export class HeldFocus {
   #focused: HTMLElement | undefined;
+
+  get isNoted(): boolean {
+    return this.#focused !== undefined;
+  }
 
   note(list: HTMLElement): void {
     const active = document.activeElement;

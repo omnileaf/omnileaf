@@ -39,6 +39,7 @@
   } from "#lib/components/ui/context-menu/index.ts";
   import { openMenuFromKeys } from "#lib/page/menu-keys.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { isInKeptItem } from "#lib/virtual-grid/drawn-items.ts";
   import {
     columnsOf,
     type GridRows,
@@ -433,7 +434,7 @@
     if (settledChange !== change || !grid.isConnected) {
       return;
     }
-    if (focused !== undefined && document.activeElement === document.body) {
+    if (focused !== undefined && isFocusLeftBehind()) {
       (linkOf(grid, focused) ?? linkOf(grid, landing?.id))?.focus({
         preventScroll: true,
       });
@@ -463,12 +464,20 @@
     return index === -1 ? undefined : { order, index };
   }
 
-  /** A cover that a new list leaves out, or moves far from the rows drawn, takes the focus along with it. */
+  /** A new list leaves the focus behind on a cover it lacks, or on one it moves far from the rows drawn. */
+  function isFocusLeftBehind(): boolean {
+    const focused = document.activeElement;
+    return (
+      focused === null || focused === document.body || isInKeptItem(focused)
+    );
+  }
+
+  /** Brings the cover that had the focus, or the one nearest to it, back into view with it. */
   async function keepFocus(
     focused: Pick<KeptPlace, "order" | "index"> | undefined,
   ): Promise<void> {
     await tick();
-    if (focused === undefined || document.activeElement !== document.body) {
+    if (focused === undefined || !isFocusLeftBehind()) {
       return;
     }
     const kept = nearestTo(focused, (id) => rows?.has(id) === true);
@@ -485,7 +494,7 @@
     return id === undefined
       ? null
       : grid.querySelector<HTMLElement>(
-          `[data-series-id="${CSS.escape(id)}"] [data-pickable-link]`,
+          `:not([data-kept]) > [data-series-id="${CSS.escape(id)}"] [data-pickable-link]`,
         );
   }
 
