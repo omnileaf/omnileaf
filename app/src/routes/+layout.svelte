@@ -62,6 +62,7 @@
   } from "#lib/library/folder-removals.ts";
   import { followPressRipples } from "#lib/components/ui/ripple/press-ripple.ts";
   import { followPressSinks } from "#lib/components/ui/ripple/press-sink.ts";
+  import { dropSlidTaps } from "#lib/components/ui/slid-tap.ts";
   import { followTouches } from "#lib/haptics/touch-response.ts";
   import {
     followHistoryForBack,
@@ -404,6 +405,9 @@
       ? restsOnKeyboard(visual, document.documentElement)
       : undefined;
   });
+  $effect(() =>
+    isPointer(data.appInfo.platform) ? undefined : dropSlidTaps(document),
+  );
   afterNavigate(({ type }) => {
     if (type === "enter") {
       void showOpeningPage(data.pageToRestore, data.appInfo.platform);
