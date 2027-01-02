@@ -104,6 +104,7 @@ export const TOKEN_THEME = {
     "tab",
     "timer",
     "title",
+    "top-tab",
     "welcome-title",
   ],
   shadow: [

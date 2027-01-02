@@ -304,6 +304,20 @@
 
   --text-tab: 0.625rem;
   --text-tab--line-height: calc(0.75 / 0.625);
+  /* An iPad's tab names grow with the text until the four of them and their padding fill the room between the bar's buttons. */
+  --text-top-tab: min(
+    var(--native-text-button),
+    (
+        100vw - 2 *
+          (
+            var(--spacing-page-end) + 2 * var(--native-spacing-target) +
+              var(--spacing-md)
+          ) -
+          2 * var(--spacing-xs) - 8 * var(--spacing-sm)
+      ) /
+      17
+  );
+  --text-top-tab--line-height: var(--native-leading-button);
   --text-caption: calc(0.75rem * var(--text-scale));
   --text-cover-mark: calc(0.6875rem * var(--text-scale));
   --text-cover-mark--line-height: calc(0.8125 / 0.6875);

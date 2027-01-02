@@ -34,7 +34,7 @@
           {href}
           aria-current={isSelected ? "page" : undefined}
           class={[
-            "relative flex flex-1 items-center justify-center rounded-full text-native-button/native-button font-native-bar-button tracking-native-button transition-tint min-inline-none before:absolute before:inset-x-none before:-inset-y-xs focus-visible:focus-ring focus-visible:-outline-offset-5 active:opacity-50",
+            "relative flex flex-1 items-center justify-center rounded-full text-top-tab font-native-bar-button tracking-native-button transition-tint min-inline-none before:absolute before:inset-x-none before:-inset-y-xs focus-visible:focus-ring focus-visible:-outline-offset-5 active:opacity-50",
             textScale.isLarge ? "px-sm" : "px-lg",
             isSelected
               ? "bg-native-tab-pill text-native-on-tab-pill"

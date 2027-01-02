@@ -61,10 +61,18 @@ for (const theme of ["light", "dark"] as const) {
   }
 }
 
-test.each([1, 2])(
-  "shows every tab's whole name on an upright iPad with every accessibility choice on at %s times the text",
-  async (textScale) => {
-    await page.viewport(834, 1194);
+const UPRIGHT_IPADS = { "narrowest iPad": 744, "11 inch iPad": 834 } as const;
+const USUAL_TEXT_PX = 15;
+const MOST_GROWTH = 1.5;
+
+test.each(
+  Object.entries(UPRIGHT_IPADS).flatMap(([ipad, width]) =>
+    [1, 1.3, 2].map((textScale) => ({ ipad, width, textScale })),
+  ),
+)(
+  "shows every tab's whole name on the upright $ipad with every accessibility choice on at $textScale times the text",
+  async ({ width, textScale }) => {
+    await page.viewport(width, 1133);
     followCorePlatform("ios");
     const root = document.documentElement;
     root.dataset.tapTargets = "larger";
@@ -79,6 +87,12 @@ test.each([1, 2])(
     for (const name of ["Library", "Browse", "History", "Settings"]) {
       const words = page.getByText(name, { exact: true }).element();
       expect(words.scrollWidth, name).toBeLessThanOrEqual(words.clientWidth);
+      expect(
+        Number.parseFloat(getComputedStyle(words).fontSize),
+        name,
+      ).toBeGreaterThanOrEqual(
+        USUAL_TEXT_PX * Math.min(textScale, MOST_GROWTH),
+      );
     }
   },
 );
