@@ -27,7 +27,10 @@ import {
   servePages,
   waitForTheBook,
 } from "./reader-book.ts";
-import { openBookmarkNotes } from "./reading-settings-tabs.ts";
+import {
+  openBookmarkNotes,
+  readingSettingsTabs,
+} from "./reading-settings-tabs.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -576,6 +579,36 @@ test.describe("each place to type in an iPhone's reader", () => {
   for (const typing of TYPING_IN_THE_READER) {
     keepsFieldInSight(typing);
   }
+});
+
+const LARGER_TEXT_SCALE = 1.3;
+const LONG_NOTE = "The keeper counts the evening boats. ".repeat(14).trim();
+
+test.describe("a long note on an iPhone", () => {
+  test.use({
+    backend: { ...IN_THE_READER, bookmarkNote: () => LONG_NOTE },
+  });
+
+  test("stays in sight as the keyboard opens where a text area does not grow with its text @native", async ({
+    page,
+  }) => {
+    await setTextScale(page, LARGER_TEXT_SCALE);
+    const sheet = await openReadingSettings(page);
+    await openBookmarkNotes(page);
+    const note = sheet.getByRole("textbox", { name: /^Note for page/u });
+    await expect(note).toHaveValue(LONG_NOTE);
+    await note.evaluate((field: HTMLTextAreaElement) => {
+      field.style.setProperty("field-sizing", "fixed");
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(field.value.length, field.value.length);
+      field.scrollTop = field.scrollHeight;
+    });
+    expect(await note.evaluate((field) => field.scrollTop)).toBeGreaterThan(0);
+
+    await showKeyboard(page, KEYBOARD);
+
+    await expectFieldInSight(note, readingSettingsTabs(page));
+  });
 });
 
 const STATUS_BAR = 59;
