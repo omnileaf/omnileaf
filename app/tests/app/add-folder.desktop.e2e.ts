@@ -11,7 +11,7 @@ import {
 } from "./app-session.ts";
 import { SAMPLE_LIBRARY } from "./sample-library.ts";
 import { segmentedOption } from "./segmented-control.ts";
-import { xpath } from "./webdriver.ts";
+import { untilScriptAnswers, xpath } from "./webdriver.ts";
 
 const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
 const SETTINGS_LINK = mainNavigationLink("Settings");
@@ -121,15 +121,19 @@ test.runIf(process.platform === "linux")(
     const page = await servePageShowing(cover);
     const appOrigin = String(await appSession().run(SHOWN_ORIGIN));
     onTestFinished(async () => {
-      await appSession().run("setTimeout(() => history.back()); return null;");
+      await untilScriptAnswers(() =>
+        appSession().run("setTimeout(() => history.back()); return null;"),
+      );
       await appSession().waitUntil(
         `return location.origin === ${JSON.stringify(appOrigin)} && document.readyState === "complete";`,
         "the app's own page again after the page served over http",
       );
     });
 
-    await appSession().run(
-      `setTimeout(() => location.assign(${JSON.stringify(page.href)})); return null;`,
+    await untilScriptAnswers(() =>
+      appSession().run(
+        `setTimeout(() => location.assign(${JSON.stringify(page.href)})); return null;`,
+      ),
     );
 
     const shown = appSession().waitUntil(
