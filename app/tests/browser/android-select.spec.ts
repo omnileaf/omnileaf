@@ -217,8 +217,11 @@ test.describe(
 
       await expect(buttons).toHaveText(BAR_ACTIONS.map(() => ""));
       for (const button of await buttons.all()) {
-        const box = await boxOf(button);
-        expect([box.width, box.height]).toEqual([48, 48]);
+        const laidOut = await button.evaluate((element: HTMLElement) => [
+          element.offsetWidth,
+          element.offsetHeight,
+        ]);
+        expect(laidOut).toEqual([48, 48]);
       }
     });
 

@@ -19,6 +19,7 @@ import {
   openBookmarkNotes,
   showReadingSettingsTab,
 } from "./reading-settings-tabs.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 const SECOND = 1000;
 const MENU_CLOSES_WITHIN = 500;
@@ -42,7 +43,7 @@ test.beforeEach(async ({ page }) => {
 
 /** Holds a clock installed before the book opened, as a timer set on the real clock would still run out and hide the controls. */
 async function holdTheClock(page: Page): Promise<void> {
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + SECOND);
+  await stopTheClock(page, SECOND);
 }
 
 async function openSession(page: Page): Promise<Locator> {

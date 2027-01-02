@@ -41,6 +41,7 @@ import {
 } from "./reader-book.ts";
 import { LONGEST_IMAGE_LOAD_MS } from "../../src/lib/reader/page-requests.ts";
 import { colourUnder } from "./reader-paint.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 const SWIPE_PX = 120;
 const DRAG_INSET_PX = 4;
@@ -538,8 +539,7 @@ const FRAME_MS = 16;
 const CONTROLS_PAUSE_AHEAD_MS = 500;
 
 async function pauseClockSoon(page: Page): Promise<void> {
-  const now = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(now + CONTROLS_PAUSE_AHEAD_MS);
+  await stopTheClock(page, CONTROLS_PAUSE_AHEAD_MS);
 }
 
 /** Opens the book and holds its clock still once its first page shows, before the controls would hide by themselves. */
