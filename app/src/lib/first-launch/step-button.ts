@@ -12,7 +12,7 @@ export type StepButtonKind = Extract<
 >;
 
 const STEP_BUTTON =
-  "flex items-center justify-center gap-sm px-xl text-body min-block-touch-target disabled:opacity-60 android:rounded-full android:min-block-first-launch-button desktop:rounded-button desktop:px-lg desktop:text-label desktop:min-block-pointer-target";
+  "flex items-center justify-center gap-sm px-xl text-body min-block-touch-target disabled:opacity-60 android:rounded-full android:min-block-first-launch-button desktop:rounded-button desktop:px-lg desktop:text-label desktop:min-block-pointer-target linux:desktop:px-md";
 
 const SETUP_BUTTON =
   "flex items-center justify-center gap-sm min-inline-setup-button disabled:opacity-60";
@@ -29,7 +29,8 @@ const KIND_CLASSES = {
     "font-bold android:bg-native-button-primary android:font-medium android:text-native-on-button-primary",
   quiet:
     "android:font-medium android:text-native-on-button-plain android:disabled:text-native-on-control-disabled android:disabled:opacity-100",
-  outline: "enabled:hover:bg-hover enabled:active:bg-pressed",
+  outline:
+    "enabled:hover:bg-hover enabled:active:bg-pressed linux:desktop:min-block-shadcn-button",
 } as const satisfies Record<StepButtonKind, string>;
 
 const ANDROID_PRIMARY_OFF = `${ANDROID_DISABLED.primary} disabled:opacity-100`;

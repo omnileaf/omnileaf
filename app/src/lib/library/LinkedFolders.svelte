@@ -448,7 +448,7 @@
           "divide-y divide-border ios:divide-y-0 android:divide-y-0 android:*:not-first:relative android:*:not-first:before:absolute android:*:not-first:before:inset-s-none android:*:not-first:before:inset-e-none android:*:not-first:before:inset-bs-none android:*:not-first:before:border-bs android:*:not-first:before:border-border",
         !isInCard &&
           !isInPlate &&
-          "rounded-card border border-border android:border-0 android:inset-ring android:inset-ring-border windows:flex windows:flex-col windows:gap-xs windows:divide-y-0 windows:rounded-none windows:border-0 windows:bg-transparent",
+          "rounded-card border border-border android:border-0 android:inset-ring android:inset-ring-border windows:flex windows:flex-col windows:gap-xs windows:divide-y-0 windows:rounded-none windows:border-0 windows:bg-transparent linux:rounded-step-list",
         !isInCard &&
           !isInPlate &&
           (android.isOn ? "bg-transparent" : "bg-card"),
@@ -467,7 +467,7 @@
               : "ios:not-last:after:inset-s-ios-folder-separator",
             "relative focus-visible:rounded-card focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-accent ios:not-last:after:absolute ios:not-last:after:inset-e-none ios:not-last:after:inset-be-none ios:not-last:after:border-be ios:not-last:after:border-ios-separator",
             !isInCard &&
-              "windows:rounded-windows-control windows:border windows:border-windows-stroke windows:bg-native-card windows:focus-visible:rounded-windows-control",
+              "windows:rounded-windows-control windows:border windows:border-windows-stroke windows:bg-native-card windows:focus-visible:rounded-windows-control linux:focus-visible:rounded-step-list",
             isSwipeable &&
               (isOpen(folder) || isOpen(shownFolders[index + 1])) &&
               "after:hidden",

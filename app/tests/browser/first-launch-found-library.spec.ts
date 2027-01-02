@@ -275,7 +275,9 @@ test.describe("a library already in the home folder on a desktop", () => {
       boxOf(button(page, USE_LIBRARY)),
     ]);
 
-    expect([back.y, start.y]).toEqual([use.y, use.y]);
+    const middle = use.y + use.height / 2;
+    expect(back.y + back.height / 2).toBeCloseTo(middle, 1);
+    expect(start.y + start.height / 2).toBeCloseTo(middle, 1);
     expect(back.x + back.width).toBeLessThan(start.x);
     expect(start.x + start.width).toBeLessThan(use.x);
   });

@@ -16,10 +16,9 @@
   import StepHeader from "./StepHeader.svelte";
   import { welcomeStepLook } from "./welcome-step-look.ts";
 
-  const PROMISE_ICON_SIZE = 20;
-
   const width = new WindowWidth();
   const platform = currentPlatform();
+  const PROMISE_ICON_SIZE = platform === "linux" ? 16 : 20;
   const look = $derived(welcomeStepLook(platform, width.current));
   const usesPlatformIcons = $derived(
     look.usesMaterialIcons || platform === "ios",

@@ -135,7 +135,7 @@
     </HomeCard>
     {#if note !== undefined}
       <p
-        class="px-xs text-footnote text-muted android:px-none android:text-native-first-launch-note/native-first-launch-note android:font-native-first-launch-note android:tracking-native-first-launch-note"
+        class="px-xs text-footnote text-muted android:px-none android:text-native-first-launch-note/native-first-launch-note android:font-native-first-launch-note android:tracking-native-first-launch-note linux:px-none"
       >
         {note()}
       </p>

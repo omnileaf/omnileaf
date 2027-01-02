@@ -27,7 +27,8 @@
   } = $props();
 
   const headingId = $props.id();
-  const isSetupRow = usesSetupPages(currentPlatform());
+  const platform = currentPlatform();
+  const isSetupRow = usesSetupPages(platform);
 </script>
 
 <section
@@ -46,6 +47,7 @@
     {chosen}
     labelledBy={headingId}
     class={isSetupRow ? CHOICE_ROW.controlAlone : ""}
+    isFullWidth={platform === "linux"}
     {isSetupRow}
     {onChoose}
   />
