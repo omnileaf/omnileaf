@@ -43,6 +43,17 @@ enum ShowStyleError: LocalizedError {
 }
 
 final class SystemBarsPlugin: Plugin {
+  private let boldText = MainActor.assumeIsolated {
+    SettingFollower(changes: UIAccessibility.boldTextStatusDidChangeNotification) {
+      UIAccessibility.isBoldTextEnabled
+    }
+  }
+  private let reducedTransparency = MainActor.assumeIsolated {
+    SettingFollower(changes: UIAccessibility.reduceTransparencyStatusDidChangeNotification) {
+      UIAccessibility.isReduceTransparencyEnabled
+    }
+  }
+
   @objc public override func load(webview: WKWebView) {
     let root = manager.viewController
     let style = InterfaceStyle.remembered
@@ -74,6 +85,29 @@ final class SystemBarsPlugin: Plugin {
         reject(invoke, error)
       }
     }
+  }
+
+  @objc public func followBoldText(_ invoke: Invoke) {
+    follow(boldText, for: invoke)
+  }
+
+  @objc public func followReducedTransparency(_ invoke: Invoke) {
+    follow(reducedTransparency, for: invoke)
+  }
+}
+
+private func follow(_ setting: SettingFollower, for invoke: Invoke) {
+  let channel: Channel
+  do {
+    channel = try invoke.parseArgs(FollowArgs.self).channel
+  } catch {
+    logger.error("follow a setting: \(error.localizedDescription, privacy: .public)")
+    invoke.reject(error.localizedDescription)
+    return
+  }
+  DispatchQueue.main.async {
+    setting.follow(reportingTo: channel)
+    invoke.resolve()
   }
 }
 

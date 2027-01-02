@@ -6,7 +6,7 @@ import { memoryPreferenceStore } from "#lib/preferences/memory-preference-store.
 
 import { followSystemBoldText } from "./system-bold-text.ts";
 
-const ELSEWHERE: readonly Platform[] = ["ios", "linux", "macos", "windows"];
+const ELSEWHERE: readonly Platform[] = ["linux", "macos", "windows"];
 
 const WATCHING = { status: "ok", data: null } as const;
 
@@ -24,13 +24,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("follows the phone's Bold text on Android", async () => {
-  const choice = new BoldTextChoice(memoryPreferenceStore());
+test.each(["android", "ios"] as const)(
+  "follows the system's Bold text on %s",
+  async (platform) => {
+    const choice = new BoldTextChoice(memoryPreferenceStore());
 
-  await followSystemBoldText("android", reportingEach([true]), choice);
+    await followSystemBoldText(platform, reportingEach([true]), choice);
 
-  expect(choice.isBold).toBe(true);
-});
+    expect(choice.isBold).toBe(true);
+  },
+);
 
 test("follows the phone's Bold text each time it changes", async () => {
   const choice = new BoldTextChoice(memoryPreferenceStore());

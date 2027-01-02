@@ -3,11 +3,11 @@ import {
   type Contrast,
   followSolidReaderBars,
 } from "#lib/page/display-modes.ts";
+import { ChoiceOverSystem } from "#lib/preferences/choice-over-system.svelte.ts";
 import {
   browserPreferenceStore,
-  type PreferenceStore,
+  type ForgettingPreferenceStore,
 } from "#lib/preferences/stored-preference.ts";
-import { StoredSwitch } from "#lib/preferences/stored-switch.ts";
 
 const SOLID_BARS_KEY = "omnileaf.solidReaderBars";
 
@@ -22,15 +22,19 @@ interface DrawnContrast {
 }
 
 export class SolidReaderBars {
-  isChosen = $state(false);
-
-  readonly #stored: StoredSwitch;
+  readonly #choice: ChoiceOverSystem;
   readonly #contrast: DrawnContrast;
 
-  constructor(store: PreferenceStore | undefined, contrast: DrawnContrast) {
-    this.#stored = new StoredSwitch(store, SOLID_BARS_KEY);
+  constructor(
+    store: ForgettingPreferenceStore | undefined,
+    contrast: DrawnContrast,
+  ) {
+    this.#choice = new ChoiceOverSystem(store, SOLID_BARS_KEY);
     this.#contrast = contrast;
-    this.isChosen = this.#stored.read() ?? false;
+  }
+
+  get isChosen(): boolean {
+    return this.#choice.isOn;
   }
 
   get isKeptByContrast(): boolean {
@@ -46,10 +50,14 @@ export class SolidReaderBars {
     followSolidReaderBars(this.isChosen);
   }
 
+  followSystem(isTransparencyReduced: boolean): void {
+    this.#choice.followSystem(isTransparencyReduced);
+    this.markDocument();
+  }
+
   choose(isSolid: boolean): void {
-    this.isChosen = isSolid;
-    this.#stored.writeIfPossible(isSolid);
-    followSolidReaderBars(isSolid);
+    this.#choice.choose(isSolid);
+    this.markDocument();
   }
 }
 

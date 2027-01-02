@@ -561,6 +561,7 @@ test("leaves every new state off unless asked, and takes an unknown value for th
     hidden: "none",
     build: "development",
     capture: "unavailable",
+    reducesTransparency: false,
     systemContrast: "unreported",
   };
 
@@ -869,6 +870,23 @@ function contrastsReported(search: string): SystemContrast[] {
   });
   return reported;
 }
+
+test("reports Reduce Transparency when asked, on iOS only", () => {
+  const reportedBy = (search: string): boolean[] => {
+    const reported: boolean[] = [];
+    void backendFor(search).watchSystemReducedTransparency({
+      send: (isReduced) => {
+        reported.push(isReduced);
+        return Promise.resolve();
+      },
+    });
+    return reported;
+  };
+
+  expect(reportedBy("?platform=ios&transparency=reduced")).toEqual([true]);
+  expect(reportedBy("?platform=ios")).toEqual([]);
+  expect(reportedBy("?platform=windows&transparency=reduced")).toEqual([]);
+});
 
 test("reports no system contrast until asked, as before", () => {
   expect(contrastsReported("?platform=android")).toEqual([]);

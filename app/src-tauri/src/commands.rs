@@ -66,12 +66,12 @@ use crate::{
     storage::StoragePlaces,
     system_app_language::{self, SystemAppLanguage},
     system_bars::{self, AndroidAppearance, SystemBarsAppearance, Theme, ThemePreference},
-    system_bold_text::SystemBoldText,
+    system_bold_text,
     system_clock::{self, SystemClock},
     system_contrast::{SystemContrast, SystemContrastSetting},
     system_font_scale::{SystemFontScale, TextZoomPercent},
     system_reduced_motion::SystemReducedMotion,
-    system_settings, system_sign_in,
+    system_reduced_transparency, system_settings, system_sign_in,
     tray::{TrayItemChosen, TrayMenu},
     update_notices::{self, UpdateNoticeTurning, UpdateNoticeWords, UpdateNotices},
     version_details,
@@ -121,6 +121,7 @@ macro_rules! app_commands {
             turn_update_notices_off,
             remember_update_notice_words,
             watch_system_bold_text,
+            watch_system_reduced_transparency,
             watch_system_reduced_motion,
             watch_system_font_scale,
             wallpaper_colours,
@@ -849,7 +850,16 @@ async fn remember_update_notice_words(
 #[tauri::command]
 #[specta::specta]
 async fn watch_system_bold_text(app: AppHandle, on_change: Channel<bool>) -> Result<(), IpcError> {
-    android_setting::watch::<SystemBoldText>(&app, on_change).await
+    system_bold_text::watch(&app, on_change).await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn watch_system_reduced_transparency(
+    app: AppHandle,
+    on_change: Channel<bool>,
+) -> Result<(), IpcError> {
+    system_reduced_transparency::watch(&app, on_change).await
 }
 
 #[tauri::command]
