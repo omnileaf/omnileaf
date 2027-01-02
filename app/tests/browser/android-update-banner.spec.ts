@@ -15,6 +15,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const SERIES = sampleSeries(6);
@@ -193,6 +194,7 @@ test.describe("the update banner in the Library", () => {
     await expect(banner(page)).toBeVisible();
 
     await page.getByRole("button", { name: "More for the library" }).click();
+    await panelAtRest(page);
     await page.getByRole("menuitem", { name: "Select" }).click();
 
     await expect(banner(page)).toHaveCount(0);

@@ -33,15 +33,19 @@ function surface(): HTMLElement {
   return found;
 }
 
-function letGo(pointerId = 1): void {
+function end(how: "pointerup" | "pointercancel", pointerId: number): void {
   document.body.dispatchEvent(
-    new PointerEvent("pointerup", {
+    new PointerEvent(how, {
       bubbles: true,
       isPrimary: true,
       pointerId,
       pointerType: "touch",
     }),
   );
+}
+
+function letGo(pointerId = 1): void {
+  end("pointerup", pointerId);
 }
 
 /** Comes down in the middle of a part unless told another place. */
@@ -54,6 +58,17 @@ function press(id: string, pointerType = "touch", at = middleOf(id)): void {
       isPrimary: true,
       pointerId: 1,
       pointerType,
+    }),
+  );
+}
+
+function pressWithAnotherFinger(id: string): void {
+  part(id).dispatchEvent(
+    new PointerEvent("pointerdown", {
+      bubbles: true,
+      isPrimary: false,
+      pointerId: 2,
+      pointerType: "touch",
     }),
   );
 }
@@ -176,6 +191,24 @@ test("still drops a tap after code pressed something as the finger lifted", () =
   lift("second");
 
   expect(chosen).toEqual(["behind"]);
+});
+
+test("forgets a touch that the browser took for a scroll", () => {
+  press("first");
+  end("pointercancel", 1);
+  move();
+  lift("second");
+
+  expect(chosen).toEqual(["second"]);
+});
+
+test("still drops a finger's tap after another finger landed beside it", () => {
+  press("first");
+  pressWithAnotherFinger("second");
+  move();
+  lift("second");
+
+  expect(chosen).toEqual([]);
 });
 
 test("drops a tap however long the finger rested", async () => {
@@ -316,6 +349,7 @@ test.each(["mouse", "pen"])(
 
 test("takes a key's press after a touch that made no tap", () => {
   press("first");
+  letGo();
   move();
   part("second").dispatchEvent(
     new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }),
@@ -327,6 +361,7 @@ test("takes a key's press after a touch that made no tap", () => {
 
 test("takes a screen reader's tap, which has no finger, after a touch that made none", () => {
   press("first");
+  letGo();
   move();
   part("second").click();
 

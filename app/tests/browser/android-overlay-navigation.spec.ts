@@ -15,6 +15,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { entry, seriesTitle } from "./history-entries.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -273,6 +274,7 @@ test.describe("a tag tapped on the series page while an overlay holds an entry",
     await page
       .getByRole("button", { name: `More for ${TAGGED_SHELF.titleOf(0)}` })
       .click();
+    await panelAtRest(page);
     await page
       .getByRole("dialog", { name: TAGGED_SHELF.titleOf(0) })
       .getByRole("button", { name: "Select", exact: true })

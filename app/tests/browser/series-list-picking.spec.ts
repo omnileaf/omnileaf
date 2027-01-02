@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const PHONE = { width: 390, height: 844 };
@@ -25,6 +26,7 @@ async function startPickingFrom(page: Page, book: number): Promise<void> {
   await page
     .getByRole("button", { name: `More for ${shelf.titleOf(book)}` })
     .click();
+  await panelAtRest(page);
   await page
     .getByRole("dialog", { name: shelf.titleOf(book) })
     .getByRole("button", { name: "Select", exact: true })

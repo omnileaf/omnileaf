@@ -25,6 +25,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import {
   NOT_STARTED as UNOPENED,
   readerBook,
@@ -170,6 +171,7 @@ function bookMore(page: Page, index: number): Locator {
 
 async function startPickingFrom(page: Page, index: number): Promise<void> {
   await bookMore(page, index).click();
+  await panelAtRest(page);
   await page
     .getByRole("dialog", { name: shelf.titleOf(index) })
     .getByRole("button", { name: "Select", exact: true })

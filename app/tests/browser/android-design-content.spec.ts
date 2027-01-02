@@ -4,7 +4,7 @@ import {
   DEFAULT_LIBRARY_VIEW,
   type LibraryView,
 } from "../../src/lib/ipc/bindings.ts";
-import { expect, test } from "./fixtures.ts";
+import { expect, settle, test } from "./fixtures.ts";
 import { pressControl } from "./reader-book.ts";
 import {
   sampleBookId,
@@ -320,6 +320,7 @@ test.describe(
       await page.goto("/");
       await page.getByRole("button", { name: /^Sort and filter/ }).click();
       const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+      await settle(sheet);
       await sheet.getByRole("radio", { name: "Unread" }).click();
       await sheet.getByRole("button", { name: "Japanese" }).click();
 

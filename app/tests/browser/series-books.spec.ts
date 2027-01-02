@@ -14,6 +14,7 @@ import {
   test,
   tokenColour,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import { settleBarTitle } from "./series-bar.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { fitPhoneToShowRow, titleLinesBesideShow } from "./show-row-fit.ts";
@@ -748,6 +749,7 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     await openSeries(page);
 
     await bookMore(page, 2).click();
+    await panelAtRest(page);
     await page
       .getByRole("menuitem", { name: "Select" })
       .or(page.getByRole("dialog").getByRole("button", { name: "Select" }))

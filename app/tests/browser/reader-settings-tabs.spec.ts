@@ -223,7 +223,9 @@ async function toLowest(page: Page): Promise<void> {
   const collapse = sheet(page).getByRole("button", { name: "Collapse" });
   if (!(await collapse.isVisible())) {
     await sheet(page).getByRole("button", { name: "Expand" }).tap();
+    await expect(collapse).toBeVisible();
   }
+  await settle(sheet(page));
   await collapse.tap();
   await expect(
     sheet(page).getByRole("button", { name: "Expand" }),
@@ -506,6 +508,7 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
       await expect(name).toHaveValue(HALF_NAME);
       await choose(page, "Session");
       await sheet(page).getByRole("button", { name: "Expand" }).tap();
+      await expectHeight(page, "medium");
       await choose(page, "Notes");
       await expect(written).toHaveValue(DRAFT);
       await choose(page, "Page");

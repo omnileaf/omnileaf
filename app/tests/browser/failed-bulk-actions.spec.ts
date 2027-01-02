@@ -19,6 +19,7 @@ import {
   expect,
   framesPassed,
   selectByLongPress,
+  settle,
   test,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
@@ -156,6 +157,7 @@ test.describe(
         .getByRole("button", { name: "Categories" })
         .tap();
       const sheet = page.getByRole("dialog", { name: "Categories and tags" });
+      await settle(sheet);
       await sheet.getByRole("checkbox", { name: CATEGORY.name }).tap();
 
       await sheet.getByRole("button", { name: "Done" }).tap();

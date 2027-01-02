@@ -12,6 +12,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   rescanning,
+  settle,
   test,
 } from "./fixtures.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
@@ -413,6 +414,7 @@ test.describe(
           name: "This backup has a password",
         });
 
+        await settle(dialog);
         await dialog.getByLabel("Password").fill("not it");
         await button(page, "Open").tap();
         await expect(dialog).toContainText(
@@ -438,6 +440,7 @@ test.describe(
         });
 
         await restore.tap();
+        await settle(dialog);
         await dialog.getByRole("button", { name: "Cancel" }).tap();
         await expect(dialog).toBeHidden();
         await restore.tap();
@@ -988,10 +991,11 @@ test.describe(
         await button(page, "Get started").tap();
         await button(page, "Restore the newest").tap();
 
-        await page
-          .getByRole("dialog", { name: "This backup has a password" })
-          .getByLabel("Password")
-          .fill(SAMPLE_PASSWORD);
+        const dialog = page.getByRole("dialog", {
+          name: "This backup has a password",
+        });
+        await settle(dialog);
+        await dialog.getByLabel("Password").fill(SAMPLE_PASSWORD);
         await button(page, "Open").tap();
 
         await expect(heading(page, LINK_TITLE)).toBeFocused();
@@ -1036,6 +1040,7 @@ test.describe(
         const dialog = page.getByRole("dialog", {
           name: "This backup has a password",
         });
+        await settle(dialog);
         await dialog.getByLabel("Password").fill(password);
         await dialog.getByRole("button", { name: "Open", exact: true }).tap();
       }

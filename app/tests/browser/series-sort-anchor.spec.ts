@@ -6,8 +6,10 @@ import {
   EXPANDED_MIN_WIDTH,
   expect,
   framesPassed,
+  settle,
   test,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import { readerBook, servePages } from "./reader-book.ts";
 import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
 import {
@@ -248,6 +250,7 @@ async function pickFrom(page: Page, index: number): Promise<void> {
   await page
     .getByRole("button", { name: `More for ${shelf.titleOf(index)}` })
     .click();
+  await panelAtRest(page);
   await page
     .getByRole("dialog", { name: shelf.titleOf(index) })
     .getByRole("button", { name: "Select", exact: true })
@@ -647,7 +650,10 @@ test.describe(
       if (platform === "android") {
         await page.getByRole("button", { name: "Sort and filter" }).click();
         const sheet = page.getByRole("dialog", { name: "Sort and filter" });
-        await sheet.getByRole("radio", { name: "Newest first" }).click();
+        const newest = sheet.getByRole("radio", { name: "Newest first" });
+        await settle(sheet);
+        await newest.click();
+        await expect(newest).toBeChecked();
         await page.keyboard.press("Escape");
         await expect(sheet).toHaveCount(0);
       } else {

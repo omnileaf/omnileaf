@@ -18,6 +18,7 @@ import {
   isUncovered,
   LARGEST_TEXT_SCALE,
   setTextScale,
+  settle,
   sidewaysOverflow,
   test,
 } from "./fixtures.ts";
@@ -82,7 +83,7 @@ async function openLabels(page: Page): Promise<Locator> {
   await expect(action).toBeEnabled();
   await action.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Categories and tags" });
-  await expect(dialog).toBeVisible();
+  await settle(dialog);
   return dialog;
 }
 

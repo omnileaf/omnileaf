@@ -10,6 +10,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
+import { panelAtRest } from "./panel-at-rest.ts";
 import { SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 
@@ -44,6 +45,7 @@ const PICKED = [
       await page
         .getByRole("button", { name: `More for ${rows.titleOf(0)}` })
         .click();
+      await panelAtRest(page);
       await page
         .getByRole("dialog", { name: rows.titleOf(0) })
         .getByRole("button", { name: "Select", exact: true })
