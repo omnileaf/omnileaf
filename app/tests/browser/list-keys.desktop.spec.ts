@@ -39,6 +39,33 @@ const KEYS = [
   { key: "Home", presses: 1, scrollsAlways: false },
 ] as const;
 
+const SERIES_COVERS: LongList = {
+  name: "a series' covers",
+  path: `/series/${SERIES_ID}`,
+  width: WIDE,
+  backend: new SectionShelf([
+    ...volumes(...Array.from({ length: BOOKS }, (_, index) => index + 1)),
+    ...chapters(1),
+  ]).backend(),
+  list: "Volumes",
+  count: BOOKS,
+  platforms: ["linux", "macos"],
+  goesByItem: [],
+};
+
+const NARROW_BOOKS: LongList = {
+  name: "a narrow window's books",
+  path: `/series/${SERIES_ID}`,
+  width: NARROW,
+  backend: new FakeShelf(
+    Array.from({ length: BOOKS }, () => ({ state: "read" }) as const),
+  ).backend(),
+  list: "Books",
+  count: BOOKS,
+  platforms: ["linux"],
+  goesByItem: [],
+};
+
 const LISTS: readonly LongList[] = [
   {
     name: "the library's covers",
@@ -54,31 +81,8 @@ const LISTS: readonly LongList[] = [
     platforms: ["linux", "windows"],
     goesByItem: ["linux", "windows"],
   },
-  {
-    name: "a series' covers",
-    path: `/series/${SERIES_ID}`,
-    width: WIDE,
-    backend: new SectionShelf([
-      ...volumes(...Array.from({ length: BOOKS }, (_, index) => index + 1)),
-      ...chapters(1),
-    ]).backend(),
-    list: "Volumes",
-    count: BOOKS,
-    platforms: ["linux", "macos"],
-    goesByItem: [],
-  },
-  {
-    name: "a narrow window's books",
-    path: `/series/${SERIES_ID}`,
-    width: NARROW,
-    backend: new FakeShelf(
-      Array.from({ length: BOOKS }, () => ({ state: "read" }) as const),
-    ).backend(),
-    list: "Books",
-    count: BOOKS,
-    platforms: ["linux"],
-    goesByItem: [],
-  },
+  SERIES_COVERS,
+  NARROW_BOOKS,
 ];
 
 function main(page: Page): Locator {
@@ -178,43 +182,57 @@ for (const shown of LISTS) {
   }
 }
 
-test.describe("a book's own menu in a narrow window", () => {
-  test.use({
-    platform: "linux",
-    viewport: { width: NARROW, height: HEIGHT },
-    backend: {
-      ...new FakeShelf(
-        Array.from({ length: BOOKS }, () => ({ state: "read" }) as const),
-      ).backend(),
-      appInfo: () => fakeAppInfo("linux"),
-    },
-  });
-
-  test("opens in view with Enter once the page has scrolled on, and gives the focus back", async ({
-    page,
-  }) => {
-    await page.goto(`/series/${SERIES_ID}`);
-    const list = page.getByRole("list", { name: "Books", exact: true });
-    const from = await focusHalfwayDown(page, list);
-    const more = focusedItem(page).getByRole("button", { name: /^More/ });
-    await more.evaluate((button) => {
-      button.focus({ preventScroll: true });
+for (const opened of [
+  {
+    name: "a narrow window's book",
+    from: NARROW_BOOKS,
+    role: "dialog",
+    key: "Enter",
+    opener: (item: Locator) => item.getByRole("button", { name: /^More/ }),
+  },
+  {
+    name: "a series' cover",
+    from: SERIES_COVERS,
+    role: "menu",
+    key: "Shift+F10",
+    opener: (item: Locator) => item.getByRole("link"),
+  },
+] as const) {
+  test.describe(`what ${opened.name} offers`, () => {
+    const shown = opened.from;
+    test.use({
+      platform: "linux",
+      viewport: { width: shown.width, height: HEIGHT },
+      backend: { ...shown.backend, appInfo: () => fakeAppInfo("linux") },
     });
-    for (let pressed = 0; pressed < 4; pressed += 1) {
-      await page.keyboard.press("PageDown");
-      await framesPassed(page);
-    }
 
-    await page.keyboard.press("Enter");
+    test(`opens in view with ${opened.key} once the page has scrolled on, and gives the focus back`, async ({
+      page,
+    }) => {
+      await page.goto(shown.path);
+      const list = page.getByRole("list", { name: shown.list, exact: true });
+      const from = await focusHalfwayDown(page, list);
+      await opened.opener(focusedItem(page)).evaluate((control) => {
+        control.focus({ preventScroll: true });
+      });
+      for (let pressed = 0; pressed < 4; pressed += 1) {
+        await page.keyboard.press("PageDown");
+        await framesPassed(page);
+      }
+      await expect(page.locator("li :focus")).not.toBeInViewport();
 
-    const menu = page.getByRole("menu");
-    await expect(menu).toBeVisible();
-    await framesPassed(page);
-    await expect(menu).toBeInViewport();
+      await page.keyboard.press(opened.key);
 
-    await page.keyboard.press("Escape");
+      const overlay = page.getByRole(opened.role);
+      await expect(overlay).toBeVisible();
+      await expect(overlay).toBeInViewport({ ratio: 1 });
+      await expect(overlay.locator(":focus")).toHaveCount(1);
 
-    await expect(menu).toHaveCount(0);
-    expect(await placeFocused(page)).toBe(from);
+      await page.keyboard.press("Escape");
+
+      await expect(overlay).toHaveCount(0);
+      await expect.poll(() => placeFocused(page)).toBe(from);
+      await expect(page.locator("li :focus")).toBeInViewport();
+    });
   });
-});
+}
