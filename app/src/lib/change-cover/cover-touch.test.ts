@@ -100,3 +100,26 @@ test("a picture still on its way takes no touch", () => {
 
   expect(touch.press(1, { x: 0.5, y: 0.5 })).toBe(false);
 });
+
+test("a finger lifted while the picture is held still is let go, and moves nothing by it", () => {
+  const now: { placed: PlacedPart | undefined } = {
+    placed: { size: SIZE, placing: HALF },
+  };
+  const touch = new CoverTouch(
+    () => now.placed,
+    (placing) => {
+      now.placed = { size: SIZE, placing };
+    },
+  );
+  touch.press(1, { x: 0.9, y: 0.5 });
+  now.placed = undefined;
+  touch.lift(1);
+  const whileHeld = now.placed;
+  now.placed = { size: SIZE, placing: HALF };
+
+  touch.press(2, { x: 0.5, y: 0.5 });
+  touch.move(2, { x: 0.75, y: 0.375 }, FRAME);
+
+  expect(whileHeld).toBeUndefined();
+  expect(now.placed.placing).toEqual({ left: 250, top: 875, width: 1000 });
+});

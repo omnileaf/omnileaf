@@ -88,13 +88,14 @@ export class CoverTouch {
     );
   }
 
+  /** Lets a finger go, which moves nothing while the picture is held still. */
   lift(finger: number): void {
     const at = this.#fingers.get(finger);
-    const placed = this.#placed();
-    if (at === undefined || placed === undefined) {
+    if (at === undefined) {
       return;
     }
-    if (this.#mayTap) {
+    const placed = this.#placed();
+    if (this.#mayTap && placed !== undefined) {
       const { size, placing } = placed;
       this.#place(
         centredOn(placing, size, {
