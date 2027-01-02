@@ -31,7 +31,6 @@
 
   $effect(() => {
     if (
-      !look.shortensPage ||
       !showsPageCount ||
       !line ||
       !named ||
@@ -53,12 +52,13 @@
     const fit = () => {
       const besideName = group.offsetWidth - title.clientWidth;
       const room = shown.clientWidth - besideName;
-      if (title.scrollWidth + full.offsetWidth <= room) {
+      const nameFloor = Math.min(least.offsetWidth, title.scrollWidth);
+      const besidePage = look.keepsWholePage ? nameFloor : title.scrollWidth;
+      if (besidePage + full.scrollWidth <= room) {
         stage = "full";
         return;
       }
-      const nameFloor = Math.min(least.offsetWidth, title.scrollWidth);
-      stage = room - short.offsetWidth >= nameFloor ? "short" : "tight";
+      stage = room - short.scrollWidth >= nameFloor ? "short" : "tight";
     };
     const watching = new ResizeObserver(fit);
     for (const element of [shown, group, full, short, least]) {
@@ -70,63 +70,39 @@
   });
 </script>
 
-{#if look.shortensPage}
-  <span bind:this={line} class={look.book}>
-    <span bind:this={named} class={look.named}>
-      <span bind:this={name} class={look.bookName}>{bookTitle}</span>
-      <ReaderIcon
-        name="chevron-down"
-        fallback={ChevronDown}
-        isKit={look.hasKitChevron}
-        size={ICON_SIZE}
-        class={look.chevron}
-      />
-    </span>
-    {#if showsPageCount}
-      {#if stage !== "tight"}
-        <span class={look.page}>
-          {stage === "short" ? shortText : fullText}
-        </span>
-      {/if}
-      <span
-        bind:this={fullPage}
-        data-label={fullText}
-        aria-hidden="true"
-        class="invisible absolute ps-2xs measured-label"
-      ></span>
-      <span
-        bind:this={shortPage}
-        data-label={shortText}
-        aria-hidden="true"
-        class="invisible absolute ps-2xs measured-label"
-      ></span>
-      <span
-        bind:this={floor}
-        aria-hidden="true"
-        class="invisible absolute inline-xl"
-      ></span>
+<span bind:this={line} class={look.book}>
+  <span bind:this={named} class={look.named}>
+    <span bind:this={name} class={look.bookName}>{bookTitle}</span>
+    <ReaderIcon
+      name="chevron-down"
+      fallback={ChevronDown}
+      isKit={look.hasKitChevron}
+      size={ICON_SIZE}
+      class={look.chevron}
+    />
+  </span>
+  {#if showsPageCount}
+    {#if stage !== "tight"}
+      <span class={look.page}>
+        {stage === "short" ? shortText : fullText}
+      </span>
     {/if}
-  </span>
-{:else}
-  <span class={look.book}>
-    <span class={look.bookName}>{bookTitle}</span>
     <span
-      class={[
-        "flex shrink-0 items-center max-inline-full",
-        showsPageCount && "gap-2xs",
-        look.page,
-      ]}
-    >
-      <ReaderIcon
-        name="chevron-down"
-        fallback={ChevronDown}
-        isKit={look.hasKitChevron}
-        size={ICON_SIZE}
-        class={look.chevron}
-      />
-      {#if showsPageCount}
-        <span class="truncate">{fullText}</span>
-      {/if}
-    </span>
-  </span>
-{/if}
+      bind:this={fullPage}
+      data-label={fullText}
+      aria-hidden="true"
+      class="invisible absolute inset-s-none overflow-hidden ps-2xs measured-label max-inline-full"
+    ></span>
+    <span
+      bind:this={shortPage}
+      data-label={shortText}
+      aria-hidden="true"
+      class="invisible absolute inset-s-none overflow-hidden ps-2xs measured-label max-inline-full"
+    ></span>
+    <span
+      bind:this={floor}
+      aria-hidden="true"
+      class={["invisible absolute", look.nameFloor]}
+    ></span>
+  {/if}
+</span>

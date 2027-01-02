@@ -845,6 +845,7 @@ export const TOKEN_THEME = {
     "reader-light",
     "reader-light-card",
     "reader-menu",
+    "reader-name-floor",
     "reader-note",
     "reader-page-under-bar",
     "reader-panel-bottom",

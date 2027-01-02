@@ -30,6 +30,7 @@ import {
   READER_MORE,
 } from "./reader-book.ts";
 import { stopTheClock } from "./stopped-clock.ts";
+import { isCut } from "./text-lines.ts";
 
 const TABLET = { width: 820, height: 1180 };
 const IOS_BAR_EDGE_PX = 16;
@@ -39,6 +40,9 @@ const ANDROID_BUTTON_PX = 40;
 const ANDROID_ICON_PX = 24;
 const BOOK_LINE_GAP_PX = 2;
 const NAME_FLOOR_PX = 24;
+const LARGE_IPHONE = { width: 440, height: 956 };
+const IOS_NAME_FLOOR_PX = 40;
+const LARGEST_APP_TEXT_SCALE = 1.3;
 const ANDROID_ROW_PX = 56;
 const ANDROID_SHEET_TITLE = { size: "22px", leading: "28px", weight: "400" };
 const READER_THEME = "dark";
@@ -710,6 +714,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await page.addInitScript(() => {
       window.localStorage.setItem("omnileaf.language", "en-XA");
     });
+    await page.setViewportSize(LARGE_IPHONE);
     await openBook(page);
 
     const title = topBar(page).locator("button[aria-keyshortcuts=G]:visible");
@@ -1942,6 +1947,67 @@ test.describe(
         await expect(title).toHaveAccessibleName(new RegExp(FIRST_PAGE));
       });
     }
+  },
+);
+
+test.describe(
+  "the iPhone's title for a long book name",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND),
+        openBook: () => ({
+          ...readerBook(NOT_STARTED),
+          title: LONG_BOOK_TITLE,
+        }),
+      },
+    });
+
+    for (const width of [393, 320]) {
+      for (const scale of [1, LARGEST_APP_TEXT_SCALE, LARGEST_TEXT_SCALE]) {
+        test(`keeps the start of the name beside or without its page on a ${String(width)} wide iPhone at ${String(scale * 100)}% text`, async ({
+          page,
+          platform,
+        }) => {
+          test.skip(platform !== "ios", "iPhones only");
+          await page.setViewportSize({ width, height: 800 });
+          await setTextScale(page, scale);
+          await servePages(page);
+          await page.goto(`/read/${BOOK_ID}`);
+
+          const title = topBar(page).getByRole("button", {
+            name: /Jump to a book/,
+          });
+          const name = title.getByText(LONG_BOOK_TITLE, { exact: true });
+          const shownPage = title.getByText(PAGE_ON_THE_LINE);
+
+          await expect
+            .poll(async () => (await boxOf(name)).width)
+            .toBeGreaterThanOrEqual(IOS_NAME_FLOOR_PX * scale - 1);
+          for (const words of await shownPage.all()) {
+            expect(await isCut(words)).toBe(false);
+          }
+          await expect(title).toHaveAccessibleName(
+            new RegExp(String(PAGE_COUNT)),
+          );
+        });
+      }
+    }
+
+    test("keeps the whole page beside the name while the name has room", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "ios", "iPhones only");
+      await page.setViewportSize({ width: 393, height: 800 });
+      await servePages(page);
+      await page.goto(`/read/${BOOK_ID}`);
+
+      await expect(
+        topBar(page).getByText(`· ${FIRST_PAGE}`, { exact: true }),
+      ).toBeVisible();
+    });
   },
 );
 
