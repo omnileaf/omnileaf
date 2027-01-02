@@ -803,6 +803,52 @@ for (const { rows, edge } of [
   });
 }
 
+for (const { then, carriedOn, comes } of [
+  { then: "", carriedOn: () => undefined, comes: true },
+  {
+    then: " unless the reader turns the wheel",
+    carriedOn: () => new WheelEvent("wheel", { bubbles: true, deltaY: 100 }),
+    comes: false,
+  },
+  {
+    then: " unless the reader takes hold of the page",
+    carriedOn: () => new PointerEvent("pointerdown", { bubbles: true }),
+    comes: false,
+  },
+]) {
+  test(`brings the item Tab went to back once a scroll still under way has carried it off${then}`, async () => {
+    const { list } = await renderGrid({ columns: 1 });
+    buttonOf(list, 5).focus();
+    await scrolledToRow(FAR_ROW);
+
+    await userEvent.keyboard("{Tab}");
+    await scrolledToRow(FAR_ROW);
+    const reader = carriedOn();
+    if (reader !== undefined) {
+      list.dispatchEvent(reader);
+    }
+    await untilRested();
+
+    expect(focusedName()).toBe("Sample 7");
+    const { bottom = 0 } =
+      document.activeElement?.getBoundingClientRect() ?? {};
+    expect(bottom > 0).toBe(comes);
+  });
+}
+
+test("leaves the page where Tab put it while the next item is in view", async () => {
+  const { list } = await renderGrid({ columns: 1 });
+  await scrolledToRow(MIDDLE_ROW);
+  buttonOf(list, MIDDLE_ROW + 3).focus({ preventScroll: true });
+
+  await userEvent.keyboard("{Tab}");
+  const scrolled = window.scrollY;
+  await untilRested();
+
+  expect(focusedName()).toBe(`Sample ${String(MIDDLE_ROW + 5)}`);
+  expect(window.scrollY).toBe(scrolled);
+});
+
 test("lets the items of a list inside a dialog go once the focus leaves it for the rest of that dialog", async () => {
   const { list, frame } = await renderGrid();
   const dialog = document.createElement("div");

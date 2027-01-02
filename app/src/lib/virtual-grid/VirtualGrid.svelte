@@ -33,7 +33,7 @@
   } from "./row-shift";
   import { outsideOf, type Seen, withThoseBeside } from "./row-window";
   import { scrollAlong } from "./scroll-along";
-  import { onceScrollRests } from "./scroll-rest";
+  import { onceScrollRests, onceScrollRunsOut } from "./scroll-rest";
   import { scrollerOf } from "./scroller";
   import { lookInTheSharedFrame } from "./shared-frame";
   import { type LaidOut, shiftForNewItems } from "./shift-for-new-items";
@@ -190,7 +190,7 @@
   /** The item with the focus stays drawn, for the keys that scroll and Tab work from it and an item taken away loses them. */
   let focusedKey: string | undefined = $state();
   let stopWaitingForFocus: (() => void) | undefined;
-  let stopWaitingForMenu: (() => void) | undefined;
+  let stopWaitingToBringItem: (() => void) | undefined;
 
   const knownTotal = $derived(
     total !== undefined && total >= items.length ? total : undefined,
@@ -555,20 +555,26 @@
   }
 
   function bringFocusedItemIn(grid: HTMLUListElement): void {
-    focusedItemIn(grid)?.scrollIntoView({ block: "nearest" });
+    if (!isFocusedInView(grid)) {
+      focusedItemIn(grid)?.scrollIntoView({ block: "nearest" });
+    }
   }
 
-  /** A menu stays hidden and takes no focus while what it opens beside is off the screen, where a scroll still under way carries the item again. */
-  function bringItemToItsMenu(event: KeyboardEvent): void {
-    stopWaitingForMenu?.();
-    stopWaitingForMenu = undefined;
+  /** A menu stays hidden and takes no focus while what it opens beside is off the screen, and Chromium lets a scroll still under way carry off the item that a menu or Tab has just brought into view. */
+  function holdFocusedItemInView(event: KeyboardEvent): void {
+    stopWaitingToBringItem?.();
+    stopWaitingToBringItem = undefined;
     const grid = list;
-    if (grid !== null && !isFocusedInView(grid) && opensOverlay(event)) {
-      bringFocusedItemIn(grid);
-      stopWaitingForMenu = onceScrollRests(() => {
-        bringFocusedItemIn(grid);
-      });
+    const isOpening = opensOverlay(event);
+    if (grid === null || !(isOpening || event.key === "Tab")) {
+      return;
     }
+    if (isOpening) {
+      bringFocusedItemIn(grid);
+    }
+    stopWaitingToBringItem = onceScrollRunsOut(() => {
+      bringFocusedItemIn(grid);
+    });
   }
 
   $effect(() => {
@@ -1215,7 +1221,7 @@
       stopWaitingForRest?.();
       stopWaitingToDropLead?.();
       stopWaitingForFocus?.();
-      stopWaitingForMenu?.();
+      stopWaitingToBringItem?.();
       reorder.stop();
       notifyActiveOption?.(undefined);
       resized.disconnect();
@@ -1258,7 +1264,7 @@
       : `${String(shown.before)}px`}
     onfocusin={keepFocusedItem}
     onfocusout={letFocusedItemGo}
-    onkeydowncapture={bringItemToItsMenu}
+    onkeydowncapture={holdFocusedItemInView}
   >
     {#each itemsPlaced as item, offset (key(item))}
       {const index = $derived(indexPlaced(offset))}

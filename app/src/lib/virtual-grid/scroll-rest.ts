@@ -37,3 +37,26 @@ export function onceScrollRests(rested: () => void): () => void {
   wait();
   return stop;
 }
+
+const TAKES_OVER = ["wheel", "pointerdown"] as const;
+
+/** Tells once a scroll already under way has come to rest, unless the reader scrolls on with the wheel or takes hold of the page first. */
+export function onceScrollRunsOut(rested: () => void): () => void {
+  const leave = (): void => {
+    for (const taking of TAKES_OVER) {
+      document.removeEventListener(taking, stop, PASSIVELY);
+    }
+  };
+  const stopWaiting = onceScrollRests(() => {
+    leave();
+    rested();
+  });
+  const stop = (): void => {
+    leave();
+    stopWaiting();
+  };
+  for (const taking of TAKES_OVER) {
+    document.addEventListener(taking, stop, PASSIVELY);
+  }
+  return stop;
+}
