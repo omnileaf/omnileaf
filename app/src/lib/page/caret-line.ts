@@ -40,7 +40,7 @@ export function showCaretLine(field: HTMLTextAreaElement): void {
   const drawn = getComputedStyle(field);
   const at = field.getBoundingClientRect();
   const from = scrollsWithField.getBoundingClientRect();
-  const top = at.top - from.top + field.clientTop;
+  const top = at.top - from.top + field.clientTop - field.scrollTop;
   Object.assign(copy.style, {
     ...Object.fromEntries(TEXT_STYLES.map((name) => [name, drawn[name]])),
     position: "absolute",

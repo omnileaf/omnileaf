@@ -56,6 +56,29 @@ test("leaves the page where it is when the caret's line is in sight", () => {
   expect(list.scrollTop).toBe(4);
 });
 
+test("finds the caret's line in a field that keeps its height and scrolls inside itself", () => {
+  const above = 300;
+  const { list, field } = write(LINES.join("\n"), LINES.join("\n").length);
+  Object.assign(field.style, {
+    fieldSizing: "fixed",
+    height: "60px",
+    marginBlock: `${String(above)}px 2000px`,
+  });
+  field.scrollTop = field.scrollHeight;
+  expect(field.scrollTop).toBeGreaterThan(ROOM);
+
+  showCaretLine(field);
+
+  const top =
+    above +
+    PADDING +
+    (LINES.length - 1) * LINE -
+    field.scrollTop -
+    list.scrollTop;
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(top + LINE).toBeLessThanOrEqual(ROOM);
+});
+
 const LONG_WORDS = "a lighthouse keeper’s apprentice counts the evening boats ";
 
 test.each([
