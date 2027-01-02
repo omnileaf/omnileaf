@@ -25,6 +25,7 @@
     list,
     away,
     hasManySections,
+    current,
     onChoose,
     onNearEnd,
     onTryAgain,
@@ -33,6 +34,8 @@
     /** Books found out of reach since they were listed. */
     away: readonly SeriesBook["id"][];
     hasManySections: boolean;
+    /** The book whose pages stand beside the list. */
+    current?: SeriesBook["id"] | undefined;
     onChoose: (book: SeriesBook) => void;
     onNearEnd: () => void;
     onTryAgain: () => void;
@@ -64,13 +67,17 @@
   {:else}
     {const { book } = $derived(item)}
     {const { line, canChoose } = $derived(coverBookState(book, away))}
+    {const isCurrent = $derived(book.id === current)}
     <Button
       type="button"
       look="row"
       aria-disabled={!canChoose}
+      aria-current={isCurrent ? "true" : undefined}
+      data-picked={isCurrent || undefined}
       class={[
         ITEM_LOOKS.row,
         ROW_FOCUS_RING,
+        current !== undefined && "rounded-android-lg",
         "min-block-native-row-two aria-disabled:cursor-default aria-disabled:hover:bg-transparent",
       ]}
       onclick={() => {

@@ -1,3 +1,15 @@
+/** What holds the pages to choose from. */
+export type CoverPagesPlace =
+  "phone" | "phoneOnItsSide" | "tablet" | "besideBooks";
+
+export const COVER_PAGES_LOOK = {
+  phone: "grid-cols-3 gap-x-sm gap-y-lg px-lg pbs-sm",
+  phoneOnItsSide: "grid-cols-cover-pages gap-x-sm gap-y-lg px-lg pbs-sm",
+  tablet: "grid-cols-cover-pages-tablet gap-xl px-cover-pages-inline pbs-sm",
+  besideBooks:
+    "grid-cols-cover-pages-tablet gap-x-lg gap-y-xl ps-xl pe-2xl pbs-sm",
+} satisfies Record<CoverPagesPlace, string>;
+
 export interface CoverPlacerLook {
   readonly root: string;
   readonly words: string;
@@ -28,6 +40,23 @@ const ON_ITS_SIDE: CoverPlacerLook = {
   actions: `${UPRIGHT.actions} col-start-2 row-start-3`,
 };
 
-export function coverPlacerLook(isOnItsSide: boolean): CoverPlacerLook {
-  return isOnItsSide ? ON_ITS_SIDE : UPRIGHT;
+/** A tablet keeps the buttons together in the middle, under a picture as wide as the window. */
+const TABLET_COLUMN = "mx-auto inline-full max-inline-panel-actions";
+
+const TABLET: CoverPlacerLook = {
+  ...UPRIGHT,
+  zoom: `${UPRIGHT.zoom} ${TABLET_COLUMN}`,
+  actions: `${UPRIGHT.actions} ${TABLET_COLUMN}`,
+};
+
+const COVER_PLACER_LOOKS = {
+  phone: UPRIGHT,
+  phoneOnItsSide: ON_ITS_SIDE,
+  tablet: TABLET,
+} satisfies Record<CoverWindow, CoverPlacerLook>;
+
+export type CoverWindow = "phone" | "phoneOnItsSide" | "tablet";
+
+export function coverPlacerLook(window: CoverWindow): CoverPlacerLook {
+  return COVER_PLACER_LOOKS[window];
 }

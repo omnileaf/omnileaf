@@ -4,7 +4,12 @@
   import { on } from "svelte/events";
 
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { CONTENT_DIALOG_PAGE } from "#lib/components/ui/dialog/alert-look.ts";
+  import {
+    alertLook,
+    ANDROID_DIALOG_TITLE,
+    ANDROID_SHEET_DIALOG,
+    CONTENT_DIALOG_PAGE,
+  } from "#lib/components/ui/dialog/alert-look.ts";
   import {
     DialogContent,
     DialogTitle,
@@ -16,7 +21,12 @@
   import type { CoverPage, SeriesBook } from "#lib/ipc/bindings.ts";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
   import { AndroidPhoneEitherWay } from "#lib/page/android-phone-either-way.svelte.ts";
-  import { keepOwnForm } from "#lib/page/breakpoints.ts";
+  import {
+    isAndroidTablet,
+    isAndroidTabletUpright,
+    keepOwnForm,
+    WindowWidth,
+  } from "#lib/page/breakpoints.ts";
   import DialogPageBar from "#lib/page/DialogPageBar.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { readerTapWindow } from "#lib/reader/double-tap-window.ts";
@@ -26,7 +36,11 @@
     DISABLED_ROW,
   } from "#lib/settings/setting-row-look.ts";
 
-  import { coverPlacerLook } from "./change-cover-look.ts";
+  import {
+    coverPlacerLook,
+    type CoverPagesPlace,
+    type CoverWindow,
+  } from "./change-cover-look.ts";
   import type { CoverChange, CoverStep } from "./cover-change.svelte.ts";
   import type { PlacedCover } from "./cover-source.ts";
   import CoverBookList from "./CoverBookList.svelte";
@@ -44,12 +58,23 @@
 
   type PageStep = Exclude<CoverStep, { kind: "sheet" }>;
 
+  type PagesStep = Extract<PageStep, { kind: "pages" }>;
+  /** What fills the window: one step, or the books beside the pages of the one chosen. */
+  type Screen =
+    | PageStep
+    | {
+        readonly kind: "booksAndPages";
+        readonly pages: PagesStep | undefined;
+      };
+
   const ROW_ICON_SIZE = 20;
+  const DIALOG_SCRIM = alertLook("android").scrim;
 
   /** What a screen is drawn for, so that none is ever reused for another. */
-  function keyOf(step: PageStep): unknown {
+  function keyOf(step: Screen): unknown {
     switch (step.kind) {
       case "books":
+      case "booksAndPages":
         return step.kind;
       case "pages":
         return step.book;
@@ -60,6 +85,16 @@
 
   keepOwnForm();
   const phone = new AndroidPhoneEitherWay();
+  const width = new WindowWidth({ isOwn: true });
+  const isTablet = $derived(isAndroidTablet() && !phone.isOn);
+  const opensAsSheet = $derived(!isTablet || isAndroidTabletUpright());
+  const isBesidePages = $derived(isTablet && width.current === "expanded");
+  const coverWindow = $derived.by((): CoverWindow => {
+    if (isTablet) {
+      return "tablet";
+    }
+    return phone.isOnItsSide ? "phoneOnItsSide" : "phone";
+  });
   const pages = $derived(
     change.steps.flatMap((step): PageStep[] =>
       step.kind === "sheet" ? [] : [step],
@@ -67,7 +102,7 @@
   );
   /** The screens last shown, drawn while the page they are on fades away. */
   let closing: typeof pages = $state.raw([]);
-  const drawn = $derived(pages.length > 0 ? pages : closing);
+  const drawn = $derived(screensOf(pages.length > 0 ? pages : closing));
   const top = $derived(drawn.at(-1));
   let heading: HTMLHeadingElement | null = $state(null);
 
@@ -77,11 +112,39 @@
     }
   });
 
+  $effect.pre(() => {
+    const place = isBesidePages ? "besidePages" : "alone";
+    untrack(() => {
+      change.layBooks(place);
+    });
+  });
+
+  function screensOf(steps: readonly PageStep[]): readonly Screen[] {
+    if (!isBesidePages) {
+      return steps;
+    }
+    return steps.flatMap((step, index): Screen[] => {
+      const next = steps[index + 1];
+      if (step.kind === "books") {
+        return [
+          {
+            kind: "booksAndPages",
+            pages: next?.kind === "pages" ? next : undefined,
+          },
+        ];
+      }
+      const isBeside =
+        step.kind === "pages" && steps[index - 1]?.kind === "books";
+      return isBeside ? [] : [step];
+    });
+  }
+
   const TITLES = {
     books: m.cover_choose_book,
+    booksAndPages: m.cover_choose_page,
     pages: m.cover_choose_page,
     placing: m.cover_place,
-  } satisfies Record<PageStep["kind"], () => string>;
+  } satisfies Record<Screen["kind"], () => string>;
 
   async function focusHeading(): Promise<void> {
     await tick();
@@ -165,63 +228,98 @@
     }
   }
 >
-  <DrawerContent
-    keepsPhoneForm
-    inert={change.shown?.kind !== "sheet"}
-    onclickcapture={stopRepeatedTap}
-    onDismiss={() => {
-      change.goBack();
-    }}
-    onCloseAutoFocus={returnFocus}
-  >
-    <DialogTitle
-      class="px-lg pbe-lg text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title"
+  {#if opensAsSheet}
+    <DrawerContent
+      keepsPhoneForm
+      inert={change.shown?.kind !== "sheet"}
+      onclickcapture={stopRepeatedTap}
+      onDismiss={() => {
+        change.goBack();
+      }}
+      onCloseAutoFocus={returnFocus}
     >
-      {m.cover_change()}
-    </DialogTitle>
-    <div
-      {@attach marksActionRow}
-      class="mbe-safe-bottom flex flex-col overflow-y-auto pbe-sm"
+      <DialogTitle
+        class="px-lg pbe-lg text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title"
+      >
+        {m.cover_change()}
+      </DialogTitle>
+      <div
+        {@attach marksActionRow}
+        class="mbe-safe-bottom flex flex-col overflow-y-auto pbe-sm"
+      >
+        {@render ways()}
+      </div>
+    </DrawerContent>
+  {:else}
+    <DialogContent
+      class={ANDROID_SHEET_DIALOG}
+      overlayClass={DIALOG_SCRIM}
+      inert={change.shown?.kind !== "sheet"}
+      onclickcapture={stopRepeatedTap}
+      onCloseAutoFocus={returnFocus}
     >
-      {#if change.series?.isOutOfReach === true}
+      <DialogTitle class={["px-lg pbe-lg", ANDROID_DIALOG_TITLE]}>
+        {m.cover_change()}
+      </DialogTitle>
+      <div class="flex flex-col overflow-y-auto">
+        {@render ways()}
+      </div>
+      <div
+        {@attach marksActionRow}
+        class="flex justify-end px-lg pbs-sm pbe-xl"
+      >
         <Button
           type="button"
-          look="row"
-          aria-disabled="true"
-          class={[
-            ITEM_LOOKS.row,
-            ROW_FOCUS_RING,
-            "aria-disabled:cursor-default aria-disabled:hover:bg-transparent",
-          ]}
+          variant="plain"
+          onclick={() => {
+            change.goBack();
+          }}
         >
-          <Icon
-            name="book-open"
-            size={ROW_ICON_SIZE}
-            class={["text-muted", DISABLED_ICON]}
-          />
-          <span class={["flex flex-col", DISABLED_ROW]}>
-            <span data-slot="item-title">{m.cover_choose_page()}</span>
-            <span data-slot="item-description" class="text-muted">
-              {m.library_not_connected()}
-            </span>
-          </span>
+          {m.library_cancel()}
         </Button>
-      {:else}
-        {@render way("book-open", m.cover_choose_page(), () => {
-          void change.chooseBook();
-        })}
-      {/if}
-      {@render way("images", m.cover_choose_picture(), () => {
-        void change.choosePicture();
-      })}
-      {#if change.series?.showsChosen === true}
-        {@render way("undo-2", m.cover_use_original(), () => {
-          void change.useOriginal();
-        })}
-      {/if}
-    </div>
-  </DrawerContent>
+      </div>
+    </DialogContent>
+  {/if}
 </Dialog.Root>
+
+{#snippet ways()}
+  {#if change.series?.isOutOfReach === true}
+    <Button
+      type="button"
+      look="row"
+      aria-disabled="true"
+      class={[
+        ITEM_LOOKS.row,
+        ROW_FOCUS_RING,
+        "aria-disabled:cursor-default aria-disabled:hover:bg-transparent",
+      ]}
+    >
+      <Icon
+        name="book-open"
+        size={ROW_ICON_SIZE}
+        class={["text-muted", DISABLED_ICON]}
+      />
+      <span class={["flex flex-col", DISABLED_ROW]}>
+        <span data-slot="item-title">{m.cover_choose_page()}</span>
+        <span data-slot="item-description" class="text-muted">
+          {m.library_not_connected()}
+        </span>
+      </span>
+    </Button>
+  {:else}
+    {@render way("book-open", m.cover_choose_page(), () => {
+      void change.chooseBook();
+    })}
+  {/if}
+  {@render way("images", m.cover_choose_picture(), () => {
+    void change.choosePicture();
+  })}
+  {#if change.series?.showsChosen === true}
+    {@render way("undo-2", m.cover_use_original(), () => {
+      void change.useOriginal();
+    })}
+  {/if}
+{/snippet}
 
 <Dialog.Root
   bind:open={
@@ -272,42 +370,66 @@
   </DialogContent>
 </Dialog.Root>
 
-{#snippet screen(step: PageStep)}
+{#snippet bookList(current: SeriesBook["id"] | undefined)}
+  {const { books } = $derived(change)}
+  {#if books !== undefined}
+    <CoverBookList
+      list={books.list}
+      away={change.away}
+      hasManySections={change.series?.hasManySections === true}
+      {current}
+      onChoose={(book: SeriesBook) => {
+        void change.choosePage(book);
+      }}
+      onNearEnd={() => {
+        void books.loadMore();
+      }}
+      onTryAgain={() => {
+        void books.start();
+      }}
+    />
+  {/if}
+{/snippet}
+
+{#snippet pageGrid(step: PagesStep, place: CoverPagesPlace)}
+  <CoverPageGrid
+    pages={step.listed?.pages}
+    count={step.book.pageCount}
+    {place}
+    onChoose={(path: CoverPage["path"]) => {
+      change.placePage(path);
+    }}
+  />
+{/snippet}
+
+{#snippet screen(step: Screen)}
   {#if step.kind === "books"}
-    {const { books } = $derived(change)}
-    {#if books !== undefined}
-      <div class="ps-safe-start pbe-safe-bottom">
-        <CoverBookList
-          list={books.list}
-          away={change.away}
-          hasManySections={change.series?.hasManySections === true}
-          onChoose={(book: SeriesBook) => {
-            void change.choosePage(book);
-          }}
-          onNearEnd={() => {
-            void books.loadMore();
-          }}
-          onTryAgain={() => {
-            void books.start();
-          }}
-        />
-      </div>
-    {/if}
+    <div class="ps-safe-start pbe-safe-bottom">
+      {@render bookList(undefined)}
+    </div>
   {:else if step.kind === "pages"}
     <div class="ps-safe-start pbe-safe-bottom">
-      <CoverPageGrid
-        pages={step.listed?.pages}
-        count={step.book.pageCount}
-        isOnItsSide={phone.isOnItsSide}
-        onChoose={(path: CoverPage["path"]) => {
-          change.placePage(path);
-        }}
-      />
+      {@render pageGrid(step, coverWindow)}
+    </div>
+  {:else if step.kind === "booksAndPages"}
+    <div class="flex flex-1 ps-safe-start min-block-none">
+      <div
+        class="flex-none overflow-y-auto ps-md pbe-safe-bottom inline-cover-books"
+      >
+        {@render bookList(step.pages?.book.id)}
+      </div>
+      {#key step.pages?.book.id}
+        <div class="flex-1 overflow-y-auto pbe-safe-bottom min-inline-none">
+          {#if step.pages !== undefined}
+            {@render pageGrid(step.pages, "besideBooks")}
+          {/if}
+        </div>
+      {/key}
     </div>
   {:else}
     <CoverPlacer
       source={step.source}
-      look={coverPlacerLook(phone.isOnItsSide)}
+      look={coverPlacerLook(coverWindow)}
       isSetting={change.isSetting}
       problem={change.problem}
       onSet={(cover: PlacedCover) => {
