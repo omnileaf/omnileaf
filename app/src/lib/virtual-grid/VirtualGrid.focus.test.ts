@@ -98,7 +98,7 @@ async function renderGrid({
     cell: pressable(columns, heightOf),
     style: styleOf(columns),
     orderedBy,
-    class: className,
+    class: className ?? "",
     onRevealReady: (ready: Reveal) => {
       reveal = ready;
     },
@@ -722,6 +722,32 @@ for (const { pressed, keys, popup, comes } of [
     expect(wasInView).toBe(comes);
     expect(kept(list).length > 0).toBe(!comes);
     expect(document.activeElement).toBe(focused);
+  });
+}
+
+for (const { then, key, comes } of [
+  { then: "", key: undefined, comes: true },
+  {
+    then: " unless another key is pressed in the list",
+    key: "a",
+    comes: false,
+  },
+]) {
+  test(`brings the focused item back once a scroll still under way when its menu opened has carried it off${then}`, async () => {
+    const { list } = await renderGrid();
+    const focused = buttonOf(list, 5);
+    focused.ariaHasPopup = "menu";
+    focused.focus();
+    await scrolledToRow(FAR_ROW);
+
+    await userEvent.keyboard("{Enter}");
+    await scrolledToRow(FAR_ROW);
+    if (key !== undefined) {
+      await userEvent.keyboard(key);
+    }
+    await untilRested();
+
+    expect(focused.getBoundingClientRect().bottom > 0).toBe(comes);
   });
 }
 

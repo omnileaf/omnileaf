@@ -190,6 +190,7 @@
   /** The item with the focus stays drawn, for the keys that scroll and Tab work from it and an item taken away loses them. */
   let focusedKey: string | undefined = $state();
   let stopWaitingForFocus: (() => void) | undefined;
+  let stopWaitingForMenu: (() => void) | undefined;
 
   const knownTotal = $derived(
     total !== undefined && total >= items.length ? total : undefined,
@@ -553,11 +554,25 @@
     );
   }
 
-  /** A menu stays hidden while what it opens beside is off the screen, and a hidden one takes no focus. */
+  function bringFocusedItemIn(grid: HTMLUListElement): void {
+    focusedItemIn(grid)?.scrollIntoView({ block: "nearest" });
+  }
+
+  /** A menu stays hidden and takes no focus while what it opens beside is off the screen, where a scroll still under way carries the item again. */
   function bringItemToItsMenu(event: KeyboardEvent): void {
-    const item = list === null ? undefined : focusedItemIn(list);
-    if (item?.hasAttribute("data-kept") === true && opensOverlay(event)) {
-      item.scrollIntoView({ block: "nearest" });
+    stopWaitingForMenu?.();
+    stopWaitingForMenu = undefined;
+    const grid = list;
+    const item = grid === null ? undefined : focusedItemIn(grid);
+    if (
+      grid !== null &&
+      item?.hasAttribute("data-kept") === true &&
+      opensOverlay(event)
+    ) {
+      bringFocusedItemIn(grid);
+      stopWaitingForMenu = onceScrollRests(() => {
+        bringFocusedItemIn(grid);
+      });
     }
   }
 
@@ -1205,6 +1220,7 @@
       stopWaitingForRest?.();
       stopWaitingToDropLead?.();
       stopWaitingForFocus?.();
+      stopWaitingForMenu?.();
       reorder.stop();
       notifyActiveOption?.(undefined);
       resized.disconnect();
