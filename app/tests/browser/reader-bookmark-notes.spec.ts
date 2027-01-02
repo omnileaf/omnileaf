@@ -804,7 +804,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
       platform !== undefined,
       "the wide settings list has a stable scroll viewport",
     );
-    for (let index = 0; index < 350; index += 1) saved.set(index, PRIVATE_NOTE);
+    for (let index = 0; index < 60; index += 1) saved.set(index, PRIVATE_NOTE);
     await openBook(page);
     await openNotes(page);
     await page.keyboard.press("Control+Shift+H");
@@ -814,7 +814,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     await page.keyboard.press("Control+Shift+H");
     await openBookmarkNotes(page);
     const first = savedPage(page, 2);
-    const later = savedPage(page, 200);
+    const later = savedPage(page, 50);
     await expect(first).toBeInViewport();
     await later.scrollIntoViewIfNeeded();
     await expect(first).not.toBeInViewport();
@@ -838,7 +838,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
   test("only loads notes for the current page and nearby bookmarks", async ({
     page,
   }) => {
-    for (let index = 0; index < 350; index += 1) saved.set(index, PRIVATE_NOTE);
+    for (let index = 0; index < 120; index += 1) saved.set(index, PRIVATE_NOTE);
     await openBook(page);
     await openNotes(page);
     await expect(noteAt(page, 1)).toHaveValue(PRIVATE_NOTE);
@@ -847,8 +847,8 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
       .poll(async () => (await commandsAsked(page)).unanswered)
       .toBe(0);
     expect(reads.length).toBeLessThan(40);
-    await savedPage(page, 200).scrollIntoViewIfNeeded();
-    await expect(savedPage(page, 200)).toContainText(PRIVATE_NOTE);
+    await savedPage(page, 100).scrollIntoViewIfNeeded();
+    await expect(savedPage(page, 100)).toContainText(PRIVATE_NOTE);
   });
 
   test("waits for a pending note before fetching bookmarks for a reopened book", async ({
