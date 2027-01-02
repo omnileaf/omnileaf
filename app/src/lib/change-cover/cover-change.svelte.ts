@@ -23,6 +23,8 @@ import type { SeriesId } from "#lib/series/series-id.ts";
 import type { CoverRefusal } from "./cover-refusal.ts";
 import {
   type CoverSource,
+  type FacingPages,
+  type PageSide,
   type PlacedCover,
   sideReadFirst,
 } from "./cover-source.ts";
@@ -60,7 +62,12 @@ export type CoverStep =
       /** Absent until the book's pages are known. */
       readonly listed: ListedPages | undefined;
     }
-  | { readonly kind: "placing"; readonly source: CoverSource };
+  | {
+      readonly kind: "placing";
+      readonly source: CoverSource;
+      /** Both pages shown in the reader, when it was opened from two. */
+      readonly facing?: FacingPages | undefined;
+    };
 
 const WHY_NOT_SET = {
   failed: m.cover_change_failed,
@@ -140,9 +147,26 @@ export class CoverChange {
     }
   }
 
-  place(source: CoverSource): void {
+  place(source: CoverSource, facing?: FacingPages): void {
     this.problem = undefined;
-    this.steps = [...this.steps, { kind: "placing", source }];
+    this.steps = [...this.steps, { kind: "placing", source, facing }];
+  }
+
+  /** Goes on with the other of two pages shown side by side, but not while a cover is being set. */
+  placeSide(side: PageSide): void {
+    const { shown } = this;
+    if (
+      shown?.kind !== "placing" ||
+      shown.facing === undefined ||
+      this.#isShownBeingSet
+    ) {
+      return;
+    }
+    this.problem = undefined;
+    this.steps = [
+      ...this.steps.slice(0, -1),
+      { ...shown, source: shown.facing[side] },
+    ];
   }
 
   /** Goes on to the books, or straight to the pages of a series' only book. */

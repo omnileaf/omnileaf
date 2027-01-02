@@ -15,6 +15,7 @@ export interface CoverPlacerLook {
   readonly words: string;
   readonly stage: string;
   readonly frame: string;
+  readonly sides: string;
   readonly zoom: string;
   readonly actions: string;
 }
@@ -25,6 +26,7 @@ const UPRIGHT: CoverPlacerLook = {
     "flex-none px-lg text-center text-native-row-subtitle leading-native-row-subtitle tracking-native-row-subtitle text-muted",
   stage: "mbs-md min-block-panel-least flex-1",
   frame: "block-cover-frame",
+  sides: "flex flex-none justify-center px-lg pbs-sm",
   zoom: "flex flex-none items-center gap-xs px-md pbs-sm",
   actions:
     "flex flex-none flex-col gap-xs px-lg pbs-md pbe-native-sheet-foot-bottom",
@@ -32,6 +34,7 @@ const UPRIGHT: CoverPlacerLook = {
 
 /** A window this low has more room beside the picture than above and below it, so the words and buttons stand there and the picture reaches the edge behind the camera. */
 const ON_ITS_SIDE: CoverPlacerLook = {
+  ...UPRIGHT,
   root: "grid flex-1 grid-cols-[minmax(0,1fr)_var(--spacing-cover-side)] grid-rows-[auto_minmax(0,1fr)_auto]",
   words: `${UPRIGHT.words} col-start-2 row-start-1`,
   stage: "col-start-1 row-span-3 row-start-1 min-block-panel-least",

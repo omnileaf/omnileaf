@@ -1,11 +1,13 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
 
   import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
+  import SegmentedControl from "#lib/page/SegmentedControl.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale, getTextDirection } from "#lib/paraglide/runtime.js";
   import type { Size } from "#lib/reader/page-fit.ts";
@@ -19,7 +21,6 @@
     isSmall,
     LEAST_ZOOM,
     MOST_ZOOM,
-    type Placing,
     wholeSize,
     ZOOM_STEP,
     zoomedTo,
@@ -27,28 +28,36 @@
   } from "./cover-placing.ts";
   import {
     type CoverSource,
+    type FacingPages,
     firstPlaceOf,
+    type PageSide,
     placedCover,
     type PlacedCover,
     sourceUrl,
   } from "./cover-source.ts";
+  import type { PlacedPart } from "./cover-touch.ts";
   import CoverStage from "./CoverStage.svelte";
 
   let {
     source,
+    facing,
     look,
     isSetting,
     problem,
     onSet,
+    onSide,
     onCancel,
     onUnavailable,
   }: {
     source: CoverSource;
+    /** Both pages to choose from, when the reader showed two. */
+    facing: FacingPages | undefined;
     look: CoverPlacerLook;
     isSetting: boolean;
     /** Why the cover couldn't be set as placed. */
     problem: CoverProblem | undefined;
     onSet: (cover: PlacedCover) => void;
+    onSide: (side: PageSide) => void;
     onCancel: () => void;
     onUnavailable: () => void;
   } = $props();
@@ -58,8 +67,16 @@
   const percent = $derived(
     new Intl.NumberFormat(getLocale(), { style: "percent" }),
   );
-  let placed: { readonly size: Size; readonly placing: Placing } | undefined =
-    $state.raw();
+  const SIDES: readonly PageSide[] = ["left", "right"];
+  const SIDE_LABELS = {
+    left: m.cover_place_left,
+    right: m.cover_place_right,
+  } satisfies Record<PageSide, () => string>;
+
+  const id = $props.id();
+  /** Where each page was left, so that going to the other one and back loses nothing. */
+  const placements = new SvelteMap<CoverSource, PlacedPart>();
+  const placed = $derived(placements.get(source));
   const zoom = $derived(
     placed === undefined
       ? LEAST_ZOOM
@@ -86,13 +103,21 @@
   /** A picture is placed by its whole size where that is known, since the app may draw it smaller. */
   function shown(drawn: Size): void {
     const size = wholeSize(drawn, source.size);
-    placed ??= { size, placing: firstPlacing(size, firstPlaceOf(source)) };
+    if (placed === undefined) {
+      placements.set(source, {
+        size,
+        placing: firstPlacing(size, firstPlaceOf(source)),
+      });
+    }
   }
 
   function zoomTo(asked: number): void {
     if (placed !== undefined) {
       const { size, placing } = placed;
-      placed = { size, placing: zoomedTo(placing, size, asked) };
+      placements.set(source, {
+        size,
+        placing: zoomedTo(placing, size, asked),
+      });
     }
   }
 
@@ -133,14 +158,37 @@
       {/if}
     </p>
   </div>
-  <CoverStage
-    url={untrack(() => sourceUrl(source))}
-    {look}
-    isHeld={isSetting}
-    bind:placed
-    onShown={shown}
-    {onUnavailable}
-  />
+  {#key source}
+    <CoverStage
+      url={untrack(() => sourceUrl(source))}
+      {look}
+      isHeld={isSetting}
+      bind:placed={
+        () => placed,
+        (part) => {
+          if (part !== undefined) {
+            placements.set(source, part);
+          }
+        }
+      }
+      onShown={shown}
+      {onUnavailable}
+    />
+  {/key}
+  {#if facing !== undefined}
+    <div class={look.sides}>
+      <span id="{id}-sides" class="sr-only">{m.cover_place_page()}</span>
+      <SegmentedControl
+        options={SIDES}
+        labels={SIDE_LABELS}
+        chosen={source === facing.right ? "right" : "left"}
+        disabledOptions={isSetting ? SIDES : []}
+        labelledBy="{id}-sides"
+        hugsLabels
+        onChoose={onSide}
+      />
+    </div>
+  {/if}
   <div class={look.zoom}>
     {@render zoomButton(-ZOOM_STEP)}
     <ProgressSlider

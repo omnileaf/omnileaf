@@ -42,7 +42,7 @@
     type CoverWindow,
   } from "./change-cover-look.ts";
   import type { CoverChange, CoverStep } from "./cover-change.svelte.ts";
-  import type { PlacedCover } from "./cover-source.ts";
+  import type { PageSide, PlacedCover } from "./cover-source.ts";
   import CoverBookList from "./CoverBookList.svelte";
   import CoverPageGrid from "./CoverPageGrid.svelte";
   import CoverPlacer from "./CoverPlacer.svelte";
@@ -79,7 +79,7 @@
       case "pages":
         return step.book;
       case "placing":
-        return step.source;
+        return step.facing ?? step.source;
     }
   }
 
@@ -429,11 +429,15 @@
   {:else}
     <CoverPlacer
       source={step.source}
+      facing={step.facing}
       look={coverPlacerLook(coverWindow)}
       isSetting={change.isSetting}
       problem={change.problem}
       onSet={(cover: PlacedCover) => {
         void change.set(cover);
+      }}
+      onSide={(side: PageSide) => {
+        change.placeSide(side);
       }}
       onCancel={() => {
         change.end();

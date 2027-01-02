@@ -13,7 +13,7 @@ import {
   type CoverSeries,
   type SetCover,
 } from "./cover-change.svelte.ts";
-import { placedCover } from "./cover-source.ts";
+import { type CoverSource, placedCover } from "./cover-source.ts";
 
 type PagePath = CoverPage["path"];
 
@@ -786,4 +786,55 @@ test("opens no book for books left before they were listed", async () => {
 
   expect(kinds(change)).toEqual(["sheet"]);
   expect(coverPages).not.toHaveBeenCalled();
+});
+
+const LEFT: CoverSource = {
+  kind: "page",
+  path: "pages/2" as PagePath,
+  startsAt: "left",
+};
+const RIGHT: CoverSource = {
+  kind: "page",
+  path: "pages/3" as PagePath,
+  startsAt: "left",
+};
+
+test("places the other of two pages side by side on the same screen, and leaves both at once", () => {
+  const { change } = started();
+  change.place(LEFT, { left: LEFT, right: RIGHT });
+
+  change.placeSide("right");
+  const placed = change.shown;
+  const through = kinds(change);
+  change.goBack();
+
+  expect(placed).toMatchObject({ kind: "placing", source: RIGHT });
+  expect(through).toEqual(["sheet", "placing"]);
+  expect(kinds(change)).toEqual(["sheet"]);
+});
+
+test("keeps to the page whose cover is being set", async () => {
+  const setting = Promise.withResolvers<CoverOutcome>();
+  const { change, set } = started();
+  set.mockReturnValue(setting.promise);
+  change.place(LEFT, { left: LEFT, right: RIGHT });
+
+  const done = change.set(placing(change));
+  change.placeSide("right");
+  const whileSetting = change.shown;
+  setting.resolve("failed");
+  await done;
+
+  expect(whileSetting).toMatchObject({ source: LEFT });
+  expect(change.problem).toBe("failed");
+});
+
+test("says no more why one page couldn't be set once the other is placed", async () => {
+  const { change } = started({}, { outcome: "failed" });
+  change.place(LEFT, { left: LEFT, right: RIGHT });
+  await change.set(placing(change));
+
+  change.placeSide("right");
+
+  expect(change.problem).toBeUndefined();
 });
