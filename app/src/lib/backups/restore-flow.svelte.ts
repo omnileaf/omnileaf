@@ -170,7 +170,7 @@ export class RestoreFlow {
     this.withdrawRetry();
     const step = this.step;
     if (
-      (step.kind === "password" && !step.isOpening) ||
+      step.kind === "password" ||
       (step.kind === "preview" && !step.isRestoring)
     ) {
       this.#letGo(step.handle);
@@ -348,25 +348,21 @@ export class RestoreFlow {
     }
   }
 
-  async open(password: string): Promise<void> {
+  /** Opens the backup with its password, answering whether the backup was still wanted by then. */
+  async open(password: string): Promise<boolean> {
     const step = this.step;
     if (!this.#isActive() || step.kind !== "password" || step.isOpening) {
-      return;
+      return false;
     }
     this.step = { ...step, isOpening: true };
     const opened = await this.restore.openSealedBackup(step.handle, password);
-    if (!this.#isActive()) {
-      this.#letGo(
-        opened.status === "ok" && opened.data.kind === "preview"
-          ? opened.data.handle
-          : step.handle,
-      );
-      return;
+    if (!this.#isOpening(step.handle)) {
+      return false;
     }
     if (opened.status === "error") {
       this.#letGo(step.handle);
       this.#failed();
-      return;
+      return true;
     }
     const answer = opened.data;
     switch (answer.kind) {
@@ -378,18 +374,18 @@ export class RestoreFlow {
           preview: answer.preview,
           isRestoring: false,
         };
-        return;
+        return true;
       case "wrongPassword":
       case "passwordEmpty":
         this.step = { ...step, problem: "wrong", isOpening: false };
-        return;
+        return true;
       case "passwordTooLong":
         this.step = { ...step, problem: "tooLong", isOpening: false };
-        return;
+        return true;
       case "needsMoreMemory":
         this.#letGo(step.handle);
         this.#warn(refusalWords("needsMoreMemory"));
-        return;
+        return true;
       case "refused":
         this.step = IDLE;
         if (
@@ -398,14 +394,19 @@ export class RestoreFlow {
         ) {
           this.#warn(refusalWords(answer.refusal));
         }
-        return;
+        return true;
       case "expired":
         this.step = IDLE;
         this.#warn(m.backups_choose_again());
-        return;
+        return true;
       default:
         assertNever(answer);
     }
+  }
+
+  #isOpening(handle: string): boolean {
+    const step = this.step;
+    return step.kind === "password" && step.isOpening && step.handle === handle;
   }
 
   forgetPasswordProblem(): void {
@@ -416,9 +417,10 @@ export class RestoreFlow {
 
   cancel(): void {
     const step = this.step;
-    if (step.kind === "password" && !step.isOpening) {
-      this.#letGo(step.handle);
-    } else if (step.kind === "preview" && !step.isRestoring) {
+    if (
+      step.kind === "password" ||
+      (step.kind === "preview" && !step.isRestoring)
+    ) {
       this.#letGo(step.handle);
     }
   }

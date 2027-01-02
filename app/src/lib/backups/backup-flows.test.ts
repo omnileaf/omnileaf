@@ -389,6 +389,54 @@ test("says Backed up, a backup a restore stopped, and a full phone without Try a
   });
 });
 
+test.each(["cancel", "dispose"] as const)(
+  "a %s while a password is tried lets go of the backup at once, and its late answer shows nothing",
+  async (leave) => {
+    const base = sample({ restore: "password" });
+    const tried = Promise.withResolvers<undefined>();
+    const discard = vi.fn(base.discardChosenBackup);
+    const said = heard();
+    const flow = new RestoreFlow(
+      {
+        ...base,
+        openSealedBackup: async (...asked) => {
+          await tried.promise;
+          return base.openSealedBackup(...asked);
+        },
+        discardChosenBackup: discard,
+      },
+      () => said.notices,
+      () => Promise.resolve(),
+      () => true,
+    );
+    await flow.choose({ kind: "file" });
+    const opening = flow.open("sample password");
+    flow.forgetPasswordProblem();
+
+    flow[leave]();
+    const discardedAtOnce = discard.mock.calls.length;
+    tried.resolve(undefined);
+    await opening;
+
+    expect(discardedAtOnce).toBe(1);
+    expect(discard).toHaveBeenCalledTimes(1);
+    expect(flow.step.kind).toBe("idle");
+    expect(said.shown).toEqual([]);
+  },
+);
+
+test("typing while a password is tried still takes its answer", async () => {
+  const { flow } = restoreFlow({ restore: "password" });
+  await flow.choose({ kind: "file" });
+  await flow.open("another");
+  const opening = flow.open("sample password");
+
+  flow.forgetPasswordProblem();
+  await opening;
+
+  expect(flow.step.kind).toBe("preview");
+});
+
 test("saves a copy only once both passwords agree, and says where it went", async () => {
   const said = heard();
   const save = vi.fn(sample().saveBackupCopy);
