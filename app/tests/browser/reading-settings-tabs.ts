@@ -40,6 +40,19 @@ async function sortsIntoTabs(page: Page): Promise<boolean> {
   return platform === "android" || platform === "ios";
 }
 
+/** Ends the rise of the settings just opened without waiting for a frame, which a test that stopped the page's clock never gets. */
+async function landSettings(page: Page): Promise<void> {
+  const settings = page.locator("[data-reader-settings]");
+  await expect
+    .poll(() =>
+      settings.evaluate(
+        (element) => element.closest("[data-starting-style]") === null,
+      ),
+    )
+    .toBe(true);
+  await finishAnimationsWithin(settings);
+}
+
 /** Opens the tab that holds a row in the Reading settings of a phone or a tablet, which every other window shows as one list without tabs. */
 export async function showReadingSettingsTab(
   page: Page,
@@ -51,6 +64,7 @@ export async function showReadingSettingsTab(
     return;
   }
   const tab = readingSettingsTab(page, name);
+  await landSettings(page);
   await tab.click();
   await expect(tab).toHaveAttribute("aria-selected", "true");
   await finishAnimationsWithin(page.locator("[data-reader-settings]"));
@@ -114,6 +128,7 @@ export async function bookmarkNotesControl(page: Page): Promise<Locator> {
 }
 
 export async function openBookmarkNotes(page: Page): Promise<void> {
+  await landSettings(page);
   await (await bookmarkNotesControl(page)).click();
 }
 
